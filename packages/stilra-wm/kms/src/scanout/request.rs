@@ -142,14 +142,15 @@ pub fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
                 .iter()
                 .find(|plane| plane.id == assignment.plane)
                 .map_or_else(String::new, KmsPlane::name);
-            let _ = write!(text, " {name}#{}:", assignment.plane);
+            write!(text, " {name}#{}:", assignment.plane).expect("write to string");
             last_plane = Some(assignment.plane);
         }
 
-        let _ = match assignment.prop {
+        match assignment.prop {
             Prop::InFenceFd if assignment.value != NO_FENCE => write!(text, "IN_FENCE_FD=fence"),
             prop => write!(text, "{}={}", prop.name(), assignment.value as i64),
-        };
+        }
+        .expect("write to string");
     }
 
     text

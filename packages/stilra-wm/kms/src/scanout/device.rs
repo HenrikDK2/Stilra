@@ -5,12 +5,16 @@ use super::{
     request::{Assignment, Prop},
 };
 
-use crate::planes::{Format, PlaneModel, Slot};
+use crate::planes::{Format, PlaneModel, Slot, SpecError, parse_fourcc};
+use stilra_log::StallGuard;
 
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use stilra_sys_display::drm;
 use stilra_sys_vulkan_api::vk::ScanoutImage;
+
+/// A driver call slower than one 60 Hz frame is logged.
+const STALL_MS: u64 = 16;
 
 /// A client dma-buf to import as a framebuffer: size, DRM fourcc, modifier and up to
 /// four memory planes (fd, offset, stride), first plane first.
@@ -88,6 +92,7 @@ impl CardDevice {
 
 impl Device for CardDevice {
     fn add_fb(&mut self, image: &FbSource<'_>) -> io::Result<u32> {
+        let _stall = StallGuard::start("kms", "add-fb", STALL_MS);
         let mut framebuffer = drm::Framebuffer {
             width: image.width,
             height: image.height,
@@ -111,6 +116,7 @@ impl Device for CardDevice {
     }
 
     fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32> {
+        let _stall = StallGuard::start("kms", "add-target", STALL_MS);
         let mut framebuffer = drm::Framebuffer {
             width: image.width,
             height: image.height,
@@ -132,10 +138,13 @@ impl Device for CardDevice {
     }
 
     fn remove_fb(&mut self, fb: u32) {
-        let _ = self.card.remove_fb(fb);
+        if let Err(error) = self.card.remove_fb(fb) {
+            stilra_log::warn!("kms", "remove framebuffer {fb}: {error}");
+        }
     }
 
     fn test(&mut self, request: &[Assignment]) -> io::Result<()> {
+        let _stall = StallGuard::start("kms", "test-only", STALL_MS);
         let mut atomic = self.card.atomic_request();
         self.apply(request, &mut atomic)?;
 
@@ -179,7 +188,7 @@ pub struct FakeDevice {
     next_fb: u32,
 }
 
-fn parse_slot(name: &str) -> Result<Slot, String> {
+fn parse_slot(name: &str) -> Result<Slot, SpecError> {
     match name {
         "primary" => Ok(Slot::Primary),
         "cursor" => Ok(Slot::Cursor),
@@ -187,20 +196,14 @@ fn parse_slot(name: &str) -> Result<Slot, String> {
             .strip_prefix("overlay")
             .and_then(|index| index.parse().ok())
             .map(Slot::Overlay)
-            .ok_or_else(|| format!("unknown plane {name:?}")),
+            .ok_or_else(|| SpecError::Plane(name.to_owned())),
     }
 }
 
-fn parse_fourcc(text: &str) -> Result<[u8; 4], String> {
-    text.as_bytes()
-        .try_into()
-        .map_err(|_| format!("expected a four-letter format code, got {text:?}"))
-}
-
 impl std::str::FromStr for FakeDevice {
-    type Err = String;
+    type Err = SpecError;
 
-    fn from_str(spec: &str) -> Result<Self, String> {
+    fn from_str(spec: &str) -> Result<Self, SpecError> {
         let mut device = Self {
             next_fb: 1,
             ..Self::default()
@@ -222,13 +225,13 @@ impl std::str::FromStr for FakeDevice {
                     let fourcc = parse_fourcc(fields.next().unwrap_or_default())?;
                     let modifier = fields.next().map_or(Ok(0), |text| {
                         u64::from_str_radix(text.trim_start_matches("0x"), 16)
-                            .map_err(|_| format!("bad modifier {text:?}"))
+                            .map_err(|_| SpecError::Modifier(text.to_owned()))
                     })?;
 
                     device.reject.push((slot, Format { fourcc, modifier }));
                 }
                 Some(("noimport", fourcc)) => device.noimport.push(parse_fourcc(fourcc)?),
-                _ => return Err(format!("unknown --kms-fake key {key:?}")),
+                _ => return Err(SpecError::FakeKey(key.to_owned())),
             }
         }
 

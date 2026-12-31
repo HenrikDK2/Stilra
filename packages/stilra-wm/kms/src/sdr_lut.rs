@@ -93,7 +93,7 @@ pub fn tables(
         }
     };
 
-    (tables.error(reference) <= TOLERANCE).then_some(tables)
+    tables.within(reference, TOLERANCE).then_some(tables)
 }
 
 /// 8-bit codes sampled per axis: every dark code, then a coarser ramp.
@@ -104,40 +104,55 @@ const SAMPLES: [u8; 16] = [
 impl Tables {
     /// Largest difference, in 8-bit codes, between the emulated hardware and `reference`
     /// over every gray code and a grid of colors.
+    #[cfg(test)]
     pub fn error(&self, reference: impl Fn(Rgb) -> Rgb) -> f32 {
+        self.differences(reference).fold(0., f32::max)
+    }
+
+    /// No sample differs by more than `tolerance` codes; stops at the first that does.
+    fn within(&self, reference: impl Fn(Rgb) -> Rgb, tolerance: f32) -> bool {
+        self.differences(reference)
+            .all(|difference| difference <= tolerance)
+    }
+
+    /// The difference per sample, in 8-bit codes.
+    fn differences(&self, reference: impl Fn(Rgb) -> Rgb) -> impl Iterator<Item = f32> {
         let grays = (0..=255u8).map(|code| [code; 3]);
         let grid = SAMPLES.iter().flat_map(|&r| {
             SAMPLES
                 .iter()
                 .flat_map(move |&g| SAMPLES.map(|b| [r, g, b]))
         });
+        // Decoded once, not per sample.
+        let matrix = self.ctm.as_ref().map(matrix::decode);
 
-        grays
-            .chain(grid)
-            .map(|codes| {
-                let rgb = codes.map(|code| f32::from(code) / 255.);
-                let shown = self.pixel(rgb);
-                let wanted = reference(rgb);
+        grays.chain(grid).map(move |codes| {
+            let rgb = codes.map(|code| f32::from(code) / 255.);
+            let shown = self.mapped(matrix.as_ref(), rgb);
+            let wanted = reference(rgb);
 
-                (0..3)
-                    .map(|c| (shown[c] - wanted[c].clamp(0., 1.)).abs() * 255.)
-                    .fold(0., f32::max)
-            })
-            .fold(0., f32::max)
+            (0..3)
+                .map(|c| (shown[c] - wanted[c].clamp(0., 1.)).abs() * 255.)
+                .fold(0., f32::max)
+        })
     }
 
     /// What the CRTC shows for framebuffer signal `rgb`: degamma, matrix, gamma, each
     /// table linearly interpolated as the drivers do.
+    #[cfg(test)]
     pub fn pixel(&self, rgb: Rgb) -> Rgb {
+        let matrix = self.ctm.as_ref().map(matrix::decode);
+
+        self.mapped(matrix.as_ref(), rgb)
+    }
+
+    fn mapped(&self, matrix: Option<&[[f32; 3]; 3]>, rgb: Rgb) -> Rgb {
         let light = match &self.degamma {
             Some(table) => std::array::from_fn(|c| sample(table, c, rgb[c])),
             None => rgb,
         };
-        let mixed = match &self.ctm {
-            Some(words) => {
-                let m = matrix::decode(words);
-                std::array::from_fn(|r| (0..3).map(|c| m[r][c] * light[c]).sum())
-            }
+        let mixed = match matrix {
+            Some(m) => std::array::from_fn(|r| (0..3).map(|c| m[r][c] * light[c]).sum()),
             None => light,
         };
 
@@ -157,17 +172,21 @@ impl Tables {
     /// `drm_color_ctm` bytes: nine native-endian S31.32 sign-magnitude words.
     pub fn ctm_bytes(&self) -> Option<Vec<u8>> {
         self.ctm
-            .map(|words| words.iter().flat_map(|word| word.to_ne_bytes()).collect())
+            .map(|words| words.map(u64::to_ne_bytes).as_flattened().to_vec())
     }
 }
 
 fn lut_bytes(table: &GammaLut) -> Vec<u8> {
-    table
-        .entries
-        .iter()
-        .flat_map(|entry| entry.iter().copied().chain([0]))
-        .flat_map(u16::to_ne_bytes)
-        .collect()
+    // Sized once: `flat_map` hides the length from `collect`.
+    let mut bytes = Vec::with_capacity(table.entries.len() * 8);
+
+    for &[red, green, blue] in &table.entries {
+        for value in [red, green, blue, 0] {
+            bytes.extend_from_slice(&value.to_ne_bytes());
+        }
+    }
+
+    bytes
 }
 
 fn sample(table: &GammaLut, channel: usize, signal: f32) -> f32 {

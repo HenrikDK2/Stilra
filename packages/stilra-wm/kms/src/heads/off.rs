@@ -23,6 +23,7 @@ pub fn strays(card: &Card, kept: &[u32]) -> io::Result<Vec<u32>> {
 /// A request that turns `crtcs` off and frees their connectors and planes. Commit it with
 /// `ALLOW_MODESET`.
 pub fn request(card: &Card, crtcs: &[u32]) -> io::Result<AtomicRequest> {
+    let _stall = stilra_log::StallGuard::start("kms", "outputs-off", 100);
     let mut request = card.atomic_request();
     let mut clear = |object: u32, properties: &Properties, key: &str| {
         let Some(property) = properties.get(key) else {

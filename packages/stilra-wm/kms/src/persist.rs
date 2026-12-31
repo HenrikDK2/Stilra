@@ -108,7 +108,14 @@ pub fn update(
     change: impl FnOnce(&mut MonitorState),
 ) -> Result<PathBuf, PersistError> {
     let path = path(id).ok_or(PersistError::MissingStateDir)?;
-    let mut state = read(&path).ok().flatten().unwrap_or_default();
+    let _stall = stilra_log::StallGuard::start("monitor", "persist-state", 100);
+    let mut state = match read(&path) {
+        Ok(state) => state.unwrap_or_default(),
+        Err(error) => {
+            stilra_log::warn!("monitor", "replacing state {}: {error}", path.display());
+            MonitorState::default()
+        }
+    };
     change(&mut state);
     let text = state.render();
     let failed = |source: std::io::Error| PersistError::Io {

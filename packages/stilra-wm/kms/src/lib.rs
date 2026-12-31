@@ -10,6 +10,7 @@
 //! input devices, hotplug).
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod gpu_target;
 pub mod heads;
