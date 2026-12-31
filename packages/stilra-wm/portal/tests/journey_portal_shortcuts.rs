@@ -11,7 +11,7 @@ const KEY: Meta = Meta {
            fire Activated when pressed, or survives Remove in the manage editor",
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
-        "packages/stilra-wm/portal/src/shortcuts",
+        "packages/stilra-wm/portal-shortcuts/src",
         "packages/stilra-wm/portal-picker/src/bind/ui",
         "packages/stilra-wm/main/src/handlers/capture",
     ],

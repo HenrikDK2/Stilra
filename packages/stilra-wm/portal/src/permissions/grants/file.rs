@@ -120,3 +120,30 @@ pub(crate) fn encode<'grant>(
 
     text
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Bytes as the pre-split encoder wrote them: users' files must keep loading.
+    const OLD: &str = "wm-share-grants 1\n\
+        0123456789abcdef0123456789abcdef\tapp\\twith\\\\slash\\r\\n\toutput:DP-1\t\t7\n\
+        fedcba9876543210fedcba9876543210\torg.example.App\t\
+        region:DP-1:1,2,30,40:pin=term\tcursor=embedded,fps=60,switch=yes\t1700000000\n";
+
+    #[test]
+    fn a_file_written_by_the_old_format_loads_and_reencodes_unchanged() {
+        let path = std::env::temp_dir().join(format!("old-grants-{}", std::process::id()));
+        fs::write(&path, OLD).unwrap();
+        let grants = load(&path);
+        fs::remove_file(path).unwrap();
+        let grants = grants.unwrap();
+
+        assert_eq!(grants.len(), 2);
+        assert_eq!(grants[0].1.app_key, "app\twith\\slash\r\n");
+        assert_eq!(grants[1].1.selection.options.fps, Some(60));
+        assert!(grants[1].1.selection.options.switchable);
+        assert_eq!(grants[1].1.last_used, 1_700_000_000);
+        assert_eq!(encode(grants.iter().map(|(id, grant)| (id, grant))), OLD);
+    }
+}
