@@ -1,0 +1,256 @@
+//! Dock preview policy: selection, activation and the visible capture set.
+
+use panel_session::{WindowHandle, WindowInfo};
+
+use stilra_share_protocol::{
+    client::{wm_share_pool_v1::WmSharePoolV1, wm_share_session_v1::WmShareSessionV1},
+    thumbnail::Thumbnail,
+};
+use stilra_wlclient::panel_protocol::panel::wm_panel_v1::WmPanelV1;
+
+use stilra_ui::{
+    grid::Step,
+    interact::PointerFeedback,
+    widgets::{Brush, WindowPreviews},
+};
+
+use stilra_app::{ScrollDriver, ScrollFeed};
+use stilra_wlclient::monotonic_ns;
+use wayland_client::{Dispatch, Proxy, QueueHandle};
+
+pub mod input;
+pub mod peek;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Activate(u32),
+    Close(u32),
+    Scrollbar,
+}
+
+pub struct Previews {
+    pub app: String,
+    pub windows: Vec<WindowInfo>,
+    pub sources: Vec<(WindowHandle, Thumbnail)>,
+    source_size: (u32, u32),
+    pub layout: WindowPreviews,
+    pub selected: Option<usize>,
+    pointer: Option<(i32, i32)>,
+    pub feedback: PointerFeedback<Target>,
+    scrolling: ScrollDriver,
+    animate: bool,
+    /// Window handle the compositor should peek (hovered or keyboard-selected card).
+    pub peek: peek::Peek,
+    /// Monotonic expiry while the pointer is outside the tile corridor and popup.
+    pub dismiss_at_monotonic_ns: Option<u64>,
+}
+
+impl Previews {
+    pub fn new(app: String, windows: Vec<WindowInfo>) -> Self {
+        let layout = WindowPreviews::new(windows.len());
+        Self {
+            app,
+            windows,
+            sources: Vec::new(),
+            source_size: (0, 0),
+            layout,
+            selected: None,
+            pointer: None,
+            feedback: PointerFeedback::default(),
+            scrolling: ScrollDriver::default(),
+            animate: ScrollFeed::session_animates(),
+            peek: peek::Peek::default(),
+            dismiss_at_monotonic_ns: None,
+        }
+    }
+
+    pub fn size(&self) -> (i32, i32) {
+        self.layout.size()
+    }
+
+    pub fn sync_sources<S>(
+        &mut self,
+        panel: &WmPanelV1,
+        output: u32,
+        scale: stilra_ui::Scale,
+        queue: &QueueHandle<S>,
+    ) where
+        S: Dispatch<WmShareSessionV1, u32> + Dispatch<WmSharePoolV1, u32> + 'static,
+    {
+        let (width, height) = self.layout.image_size();
+        let width = scale.physical(width).clamp(1, 320) as u32;
+        let height = scale.physical(height).clamp(1, 200) as u32;
+
+        if self.source_size != (width, height) {
+            self.sources.clear();
+            self.source_size = (width, height);
+        }
+
+        let wanted = &self.windows[self.layout.visible()];
+        self.sources.retain(|(handle, _)| {
+            wanted
+                .iter()
+                .any(|window| window.handle.as_ref() == Some(handle))
+        });
+
+        for handle in wanted.iter().filter_map(|window| window.handle.as_ref()) {
+            // perf-ok: small bounded list; a set would cost more
+            if !self.sources.iter().any(|(window, _)| window == handle) {
+                let session =
+                    panel.preview(handle.id().protocol_id(), width, height, queue, output);
+                self.sources.push((handle.clone(), Thumbnail::new(session)));
+            }
+        }
+    }
+
+    pub fn set_windows(&mut self, windows: Vec<WindowInfo>) {
+        let selected = self
+            .selected
+            .and_then(|index| self.windows.get(index))
+            .and_then(|window| window.handle.as_ref());
+        self.selected = selected.and_then(|handle| {
+            windows
+                .iter()
+                .position(|window| window.handle.as_ref() == Some(handle))
+        });
+        self.windows = windows;
+        self.layout.set_count(self.windows.len());
+
+        if self.peek.keyboard
+            && let Some(index) = self.selected
+        {
+            self.layout.reveal(index);
+        }
+
+        if self.selected.is_none() {
+            self.peek.keyboard = false;
+        }
+        if self.peek.window.is_some_and(|id| self.window(id).is_none()) {
+            self.peek.window = None;
+        }
+
+        self.retarget(monotonic_ns());
+    }
+
+    fn select(&mut self, step: Step) {
+        let index = self.selected.map_or_else(
+            || self.layout.visible().start,
+            |index| self.layout.step(index, step),
+        );
+        self.selected = Some(index);
+        let layout = &self.layout;
+        let (mut offset, max) = (layout.offset(), layout.max_offset());
+        self.scrolling
+            .reveal(&mut offset, max, self.animate, monotonic_ns(), |goal| {
+                layout.reveal_from(index, goal)
+            });
+        self.layout.set_offset(offset);
+    }
+
+    pub fn scrolling_active(&self) -> bool {
+        self.scrolling.animating()
+    }
+
+    /// Animates to `target` (a scrollbar press).
+    fn scroll_to(&mut self, target: i32, now: u64) {
+        let (mut offset, max) = (self.layout.offset(), self.layout.max_offset());
+        self.scrolling
+            .reveal(&mut offset, max, self.animate, now, |_| target);
+        self.layout.set_offset(offset);
+    }
+
+    /// Feeds a wheel or touchpad frame; returns whether the cards moved at once.
+    fn scroll_input(&mut self, event: stilra_wlclient::PointerEvent) -> bool {
+        let (mut offset, max) = (self.layout.offset(), self.layout.max_offset());
+        let moved = self.scrolling.input(&mut offset, max, self.animate, event);
+        self.layout.set_offset(offset);
+
+        moved
+    }
+
+    /// Advances the scroll animation to `now`. Returns whether the cards moved and whether more
+    /// frames are due.
+    pub fn scroll_tick(&mut self, now: u64) -> (bool, bool) {
+        let mut offset = self.layout.offset();
+        let max = self.layout.max_offset();
+        let (moved, more) = self.scrolling.tick(&mut offset, max, self.animate, now);
+        self.layout.set_offset(offset);
+
+        if moved {
+            self.retarget(now);
+        }
+
+        (moved, more)
+    }
+
+    /// Measurement of the painted card, excluding a placeholder or the close button.
+    pub fn hovering_image(&self) -> bool {
+        matches!(self.target(), Some(Target::Activate(id)) if self.sources.iter().any(
+            |(handle, source)| handle.id().protocol_id() == id && source.image().is_some()
+        ))
+    }
+
+    fn window_at(&self, index: usize) -> Option<&WindowHandle> {
+        self.windows.get(index)?.handle.as_ref()
+    }
+
+    fn window(&self, id: u32) -> Option<&WindowHandle> {
+        self.windows
+            .iter()
+            .filter_map(|window| window.handle.as_ref())
+            .find(|handle| handle.id().protocol_id() == id)
+    }
+
+    pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons_themes::Icons, now: u64) {
+        self.layout
+            .paint(brush, self.feedback.amount(Target::Scrollbar, now));
+
+        let clip = brush.painter.clip();
+        brush
+            .painter
+            .set_clip(clip.intersection(self.layout.viewport().inset(-4)));
+
+        for index in self.layout.visible() {
+            let window = &self.windows[index];
+            // perf-ok: small bounded `sources`; linear scan beats building an index
+            let image = self
+                // perf-ok: small bounded `sources`; linear scan beats building an index
+                .sources
+                .iter()
+                .find(|(handle, _)| window.handle.as_ref() == Some(handle))
+                .and_then(|(_, thumbnail)| thumbnail.image())
+                .map(|image| ((image.width, image.height), image.pixels.as_slice()));
+            let title = if window.title.is_empty() {
+                &self.app
+            } else {
+                &window.title
+            };
+            let (hover, tint) = window
+                .handle
+                .as_ref()
+                .map_or((false, (0.0, 0.0)), |handle| {
+                    let id = handle.id().protocol_id();
+                    let card = Target::Activate(id);
+                    let close = Target::Close(id);
+                    let hover = self
+                        .feedback
+                        .hovered()
+                        .is_some_and(|hit| hit == card || hit == close);
+                    let close_tint = self.feedback.amount(close, now);
+                    (
+                        hover,
+                        (self.feedback.amount(card, now).max(close_tint), close_tint),
+                    )
+                });
+            self.layout.paint_card(
+                brush,
+                (icons, &self.app),
+                title,
+                image,
+                (index, hover, self.selected == Some(index), tint),
+            );
+        }
+
+        brush.painter.set_clip(clip);
+    }
+}

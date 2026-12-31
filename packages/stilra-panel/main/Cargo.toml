@@ -29,6 +29,11 @@ panel-media = { workspace = true }
 panel-dashboard = { workspace = true }
 panel-dashboard-ui = { workspace = true }
 panel-zerotier-ui = { workspace = true }
+panel-session = { workspace = true }
+panel-rail-tray = { workspace = true }
+panel-rail = { workspace = true }
+panel-render = { workspace = true }
+panel-input = { workspace = true }
 stilra-pulse = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["thumbnail-client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

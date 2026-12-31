@@ -1,25 +1,11 @@
 //! Fractional scale: which surface a preferred-scale event belongs to.
 
 use crate::{State, rail::paint::Shapes};
+pub use panel_render::scale::ScaleTarget;
 use stilra_ui::Scale;
 use stilra_wlclient::ScaleHandler;
 
-/// A surface of screen `u32` whose scale the compositor reports.
-#[derive(Clone, Copy)]
-pub enum ScaleTarget {
-    /// The rail and dashboard layer surface.
-    Rail(u32),
-    /// The detail popup of the screen.
-    Popup(u32),
-}
-
 stilra_wlclient::delegate_scaling!(State);
-
-impl From<u32> for ScaleTarget {
-    fn from(id: u32) -> Self {
-        Self::Rail(id)
-    }
-}
 
 impl ScaleHandler for State {
     type Key = ScaleTarget;

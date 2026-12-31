@@ -1,15 +1,10 @@
 //! ZeroTier panel integration: thin Wayland/Screen/State glue delegating to `panel-zerotier-ui`.
 mod events;
 
-use crate::{
-    Screen, State,
-    dashboard::popup::Detail,
-    rail::widgets::{Kind, Rail},
-};
+use crate::{State, dashboard::popup::Detail};
 use panel_system::zerotier::Watch;
-use std::rc::Rc;
 
-pub(crate) use panel_zerotier_ui::{Panel, Service, input};
+pub(crate) use panel_zerotier_ui::{Service, input};
 
 impl State {
     /// A nickname failure to announce through the notifications service, once.
@@ -59,91 +54,12 @@ impl State {
     }
 }
 
-impl Rail {
-    pub(crate) fn zerotier_index(&self) -> usize {
-        self.widgets.len() - 1 - crate::rail::widgets::status::SLOTS
-    }
-}
-
-impl Screen {
-    pub(crate) fn sync_zerotier(&mut self, service: &Service) {
-        if !Rc::ptr_eq(&self.zerotier.data, service.current()) {
-            self.zerotier.view.refresh(service.current());
-            self.zerotier.data = service.current().clone();
-            if !service.current().visible {
-                if self.detail == Some(Detail::ZeroTier) {
-                    self.detail = None;
-                }
-                if self.after_drawer == Some(Detail::ZeroTier) {
-                    self.after_drawer = None;
-                }
-            }
-            self.repaint_zerotier();
-        }
-        self.apply_zerotier();
-    }
-
-    pub(crate) fn apply_zerotier(&mut self) {
-        let Some(rail) = &mut self.rail else {
-            return;
-        };
-        let index = rail.zerotier_index();
-        let kind = if self.zerotier.data.visible {
-            Kind::ZeroTier {
-                running: self.zerotier.data.health.running(),
-                open: self.detail == Some(Detail::ZeroTier),
-            }
-        } else {
-            Kind::Hidden
-        };
-        let previous = rail.widgets[index].kind;
-        if previous == kind {
-            return;
-        }
-        rail.widgets[index].kind = kind;
-        self.dirty[index + 1] = true;
-        if kind == Kind::Hidden {
-            rail.forget_pointer(index);
-            rail.focus.forget(index);
-        }
-        if (previous == Kind::Hidden) != (kind == Kind::Hidden)
-            && let Some(damage) = rail.layout_indicators()
-        {
-            self.damage_indicators(damage);
-        }
-    }
-
-    pub(crate) fn repaint_zerotier(&mut self) {
-        if let Some(popup) = &mut self.popup
-            && popup.detail == Detail::ZeroTier
-        {
-            popup.dirty = true;
-        }
-    }
-
-    pub(crate) fn toggle_zerotier(&mut self) {
-        if self.after_drawer == Some(Detail::ZeroTier) {
-            self.after_drawer = None;
-        } else if self.detail == Some(Detail::ZeroTier) {
-            self.detail = None;
-        } else {
-            self.zerotier.view = Default::default();
-            self.tip_hovered(None);
-            if self.drawer.is_some() {
-                self.close_drawer();
-                self.after_drawer = Some(Detail::ZeroTier);
-            } else {
-                self.detail = Some(Detail::ZeroTier);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        rail::widgets::Plan,
+        Screen,
+        rail::widgets::{Kind, Plan, Rail},
         session::desktop::Desktop,
         status::providers::{Indicator, Status},
     };

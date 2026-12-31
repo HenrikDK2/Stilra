@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(crate) use panel_session::clock::hour;
+
 impl crate::State {
     /// Release spare SHM slots, idle shape/text caches, and unused heap once overlays are closed.
     pub(crate) fn trim_idle_memory(&mut self, content: &mut crate::Content) {
@@ -31,13 +34,5 @@ impl crate::State {
 
         self.live.tick();
         self.trim_idle_memory(content);
-    }
-}
-
-pub(crate) fn hour(clock: &stilra_app::ClockReading, clock12: bool) -> &str {
-    if clock12 {
-        &clock.hour12
-    } else {
-        &clock.hour24
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::rail::widgets::Kind;
 use crate::tests::wayland::{OUTPUT, Panel};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
     Layer, ZwlrLayerShellV1,

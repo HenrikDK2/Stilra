@@ -1,5 +1,6 @@
 //! Layer-shell panel library root.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 #[doc(hidden)]
 pub mod bench_api;

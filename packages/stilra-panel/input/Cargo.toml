@@ -1,0 +1,25 @@
+[package]
+name = "panel-input"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+panel-dashboard.workspace = true
+panel-dashboard-ui.workspace = true
+panel-rail.workspace = true
+panel-rail-tray.workspace = true
+panel-render.workspace = true
+panel-session.workspace = true
+stilra-app = { workspace = true, features = ["clock", "ui"] }
+stilra-desktop-entries.workspace = true
+stilra-input.workspace = true
+stilra-raster.workspace = true
+stilra-ui = { workspace = true, features = ["icons"] }
+stilra-wlclient.workspace = true
+wayland-client = "0.31"
+
+[lib]
+doctest = false

@@ -21,7 +21,7 @@ fn clock_selects_hour_without_changing_the_minutes() {
 
 #[test]
 fn header_keeps_external_power_when_charging_stops() {
-    use crate::dashboard::popup::battery_glyph;
+    use panel_dashboard::battery_glyph;
     use stilra_raster::IconKind;
     let mut screen = crate::input::keyboard::test_screen();
     screen.drawer = Some(crate::dashboard::drawer::View::Dashboard);

@@ -1,5 +1,4 @@
-//! Capture state integration: re-exports `panel_dashboard_ui::live` with panel rail glue.
-mod rail;
+//! Capture state integration: re-exports `panel_dashboard_ui::live`.
 #[cfg(test)]
 mod tests;
 

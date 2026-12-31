@@ -1,65 +1,12 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
-use crate::{Content, State, rail::app_menu::MenuAction, rail::pin::Edit, rail::widgets::Kind};
+use crate::{Content, State, rail::app_menu::MenuAction, rail::pin::Edit};
+pub use panel_rail_tray::rail_actions::{RailAction, primary};
 use std::path::{Path, PathBuf};
 use stilra_desktop::{AppGroups, Launch};
 use stilra_sys::event::Signals;
 use stilra_wlclient::panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
 use wayland_client::Proxy;
-
-pub enum RailAction {
-    /// Go to workspace 1..=10.
-    Workspace(usize),
-    /// Start the installed app with this desktop file ID.
-    Launch(String),
-    /// Focus an app's window (the next one when it already has focus).
-    Activate(Vec<String>, Option<u64>),
-    /// Focus the next (`true`) or previous window of an app, wrapping.
-    Cycle(Vec<String>, bool),
-    /// Go to the next (`true`) or previous shown workspace.
-    StepWorkspace(bool),
-    NextLayout,
-    /// Open the context menu of the app tile at this widget index.
-    OpenMenu {
-        index: usize,
-        serial: u32,
-    },
-    Menu(MenuAction),
-    TraySettings {
-        index: usize,
-        serial: u32,
-        keyboard: bool,
-    },
-}
-
-/// The action of a primary click (or Enter) on rail widget `index`; `None` for controls
-/// without one.
-pub fn primary(
-    rail: &crate::rail::widgets::Rail,
-    index: usize,
-    origin: Option<u64>,
-) -> Option<RailAction> {
-    match rail.widgets[index].kind {
-        Kind::Cell(_) => rail.workspace_at(index).map(RailAction::Workspace),
-        Kind::Dock(windows) => {
-            let app = rail.app_at(index)?;
-
-            if windows.count > 0 {
-                Some(RailAction::Activate(app.ids.clone(), origin))
-            } else {
-                app.installed.then(|| RailAction::Launch(app.key.clone()))
-            }
-        }
-        _ => None,
-    }
-}
-
-/// The action of a middle click on widget `index`: another window of the app.
-pub fn middle(rail: &crate::rail::widgets::Rail, index: usize) -> Option<RailAction> {
-    let app = rail.app_at(index)?;
-
-    app.installed.then(|| RailAction::Launch(app.key.clone()))
-}
 
 impl State {
     /// Runs the queued rail actions of every screen. `config` is the config file that
@@ -199,8 +146,10 @@ impl State {
         let first_window = self.desktop.next_window_sequence();
 
         move |app_id| {
-            if let Some(mailbox) = mailbox {
-                let _ = mailbox.send((app_id.to_owned(), first_window, app_image));
+            if let Some(mailbox) = mailbox
+                && let Err(error) = mailbox.send((app_id.to_owned(), first_window, app_image))
+            {
+                stilra_log::warn!("app", "panel: dock launch feedback: {error}");
             }
         }
     }

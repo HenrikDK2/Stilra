@@ -794,6 +794,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "panel-input"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-dashboard-ui",
+ "panel-rail",
+ "panel-rail-tray",
+ "panel-render",
+ "panel-session",
+ "stilra-app",
+ "stilra-desktop-entries",
+ "stilra-input",
+ "stilra-raster",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+]
+
+[[package]]
 name = "panel-media"
 version = "0.1.0"
 dependencies = [
@@ -805,6 +824,115 @@ dependencies = [
  "stilra-pulse",
  "stilra-sys",
  "stilra-test",
+]
+
+[[package]]
+name = "panel-rail"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-dashboard-ui",
+ "panel-rail-tray",
+ "panel-session",
+ "stilra-app",
+ "stilra-color",
+ "stilra-desktop-entries",
+ "stilra-icons-pixels",
+ "stilra-icons-themes",
+ "stilra-input",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-tray",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+]
+
+[[package]]
+name = "panel-rail-tray"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-session",
+ "panel-system",
+ "stilra-app",
+ "stilra-color",
+ "stilra-config",
+ "stilra-desktop-entries",
+ "stilra-icons-pixels",
+ "stilra-input",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-tray",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+]
+
+[[package]]
+name = "panel-render"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-dashboard-ui",
+ "panel-media",
+ "panel-rail",
+ "panel-rail-tray",
+ "panel-session",
+ "panel-system",
+ "panel-zerotier-ui",
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop-entries",
+ "stilra-icons-themes",
+ "stilra-input",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-raster",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-tray",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "panel-session"
+version = "0.1.0"
+dependencies = [
+ "panel-dashboard",
+ "panel-media",
+ "panel-system",
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop-entries",
+ "stilra-fakes",
+ "stilra-icons-pixels",
+ "stilra-icons-themes",
+ "stilra-journey",
+ "stilra-log",
+ "stilra-notifications",
+ "stilra-os-api",
+ "stilra-pulse",
+ "stilra-raster",
+ "stilra-sys",
+ "stilra-test",
+ "stilra-tray",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]
@@ -1769,7 +1897,12 @@ version = "0.1.0"
 dependencies = [
  "panel-dashboard",
  "panel-dashboard-ui",
+ "panel-input",
  "panel-media",
+ "panel-rail",
+ "panel-rail-tray",
+ "panel-render",
+ "panel-session",
  "panel-system",
  "panel-zerotier-ui",
  "stilra-app",

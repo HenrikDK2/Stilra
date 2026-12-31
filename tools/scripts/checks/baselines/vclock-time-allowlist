@@ -34,14 +34,14 @@ libs/support/journey-boot/src/session.rs
 # Extraction-space sampling moved from archiver.rs and follows external writes.
 packages/stilra-files/archiver/src/archiver/space.rs
 packages/stilra-files/archiver/src/archiver_progress.rs
-packages/stilra-panel/main/src/content.rs
-packages/stilra-panel/main/src/dashboard/details.rs
 packages/stilra-panel/dashboard-ui/src/live.rs
-packages/stilra-panel/main/src/dashboard/popup.rs
-packages/stilra-panel/main/src/rail/icon_idle.rs
-packages/stilra-panel/main/src/render/screen/paint.rs
-packages/stilra-panel/main/src/render/screen/rail.rs
-packages/stilra-panel/main/src/render/screen/reflow.rs
+packages/stilra-panel/rail/src/content.rs
+packages/stilra-panel/render/src/details.rs
+packages/stilra-panel/render/src/icon_idle.rs
+packages/stilra-panel/render/src/popup.rs
+packages/stilra-panel/render/src/screen/paint.rs
+packages/stilra-panel/render/src/screen/rail.rs
+packages/stilra-panel/render/src/screen/reflow.rs
 packages/stilra-polkit/main/src/keyring/lifetime.rs
 packages/stilra-wm/bench/src/pointer.rs
 packages/stilra-wm/main/src/backend/kms/fake_clock/compose.rs

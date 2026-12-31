@@ -160,7 +160,10 @@ impl State {
             |output, screen, frame| {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
-                screen.set_resource_usage(self.resources.usage);
+                screen.set_resource_usage(panel_dashboard::ResourceUsage {
+                    cpu: self.resources.usage.cpu,
+                    ram: self.resources.usage.ram,
+                });
                 let previous = screen.drawer_input.card_hit;
                 screen.refresh_details(content);
                 screen.check_app_menu();

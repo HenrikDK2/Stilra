@@ -11,7 +11,6 @@ use std::{
 
 use stilra_desktop::DroppedApp;
 use stilra_icons::PixelIcon;
-use stilra_ui::{Rect, widgets::InsertGap};
 use stilra_wlclient::{Globals, data_transfer::Transfers, monotonic_ns};
 
 use wayland_client::protocol::{
@@ -21,34 +20,13 @@ use wayland_client::protocol::{
     wl_data_source::WlDataSource,
 };
 
-const URI_LIST: &str = "text/uri-list";
-const DOCK_TILE: &str = "application/x-stilra-dock-tile";
-
-#[derive(Clone)]
-pub(crate) struct Artwork {
-    pub icon: String,
-    pub pixels: Option<PixelIcon>,
-    pub show_add_badge: bool,
-}
-
-#[derive(Default)]
-pub(crate) struct Preview {
-    pub gap: InsertGap,
-    pub art: Option<Artwork>,
-    pub ghost: Option<Rect>,
-    pub animate: bool,
-}
+pub(crate) use panel_rail::drop::{Artwork, DOCK_TILE, Item, URI_LIST};
 
 struct Press {
     output: u32,
     key: String,
     at: (i32, i32),
     serial: u32,
-}
-
-pub(crate) enum Item {
-    Tile(String),
-    File(DroppedApp, Artwork),
 }
 
 struct Hover {
@@ -238,33 +216,6 @@ impl State {
         }
 
         monotonic_deadline_ns
-    }
-}
-
-impl Item {
-    fn key(&self) -> &str {
-        match self {
-            Self::Tile(key) => key,
-            Self::File(app, _) => &app.id,
-        }
-    }
-
-    fn mime(&self) -> &'static str {
-        match self {
-            Self::Tile(_) => DOCK_TILE,
-            Self::File(..) => URI_LIST,
-        }
-    }
-
-    pub(crate) fn art(&self) -> Artwork {
-        match self {
-            Self::Tile(icon) => Artwork {
-                icon: icon.clone(),
-                pixels: None,
-                show_add_badge: false,
-            },
-            Self::File(_, artwork) => artwork.clone(),
-        }
     }
 }
 

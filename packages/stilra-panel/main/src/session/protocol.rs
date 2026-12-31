@@ -235,8 +235,7 @@ impl LayerHandler for State {
     }
 }
 
-/// Frame callback of a popup commit, requested in measure mode only.
-pub struct PopupFrame(pub Option<(i32, bool)>);
+pub use panel_render::{MeasuredFrame, PopupFrame};
 
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, PopupFrame> for State {
     fn event(
@@ -251,26 +250,6 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, PopupFrame> for
         if let Some((top, hovered)) = frame.0 {
             eprintln!("preview-frame {top} {hovered}");
         }
-    }
-}
-
-/// A measured commit and the drawer edge it painted, if any.
-pub struct MeasuredFrame(Option<i32>, Option<bool>);
-
-impl MeasuredFrame {
-    pub fn new(edge: Option<i32>, screen: &Screen) -> Self {
-        let dashboard = match screen.drawer {
-            None => Some(false),
-            Some(crate::dashboard::drawer::View::Dashboard)
-                if !screen.section_closing
-                    && !screen.section_motion.moving()
-                    && screen.drawer_layout().glass.height > 0 =>
-            {
-                Some(true)
-            }
-            _ => None,
-        };
-        Self(edge, dashboard)
     }
 }
 

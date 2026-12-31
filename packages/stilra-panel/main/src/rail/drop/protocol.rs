@@ -22,7 +22,7 @@ fn data(offer: &WlDataOffer) -> MutexGuard<'_, Offer> {
     let data = offer.data::<Mutex<Offer>>();
     data.expect("every offer is created with one")
         .lock()
-        .unwrap()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn copy(offer: &WlDataOffer) -> bool {
@@ -38,7 +38,9 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let mut offer = data.lock().unwrap();
+        let mut offer = data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         match event {
             wl_data_offer::Event::Offer { mime_type } => match mime_type.as_str() {

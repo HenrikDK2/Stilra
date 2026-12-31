@@ -1,4 +1,7 @@
-use super::*;
+use super::Detail;
+use crate::State;
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
 
 delegate_noop!(State: ignore xdg_positioner::XdgPositioner);
 

@@ -1,5 +1,6 @@
 //! Layer-shell panel binary.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
 #[global_allocator]

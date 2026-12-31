@@ -13,12 +13,7 @@ pub(crate) mod keyboard;
 mod pointer;
 mod rail;
 
-/// The panel surface input arrived on: its output, and whether it is the popup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SurfaceKey {
-    pub output: u32,
-    pub popup: bool,
-}
+pub use panel_input::SurfaceKey;
 
 stilra_wlclient::delegate_seat!(State);
 

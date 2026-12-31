@@ -186,6 +186,11 @@ panel-system = { path = "packages/stilra-panel/system" }
 panel-dashboard = { path = "packages/stilra-panel/dashboard" }
 panel-dashboard-ui = { path = "packages/stilra-panel/dashboard-ui" }
 panel-zerotier-ui = { path = "packages/stilra-panel/zerotier-ui" }
+panel-session = { path = "packages/stilra-panel/session" }
+panel-rail-tray = { path = "packages/stilra-panel/rail-tray" }
+panel-rail = { path = "packages/stilra-panel/rail" }
+panel-render = { path = "packages/stilra-panel/render" }
+panel-input = { path = "packages/stilra-panel/input" }
 task-core = { path = "packages/stilra-task-manager/core" }
 task-metrics = { path = "packages/stilra-task-manager/metrics" }
 task-views = { path = "packages/stilra-task-manager/views" }

@@ -4,6 +4,7 @@
 //! - dashboard drawer paint (battery pill, CPU/RAM readings, sliders, toggles)
 //! - calendar popup paint (month/year title, grid)
 //! - ZeroTier UI lookup and height calculation
+//! - rail hit-testing and steady-state rail paint
 
 use stilra_microbench::CountingAlloc;
 use stilra_panel::bench_api::{DamageBench, DashboardBench, ZeroTierBench};
@@ -21,43 +22,95 @@ fn count_allocs(work: impl FnOnce()) -> u64 {
     after - before
 }
 
+/// Runs sequentially in one test binary entry because `CountingAlloc` tracks
+/// process-wide allocations and parallel test threads would otherwise perturb
+/// the active counting window.
 #[test]
-fn panel_damage_and_dashboard_layout_allocate_zero() {
+fn panel_hot_paths_allocate_zero() {
     let mut damage = DamageBench::default();
-    let dashboard = DashboardBench::new();
+    let mut dashboard = DashboardBench::new();
     let zerotier = ZeroTierBench::new();
 
-    let allocs = count_allocs(|| {
+    let layout_allocs = count_allocs(|| {
         for _ in 0..32 {
             assert!(damage.step() > 0);
             assert!(dashboard.layout_and_hit() > 0);
             assert!(zerotier.lookup_and_height() > 0);
         }
     });
-
     assert_eq!(
-        allocs, 0,
-        "panel damage, dashboard layout/hit, and ZeroTier lookup/height must allocate zero bytes, got {allocs} allocs"
+        layout_allocs, 0,
+        "panel damage, dashboard layout/hit, and ZeroTier lookup/height must allocate zero bytes, got {layout_allocs} allocs"
     );
-}
-
-#[test]
-fn dashboard_drawer_and_calendar_paint_allocate_zero() {
-    let mut dashboard = DashboardBench::new();
 
     // Warm glyph and shape caches before steady-state allocation verification.
     let _ = dashboard.paint_drawer();
     let _ = dashboard.paint_calendar();
 
-    let allocs = count_allocs(|| {
+    let paint_allocs = count_allocs(|| {
         for _ in 0..8 {
             let _ = dashboard.paint_drawer();
             let _ = dashboard.paint_calendar();
         }
     });
-
     assert_eq!(
-        allocs, 0,
-        "steady-state dashboard drawer and calendar paint must allocate zero bytes, got {allocs} allocs"
+        paint_allocs, 0,
+        "steady-state dashboard drawer and calendar paint must allocate zero bytes, got {paint_allocs} allocs"
+    );
+
+    let mut content = panel_rail::content::Content::isolated_bench().expect("isolated bench");
+    let desktop = panel_session::Desktop::default();
+    let plan = panel_rail_tray::widgets::Plan {
+        numbers: vec![1, 2, 3, 4],
+        apps: Vec::new(),
+        output: None,
+    };
+    let rail = panel_rail_tray::widgets::Rail::new(1080, plan, &desktop, &content.services);
+    let preview = panel_rail::drop::Preview::default();
+    let mut shapes = stilra_ui::Shapes::default();
+    let width = panel_rail::paint::RAIL_WIDTH;
+    let height = 1080;
+    let mut pixels = vec![0u32; (width * height) as usize];
+
+    // Warm glyph and shape caches before steady-state rail paint verification.
+    {
+        let mut painter = stilra_ui::Painter::new(&mut pixels, (width, height), 1, &mut shapes);
+        panel_rail::paint::rail(
+            &mut painter,
+            (&rail, height),
+            &mut content,
+            None,
+            false,
+            (None, &preview),
+        );
+    }
+
+    let rail_allocs = count_allocs(|| {
+        for _ in 0..8 {
+            let mut hits = 0usize;
+            for widget in &rail.widgets {
+                if widget.invisible() {
+                    continue;
+                }
+                let (cx, cy) = widget.rect.center();
+                if rail.hit(cx, cy).is_some() {
+                    hits += 1;
+                }
+            }
+            assert!(hits > 0);
+            let mut painter = stilra_ui::Painter::new(&mut pixels, (width, height), 1, &mut shapes);
+            panel_rail::paint::rail(
+                &mut painter,
+                (&rail, height),
+                &mut content,
+                None,
+                false,
+                (None, &preview),
+            );
+        }
+    });
+    assert_eq!(
+        rail_allocs, 0,
+        "steady-state rail hit-testing and paint must allocate zero bytes, got {rail_allocs} allocs"
     );
 }

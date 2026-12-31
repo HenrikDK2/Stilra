@@ -1,0 +1,38 @@
+[package]
+name = "panel-session"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+panel-dashboard.workspace = true
+panel-media.workspace = true
+panel-system.workspace = true
+stilra-app = { workspace = true, features = ["clock", "ui"] }
+stilra-config = { workspace = true, features = ["watch"] }
+stilra-desktop-entries.workspace = true
+stilra-icons-pixels.workspace = true
+stilra-icons-themes.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-pulse.workspace = true
+stilra-raster.workspace = true
+stilra-sys.workspace = true
+stilra-tray.workspace = true
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-fakes.workspace = true
+stilra-journey.workspace = true
+stilra-notifications.workspace = true
+stilra-test.workspace = true
+
+[lib]
+doctest = false
