@@ -42,17 +42,26 @@ impl Request {
     }
 }
 
+/// What a program's content says it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Program {
+    AppImage,
+    Other,
+}
+
 pub enum Result {
     Cancelled,
     Excluded,
     /// Recognized executable without usable application artwork.
-    Program,
+    Program(Program),
     /// Retry after this monotonic deadline if the video is still wanted.
     Settling(u64),
     Finished(Option<Ready>),
 }
 
 pub struct Ready {
+    /// Set when the artwork belongs to a program identified by its content.
+    pub program: Option<Program>,
     pub tile: Tile,
     pub hit: bool,
     pub elapsed: u64,
@@ -117,7 +126,7 @@ impl Loader {
 
         // A theme or icon can change independently of its launcher. Cache
         // only in the listing, never under the desktop file's disk key.
-        let mut program = false;
+        let mut program = None;
         let tile = if crate::launcher::is_launcher(&request.path) {
             crate::launcher::icon(&mut self.icons, &request.path, request.size, request.limits)
                 .map(|tile| (tile, false))
@@ -136,11 +145,18 @@ impl Loader {
                     || request.cancelled(),
                 )
                 .and_then(|found| {
-                    program = found.program;
+                    program = found.program.then(|| {
+                        if found.description == Some("AppImage") {
+                            Program::AppImage
+                        } else {
+                            Program::Other
+                        }
+                    });
                     found.tile.map(|tile| (tile, found.hit))
                 })
         }
         .map(|(tile, hit)| Ready {
+            program,
             tile,
             hit,
             elapsed: monotonic_ns() - start,
@@ -148,8 +164,8 @@ impl Loader {
 
         if request.cancelled() {
             Result::Cancelled
-        } else if program && tile.is_none() {
-            Result::Program
+        } else if let (Some(program), true) = (program, tile.is_none()) {
+            Result::Program(program)
         } else {
             Result::Finished(tile)
         }

@@ -122,6 +122,7 @@ impl Worker {
         }
 
         Result::Finished(produced.map(|(tile, hit)| Ready {
+            program: None,
             tile,
             hit,
             elapsed: monotonic_ns() - start,

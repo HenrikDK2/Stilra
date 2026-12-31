@@ -36,7 +36,7 @@ Enter opens selections. Executables, AppImages and copied launchers require conf
 
 ## Previews
 
-Videos retry after two quiet seconds. Preview AppImage, `.exe`, `.dll` and Linux icons without execution. Type names **AppImage**, **Desktop app**, **Executable**. Launcher previews retry alternate formats and theme directories within preview limits. Local Linux programs use launcher icons, sibling files (`tool.png` for `tool`), embedded artwork, then generic executable icons.
+Videos retry after two quiet seconds. Preview AppImage, `.exe`, `.dll` and Linux icons without execution. Content also names **AppImage**, **Desktop app**, **Executable**. Launcher previews retry alternate formats and theme directories within preview limits. Local Linux programs use launcher icons, sibling files (`tool.png` for `tool`), embedded artwork, then generic executable icons.
 
 URI commands accept `mailto:`. File commands receive local paths.
 

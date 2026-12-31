@@ -2,7 +2,7 @@ use std::{collections::VecDeque, path::Path};
 
 use stilra_app::result_artwork::{Artwork, CACHE_CAPACITY, Source, Worker};
 use stilra_desktop::{
-    DesktopEntry, Launch,
+    DesktopEntry, Launch, report_launch_failure,
     search::{Matches, Usage, remember},
 };
 
@@ -27,24 +27,40 @@ impl Action {
         }
     }
 
-    pub fn launch(self, token: Option<&str>) -> std::io::Result<()> {
-        let (launch, usage) = match &self {
-            Self::App(app) => (app.launch_with_terminal(&[]), Some(Usage::App(&app.id))),
-            Self::File(path) => (Some(Launch::open_document(path)), Some(Usage::Path(path))),
-            Self::Copy(result) => (Some(Launch::new("wl-copy").arg("--").arg(result)), None),
+    pub fn launch(self, token: Option<&str>) {
+        let (launch, usage, name) = match &self {
+            Self::App(app) => match app.open() {
+                Ok(launch) => (launch, Some(Usage::App(&app.id)), app.name.as_str()),
+                Err(error) => {
+                    report_launch_failure(&app.name, error);
+                    return;
+                }
+            },
+            Self::File(path) => {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("file");
+
+                match Launch::open_document(path) {
+                    Ok(launch) => (launch, Some(Usage::Path(path)), name),
+                    Err(error) => {
+                        report_launch_failure(name, error);
+                        return;
+                    }
+                }
+            }
+            Self::Copy(result) => (Launch::new("wl-copy").arg("--").arg(result), None, "copy"),
         };
 
-        if let Some(launch) = launch {
-            launch
-                .activation_token(token.unwrap_or_default())
-                .spawn_independent()?;
-
-            if let Some(usage) = usage {
-                remember(usage);
-            }
+        if let Err(error) = launch
+            .activation_token(token.unwrap_or_default())
+            .spawn_independent()
+        {
+            report_launch_failure(name, error);
+        } else if let Some(usage) = usage {
+            remember(usage);
         }
-
-        Ok(())
     }
 }
 

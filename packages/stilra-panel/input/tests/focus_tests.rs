@@ -32,6 +32,7 @@ fn app(key: &str, ids: &[&str]) -> AppGroup {
         name: key.into(),
         ids: ids.iter().map(|id| (*id).into()).collect(),
         installed: true,
+        missing: None,
         bookmarked: true,
     }
 }

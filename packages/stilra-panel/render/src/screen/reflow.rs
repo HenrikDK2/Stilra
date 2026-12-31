@@ -22,6 +22,8 @@ struct Appearance {
     kind: Kind,
     pointer: stilra_ui::interact::State,
     focused: bool,
+    /// A pinned app that cannot start is drawn dimmed.
+    missing: bool,
 }
 
 impl Screen {
@@ -157,6 +159,7 @@ fn layout(rail: &Rail) -> Vec<Widget<Id<'_>, Appearance>> {
                         ..Default::default()
                     },
                     focused,
+                    missing: rail.app_at(index).is_some_and(|app| app.missing.is_some()),
                 },
                 bounds,
             )
@@ -168,6 +171,7 @@ fn layout(rail: &Rail) -> Vec<Widget<Id<'_>, Appearance>> {
             kind: Kind::Hidden,
             pointer: Default::default(),
             focused: false,
+            missing: false,
         },
         rail.separator,
     ));

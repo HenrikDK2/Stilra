@@ -41,7 +41,8 @@ pub fn primary(rail: &Rail, index: usize, origin: Option<u64>) -> Option<RailAct
             if windows.count > 0 {
                 Some(RailAction::Activate(app.ids.clone(), origin))
             } else {
-                app.installed.then(|| RailAction::Launch(app.key.clone()))
+                (app.installed || app.missing.is_some())
+                    .then(|| RailAction::Launch(app.key.clone()))
             }
         }
         _ => None,
@@ -52,5 +53,5 @@ pub fn primary(rail: &Rail, index: usize, origin: Option<u64>) -> Option<RailAct
 pub fn middle(rail: &Rail, index: usize) -> Option<RailAction> {
     let app = rail.app_at(index)?;
 
-    app.installed.then(|| RailAction::Launch(app.key.clone()))
+    (app.installed || app.missing.is_some()).then(|| RailAction::Launch(app.key.clone()))
 }

@@ -18,4 +18,5 @@ stilra-log.workspace = true
 stilra-sys.workspace = true
 
 [dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-icons-themes.workspace = true

@@ -16,14 +16,16 @@ pub const KIND_NAMES: [&str; 7] = [
     "Executable",
 ];
 
-/// The Type column text. Applications say what they are instead of "File": an `.AppImage`,
-/// a `.desktop` launcher, or a program the loader confirmed as executable.
-pub fn kind_label(kind: Kind, name: &str, program: bool) -> &'static str {
+/// The Type column text. Applications say what they are instead of "File": an `.AppImage`
+/// by name or content, a `.desktop` launcher, or a program identified by its content.
+pub fn kind_label(kind: Kind, name: &str, program: bool, app_image: bool) -> &'static str {
     match kind {
         Kind::Directory => KIND_NAMES[0],
         Kind::Link => KIND_NAMES[2],
         Kind::Other => KIND_NAMES[3],
-        Kind::File if stilra_desktop_entries::is_app_image(std::path::Path::new(name)) => {
+        Kind::File
+            if app_image || stilra_desktop_entries::is_app_image(std::path::Path::new(name)) =>
+        {
             KIND_NAMES[4]
         }
         Kind::File if name.len() > 8 && name.ends_with(".desktop") => KIND_NAMES[5],

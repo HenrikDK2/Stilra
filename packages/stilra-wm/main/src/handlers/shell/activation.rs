@@ -12,7 +12,7 @@ use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
 use std::hash::{BuildHasher, RandomState};
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
+use std::sync::Mutex;
 use wayland_protocols::xdg::activation::v1::server::{
     xdg_activation_token_v1 as token, xdg_activation_v1 as activation,
 };
@@ -167,7 +167,6 @@ requests!(
             && path.len() <= 4096
             && path.first() == Some(&b'/')
             && !path.contains(&0)
-            && stilra_desktop::is_app_image(Path::new(OsStr::from_bytes(&path)))
             && object.id().same_client_as(&token.id())
             && let Some(data) = token.data::<Mutex<TokenRequest>>()
             && let Ok(mut request) = data.lock()

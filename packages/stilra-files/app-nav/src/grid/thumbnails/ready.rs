@@ -1,7 +1,7 @@
 //! Applies a finished tile, from either the image or the video lane.
 
 use files_core::EntryId;
-use files_ops::thumb::Result;
+use files_ops::thumb::{Program, Result};
 
 use files_app_state::{App, Host};
 
@@ -13,7 +13,11 @@ impl<D: Host> TileReadyImpl for App<D> {
     fn tile_ready(&mut self, id: EntryId, result: Result) {
         let thumbs = &mut self.thumbnails;
 
-        let program = matches!(result, Result::Program);
+        let kind = match &result {
+            Result::Program(program) => Some(*program),
+            Result::Finished(Some(ready)) => ready.program,
+            _ => None,
+        };
         match result {
             Result::Finished(ready) => {
                 if let Some(ready) = &ready {
@@ -28,7 +32,7 @@ impl<D: Host> TileReadyImpl for App<D> {
                 }
                 thumbs.tiles.insert(id, ready.map(|ready| ready.tile));
             }
-            Result::Program => thumbs.tiles.remove(id),
+            Result::Program(_) => thumbs.tiles.remove(id),
             Result::Excluded => {
                 thumbs.reset();
                 thumbs.excluded = true;
@@ -45,8 +49,12 @@ impl<D: Host> TileReadyImpl for App<D> {
             .visible(visible.len(), self.list.scroll)
             .find(|&index| visible[index] == id)
         {
-            if program {
+            if let Some(kind) = kind {
                 thumbs.programs.insert(id, index);
+
+                if kind == Program::AppImage {
+                    thumbs.app_images.insert(id);
+                }
             }
             let tile = viewport.cell(index, self.list.scroll);
             self.damage.add(tile.intersection(viewport.area()));

@@ -100,7 +100,7 @@ pub fn run() -> Result<()> {
             let preview = state.preview_hover_deadline(monotonic_now_ns);
             let scroll = state.preview_scroll_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
-            state.apply_rail_actions(&mut content, path.as_deref(), &signals);
+            state.apply_rail_actions(&mut content, path.as_deref());
             state.arm_tooltip(&tooltip)?;
             let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);
@@ -206,6 +206,10 @@ fn watch_applications<'a>(
     runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
         let mut content = content.borrow_mut();
         content.dock.reload();
+        if let Some(pins) = &mut state.pins {
+            pins.stale = true;
+        }
+
         state.desktop.window_icons.changed = true;
         state.desktop.changed = true;
 

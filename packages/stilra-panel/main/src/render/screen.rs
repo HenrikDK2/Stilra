@@ -9,6 +9,7 @@ pub(crate) fn dock() -> Screen {
             name: "App".into(),
             ids: vec![],
             installed: true,
+            missing: None,
             bookmarked: true,
         }],
         ..Default::default()
