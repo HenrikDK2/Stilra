@@ -30,14 +30,35 @@ const BUTTON: Meta = Meta {
                'bind a global shortcut to the extra mouse button')",
     ..KEY
 };
+const PAGES: Meta = Meta {
+    name: "portal_shortcut_pages",
+    risk: "Page Up/Down cannot be recorded or the app's preferred Prior/Next names fail",
+    paths: &[
+        "packages/stilra-wm/settings/src/config/combo.rs",
+        "packages/stilra-wm/portal-picker/src",
+        "packages/stilra-wm/portal-shortcuts/src",
+    ],
+    replaces: "",
+    ..KEY
+};
+
+const MOUSE: Meta = Meta {
+    name: "portal_shortcut_mouse_chords",
+    risk: "recording a modified side or primary button loses the modifiers or clicks Allow",
+    ..PAGES
+};
+
+const DECLARED: Meta = Meta {
+    name: "portal_shortcut_declared",
+    risk: "A configured button prompts at login, uses a stale saved key or remains grabbed after revocation",
+    replaces: "",
+    ..BUTTON
+};
+
+mod calls;
+use calls::*;
 mod shortcuts;
-stilra_journey::catalog!(
-    KEY,
-    BUTTON,
-    shortcuts::PAGES,
-    shortcuts::MOUSE,
-    shortcuts::DECLARED
-);
+stilra_journey::catalog!(KEY, BUTTON, PAGES, MOUSE, DECLARED);
 
 const SHORTCUTS: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
 const MANAGE: &str = "org.stilra.PortalShortcuts";
@@ -64,117 +85,6 @@ const MANAGE_TRIGGER: Rect = [787, 459, 120, 32];
 /// The row label and keycaps with search shown (`SEARCH` lower).
 const SEARCH_LABEL: Rect = [635, 483, 100, 30];
 const SEARCH_TRIGGER: Rect = [870, 479, 128, 38];
-
-fn s(text: &str) -> Value {
-    Value::String(text.into())
-}
-
-fn request(token: &str) -> Value {
-    Value::Path(format!(
-        "/org/freedesktop/portal/desktop/request/1_1/{token}"
-    ))
-}
-
-fn sv_type() -> Type {
-    Type::Array(Box::new(Type::Entry(
-        Box::new(Type::Basic('s')),
-        Box::new(Type::Basic('v')),
-    )))
-}
-
-/// `a(sa{sv})` with one shortcut.
-fn shortcut(id: &str, description: &str, preferred: &str) -> Value {
-    let mut properties = vec![("description", s(description))];
-
-    if !preferred.is_empty() {
-        properties.push(("preferred_trigger", s(preferred)));
-    }
-
-    Value::Array(
-        Type::Struct(vec![Type::Basic('s'), sv_type()]),
-        vec![Value::Struct(vec![s(id), options(properties)])],
-    )
-}
-
-fn boot(journey: &mut Journey) -> Desk {
-    let mut desk = Desk::start(journey);
-    desk.wm_portal(journey, env!("CARGO_BIN_EXE_stilra-portal"), &[]);
-    desk.add_match(journey, &format!("type='signal',interface='{SHORTCUTS}'"));
-    let create = Desk::impl_call(
-        SHORTCUTS,
-        "CreateSession",
-        vec![
-            request("create"),
-            Value::Path(SESSION.into()),
-            s(APP),
-            options(vec![]),
-        ],
-    );
-    let serial = desk.send(create);
-    let reply = desk.reply(journey, serial);
-    assert_eq!(response(&reply).0, 0, "CreateSession: {reply:?}");
-
-    desk
-}
-
-/// Sends BindShortcuts and waits for its dialog; returns the call serial.
-fn bind(journey: &mut Journey, desk: &mut Desk, token: &str, shortcuts: Value) -> u32 {
-    let call = Desk::impl_call(
-        SHORTCUTS,
-        "BindShortcuts",
-        vec![
-            request(token),
-            Value::Path(SESSION.into()),
-            shortcuts,
-            s(""),
-            options(vec![]),
-        ],
-    );
-    let serial = desk.send(call);
-    desk.until(journey, "the shortcut dialog", |journey, _| {
-        journey.layer("wm-share").is_some()
-    });
-
-    serial
-}
-
-/// `(id, trigger_description)` of each shortcut in a bind answer.
-fn bound(reply: &Message) -> Vec<(String, String)> {
-    let (code, results) = response(reply);
-    assert_eq!(code, 0, "bind answer {reply:?}");
-    let Some(Value::Array(_, entries)) = results.get("shortcuts") else {
-        panic!("no shortcuts in {results:?}");
-    };
-
-    entries.iter().map(entry).collect()
-}
-
-fn entry(value: &Value) -> (String, String) {
-    let Value::Struct(fields) = value else {
-        panic!("shortcut {value:?}")
-    };
-
-    let [Value::String(id), properties] = fields.as_slice() else {
-        panic!("{fields:?}")
-    };
-
-    let trigger = match properties
-        .as_dict_sv()
-        .ok()
-        .and_then(|m| m.get("trigger_description").cloned())
-    {
-        Some(Value::String(text)) => text.clone(),
-        _ => String::new(),
-    };
-
-    (id.clone(), trigger)
-}
-
-fn signal(journey: &mut Journey, desk: &mut Desk, member: &'static str) -> Message {
-    desk.until_message(journey, &format!("the {member} signal"), |m| {
-        m.kind == Kind::Signal && m.member.as_deref() == Some(member)
-    })
-}
 
 #[test]
 fn portal_shortcut_key() {

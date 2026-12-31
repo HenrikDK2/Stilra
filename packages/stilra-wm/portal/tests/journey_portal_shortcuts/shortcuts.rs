@@ -1,24 +1,6 @@
 //! Exercise the real keymap, picker, portal and compositor together.
 use super::*;
 
-pub(super) const PAGES: Meta = Meta {
-    name: "portal_shortcut_pages",
-    risk: "Page Up/Down cannot be recorded or the app's preferred Prior/Next names fail",
-    paths: &[
-        "packages/stilra-wm/settings/src/config/combo.rs",
-        "packages/stilra-wm/portal-picker/src",
-        "packages/stilra-wm/portal-shortcuts/src",
-    ],
-    replaces: "",
-    ..KEY
-};
-
-pub(super) const MOUSE: Meta = Meta {
-    name: "portal_shortcut_mouse_chords",
-    risk: "recording a modified side or primary button loses the modifiers or clicks Allow",
-    ..PAGES
-};
-
 const CTRL: u32 = 29;
 const SIDE: u32 = 275;
 const LEFT: u32 = 272;
@@ -165,13 +147,6 @@ pub(super) fn hold_across_modifiers(journey: &mut Journey, desk: &mut Desk) {
     journey.send_key(42, false);
     journey.send_key(56, false);
 }
-
-pub(super) const DECLARED: Meta = Meta {
-    name: "portal_shortcut_declared",
-    risk: "A configured button prompts at login, uses a stale saved key or remains grabbed after revocation",
-    replaces: "",
-    ..BUTTON
-};
 
 pub(super) fn portal_shortcut_declared() {
     let opts = Options {
