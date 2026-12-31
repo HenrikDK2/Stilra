@@ -15,38 +15,38 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 /// What [`DeviceImage::new`] creates: one level and layer of `width` x `height` texels.
-pub(super) struct ImageSpec {
-    pub(super) width: u32,
-    pub(super) height: u32,
-    pub(super) format: u32,
-    pub(super) usage: u32,
+pub struct ImageSpec {
+    pub width: u32,
+    pub height: u32,
+    pub format: u32,
+    pub usage: u32,
     /// Sample alpha as one, so that XRGB content is opaque.
-    pub(super) opaque: bool,
+    pub opaque: bool,
     /// Sample between texels.
-    pub(super) linear: bool,
+    pub linear: bool,
     /// Render pass that draws into the image, if any.
-    pub(super) pass: Option<Handle>,
-    pub(super) category: Category,
+    pub pass: Option<Handle>,
+    pub category: Category,
 }
 
 /// Every handle starts null and is filled in construction order, so `Drop` releases a
 /// partially constructed value correctly.
-pub(super) struct DeviceImage {
-    pub(super) graphics: Rc<QuadPipelines>,
-    pub(super) image: Handle,
+pub struct DeviceImage {
+    pub graphics: Rc<QuadPipelines>,
+    pub image: Handle,
     memory: Handle,
-    pub(super) allocation_bytes: usize,
-    pub(super) view: Handle,
+    pub allocation_bytes: usize,
+    pub view: Handle,
     /// Null without a render pass.
-    pub(super) framebuffer: Handle,
+    pub framebuffer: Handle,
     /// Descriptor pool holding exactly `set`.
     pool: Handle,
     /// Combined image sampler set for the quad pipelines' set layout.
-    pub(super) set: Handle,
+    pub set: Handle,
 }
 
 impl DeviceImage {
-    pub(super) fn new(graphics: Rc<QuadPipelines>, spec: &ImageSpec) -> Result<Self> {
+    pub fn new(graphics: Rc<QuadPipelines>, spec: &ImageSpec) -> Result<Self> {
         let sampler = if spec.linear {
             graphics.linear_sampler
         } else {
@@ -76,7 +76,9 @@ impl DeviceImage {
             set,
             ..
         } = &mut image;
-        bind_general_view(graphics, *view, sampler, pool, set)?;
+        // SAFETY: the view was just created and the sampler lives as long as `graphics`;
+        // `image` owns both past the pool.
+        unsafe { bind_general_view(graphics, *view, sampler, pool, set) }?;
 
         Ok(image)
     }
@@ -199,7 +201,11 @@ impl Drop for DeviceImage {
 /// Creates a one-set descriptor pool in `pool` and points its `set` at `view`,
 /// sampled in `GENERAL` layout. Handles are written as they are created, so the
 /// caller frees a partial result.
-pub(super) fn bind_general_view(
+///
+/// # Safety
+///
+/// `view` and `sampler` must be live handles of `graphics`' device that outlive `pool`.
+pub unsafe fn bind_general_view(
     graphics: &QuadPipelines,
     view: Handle,
     sampler: Handle,
@@ -254,12 +260,7 @@ pub(super) fn bind_general_view(
 /// # Safety
 ///
 /// No pending command may use `set`.
-pub(super) unsafe fn point_set(
-    graphics: &QuadPipelines,
-    set: Handle,
-    view: Handle,
-    sampler: Handle,
-) {
+pub unsafe fn point_set(graphics: &QuadPipelines, set: Handle, view: Handle, sampler: Handle) {
     let image = DescriptorImageInfo {
         sampler,
         image_view: view,

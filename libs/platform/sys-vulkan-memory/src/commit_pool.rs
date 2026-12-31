@@ -6,13 +6,13 @@
 //! trims for `SPARE_NS` after its last use, then it is freed: a window that stopped
 //! committing holds no image-sized staging. It also goes away with the texture
 //! (`retain`) or `release`.
-use super::canvas::Area;
+use super::Area;
 use super::commit_stats::Ledger;
 use super::staging::Staging;
 use std::collections::HashMap;
 use stilra_sys::time::monotonic_ns;
 
-pub(super) use super::staging::{BUFFER_USAGE_TRANSFER_SRC, chunk_capacity as bucket};
+pub use super::staging::{BUFFER_USAGE_TRANSFER_SRC, chunk_capacity as bucket};
 #[cfg(test)]
 use super::staging::{LARGE_CHUNK_STEP as LARGE, MIN_CHUNK_SIZE as GRANULE};
 /// Idle buffers kept for the next commits: at most this many, holding at most
@@ -25,21 +25,21 @@ const FREE_BYTES: usize = 4 << 20;
 const SPARE_BYTES: usize = 8 << 20;
 /// How long a texture's spare waits for the next commit. A burst of commits (typing,
 /// scrolling, video) reuses it; after a pause the next commit allocates again.
-pub(super) const SPARE_NS: u64 = 3_000_000_000;
+pub const SPARE_NS: u64 = 3_000_000_000;
 /// Reusable buffers serve requests down to this fraction of their size.
-pub(super) const SPARE_FIT: usize = 4;
-pub(super) struct Pending {
-    pub(super) area: Area,
-    pub(super) staging: Staging,
+pub const SPARE_FIT: usize = 4;
+pub struct Pending {
+    pub area: Area,
+    pub staging: Staging,
 }
 
 /// Staging buffers holding commits the next frame has not uploaded yet.
 #[derive(Default)]
-pub(super) struct CommitCopies {
-    pub(super) pending: HashMap<u32, Vec<Pending>>,
-    pub(super) stats: Ledger,
+pub struct CommitCopies {
+    pub pending: HashMap<u32, Vec<Pending>>,
+    pub stats: Ledger,
     /// Recorded into the frame in flight, by texture.
-    pub(super) inflight: Vec<(u32, Staging)>,
+    pub inflight: Vec<(u32, Staging)>,
     free: Vec<Staging>,
     lists: Vec<Vec<Pending>>,
     /// Largest finished buffer of each texture and when it was last put back.
@@ -47,13 +47,13 @@ pub(super) struct CommitCopies {
 }
 
 impl CommitCopies {
-    pub(super) fn list(&mut self, id: u32) -> &mut Vec<Pending> {
+    pub fn list(&mut self, id: u32) -> &mut Vec<Pending> {
         self.pending
             .entry(id)
             .or_insert_with(|| self.lists.pop().unwrap_or_default())
     }
 
-    pub(super) fn keep_list(&mut self, list: Vec<Pending>) {
+    pub fn keep_list(&mut self, list: Vec<Pending>) {
         debug_assert!(list.is_empty());
         if self.lists.len() < FREE_BUFFERS && list.capacity() <= MAX_RECORDS {
             self.lists.push(list);
@@ -96,7 +96,7 @@ impl CommitCopies {
     }
 
     /// Keeps `staging` as texture `id`'s spare when it is the larger one and within budget.
-    pub(super) fn recycle_for(&mut self, id: u32, staging: Staging) {
+    pub fn recycle_for(&mut self, id: u32, staging: Staging) {
         if staging.len() > SPARE_BYTES {
             return;
         }
@@ -119,7 +119,7 @@ impl CommitCopies {
 
     /// Idle buffer for texture `id` that fits `size`: its spare, else the free
     /// buffer with the least waste.
-    pub(super) fn take(&mut self, id: u32, size: usize) -> Option<Staging> {
+    pub fn take(&mut self, id: u32, size: usize) -> Option<Staging> {
         let limit = bucket(size).saturating_mul(SPARE_FIT);
         if let Some((spare, used)) = self.spare.remove(&id) {
             // A spare several times the request stays where it is: small commits must
@@ -149,7 +149,7 @@ impl CommitCopies {
     }
 
     /// Drops the commits and spares of textures `keep` rejects.
-    pub(super) fn retain(&mut self, keep: impl Fn(u32) -> bool) {
+    pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
         let gone: Vec<u32> = self
             .pending
             .keys()
@@ -167,7 +167,7 @@ impl CommitCopies {
     }
 
     /// Frees texture `id`'s spare: its commits stop going through staging.
-    pub(super) fn release(&mut self, id: u32) {
+    pub fn release(&mut self, id: u32) {
         self.spare.remove(&id);
     }
 
@@ -176,12 +176,12 @@ impl CommitCopies {
     }
 
     /// Buffers no commit is waiting on.
-    pub(super) fn holds_idle(&self) -> bool {
+    pub fn holds_idle(&self) -> bool {
         self.needs_short_trim() || !self.spare.is_empty()
     }
 
     /// With only spares left, no trim can free anything before the first expiry.
-    pub(super) fn idle_deadline(&self, short: u64) -> Option<u64> {
+    pub fn idle_deadline(&self, short: u64) -> Option<u64> {
         if self.needs_short_trim() {
             return Some(short);
         }
@@ -191,7 +191,7 @@ impl CommitCopies {
 
     /// Frees idle buffers once no frame is using them, and spares unused for
     /// `SPARE_NS`. Returns how long the youngest remaining spare still has.
-    pub(super) fn trim(&mut self, now: u64) -> Option<u64> {
+    pub fn trim(&mut self, now: u64) -> Option<u64> {
         self.free.clear();
         self.lists.clear();
         if self.inflight.is_empty() {
@@ -210,7 +210,7 @@ impl CommitCopies {
     }
 
     /// The frame that recorded the in-flight copies completed.
-    pub(super) fn complete(&mut self) {
+    pub fn complete(&mut self) {
         let mut completed = std::mem::take(&mut self.inflight);
         for (id, staging) in completed.drain(..) {
             self.recycle_for(id, staging);
@@ -225,12 +225,12 @@ impl CommitCopies {
         }
     }
 
-    pub(super) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.memory().iter().sum()
     }
 
     /// Buffer capacities, split without completing copies or expiring spares.
-    pub(super) fn memory(&self) -> [usize; 4] {
+    pub fn memory(&self) -> [usize; 4] {
         [
             self.pending
                 .values()
@@ -251,11 +251,11 @@ mod tests {
 
     #[test]
     fn free_fits_reuse_the_smallest_buffer_and_preserve_oversized_spare_expiry() {
-        let Ok(device) = crate::vk::Device::open(0) else {
+        let Ok(device) = crate::Device::open(0) else {
             eprintln!("skipped: no Vulkan device");
             return;
         };
-        let graphics = Rc::new(crate::vk::QuadPipelines::new(Rc::new(device)).unwrap());
+        let graphics = Rc::new(crate::QuadPipelines::new(Rc::new(device)).unwrap());
         let mut copies = CommitCopies::default();
         for size in [8, 4, 1, 2].map(|size| size * GRANULE) {
             copies
@@ -289,11 +289,11 @@ mod tests {
 
     #[test]
     fn free_and_spare_budgets_evict_oversized_buffers() {
-        let Ok(device) = crate::vk::Device::open(0) else {
+        let Ok(device) = crate::Device::open(0) else {
             eprintln!("skipped: no Vulkan device");
             return;
         };
-        let graphics = Rc::new(crate::vk::QuadPipelines::new(Rc::new(device)).unwrap());
+        let graphics = Rc::new(crate::QuadPipelines::new(Rc::new(device)).unwrap());
         let mut copies = CommitCopies::default();
 
         // Buffers over SPARE_BYTES are dropped instead of pinned as spares.

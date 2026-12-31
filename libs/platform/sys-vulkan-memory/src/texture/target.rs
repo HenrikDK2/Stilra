@@ -14,17 +14,13 @@ use std::rc::Rc;
 
 impl Texture {
     /// A premultiplied BGRA8 texture that is also a `layer_pass` color attachment.
-    pub(in super::super) fn target(
-        graphics: Rc<QuadPipelines>,
-        width: u32,
-        height: u32,
-    ) -> Result<Self> {
+    pub fn target(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Self::target_as(graphics, (width, height), Format::AR24)
     }
 
     /// A render target of `format`: BGRA8 on `layer_pass`, or A2R10G10B10
     /// (`Format::AR30`) on the ten-bit `hdr.pass`.
-    pub(in super::super) fn target_as(
+    pub fn target_as(
         graphics: Rc<QuadPipelines>,
         (width, height): (u32, u32),
         format: Format,
@@ -39,19 +35,19 @@ impl Texture {
     }
 
     /// Whether this is a render target of `width` × `height` texels.
-    pub(in super::super) fn is_target(&self, width: u32, height: u32) -> bool {
+    pub fn is_target(&self, width: u32, height: u32) -> bool {
         !self.framebuffer().is_null() && self.dimensions == (width, height, true)
     }
 
     /// Records the barrier around a pass drawing this target: `before` orders the
     /// attachment writes after earlier uploads and reads, otherwise later reads
     /// after the writes.
-    pub(in super::super) fn attachment_barrier(
-        &self,
-        command: Handle,
-        recording: u64,
-        before: bool,
-    ) {
+    ///
+    /// # Safety
+    ///
+    /// `command` must be recording on this texture's device, outside a render pass, after
+    /// `initialize`.
+    pub unsafe fn attachment_barrier(&self, command: Handle, recording: u64, before: bool) {
         let written = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         let (src_stage, dst_stage, src_access_mask, dst_access_mask) = if before {
             (

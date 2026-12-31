@@ -7,12 +7,12 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 /// Smallest reusable staging chunk. Round growth up to reuse space across damage sizes.
-pub(super) const MIN_CHUNK_SIZE: usize = 64 * 1024;
+pub const MIN_CHUNK_SIZE: usize = 64 * 1024;
 /// Above this, chunks grow in multiples of 1 MiB instead of doubling (matches `commit_pool`).
-pub(super) const LARGE_CHUNK_STEP: usize = 1 << 20;
+pub const LARGE_CHUNK_STEP: usize = 1 << 20;
 const RETAINED_BYTES: usize = 512 * 1024;
 
-pub(super) fn chunk_capacity(size: usize) -> usize {
+pub fn chunk_capacity(size: usize) -> usize {
     if size > LARGE_CHUNK_STEP {
         size.next_multiple_of(LARGE_CHUNK_STEP)
     } else {
@@ -21,7 +21,7 @@ pub(super) fn chunk_capacity(size: usize) -> usize {
 }
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
-pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
+pub const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
 /// One persistent staging buffer and the bytes reserved in it this frame.
 struct Chunk {
@@ -32,7 +32,7 @@ struct Chunk {
 }
 
 /// Write cursor wraps only after the previous submission completes.
-pub(super) struct UploadRing {
+pub struct UploadRing {
     /// Always starts with the retained chunk.
     chunks: Vec<Chunk>,
     /// First chunk that may still have room; earlier chunks are full this frame.
@@ -40,9 +40,9 @@ pub(super) struct UploadRing {
     /// Reclaim after presentation if this frame does not reuse the chunk.
     expired: Option<usize>,
     /// Copies were recorded since the last `Canvas::flush_uploads`.
-    pub(super) unflushed: Cell<bool>,
+    pub unflushed: Cell<bool>,
     /// A pass that may sample textures was recorded this frame.
-    pub(super) sampled: Cell<bool>,
+    pub sampled: Cell<bool>,
 }
 
 fn chunk_oversized(index: usize, used: usize, chunk_len: usize, size: usize) -> bool {
@@ -52,7 +52,7 @@ fn chunk_oversized(index: usize, used: usize, chunk_len: usize, size: usize) -> 
 
 impl UploadRing {
     /// Keep a small chunk ready for the first damaged frame after idle.
-    pub(super) fn new(graphics: &Rc<QuadPipelines>) -> Result<Self> {
+    pub fn new(graphics: &Rc<QuadPipelines>) -> Result<Self> {
         let staging = Staging::new(graphics.clone(), RETAINED_BYTES, BUFFER_USAGE_TRANSFER_SRC)?;
 
         // Fault in the mapping before the first small upload.
@@ -74,16 +74,16 @@ impl UploadRing {
         })
     }
 
-    pub(super) fn capacity_bytes(&self) -> usize {
+    pub fn capacity_bytes(&self) -> usize {
         self.chunks.iter().map(|chunk| chunk.staging.len()).sum()
     }
 
-    pub(super) fn has_transient_chunks(&self) -> bool {
+    pub fn has_transient_chunks(&self) -> bool {
         self.chunks.len() > 1
     }
 
     /// Call after the upload copies complete.
-    pub(super) fn trim_completed(&mut self) {
+    pub fn trim_completed(&mut self) {
         self.expired = None;
         self.index = 0;
         self.chunks.truncate(1);
@@ -123,7 +123,7 @@ impl UploadRing {
 
     /// Keep driver unmaps out of composition. The prior frame finished before
     /// rewind and a nonzero cursor means the new frame still needs this chunk.
-    pub(super) fn release_unused(&mut self) {
+    pub fn release_unused(&mut self) {
         if let Some(index) = self.expired.take()
             && self.chunks[index].used == 0
         {
@@ -137,7 +137,7 @@ impl UploadRing {
 
     /// Reserves `size` bytes in the first chunk with room at or after the cursor,
     /// appending a new chunk when none fits. Returns the chunk and the reserved offset.
-    pub(super) fn reserve(
+    pub fn reserve(
         &mut self,
         graphics: &Rc<QuadPipelines>,
         size: usize,
@@ -180,7 +180,7 @@ const HOST_VISIBLE_COHERENT: u32 = 0x2 | 0x4;
 const HOST_CACHED: u32 = 0x8;
 
 /// Persistently mapped host-coherent buffer for image uploads and readback.
-pub(super) struct Staging {
+pub struct Staging {
     graphics: Rc<QuadPipelines>,
     pub buffer: Handle,
     memory: Handle,
@@ -270,6 +270,11 @@ impl Staging {
         self.address = ptr.cast();
 
         Ok(())
+    }
+
+    /// Whether the buffer holds no bytes.
+    pub fn is_empty(&self) -> bool {
+        self.size == 0
     }
 
     /// Buffer size in bytes.

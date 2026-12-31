@@ -79,6 +79,7 @@ libs/
     sys-vulkan-ffi/  raw Vulkan layouts, loader, instance, result codes
     sys-vulkan-device/ device selection, queue, formats, timestamps, allocation ledger
     sys-vulkan-import/ dma-buf copies and sampled imports with implicit fences, test buffer producer
+    sys-vulkan-memory/ staging buffers and their reuse, device images, textures, copy regions
     sys-vulkan-pipelines/ pipelines and their cache, command submission, simulation counters
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
                      api/ defines shared graphics types and device contracts

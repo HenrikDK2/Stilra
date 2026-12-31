@@ -262,7 +262,8 @@ impl Uploads<'_> {
 
         let graphics = canvas.graphics.clone();
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
-        texture.initialize(canvas.slot.command, canvas.recording);
+        // SAFETY: the slot's command buffer is recording and no render pass is open.
+        unsafe { texture.initialize(canvas.slot.command, canvas.recording) };
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -365,5 +366,13 @@ impl<'a> Uploads<'a> {
     pub fn paint(self) -> Result<Paint<'a>> {
         self.canvas.sdr = None;
         self.canvas.begin_pass()
+    }
+}
+
+impl Uploads<'_> {
+    /// Staged bytes, frame-staging pool hit/miss and pinned bytes of this frame's
+    /// composition-time writes to texture `id`, since the last call.
+    pub fn write_stats_take(&mut self, id: u32) -> super::CommitStats {
+        self.canvas.commits.stats.take_frame(id)
     }
 }

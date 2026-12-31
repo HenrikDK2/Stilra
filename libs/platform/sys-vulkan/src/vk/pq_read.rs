@@ -78,7 +78,8 @@ impl Uploads<'_> {
             let target = Texture::target_as(graphics.clone(), (width, height), Format::AR30)?;
             let bytes = width as usize * height as usize * BYTES_PER_CODE;
             let staging = Staging::readback(graphics, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
-            target.initialize(canvas.slot.command, canvas.recording);
+            // SAFETY: the slot's command buffer is recording and no render pass is open.
+            unsafe { target.initialize(canvas.slot.command, canvas.recording) };
             let read = Read {
                 target,
                 staging,

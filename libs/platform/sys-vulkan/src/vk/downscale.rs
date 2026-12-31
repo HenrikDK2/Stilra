@@ -132,7 +132,8 @@ impl Uploads<'_> {
                     false,
                 )?;
                 source.set_window(window, spec.buffer);
-                source.initialize(canvas.slot.command, canvas.recording);
+                // SAFETY: the slot's command buffer is recording and no render pass is open.
+                unsafe { source.initialize(canvas.slot.command, canvas.recording) };
                 Rc::new(source)
             }
         };
@@ -157,7 +158,8 @@ impl Uploads<'_> {
                 let graphics = canvas.graphics.clone();
                 let target = Texture::target(graphics, width, height)?;
                 target.set_downscaled(spec.buffer);
-                target.initialize(canvas.slot.command, canvas.recording);
+                // SAFETY: the slot's command buffer is recording and no render pass is open.
+                unsafe { target.initialize(canvas.slot.command, canvas.recording) };
                 canvas.created.push(id);
                 Rc::new(target)
             }
@@ -208,7 +210,8 @@ fn draw(
         ],
     };
 
-    target.attachment_barrier(command, recording, true);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { target.attachment_barrier(command, recording, true) };
     begin(
         canvas,
         graphics.layer_pass,
@@ -238,7 +241,8 @@ fn draw(
     let drawn = unsafe { paint.draw_clips(area(spec.physical), scissors.iter().copied()) };
     // SAFETY: `begin` began exactly one inline subpass.
     unsafe { (functions.end_pass)(command) };
-    target.attachment_barrier(command, recording, false);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { target.attachment_barrier(command, recording, false) };
     drawn.map_err(|_| Error::other("invalid downscale scissor"))
 }
 

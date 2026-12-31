@@ -11,6 +11,7 @@ workspace = true
 stilra-sys-vulkan-api.workspace = true
 stilra-sys-vulkan-device.workspace = true
 stilra-sys-vulkan-import.workspace = true
+stilra-sys-vulkan-memory.workspace = true
 stilra-sys-vulkan-pipelines.workspace = true
 stilra-sys-vulkan-ffi.workspace = true
 stilra-sys = { workspace = true }
@@ -30,12 +31,4 @@ name = "vk_hdr_scene"
 
 
 [dev-dependencies]
-stilra-microbench.workspace = true
 stilra-sys-vulkan-pipelines = { workspace = true, features = ["test-hooks"] }
-
-[[test]]
-name = "hot_path_alloc"
-
-[[bench]]
-name = "hot_paths"
-harness = false

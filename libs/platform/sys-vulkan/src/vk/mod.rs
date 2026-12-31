@@ -7,8 +7,6 @@ pub use stilra_sys_vulkan_device::alloc_tag::{
     SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
     reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
-#[doc(hidden)]
-pub mod bench_api;
 mod blur;
 mod blur_kernel;
 mod blur_passes;
@@ -17,10 +15,7 @@ mod capture_patch;
 mod commit_copy;
 pub use commit_copy::TextureReadTiming;
 mod commit_detach;
-mod commit_pool;
 pub use commit_detach::{DetachedRows, RowsTarget};
-mod commit_stats;
-mod device_image;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};
 mod dmabuf_texture;
@@ -41,14 +36,11 @@ pub use display_codes::Shown;
 mod output_encode;
 mod output_stage;
 pub use output_stage::Light;
-mod staging;
-mod texture;
-pub use texture::MAX_TEXTURE_EDGE;
+pub use stilra_sys_vulkan_memory::texture::MAX_TEXTURE_EDGE;
 mod upload;
-mod upload_region;
 pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
-pub use commit_stats::CommitStats;
+pub use stilra_sys_vulkan_memory::commit_stats::CommitStats;
 pub use upload::Uploads;
 mod display_overlay;
 pub use stilra_sys_vulkan_device::{Device, Format, Modifier};
@@ -57,6 +49,9 @@ pub use stilra_sys_vulkan_ffi::global_priority::Outcome as GlobalPriority;
 pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
 use stilra_sys_vulkan_ffi::{constants, ffi};
 pub use stilra_sys_vulkan_import::external;
+use stilra_sys_vulkan_memory::{
+    commit_pool, commit_stats, device_image, staging, texture, upload_region,
+};
 pub use stilra_sys_vulkan_pipelines::sim_counters;
 use stilra_sys_vulkan_pipelines::{hdr_pipelines, hdr_scene_pipelines, pipeline_timing};
 use stilra_sys_vulkan_pipelines::{pipelines, submission, ycbcr};

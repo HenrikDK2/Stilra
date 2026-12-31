@@ -109,7 +109,10 @@ impl OutputStage {
             let (mut pool, mut set) = (null_mut(), null_mut());
             let sampler = self.graphics.sampler;
             if let Err(error) =
-                bind_general_view(&self.graphics, view, sampler, &mut pool, &mut set)
+                // SAFETY: the target view and the pipelines' sampler outlive the pool.
+                unsafe {
+                    bind_general_view(&self.graphics, view, sampler, &mut pool, &mut set)
+                }
             {
                 if !pool.is_null() {
                     // SAFETY: `pool` was created for this device and failed before use.

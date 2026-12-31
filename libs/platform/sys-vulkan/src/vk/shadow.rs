@@ -65,7 +65,8 @@ impl Uploads<'_> {
         canvas.remove_texture(id);
 
         let texture = Texture::target(canvas.graphics.clone(), width, height)?;
-        texture.initialize(canvas.slot.command, canvas.recording);
+        // SAFETY: the slot's command buffer is recording and no render pass is open.
+        unsafe { texture.initialize(canvas.slot.command, canvas.recording) };
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -175,7 +176,8 @@ pub(super) fn draw(
     let command = canvas.slot.command;
     let extent = Extent2D { width, height };
 
-    texture.attachment_barrier(command, recording, true);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { texture.attachment_barrier(command, recording, true) };
     begin(
         canvas,
         pass,
@@ -209,6 +211,7 @@ pub(super) fn draw(
         (functions.end_pass)(command);
     }
 
-    texture.attachment_barrier(command, recording, false);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { texture.attachment_barrier(command, recording, false) };
     drawn
 }

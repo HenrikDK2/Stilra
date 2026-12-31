@@ -1,16 +1,12 @@
 //! Shared buffer/image copy descriptors and bounds checks for texture uploads.
-use super::canvas::Area;
+use super::Area;
 use super::ffi::{BufferImageCopy, Extent3D, ImageSubresourceLayers, Offset3D};
 
 /// `VK_IMAGE_ASPECT_COLOR_BIT`.
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
 /// Describes `rect` at `buffer_offset`, with row length in pixels (zero for packed rows).
-pub(super) fn region_copy(
-    buffer_offset: u64,
-    buffer_row_length: u32,
-    rect: Area,
-) -> BufferImageCopy {
+pub fn region_copy(buffer_offset: u64, buffer_row_length: u32, rect: Area) -> BufferImageCopy {
     BufferImageCopy {
         buffer_offset,
         buffer_row_length,
@@ -35,7 +31,7 @@ pub(super) fn region_copy(
 
 /// Validates a four-byte imported source and builds its copy. Only the copied
 /// region must fit in `len`; the source need not hold the whole texture.
-pub(super) fn imported_copy_region(
+pub fn imported_copy_region(
     rect: Area,
     (width, height): (u32, u32),
     len: u64,
@@ -83,7 +79,7 @@ pub(super) fn imported_copy_region(
 /// Checks that `rect` is nonempty and inside a `width` x `height` texture, and that
 /// `pixels`, with rows `stride` bytes apart, holds the whole texture. The last
 /// row may end at its last pixel.
-pub(super) fn upload_region_valid(
+pub fn upload_region_valid(
     rect: Area,
     (width, height): (u32, u32),
     pixels: &[u8],

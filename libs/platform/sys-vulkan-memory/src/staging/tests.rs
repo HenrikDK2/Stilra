@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn flowing_frames_release_only_unused_upload_chunks() {
-    let Ok(device) = crate::vk::Device::open(0) else {
+    let Ok(device) = crate::Device::open(0) else {
         eprintln!("skipped: no Vulkan device");
         return;
     };
@@ -54,7 +54,7 @@ fn flowing_frames_release_only_unused_upload_chunks() {
 
 #[test]
 fn small_overflow_does_not_keep_oversized_chunk_alive() {
-    let Ok(device) = crate::vk::Device::open(0) else {
+    let Ok(device) = crate::Device::open(0) else {
         eprintln!("skipped: no Vulkan device");
         return;
     };

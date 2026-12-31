@@ -4,13 +4,13 @@
 //! clips each copy to the window, shifts it to texture space and records the
 //! logical rectangle written, so a later pass knows which texels are valid.
 
-use super::super::canvas::Area;
+use super::super::Area;
 use super::super::ffi::BufferImageCopy;
 use super::Texture;
 use std::cell::RefCell;
 
 /// The part of a `full`-sized logical image a texture holds.
-pub(in crate::vk) struct Window {
+pub struct Window {
     pub area: Area,
     pub full: (u32, u32),
     /// Logical rectangles uploads wrote this recording.
@@ -19,7 +19,7 @@ pub(in crate::vk) struct Window {
 
 impl Texture {
     /// Makes this texture hold `area` of a `full`-sized logical image.
-    pub(in crate::vk) fn set_window(&mut self, area: Area, full: (u32, u32)) {
+    pub fn set_window(&mut self, area: Area, full: (u32, u32)) {
         self.window = Some(Window {
             area,
             full,
@@ -28,7 +28,7 @@ impl Texture {
     }
 
     /// Takes the logical rectangles written since `set_window`.
-    pub(in crate::vk) fn take_written(&self) -> Vec<Area> {
+    pub fn take_written(&self) -> Vec<Area> {
         self.window
             .as_ref()
             .map(|window| window.written.take())
@@ -36,29 +36,29 @@ impl Texture {
     }
 
     /// Marks this render target as the downscale of a `buffer`-size image.
-    pub(in crate::vk) fn set_downscaled(&self, buffer: (u32, u32)) {
+    pub fn set_downscaled(&self, buffer: (u32, u32)) {
         self.downscaled.set(Some(buffer));
     }
 
     /// The buffer size this downscale target resamples, if it is one.
-    pub(in crate::vk) fn downscaled(&self) -> Option<(u32, u32)> {
+    pub fn downscaled(&self) -> Option<(u32, u32)> {
         self.downscaled.get()
     }
 
     /// Whether this texture holds only part of a logical image.
-    pub(in crate::vk) fn windowed(&self) -> bool {
+    pub fn windowed(&self) -> bool {
         self.window.is_some()
     }
 
     /// Texture-space origin of logical coordinates: the window's corner.
-    pub(in crate::vk) fn window_origin(&self) -> (i32, i32) {
+    pub fn window_origin(&self) -> (i32, i32) {
         self.window
             .as_ref()
             .map_or((0, 0), |window| (window.area.x, window.area.y))
     }
 
     /// Size uploads are validated against: the logical image for a window.
-    pub(in crate::vk) fn logical_size(&self) -> (u32, u32) {
+    pub fn logical_size(&self) -> (u32, u32) {
         self.window
             .as_ref()
             .map_or((self.dimensions.0, self.dimensions.1), |window| window.full)
@@ -66,7 +66,7 @@ impl Texture {
 
     /// Newer uploads fill the gaps between surviving parts. Record the original
     /// coverage for bilinear taps that straddle a cut, even if no part survives.
-    pub(in crate::vk) fn place_commit_parts(
+    pub fn place_commit_parts(
         &self,
         whole: BufferImageCopy,
         parts: &[BufferImageCopy],
@@ -82,7 +82,7 @@ impl Texture {
     }
 
     /// Maps a logical copy into this texture, or None when it misses the window.
-    pub(in crate::vk) fn place(&self, copy: BufferImageCopy) -> Option<BufferImageCopy> {
+    pub fn place(&self, copy: BufferImageCopy) -> Option<BufferImageCopy> {
         let Some(window) = &self.window else {
             return Some(copy);
         };
@@ -95,7 +95,7 @@ impl Texture {
 /// Clips `copy` to `window` and rebases it there; also returns the logical
 /// rectangle written. Source rows keep their length, so the clipped part reads
 /// the same bytes it would have read in a full-size texture.
-pub(in crate::vk) fn place(
+pub fn place(
     window: Area,
     mut copy: BufferImageCopy,
     pixel_bytes: u64,

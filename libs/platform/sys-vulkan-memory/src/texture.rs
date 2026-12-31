@@ -12,8 +12,9 @@ use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::null;
 use std::rc::Rc;
-pub(super) use stilra_sys_vulkan_ffi::ffi::color_range;
+pub use stilra_sys_vulkan_ffi::ffi::color_range;
 
+mod commit;
 mod target;
 mod window;
 
@@ -25,7 +26,7 @@ pub use stilra_sys_vulkan_api::vk::MAX_TEXTURE_EDGE;
 ///
 /// The image stays in `GENERAL` layout after its initial barrier, so uploads
 /// and shader reads only need access barriers.
-pub(super) struct Texture {
+pub struct Texture {
     storage: DeviceImage,
     /// The canvas recording that last obtained an image or descriptor handle.
     last_recording: Cell<u64>,
@@ -101,27 +102,27 @@ impl Texture {
     }
 
     /// Framebuffer of a render target (`Texture::target`); null otherwise.
-    pub(super) fn framebuffer(&self) -> Handle {
+    pub fn framebuffer(&self) -> Handle {
         self.storage.framebuffer
     }
 
     /// Bytes of device memory behind the image.
-    pub(super) fn allocation_bytes(&self) -> usize {
+    pub fn allocation_bytes(&self) -> usize {
         self.storage.allocation_bytes
     }
 
-    pub(super) fn recorded(&self, recording: u64) -> bool {
+    pub fn recorded(&self, recording: u64) -> bool {
         self.last_recording.get() == recording
     }
 
     /// Image handle for a command recorded by the owning canvas.
-    pub(super) fn image(&self, recording: u64) -> Handle {
+    pub fn image(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.image
     }
 
     /// Descriptor set for a command recorded by the owning canvas.
-    pub(super) fn set(&self, recording: u64) -> Handle {
+    pub fn set(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.set
     }
@@ -129,7 +130,11 @@ impl Texture {
     /// Records the barrier moving the fresh image from `UNDEFINED` to
     /// `GENERAL` before its first upload. Later uploads need no per-texture
     /// barrier (see `Canvas::flush_uploads`).
-    pub fn initialize(&self, command: Handle, recording: u64) {
+    ///
+    /// # Safety
+    ///
+    /// `command` must be recording on this texture's device, outside a render pass.
+    pub unsafe fn initialize(&self, command: Handle, recording: u64) {
         let barrier = ImageMemoryBarrier {
             src_access_mask: 0,
             dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT,
@@ -163,7 +168,7 @@ impl Texture {
 /// `command` must be a command buffer of `graphics`' device in the recording
 /// state, outside a render pass, and `barrier.image` must be in
 /// `barrier.old_layout` when the barrier executes.
-pub(super) unsafe fn record_image_barrier(
+pub unsafe fn record_image_barrier(
     graphics: &QuadPipelines,
     command: Handle,
     barrier: &ImageMemoryBarrier,
@@ -187,7 +192,7 @@ pub(super) unsafe fn record_image_barrier(
 /// `command` must be a command buffer of `graphics`' device in the recording
 /// state, outside a render pass, and `barrier.image` must be in
 /// `barrier.old_layout` when the barrier executes.
-pub(super) unsafe fn record_image_barrier_stages(
+pub unsafe fn record_image_barrier_stages(
     graphics: &QuadPipelines,
     command: Handle,
     src_stage: u32,
