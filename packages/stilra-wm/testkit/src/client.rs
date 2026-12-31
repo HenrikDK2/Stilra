@@ -41,7 +41,7 @@ pub struct WindowId(pub usize);
 
 #[derive(Default)]
 pub struct Handlers {
-    pub input: Vec<(u32, bool)>,
+    input: Vec<(u32, bool)>,
     #[cfg(feature = "unit-tests")]
     pub axes: Vec<wayland_client::protocol::wl_pointer::Event>,
     pub compositor: Option<WlCompositor>,
@@ -52,8 +52,8 @@ pub struct Handlers {
     pub viewporter: Option<globals::Viewporter>,
     #[cfg(feature = "unit-tests")]
     pub layer_shell: Option<globals::Shell>,
-    pub wm_base: Option<xdg_wm_base::XdgWmBase>,
-    pub synced: u32,
+    wm_base: Option<xdg_wm_base::XdgWmBase>,
+    synced: u32,
     pub windows: Vec<Window>,
     pub clipboard: crate::clipboard::Clipboard,
 }

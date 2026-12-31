@@ -35,7 +35,7 @@ fn client() -> (UnixStream, Connection, EventQueue<Probe>) {
     (server, connection, queue)
 }
 
-#[test]
+#[stilra_unit::test]
 fn an_empty_read_leaves_requests_for_the_caller_to_flush() {
     let (mut server, connection, mut queue) = client();
     let mut probe = Probe::default();
@@ -48,7 +48,7 @@ fn an_empty_read_leaves_requests_for_the_caller_to_flush() {
     assert_eq!(error.kind(), ErrorKind::WouldBlock);
 }
 
-#[test]
+#[stilra_unit::test]
 fn available_and_already_queued_events_are_dispatched() {
     let (server, connection, mut queue) = client();
     let mut display = Display::<()>::new().unwrap();
@@ -73,7 +73,7 @@ fn available_and_already_queued_events_are_dispatched() {
     }
 }
 
-#[test]
+#[stilra_unit::test]
 fn a_closed_transport_is_reported_as_an_error() {
     let (server, _connection, mut queue) = client();
     server.shutdown(Shutdown::Both).unwrap();

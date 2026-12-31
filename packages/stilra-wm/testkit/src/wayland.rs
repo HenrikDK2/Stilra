@@ -19,6 +19,3 @@ pub fn dispatch_available<State>(
 
     queue.dispatch_pending(state).map(|_| ())
 }
-
-#[cfg(test)]
-mod tests;
