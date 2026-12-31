@@ -50,6 +50,7 @@ pub fn component_record(trace: &Value, file: &str, event: &Value) -> Option<Valu
     if !pid.is_int() || !started.is_int() || !py_eq(&event["pid"], pid) {
         return None;
     }
+
     let mut args = event["args"].clone();
     args.set("component", component);
     args.set("trace_lane", event["tid"].clone());

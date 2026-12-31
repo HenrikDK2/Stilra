@@ -116,6 +116,7 @@ fn row(region: &str, category: &str, counters: &[Counter]) -> Value {
     } else {
         None
     };
+
     let raw: Vec<Value> = matching
         .iter()
         .map(|counter| obj! { "key" => &counter.key, "value" => &counter.raw })
@@ -150,6 +151,7 @@ pub fn pci_device(text: &str) -> bool {
     if bytes.len() != 12 || bytes[4] != b':' || bytes[7] != b':' || bytes[10] != b'.' {
         return false;
     }
+
     let parts: Vec<&str> = text.split([':', '.']).collect();
     parts.len() == 4
         && parts.iter().zip([4, 2, 2, 1]).all(|(part, width)| {

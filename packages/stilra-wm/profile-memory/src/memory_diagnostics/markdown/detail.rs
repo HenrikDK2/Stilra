@@ -86,6 +86,7 @@ pub(super) fn snapshot(data: &Value, lines: &mut Vec<String>) {
         lines.push(format!("Unavailable: {}.", label(&data["reason"])));
         return;
     }
+
     lines.push(format!("Pairing: {}. Sections are observed at different times during the dump; the pre-copy to late difference is not a transient peak.", label(&data["identity_status"])));
     lines.extend([
         "".into(),

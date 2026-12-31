@@ -244,6 +244,7 @@ fn decay_converges_to_the_floor_and_respects_it() {
         frames += 1;
         assert!(frames < 200);
     }
+
     for _ in 0..10 {
         lead.push(430_000, PERIOD_120);
         assert_eq!(lead.get(PERIOD_120), floor());
