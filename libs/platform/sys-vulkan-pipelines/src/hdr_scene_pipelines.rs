@@ -14,7 +14,7 @@ use std::ptr::{null, null_mut};
 
 /// One slot per fixed shader, render pass, layout and blend mode of the unified HDR path.
 #[derive(Clone, Copy)]
-pub(super) enum HdrScenePipeline {
+pub enum HdrScenePipeline {
     Fill,
     FillOpaque,
     Blit,
@@ -31,7 +31,7 @@ pub(super) enum HdrScenePipeline {
 
 /// Slot index on `YcbcrPipelines::hdr` for Y'CbCr dma-buf textures in `hdr_scene_pass`.
 #[derive(Clone, Copy)]
-pub(super) enum YcbcrHdrKind {
+pub enum YcbcrHdrKind {
     Blit = 0,
     Rounded = 1,
     Color = 2,
@@ -39,7 +39,7 @@ pub(super) enum YcbcrHdrKind {
 }
 
 /// Lazy handles owned by `QuadPipelines` for the unified 10-bpc Gamma 2.2 HDR scene.
-pub(super) struct HdrScenePipelines {
+pub struct HdrScenePipelines {
     pass: Cell<Handle>,
     pipelines: [Cell<Handle>; 12],
 }
@@ -57,7 +57,7 @@ impl HdrScenePipelines {
     /// # Safety
     ///
     /// No pending command may use the handles, and `device` created them.
-    pub(super) unsafe fn destroy(&self, device: Handle, functions: &GraphicsFns) {
+    pub unsafe fn destroy(&self, device: Handle, functions: &GraphicsFns) {
         // SAFETY: upheld by the caller. Unused slots contain null handles.
         unsafe {
             for pipeline in &self.pipelines {
@@ -72,7 +72,7 @@ impl HdrScenePipelines {
 impl QuadPipelines {
     /// Returns the single-subpass `GENERAL` render pass for `A2B10G10R10_UNORM`,
     /// creating it lazily on the first HDR scene frame.
-    pub(super) fn hdr_scene_pass(&self) -> Result<Handle> {
+    pub fn hdr_scene_pass(&self) -> Result<Handle> {
         let existing = self.hdr_scene.pass.get();
         if !existing.is_null() {
             return Ok(existing);
@@ -84,7 +84,7 @@ impl QuadPipelines {
     }
 
     /// Returns the requested unified HDR pipeline, compiling it lazily on first use.
-    pub(super) fn hdr_scene_pipeline(&self, kind: HdrScenePipeline) -> Result<Handle> {
+    pub fn hdr_scene_pipeline(&self, kind: HdrScenePipeline) -> Result<Handle> {
         use HdrScenePipeline::*;
 
         let slot = &self.hdr_scene.pipelines[kind as usize];
@@ -125,11 +125,7 @@ impl QuadPipelines {
     }
 
     /// Lazily builds a `hdr_scene_pass` pipeline using `ycbcr`'s immutable-sampler layout.
-    pub(super) fn ycbcr_hdr_pipeline(
-        &self,
-        ycbcr: &YcbcrPipelines,
-        kind: YcbcrHdrKind,
-    ) -> Result<Handle> {
+    pub fn ycbcr_hdr_pipeline(&self, ycbcr: &YcbcrPipelines, kind: YcbcrHdrKind) -> Result<Handle> {
         let slot = &ycbcr.hdr[kind as usize];
         let existing = slot.get();
         if !existing.is_null() {

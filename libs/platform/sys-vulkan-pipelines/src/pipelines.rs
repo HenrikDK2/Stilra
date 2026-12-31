@@ -14,79 +14,79 @@ use std::rc::Rc;
 
 /// `VK_FORMAT_R16G16B16A16_SFLOAT` from vulkan_core.h; mandatory for
 /// sampling, color attachments and blending.
-pub(super) const VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
+pub const VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
 
 /// Index of the blur pipeline in `QuadPipelines::pipelines`.
-pub(super) const BLUR_PIPELINE: usize = 3;
+pub const BLUR_PIPELINE: usize = 3;
 
 /// `VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE` from vulkan_core.h.
 const VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: u32 = 2;
 
 /// `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER` from vulkan_core.h.
-pub(super) const VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
+pub const VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: u32 = 1;
 
 /// `VK_IMAGE_VIEW_TYPE_2D` from vulkan_core.h.
-pub(super) const VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
+pub const VK_IMAGE_VIEW_TYPE_2D: u32 = 1;
 
 /// `VK_SHADER_STAGE_FRAGMENT_BIT` from vulkan_core.h.
-pub(super) const VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
+pub const VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 0x10;
 
 /// `VK_PIPELINE_BIND_POINT_GRAPHICS` from vulkan_core.h.
-pub(super) const VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
+pub const VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
 
 /// Index of the solid color pipeline in `QuadPipelines::pipelines`.
-pub(super) const FILL_PIPELINE: usize = 0;
+pub const FILL_PIPELINE: usize = 0;
 
 /// FILL and BLIT also have a variant without blending in `QuadPipelines::opaque`,
 /// for draws whose every written pixel has alpha one.
-pub(super) const OPAQUE_PIPELINES: usize = 2;
+pub const OPAQUE_PIPELINES: usize = 2;
 
 /// Vertices of one quad, drawn as a triangle strip by the `QUAD` vertex shader.
-pub(super) const QUAD_VERTEX_COUNT: u32 = 4;
+pub const QUAD_VERTEX_COUNT: u32 = 4;
 
 /// Graphics state shared by BGRA8 output targets on one device.
 ///
 /// Every handle starts null and is filled in construction order, so `Drop`
 /// releases a partially constructed value correctly.
 pub struct QuadPipelines {
-    pub(super) device: Rc<Device>,
-    pub(super) functions: GraphicsFns,
+    pub device: Rc<Device>,
+    pub functions: GraphicsFns,
     /// Whether `sim_counters` command hooks, submit timing and SHM import accounting are active.
-    pub(super) instrumented: bool,
+    pub instrumented: bool,
     /// Single-subpass render pass that keeps the color attachment in
     /// `COLOR_ATTACHMENT_OPTIMAL` and loads its previous contents.
-    pub(super) pass: Handle,
+    pub pass: Handle,
     /// One fragment-stage combined image sampler at binding 0.
-    pub(super) set_layout: Handle,
+    pub set_layout: Handle,
     /// Clamp-to-edge samplers for nearest and linear sampling.
-    pub(super) sampler: Handle,
-    pub(super) linear_sampler: Handle,
+    pub sampler: Handle,
+    pub linear_sampler: Handle,
     /// Pipeline layout: `set_layout` plus one fragment push range sized for
     /// `shaders::Color`, the largest push payload (128 bytes, the guaranteed limit).
-    pub(super) layout: Handle,
+    pub layout: Handle,
     /// FILL, BLIT, ROUNDED and BLUR pipelines, in that order.
-    pub(super) pipelines: [Handle; 4],
+    pub pipelines: [Handle; 4],
     /// FILL and BLIT without blending, for draws known to write alpha one.
-    pub(super) opaque: [Handle; OPAQUE_PIPELINES],
+    pub opaque: [Handle; OPAQUE_PIPELINES],
     /// Opaque unit-opacity, unit-gain, uncropped BLIT.
-    pub(super) simple_blit: Handle,
+    pub simple_blit: Handle,
     /// Like `pass`, but the attachment stays in `GENERAL` so effect layers
     /// can be sampled after it. Compatible with every pipeline above.
-    pub(super) layer_pass: Handle,
+    pub layer_pass: Handle,
     /// Single-subpass `GENERAL` render pass for RGBA16F blur intermediates.
-    pub(super) float_pass: Handle,
+    pub float_pass: Handle,
     /// BLUR pipeline for `float_pass`.
-    pub(super) float_blur: Handle,
+    pub float_blur: Handle,
     /// Render pass and pipelines of the HDR output stage.
-    pub(super) hdr: HdrPipelines,
+    pub hdr: HdrPipelines,
     /// Lazy render pass and pipelines of the unified 10-bpc Gamma 2.2 HDR scene.
-    pub(super) hdr_scene: HdrScenePipelines,
+    pub hdr_scene: HdrScenePipelines,
     /// Persistent pipeline cache (`pipeline_cache.rs`); null when off.
-    pub(super) cache: Handle,
+    pub cache: Handle,
     /// Byte size of the cache when last loaded or saved.
-    pub(super) cache_size: usize,
+    pub cache_size: usize,
     /// Next effect pipeline `prebuild_step` builds.
-    pub(super) prebuilt: std::cell::Cell<usize>,
+    pub prebuilt: std::cell::Cell<usize>,
 }
 
 impl QuadPipelines {
@@ -146,7 +146,7 @@ impl QuadPipelines {
 
     /// Creates a single-subpass render pass that loads and stores one color
     /// attachment of `format`, kept in `layout` throughout.
-    pub(super) fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
+    pub fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
         let attachment = AttachmentDescription {
             format,
             samples: VK_SAMPLE_COUNT_1_BIT,
@@ -221,11 +221,11 @@ impl QuadPipelines {
 
     /// Creates a pipeline layout of `set_layout` plus one fragment push range
     /// sized for the largest push payload.
-    pub(super) fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
+    pub fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
         self.pipeline_layout_sets(&[set_layout])
     }
 
-    pub(super) fn pipeline_layout_sets(&self, sets: &[Handle]) -> Result<Handle> {
+    pub fn pipeline_layout_sets(&self, sets: &[Handle]) -> Result<Handle> {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
@@ -277,7 +277,7 @@ impl QuadPipelines {
         Ok(handle)
     }
 
-    pub(super) fn module(&self, words: &'static [u32]) -> Result<Handle> {
+    pub fn module(&self, words: &'static [u32]) -> Result<Handle> {
         let info = ShaderModuleCreateInfo {
             code_size: size_of_val(words),
             p_code: words.as_ptr(),
@@ -332,7 +332,7 @@ impl QuadPipelines {
     }
 
     /// Creates a blending pipeline for the BGRA8 render pass.
-    pub(super) fn pipeline_with(
+    pub fn pipeline_with(
         &self,
         vertex: Handle,
         fragment: Handle,

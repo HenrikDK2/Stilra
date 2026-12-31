@@ -95,7 +95,7 @@ impl Paint<'_> {
             }
         };
 
-        let mut push = quad.color.seen_from(self.origin);
+        let mut push = super::super::shadow::seen_from(*quad.color, self.origin);
         // Use PQ transfer code so color.glsl gamut-clips against peak_comp (p.dst.y)
         // rather than min(p.dst.x, p.dst.y).
         push.dst[1] = params.peak_comp;

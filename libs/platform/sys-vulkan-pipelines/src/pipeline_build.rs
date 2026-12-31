@@ -63,7 +63,7 @@ fn stages(vertex: Handle, fragment: Handle) -> [PipelineShaderStageCreateInfo; 2
 }
 
 impl QuadPipelines {
-    pub(super) fn create_simple_blit(&mut self, vertex: Handle) -> Result<()> {
+    pub fn create_simple_blit(&mut self, vertex: Handle) -> Result<()> {
         let fragment = self.module(crate::shaders::BLIT)?;
         let data = 1u32;
         let entry = SpecializationEntry {
@@ -90,7 +90,7 @@ impl QuadPipelines {
 
     /// Creates one quad pipeline: no vertex input, dynamic viewport and scissor,
     /// and premultiplied-alpha blending when `blend`, else plain writes.
-    pub(super) fn build_pipeline(
+    pub fn build_pipeline(
         &self,
         vertex: Handle,
         fragment: Handle,

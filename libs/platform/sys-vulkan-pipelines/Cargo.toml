@@ -1,0 +1,28 @@
+[package]
+name = "stilra-sys-vulkan-pipelines"
+version.workspace = true
+edition.workspace = true
+
+[features]
+# Command recording fixtures and failure injection for dependents' unit tests.
+test-hooks = []
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys-vulkan-api.workspace = true
+stilra-sys-vulkan-ffi.workspace = true
+stilra-sys-vulkan-device.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-proc.workspace = true
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[[test]]
+name = "hot_path_alloc"
+
+[[bench]]
+name = "hot_paths"
+harness = false

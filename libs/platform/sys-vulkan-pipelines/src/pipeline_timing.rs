@@ -32,14 +32,7 @@ pub fn profile_pipelines<T>(
     run()
 }
 
-impl super::Canvas {
-    /// Create and discard independent graphics pipelines for a cold setup measurement.
-    pub fn measure_pipeline_setup(&self) -> std::io::Result<()> {
-        super::QuadPipelines::new(self.graphics.device.clone()).map(drop)
-    }
-}
-
-pub(super) struct Measure {
+pub struct Measure {
     observer: Observer,
     start_ns: u64,
 }

@@ -39,7 +39,7 @@ pub use stilra_sys_vulkan_api::vk::{ChromaSite, Ycbcr, YcbcrModel};
 ///
 /// Every handle starts null and is filled in construction order, so `Drop`
 /// releases a partially constructed value correctly.
-pub(super) struct YcbcrPipelines {
+pub struct YcbcrPipelines {
     graphics: Rc<QuadPipelines>,
     pub conversion: Handle,
     sampler: Handle,
@@ -51,7 +51,7 @@ pub(super) struct YcbcrPipelines {
     pub blit: Handle,
     pub rounded: Handle,
     /// Lazy BLIT_HDR, ROUNDED_HDR, COLOR_HDR, COLOR_HDR opaque pipelines for hdr_scene_pass.
-    pub(super) hdr: [std::cell::Cell<Handle>; 4],
+    pub hdr: [std::cell::Cell<Handle>; 4],
     pub bottom: Option<[f32; 2]>,
 }
 

@@ -1,6 +1,6 @@
 use super::{Canvas, Paint, Uploads};
+pub(super) use stilra_sys_vulkan_device::timestamps::SubmitDiagnostics;
 pub use stilra_sys_vulkan_device::timestamps::{GpuSubmitTiming, GpuTiming};
-pub(super) use stilra_sys_vulkan_device::timestamps::{Queries, SubmitDiagnostics};
 
 impl Canvas {
     /// Time fence readiness, CPU submission and fence export for the next frame.

@@ -299,68 +299,6 @@ impl OutputTarget {
     }
 }
 
-impl QuadPipelines {
-    /// Allocates memory of the first type allowed by `requirements` whose
-    /// property flags include all of `flags`. `chain` is the `p_next` chain.
-    pub(super) fn allocate_memory(
-        &self,
-        requirements: MemoryRequirements,
-        flags: u32,
-        chain: *const std::ffi::c_void,
-        category: super::Category,
-    ) -> Result<Handle> {
-        self.allocate_memory_preferred(requirements, flags, flags, chain, category)
-    }
-
-    /// Pick the first compatible type with the preferred flags, then try the required flags.
-    pub(super) fn allocate_memory_preferred(
-        &self,
-        requirements: MemoryRequirements,
-        required: u32,
-        preferred: u32,
-        chain: *const std::ffi::c_void,
-        category: super::Category,
-    ) -> Result<Handle> {
-        let device = &self.device;
-        let mut properties = PhysicalDeviceMemoryProperties::default();
-
-        // SAFETY: the physical device belongs to this instance, and `properties`
-        // has the Vulkan layout.
-        unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
-
-        let compatible_type = |flags| {
-            (0..properties.memory_type_count).find(|index| {
-                let allowed = requirements.memory_type_bits & (1 << index) != 0;
-                let type_flags = properties.memory_types[*index as usize].property_flags;
-                allowed && type_flags & flags == flags
-            })
-        };
-
-        let index = compatible_type(preferred)
-            .or_else(|| compatible_type(required))
-            .ok_or_else(|| Error::other("no compatible Vulkan graphics memory type"))?;
-
-        let info = MemoryAllocateInfo {
-            p_next: chain,
-            allocation_size: requirements.size,
-            memory_type_index: index,
-            ..Default::default()
-        };
-
-        let mut memory = null_mut();
-
-        // SAFETY: callers supply a live allocation chain. Size and type match the resource.
-        unsafe {
-            check(
-                (self.functions.allocate_memory)(device.device, &info, null(), &mut memory),
-                "vkAllocateMemory",
-            )?
-        };
-        super::alloc_tag::record(memory, category, &requirements);
-        Ok(memory)
-    }
-}
-
 impl Drop for OutputTarget {
     fn drop(&mut self) {
         let device = self.graphics.device.device;

@@ -235,7 +235,11 @@ impl Canvas {
         requirements.memory_type_bits &= types.memory_type_bits;
         requirements.size = len;
         injected(Step::Allocate)?;
-        imported.memory = graphics.allocate_imported(requirements, from_ref(&import).cast())?;
+        imported.memory = super::shm_memory::allocate_imported(
+            &graphics,
+            requirements,
+            from_ref(&import).cast(),
+        )?;
         let _ = file.into_raw_fd();
 
         injected(Step::Bind)?;

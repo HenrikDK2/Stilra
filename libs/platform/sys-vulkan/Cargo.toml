@@ -11,6 +11,7 @@ workspace = true
 stilra-sys-vulkan-api.workspace = true
 stilra-sys-vulkan-device.workspace = true
 stilra-sys-vulkan-import.workspace = true
+stilra-sys-vulkan-pipelines.workspace = true
 stilra-sys-vulkan-ffi.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
@@ -27,3 +28,6 @@ name = "all"
 [[test]]
 name = "vk_hdr_scene"
 
+
+[dev-dependencies]
+stilra-sys-vulkan-pipelines = { workspace = true, features = ["test-hooks"] }

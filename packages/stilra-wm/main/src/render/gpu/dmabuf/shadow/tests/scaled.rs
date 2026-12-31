@@ -1,5 +1,6 @@
 //! A shadow drawn at another size than its buffer.
 use super::*;
+use stilra_sys_vulkan::vk::SteppedColor as _;
 
 /// Draws `bytes`, an eight-bit image of `size`, converted into a shadow of `physical` pixels.
 fn gpu_scaled(

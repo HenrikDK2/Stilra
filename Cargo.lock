@@ -2258,6 +2258,7 @@ dependencies = [
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-ffi",
  "stilra-sys-vulkan-import",
+ "stilra-sys-vulkan-pipelines",
 ]
 
 [[package]]
@@ -2294,6 +2295,18 @@ dependencies = [
  "stilra-microbench",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-pipelines"
+version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+ "stilra-sys",
+ "stilra-sys-proc",
  "stilra-sys-vulkan-api",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-ffi",

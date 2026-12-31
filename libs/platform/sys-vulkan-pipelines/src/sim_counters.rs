@@ -9,11 +9,11 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 mod hooks;
-pub(super) use hooks::instrument;
+pub use hooks::instrument;
 
 #[derive(Clone, Copy)]
 #[repr(usize)]
-pub(super) enum Counter {
+pub enum Counter {
     Passes,
     Draws,
     PipelineBinds,
@@ -31,7 +31,7 @@ const COUNTERS: usize = Counter::RenderCpuNs as usize + 1;
 /// These only grow, so a bench reads them beside a compositor that takes every frame.
 static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 /// The sums at the last [`take`].
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-hooks")))]
 static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 static BENCH_REGISTERED: AtomicBool = AtomicBool::new(false);
 
@@ -57,27 +57,27 @@ pub struct Frame {
     pub render_cpu_ns: u64,
 }
 
-pub(super) fn add(counter: Counter, amount: u64) {
+pub fn add(counter: Counter, amount: u64) {
     SUMS[counter as usize].fetch_add(amount, Relaxed);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     fixtures::add(counter, amount);
 }
 
 /// A client buffer of `bytes` was imported as GPU memory.
-pub(super) fn shm_import(bytes: u64) {
+pub fn shm_import(bytes: u64) {
     add(Counter::ShmImportBytes, bytes);
 }
 
 /// Nanoseconds spent submitting one batch of recorded work.
-pub(super) fn render_cpu(ns: u64) {
+pub fn render_cpu(ns: u64) {
     add(Counter::RenderCpuNs, ns);
 }
 
 /// Work since the last call.
 pub fn take() -> Frame {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     let sum = fixtures::take;
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-hooks")))]
     let sum = |counter: Counter| {
         let sum = SUMS[counter as usize].load(Relaxed);
         sum.wrapping_sub(TAKEN[counter as usize].swap(sum, Relaxed))
@@ -127,17 +127,21 @@ pub fn register_bench() {
 }
 
 /// Whether `sim_counters` should wrap commands and time submits on this device.
-pub(super) fn should_instrument(is_lavapipe: bool) -> bool {
-    should_instrument_for(cfg!(test), is_lavapipe, BENCH_REGISTERED.load(Relaxed))
+pub fn should_instrument(is_lavapipe: bool) -> bool {
+    should_instrument_for(
+        cfg!(any(test, feature = "test-hooks")),
+        is_lavapipe,
+        BENCH_REGISTERED.load(Relaxed),
+    )
 }
 
 fn should_instrument_for(in_test: bool, is_lavapipe: bool, bench_registered: bool) -> bool {
     in_test || is_lavapipe || bench_registered
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-hooks"))]
 mod fixtures;
-#[cfg(test)]
-pub(super) use fixtures::image_events;
+#[cfg(any(test, feature = "test-hooks"))]
+pub use fixtures::image_events;
 #[cfg(test)]
 mod tests;

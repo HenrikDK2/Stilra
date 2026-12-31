@@ -29,7 +29,7 @@ fn header(vendor: u32, device: u32, uuid: &[u8; 16]) -> [u8; HEADER_LENGTH] {
 }
 
 /// Whether `data` is a cache of the device identified by the three ids.
-pub(super) fn valid(data: &[u8], vendor: u32, device: u32, uuid: &[u8; 16]) -> bool {
+pub fn valid(data: &[u8], vendor: u32, device: u32, uuid: &[u8; 16]) -> bool {
     valid_size(data.len()) && data[..HEADER_LENGTH] == header(vendor, device, uuid)
 }
 
@@ -77,7 +77,7 @@ fn identity(device: &Device) -> (u32, u32, [u8; 16]) {
 
 impl QuadPipelines {
     /// Creates the cache, seeded from a valid file; null (no caching) on any failure.
-    pub(super) fn create_cache(&mut self) {
+    pub fn create_cache(&mut self) {
         // opt-switch: owner=lead since=2026-12-17 hw-only
         if !stilra_sys::opt!("vk-pipeline-cache") {
             return;
@@ -109,7 +109,7 @@ impl QuadPipelines {
 
     /// Writes the cache when pipelines were added since it was loaded or saved.
     /// The file is replaced atomically; failures only cost a cold start next time.
-    pub(super) fn save_cache(&mut self) {
+    pub fn save_cache(&mut self) {
         if self.cache.is_null() {
             return;
         }
@@ -160,13 +160,17 @@ impl QuadPipelines {
         if written {
             self.cache_size = size;
         } else {
-            let _ = std::fs::remove_file(&temporary);
+            if let Err(error) = std::fs::remove_file(&temporary)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("stilra: removing a partial pipeline cache failed: {error}");
+            }
         }
     }
 
     /// Saves any newly compiled entries to disk and destroys the in-memory
     /// `VkPipelineCache` so RADV releases its shader cache blob.
-    pub(super) fn release_cache(&mut self) {
+    pub fn release_cache(&mut self) {
         if self.cache.is_null() {
             return;
         }

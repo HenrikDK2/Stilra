@@ -6,11 +6,11 @@ use super::{FenceState, Result, Submission, check, leak, null};
 const WAIT_ALL: u32 = 1;
 
 impl Submission {
-    pub(in crate::vk) fn queued(&self) -> bool {
+    pub fn queued(&self) -> bool {
         self.state != FenceState::Idle
     }
 
-    pub(super) fn replace_semaphore(&mut self) -> Result<()> {
+    pub fn replace_semaphore(&mut self) -> Result<()> {
         use super::{
             ExportSemaphoreCreateInfo, SEMAPHORE_HANDLE_SYNC_FD, SemaphoreCreateInfo, from_ref,
             null_mut,
@@ -41,7 +41,7 @@ impl Submission {
 
     /// Completion was confirmed for this recording, not an earlier submission.
     /// `begin` clears the flag before any new commands may reference resources.
-    pub(in crate::vk) fn confirmed(&self) -> bool {
+    pub fn confirmed(&self) -> bool {
         self.state == FenceState::Confirmed
     }
 
@@ -50,9 +50,9 @@ impl Submission {
         if self.state == FenceState::Submitted {
             let dev = &self.graphics.device;
 
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             if self.fail_next_wait.replace(false) {
-                return dev.check_fence(super::super::VK_TIMEOUT, "vkWaitForFences");
+                return dev.check_fence(crate::result::VK_TIMEOUT, "vkWaitForFences");
             }
 
             // SAFETY: wait only for a fence attached to a successful submission.

@@ -25,7 +25,7 @@ enum FenceState {
 }
 
 /// Reuses one command buffer once the event loop consumes its sync_file.
-pub(super) struct Submission {
+pub struct Submission {
     graphics: Rc<QuadPipelines>,
     /// Pool owning only `command`; reset as a whole before each recording.
     pool: Handle,
@@ -35,21 +35,21 @@ pub(super) struct Submission {
     /// Signaled by each submission and exported as its sync_file.
     semaphore: Handle,
     state: FenceState,
-    pub(super) timing: Option<SubmitDiagnostics>,
+    pub timing: Option<SubmitDiagnostics>,
     queries: Option<Queries>,
     profile_gpu: bool,
     job_timing: Option<GpuSubmitTiming>,
-    pub(super) probe_wait: Option<ProbeWait>,
+    pub probe_wait: Option<ProbeWait>,
     /// A failed synchronous download can still use its source and destination.
-    pub(super) unfinished_read: Option<Box<PendingRead>>,
-    pub(super) retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
+    pub unfinished_read: Option<Box<PendingRead>>,
+    pub retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
     /// A failed export leaves the binary semaphore signalled after completion.
     replace_signal: bool,
-    #[cfg(test)]
-    pub(super) fail_export: bool,
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fail_export: bool,
     /// Unit tests only: make the next pending `wait()` report `VK_TIMEOUT`.
-    #[cfg(test)]
-    pub(in crate::vk) fail_next_wait: std::cell::Cell<bool>,
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fail_next_wait: std::cell::Cell<bool>,
 }
 
 impl Submission {
@@ -64,7 +64,7 @@ impl Submission {
             state: FenceState::Idle,
             retired_outputs: Default::default(),
             replace_signal: false,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             fail_export: false,
             timing: None,
             queries: None,
@@ -72,7 +72,7 @@ impl Submission {
             job_timing: None,
             probe_wait: None,
             unfinished_read: None,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             fail_next_wait: std::cell::Cell::new(false),
         };
 
@@ -236,7 +236,7 @@ impl Submission {
 
     /// Capture the existing host queue timestamps for one download. Leave
     /// persistent job measurement and device timestamp queries unchanged.
-    pub(super) fn timed_download(&mut self) -> (Result<OwnedFd>, Option<GpuSubmitTiming>) {
+    pub fn timed_download(&mut self) -> (Result<OwnedFd>, Option<GpuSubmitTiming>) {
         let temporary = self.job_timing.is_none();
         if temporary {
             self.profile_gpu_jobs(true);
@@ -304,12 +304,12 @@ impl Submission {
             let submit_ns = (queries.is_some() || self.job_timing.is_some())
                 .then(stilra_sys::time::monotonic_ns);
 
-            if let Some(queries) = queries {
-                queries.submitted_ns = submit_ns.unwrap();
+            if let (Some(queries), Some(submit_ns)) = (queries, submit_ns) {
+                queries.submitted_ns = submit_ns;
             }
 
-            if let Some(timing) = &mut self.job_timing {
-                timing.submit_ns = submit_ns.unwrap();
+            if let (Some(timing), Some(submit_ns)) = (&mut self.job_timing, submit_ns) {
+                timing.submit_ns = submit_ns;
                 timing.dependencies = info.wait_semaphore_count as usize;
             }
 
@@ -332,7 +332,7 @@ impl Submission {
 
             self.state = FenceState::Submitted;
             self.replace_signal = true;
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-hooks"))]
             if std::mem::take(&mut self.fail_export) {
                 return Err(Error::other("injected export failure"));
             }

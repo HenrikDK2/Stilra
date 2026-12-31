@@ -1,6 +1,6 @@
 //! Vulkan command entry-point wrappers for `sim_counters`.
 use super::{Counter, add};
-use crate::vk::{
+use crate::ffi::{
     BufferImageCopy, GraphicsFns, Handle, ImageMemoryBarrier, MemoryBarrier, Rect2D,
     RenderPassBeginInfo, Viewport, WriteDescriptorSet,
 };
@@ -59,16 +59,16 @@ type SetViewport = unsafe extern "system" fn(Handle, u32, u32, *const Viewport);
 type SetScissor = unsafe extern "system" fn(Handle, u32, u32, *const Rect2D);
 
 /// The loader's entry points, as addresses, in `instrument` order.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "test-hooks")))]
 static REAL: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
 
 #[inline]
 fn with_slot<T>(slot: usize, run: impl FnOnce(&AtomicUsize) -> T) -> T {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     {
         super::fixtures::REAL.with(|entries| run(&entries[slot]))
     }
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-hooks")))]
     {
         run(&REAL[slot])
     }
@@ -114,16 +114,16 @@ unsafe extern "system" fn barrier(
     if image_count != 0 {
         // SAFETY: `image_count` valid barriers per the Vulkan contract.
         let images = unsafe { std::slice::from_raw_parts(images, image_count as usize) };
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-hooks"))]
         for barrier in images {
-            if barrier.old_layout == crate::vk::constants::VK_IMAGE_LAYOUT_UNDEFINED
-                && barrier.new_layout == crate::vk::constants::VK_IMAGE_LAYOUT_GENERAL
+            if barrier.old_layout == crate::constants::VK_IMAGE_LAYOUT_UNDEFINED
+                && barrier.new_layout == crate::constants::VK_IMAGE_LAYOUT_GENERAL
             {
                 super::fixtures::IMAGE_EVENTS
                     .with_borrow_mut(|events| events.push((barrier.image, "initialize")));
             }
 
-            if barrier.dst_queue_family_index == crate::vk::constants::VK_QUEUE_FAMILY_FOREIGN_EXT {
+            if barrier.dst_queue_family_index == crate::constants::VK_QUEUE_FAMILY_FOREIGN_EXT {
                 super::fixtures::IMAGE_EVENTS
                     .with_borrow_mut(|events| events.push((barrier.image, "release")));
             }
@@ -171,7 +171,7 @@ unsafe extern "system" fn download(
     count: u32,
     copies: *const BufferImageCopy,
 ) {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-hooks"))]
     super::fixtures::IMAGE_EVENTS.with_borrow_mut(|events| events.push((image, "download")));
     add(Counter::CopyBytes, texels(copies, count));
     // SAFETY: forwards the caller's arguments.
@@ -241,7 +241,7 @@ fn install<F: Copy>(slot: usize, field: &mut F, hook: F) {
 }
 
 /// Count every command the renderer records through `functions`.
-pub(in crate::vk) fn instrument(functions: &mut GraphicsFns) {
+pub fn instrument(functions: &mut GraphicsFns) {
     install(0, &mut functions.begin_pass, begin);
     install(1, &mut functions.bind_pipeline, bind);
     install(2, &mut functions.barrier, barrier);

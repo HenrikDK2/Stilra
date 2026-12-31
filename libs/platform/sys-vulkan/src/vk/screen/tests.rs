@@ -1,3 +1,4 @@
+use super::super::SteppedColor;
 use super::*;
 use crate::shaders::{self, Color};
 use crate::vk::{CapturePlanes, Device, QuadPipelines};

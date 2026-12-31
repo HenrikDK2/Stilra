@@ -9,7 +9,7 @@ use std::ptr::null;
 
 /// One slot for each fixed shader, render pass, layout and blend combination.
 #[derive(Clone, Copy)]
-pub(super) enum OutputPipeline {
+pub enum OutputPipeline {
     Color,
     /// COLOR and ENCODE fused for opaque sources, straight into the code image.
     ColorPq,
@@ -25,13 +25,13 @@ pub(super) enum OutputPipeline {
 }
 
 #[derive(Default)]
-pub(super) struct HdrPipelines {
+pub struct HdrPipelines {
     /// Single-subpass GENERAL render pass for the ten-bit PQ image.
-    pub(super) pass: Handle,
-    pub(super) granularity: Extent2D,
+    pub pass: Handle,
+    pub granularity: Extent2D,
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
-    pub(super) two_set_layout: Handle,
-    pub(super) display_layout: Handle,
+    pub two_set_layout: Handle,
+    pub display_layout: Handle,
     pipelines: [Cell<Handle>; 10],
 }
 
@@ -39,7 +39,7 @@ impl HdrPipelines {
     /// # Safety
     ///
     /// No pending command may use the handles, and `device` created them.
-    pub(super) unsafe fn destroy(&self, device: Handle, functions: &GraphicsFns) {
+    pub unsafe fn destroy(&self, device: Handle, functions: &GraphicsFns) {
         // SAFETY: upheld by the caller. Unused slots contain null handles.
         unsafe {
             for pipeline in &self.pipelines {
@@ -53,7 +53,7 @@ impl HdrPipelines {
 }
 
 impl QuadPipelines {
-    pub(super) fn create_output_layouts(&mut self) -> Result<()> {
+    pub fn create_output_layouts(&mut self) -> Result<()> {
         self.hdr.pass =
             self.render_pass(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
         // SAFETY: this device owns the live pass just created and the output is writable.
@@ -70,7 +70,7 @@ impl QuadPipelines {
     }
 
     /// Only calibrated PQ output samples a second descriptor set for the ICC cube.
-    pub(super) fn encode_pipeline(&self, calibrated: bool) -> Result<(Handle, Handle)> {
+    pub fn encode_pipeline(&self, calibrated: bool) -> Result<(Handle, Handle)> {
         let (kind, layout) = if calibrated {
             (OutputPipeline::IccPq, self.hdr.two_set_layout)
         } else {
@@ -84,7 +84,7 @@ impl QuadPipelines {
     /// completed, so none is first compiled inside a frame: the effects of every
     /// desktop (blur, its float colour pass, shadow), then the counterpart of the PQ
     /// path in use. A failed build is left to its first real use.
-    pub(super) fn prebuild_step(&self) {
+    pub fn prebuild_step(&self) {
         use OutputPipeline::{Color, Frosted, Shadow};
         const EFFECTS: [OutputPipeline; 3] = [Frosted, Color, Shadow];
 
@@ -100,7 +100,10 @@ impl QuadPipelines {
 
         self.prebuilt.set(next + 1);
         stilra_sys::opt_active!("vk-pipeline-prebuild");
-        let _ = self.output_pipeline(kind);
+        // A failure here comes back from the draw that needs the pipeline.
+        if let Err(error) = self.output_pipeline(kind) {
+            eprintln!("stilra: prebuilding a Vulkan pipeline failed: {error}");
+        }
     }
 
     /// An uncalibrated PQ output switches between direct and blended frames, for example
@@ -115,13 +118,13 @@ impl QuadPipelines {
         }
     }
 
-    pub(super) fn has_built(&self, kind: OutputPipeline) -> bool {
+    pub fn has_built(&self, kind: OutputPipeline) -> bool {
         !self.hdr.pipelines[kind as usize].get().is_null()
     }
 
     /// Build only the requested effect or correction. Keep each successful build
     /// on the shared device across canvas resizes, target swaps and mode changes.
-    pub(super) fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
+    pub fn output_pipeline(&self, kind: OutputPipeline) -> Result<Handle> {
         use OutputPipeline::{
             Color, ColorPq, Display, Encode, Frosted, IccPq, IccSdr, Sdr, Shadow, ShadowPq,
         };

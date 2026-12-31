@@ -25,6 +25,7 @@ mod bind;
 mod fill;
 mod resize;
 mod retention;
+mod setup;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));

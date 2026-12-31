@@ -381,7 +381,7 @@ impl Light<'_> {
             self.paint.bind_set(layout, set);
             let graphics = &self.paint.canvas.graphics;
             let command = self.paint.canvas.slot.command;
-            let transform = transform.seen_from(self.paint.canvas.origin);
+            let transform = super::shadow::seen_from(*transform, self.paint.canvas.origin);
             graphics.push_fragment(command, layout, &transform);
             (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }

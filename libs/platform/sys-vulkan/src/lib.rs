@@ -8,6 +8,5 @@
     reason = "This crate owns the safe wrappers for the Vulkan API."
 )]
 
-#[path = "../shaders/mod.rs"]
-pub mod shaders;
+pub use stilra_sys_vulkan_pipelines::shaders;
 pub mod vk;

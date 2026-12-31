@@ -1,5 +1,5 @@
 use super::*;
-use crate::vk::device_selection::{VK_DRIVER_ID_MESA_LLVMPIPE, is_lavapipe_driver};
+use stilra_sys_vulkan_device::device_selection::{VK_DRIVER_ID_MESA_LLVMPIPE, is_lavapipe_driver};
 
 #[test]
 fn hardware_gpus_skip_instrumentation_unless_bench_or_test_requests_it() {
@@ -43,18 +43,4 @@ fn register_bench_enables_instrumentation_gate_idempotently() {
         false,
         BENCH_REGISTERED.load(Relaxed)
     ));
-}
-
-#[test]
-fn lavapipe_canvas_activates_sim_counters() {
-    let Ok(device) = crate::vk::Device::open(0) else {
-        return;
-    };
-
-    assert!(device.is_lavapipe());
-    let pipelines =
-        std::rc::Rc::new(crate::vk::QuadPipelines::new(std::rc::Rc::new(device)).unwrap());
-    assert!(pipelines.instrumented);
-    let canvas = crate::vk::Canvas::new(pipelines, 16, 16).unwrap();
-    assert!(canvas.sim_counters_active());
 }
