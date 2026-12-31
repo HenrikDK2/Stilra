@@ -235,9 +235,31 @@ impl HostLayout {
     }
 }
 
-impl Device {
+/// dma-buf copies on a [`Device`].
+pub trait DmabufCopy {
     /// Import the planes of one allocation and publish an implicit read fence.
-    pub fn copy_dmabuf(
+    fn copy_dmabuf(
+        self: &Rc<Self>,
+        width: u32,
+        height: u32,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+    ) -> Result<Copy>;
+
+    /// Reuse a completed copy's host allocation when the device and byte count match.
+    /// Without `wait_for_writes` the submission does not wait for the producer's fence
+    /// (one that never signals).
+    fn copy_dmabuf_reusing(
+        self: &Rc<Self>,
+        source: DmabufSource<'_>,
+        previous: Option<HostBuffer>,
+        wait_for_writes: bool,
+    ) -> Result<Copy>;
+}
+
+impl DmabufCopy for Device {
+    fn copy_dmabuf(
         self: &Rc<Self>,
         width: u32,
         height: u32,
@@ -257,10 +279,7 @@ impl Device {
         )
     }
 
-    /// Reuse a completed copy's host allocation when the device and byte count match.
-    /// Without `wait_for_writes` the submission does not wait for the producer's fence
-    /// (one that never signals).
-    pub fn copy_dmabuf_reusing(
+    fn copy_dmabuf_reusing(
         self: &Rc<Self>,
         source: DmabufSource<'_>,
         previous: Option<HostBuffer>,

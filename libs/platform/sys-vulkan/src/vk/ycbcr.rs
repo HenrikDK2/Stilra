@@ -2,7 +2,7 @@
 //! immutable sampler, and the quad pipelines whose layout embeds it.
 use super::ffi::*;
 use super::pipelines::{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT};
-use super::{Device, Format, QuadPipelines, check};
+use super::{Format, QuadPipelines, check};
 use crate::shaders;
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
@@ -53,13 +53,6 @@ pub(super) struct YcbcrPipelines {
     /// Lazy BLIT_HDR, ROUNDED_HDR, COLOR_HDR, COLOR_HDR opaque pipelines for hdr_scene_pass.
     pub(super) hdr: [std::cell::Cell<Handle>; 4],
     pub bottom: Option<[f32; 2]>,
-}
-
-impl Device {
-    /// The renderer can sample Y'CbCr images through a sampler conversion.
-    pub fn samples_ycbcr(&self) -> bool {
-        self.ycbcr_supported
-    }
 }
 
 impl YcbcrPipelines {

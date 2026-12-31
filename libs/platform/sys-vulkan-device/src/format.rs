@@ -78,7 +78,7 @@ pub enum Format {
 
 /// Geometry of one format plane: bytes per stored sample and the subsampling
 /// divisors of its width and height.
-pub(super) struct PlaneShape {
+pub struct PlaneShape {
     pub bytes: u32,
     pub x_div: u32,
     pub y_div: u32,
@@ -131,7 +131,7 @@ pub struct Modifier {
 
 impl Format {
     /// Matching `VkFormat` value.
-    pub(super) fn raw(self) -> u32 {
+    pub fn raw(self) -> u32 {
         match self {
             Format::XR24 | Format::AR24 => VK_FORMAT_B8G8R8A8_UNORM,
             Format::XB24 | Format::AB24 => VK_FORMAT_R8G8B8A8_UNORM,
@@ -178,7 +178,7 @@ impl Format {
     }
 
     /// Plane geometry; host copies store the planes tightly packed, in order.
-    pub(super) fn planes(self) -> &'static [PlaneShape] {
+    pub fn planes(self) -> &'static [PlaneShape] {
         match self {
             Self::XR24
             | Self::AR24
@@ -200,7 +200,7 @@ impl Format {
 
 impl Device {
     /// Whether an image of `format` and `modifier` can be sampled between texels.
-    pub(super) fn filters_linear(&self, format: Format, modifier: u64) -> bool {
+    pub fn filters_linear(&self, format: Format, modifier: u64) -> bool {
         // VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT.
         const FILTER_LINEAR: u32 = 0x1000;
 
@@ -214,7 +214,7 @@ impl Device {
 
     /// All DRM format modifiers the driver reports for `format`, via the two-call
     /// `VkDrmFormatModifierPropertiesListEXT` query.
-    pub(super) fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
+    pub fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
         if self.modifier_fns.is_none() {
             return Vec::new();
         }
@@ -285,23 +285,18 @@ impl Device {
     }
 
     /// `VkExternalMemoryFeatureFlags` for dma-buf images with `modifier` and `usage`.
-    pub(super) fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
+    pub fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
         Ok(self.image_support(format, modifier, usage)?.0)
     }
 
     /// External memory features and maximum extent of a 2D dma-buf image with
     /// `modifier` and `usage`. Unsupported combinations report no features.
-    pub(super) fn image_support(
-        &self,
-        format: u32,
-        modifier: u64,
-        usage: u32,
-    ) -> Result<(u32, Extent3D)> {
+    pub fn image_support(&self, format: u32, modifier: u64, usage: u32) -> Result<(u32, Extent3D)> {
         self.image_support_with(format, modifier, usage, 0)
     }
 
     /// Like `image_support`, for images created with `flags` (`VkImageCreateFlags`).
-    pub(super) fn image_support_with(
+    pub fn image_support_with(
         &self,
         format: u32,
         modifier: u64,

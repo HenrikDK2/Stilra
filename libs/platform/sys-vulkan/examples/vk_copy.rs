@@ -15,6 +15,7 @@ use stilra_sys::{
 };
 use stilra_sys_dmabuf::dmabuf::Udmabuf;
 
+use stilra_sys_vulkan::vk::external::DmabufCopy;
 use stilra_sys_vulkan::vk::{Device, Format, external::Plane};
 
 /// `CLOCK_PROCESS_CPUTIME_ID` from `<time.h>`.

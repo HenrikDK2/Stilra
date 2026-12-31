@@ -108,46 +108,40 @@ fn fail(step: Step, errno: i32, message: &str) -> ShmFailure {
     }
 }
 
-/// Cached dma-buf transfer-source capability check and `vkGetMemoryFdPropertiesKHR`.
-pub(super) type ShmImportCache =
-    std::sync::OnceLock<std::result::Result<FdImportFns, (i32, &'static str)>>;
+/// Returns cached `vkGetMemoryFdPropertiesKHR` after confirming dma-buf
+/// transfer-source buffer import is supported by `device`.
+fn shm_import(device: &super::Device) -> std::result::Result<&FdImportFns, ShmFailure> {
+    /// `ENOTSUP`.
+    const UNSUPPORTED: i32 = 95;
 
-impl super::Device {
-    /// Returns cached `vkGetMemoryFdPropertiesKHR` after confirming dma-buf
-    /// transfer-source buffer import is supported by this device.
-    fn shm_import(&self) -> std::result::Result<&FdImportFns, ShmFailure> {
-        /// `ENOTSUP`.
-        const UNSUPPORTED: i32 = 95;
+    let cached = device.shm_import.get_or_init(|| {
+        if !device.copy_supported {
+            return Err((UNSUPPORTED, "no dma-buf import"));
+        }
 
-        let cached = self.shm_import.get_or_init(|| {
-            if !self.copy_supported {
-                return Err((UNSUPPORTED, "no dma-buf import"));
-            }
+        let query = PhysicalDeviceExternalBufferInfo {
+            usage: BUFFER_USAGE_TRANSFER_SRC,
+            handle_type: DMA_BUF,
+            ..Default::default()
+        };
+        let mut caps = ExternalBufferProperties::default();
 
-            let query = PhysicalDeviceExternalBufferInfo {
-                usage: BUFFER_USAGE_TRANSFER_SRC,
-                handle_type: DMA_BUF,
-                ..Default::default()
-            };
-            let mut caps = ExternalBufferProperties::default();
+        // SAFETY: live physical device; the output is writable storage.
+        unsafe {
+            (device.instance.functions.external_buffer)(device.physical, &query, &mut caps);
+        }
 
-            // SAFETY: live physical device; the output is writable storage.
-            unsafe {
-                (self.instance.functions.external_buffer)(self.physical, &query, &mut caps);
-            }
+        if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
+            return Err((UNSUPPORTED, "no buffer import"));
+        }
 
-            if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
-                return Err((UNSUPPORTED, "no buffer import"));
-            }
+        FdImportFns::load(device.instance.functions.device_proc, device.device)
+            .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
+    });
 
-            FdImportFns::load(self.instance.functions.device_proc, self.device)
-                .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
-        });
-
-        cached
-            .as_ref()
-            .map_err(|&(errno, message)| fail(Step::VkCaps, errno, message))
-    }
+    cached
+        .as_ref()
+        .map_err(|&(errno, message)| fail(Step::VkCaps, errno, message))
 }
 
 impl Canvas {
@@ -169,7 +163,7 @@ impl Canvas {
 
         injected(Step::VkCaps)?;
 
-        let fds = device.shm_import()?;
+        let fds = shm_import(device)?;
 
         let external = ExternalMemoryBufferCreateInfo {
             handle_types: DMA_BUF,
@@ -327,6 +321,7 @@ impl Uploads<'_> {
 
 #[cfg(test)]
 mod tests {
+    use super::shm_import;
     use super::vk_errno;
 
     #[test]
@@ -344,9 +339,9 @@ mod tests {
             return eprintln!("skipped: no Vulkan device");
         };
         assert!(device.shm_import.get().is_none());
-        let first = device.shm_import().is_ok();
+        let first = shm_import(&device).is_ok();
         assert!(device.shm_import.get().is_some());
-        let second = device.shm_import().is_ok();
+        let second = shm_import(&device).is_ok();
         assert_eq!(first, second);
     }
 }

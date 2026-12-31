@@ -2,7 +2,7 @@
 use super::device_selection::{HOST_IMPORT, REQUIRED, SCANOUT_EXTENSIONS, SelectedDevice};
 
 /// Device extension names `Device::open` enables for `selected`.
-pub(super) fn enabled(selected: &SelectedDevice, calibrated: bool) -> Vec<*const i8> {
+pub fn enabled(selected: &SelectedDevice, calibrated: bool) -> Vec<*const i8> {
     let mut extensions = REQUIRED.map(|name| name.as_ptr()).to_vec();
 
     if selected.modifiers {

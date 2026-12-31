@@ -1,10 +1,6 @@
 use super::ffi::{PhysicalDeviceMemoryProperties2 as MemoryProperties, *};
 use super::{Canvas, OutputTarget, layers::EffectImage, staging::Staging};
-use std::ffi::CStr;
 use std::ptr::from_mut;
-
-pub(super) const BUDGET_EXTENSION: &CStr = c"VK_EXT_memory_budget";
-pub(super) type BudgetQuery = unsafe extern "system" fn(Handle, *mut MemoryProperties);
 
 pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
 

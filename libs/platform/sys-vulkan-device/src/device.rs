@@ -11,45 +11,50 @@ use std::ptr::{from_mut, from_ref, null, null_mut};
     reason = "independent device capability flags"
 )]
 pub struct Device {
-    pub(super) instance: Instance,
-    pub(super) physical: Handle,
-    pub(super) memory_budget: Option<memory::BudgetQuery>,
-    pub(super) device: Handle,
+    pub instance: Instance,
+    pub physical: Handle,
+    pub memory_budget: Option<memory::BudgetQuery>,
+    pub device: Handle,
     /// Device-level function table, also used by other `vk` modules.
-    pub(super) functions: DeviceFns,
-    pub(super) modifier_fns: Option<ModifierFns>,
+    pub functions: DeviceFns,
+    pub modifier_fns: Option<ModifierFns>,
     /// Cached dma-buf transfer-source import capability and `vkGetMemoryFdPropertiesKHR`.
-    pub(super) shm_import: shm_source::ShmImportCache,
-    pub(super) queue: Handle,
+    pub shm_import: memory::ShmImportCache,
+    pub queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
-    pub(super) family: u32,
-    pub(super) timestamps: Option<timestamps::Support>,
-    pub(super) profile_timeline: Option<TimelineFns>,
+    pub family: u32,
+    pub timestamps: Option<timestamps::Support>,
+    pub profile_timeline: Option<TimelineFns>,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
-    pub(super) copy_supported: bool,
+    pub copy_supported: bool,
     /// Pixel pages can be imported as transfer-source buffers (see `host_pixels`).
-    pub(super) host_import: bool,
+    pub host_import: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
-    pub(super) ycbcr_supported: bool,
+    pub ycbcr_supported: bool,
     /// Whether this device runs on lavapipe (CPU Vulkan).
-    pub(super) is_lavapipe: bool,
-    pub(super) pool: Handle,
+    pub is_lavapipe: bool,
+    pub pool: Handle,
     /// Empty simultaneous-use command buffer submitted by `Device::submit`.
-    pub(super) buffer: Handle,
+    pub buffer: Handle,
     /// Semaphore and fence pairs, reused once their fence signals.
-    pub(super) slots: Vec<command::Slot>,
+    pub slots: Vec<command::Slot>,
     /// A submission failed after taking a slot; the device must be reopened.
-    pub(super) submission_failed: bool,
+    pub submission_failed: bool,
     /// A fence wait timed out: later waits are short until one signals, so a stuck client fence
     /// stalls the thread once, and the device is never torn down (see `leak`).
-    pub(super) wedged: FenceBudget,
-    pub(super) name: String,
-    pub(super) driver: String,
-    pub(super) loader: String,
-    pub(super) global_priority: GlobalPriority,
+    pub wedged: FenceBudget,
+    pub name: String,
+    pub driver: String,
+    pub loader: String,
+    pub global_priority: GlobalPriority,
 }
 
 impl Device {
+    /// The renderer can sample Y'CbCr images through a sampler conversion.
+    pub fn samples_ycbcr(&self) -> bool {
+        self.ycbcr_supported
+    }
+
     /// Opens the device for `render_node`; zero selects lavapipe.
     /// See `device_selection::select_device` for the selection criteria.
     pub fn open(render_node: DevT) -> Result<Self> {
@@ -59,7 +64,7 @@ impl Device {
     /// Also enable the optional timeline for private profiler dependency probes.
     /// ```
     /// # fn open(node: u64) -> std::io::Result<()> {
-    /// let _device = stilra_sys_vulkan::vk::Device::open_with_profile_wait(node, true)?;
+    /// let _device = stilra_sys_vulkan_device::Device::open_with_profile_wait(node, true)?;
     /// # Ok(()) }
     /// ```
     pub fn open_with_profile_wait(render_node: DevT, profile_wait: bool) -> Result<Self> {
@@ -92,7 +97,7 @@ impl Device {
 
     /// Opens the device on its system ICD alone (`Instance::open_icd`); fails rather than
     /// enumerate when no system manifest maps to it.
-    pub(super) fn open_without_loader(render_node: DevT, profile_wait: bool) -> Result<Self> {
+    pub fn open_without_loader(render_node: DevT, profile_wait: bool) -> Result<Self> {
         let driver = loader::Library::driver(render_node).map_err(std::io::Error::other)?;
         let mut device = Self::open_on(Instance::open_icd(driver)?, render_node, profile_wait)?;
         device.loader = "icd".into();
@@ -116,8 +121,9 @@ impl Device {
         let selected = device_selection::select_device(&instance, render_node)?;
 
         let priority = 1.0;
+        // SAFETY: the physical device was just selected from this instance.
         let calibrated = selected.calibrated_timestamps
-            && timestamps::supports_calibration(&instance, selected.physical);
+            && unsafe { timestamps::supports_calibration(&instance, selected.physical) };
         let extensions = device_extensions::enabled(&selected, calibrated);
 
         // Y'CbCr sampling is optional: without it those buffers take the host copy.
@@ -243,7 +249,7 @@ impl Device {
     }
 
     /// Whether this device runs on lavapipe (CPU Vulkan).
-    pub(super) fn is_lavapipe(&self) -> bool {
+    pub fn is_lavapipe(&self) -> bool {
         self.is_lavapipe
     }
 
@@ -255,12 +261,12 @@ impl Device {
 
 impl Device {
     /// Nanoseconds a fence wait may block; short once a wait timed out.
-    pub(super) fn fence_timeout(&self) -> u64 {
+    pub fn fence_timeout(&self) -> u64 {
         self.wedged.timeout()
     }
 
     /// [`check_wait`] that also feeds the result to [`Device::wedged`].
-    pub(super) fn check_fence(&self, code: i32, call: &str) -> Result<()> {
+    pub fn check_fence(&self, code: i32, call: &str) -> Result<()> {
         self.wedged.record(code);
 
         check_wait(code, call)
@@ -270,7 +276,7 @@ impl Device {
 /// Keep `owner` (and the device it holds) alive for the rest of the process.
 /// Used after a fence timed out: `vkDeviceWaitIdle` in `Device::drop` has no
 /// timeout and would block on the same stuck fence.
-pub(super) fn leak<T>(owner: &std::rc::Rc<T>) {
+pub fn leak<T>(owner: &std::rc::Rc<T>) {
     std::mem::forget(std::rc::Rc::clone(owner));
 }
 

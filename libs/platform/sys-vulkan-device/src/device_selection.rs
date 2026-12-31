@@ -7,19 +7,19 @@ use std::io::{Error, Result};
 use std::ptr::{from_mut, null, null_mut};
 
 /// Required for DRM scanout, optional for headless scene attachments.
-pub(super) const MODIFIERS: &CStr = c"VK_EXT_image_drm_format_modifier";
+pub const MODIFIERS: &CStr = c"VK_EXT_image_drm_format_modifier";
 /// Device extensions every selected device must expose and `Device::open` enables.
-pub(super) const REQUIRED: [&CStr; 3] = [
+pub const REQUIRED: [&CStr; 3] = [
     c"VK_KHR_external_memory_fd",
     c"VK_EXT_external_memory_dma_buf",
     c"VK_KHR_external_semaphore_fd",
 ];
 
 /// Scanout and sampled images both transfer ownership to FOREIGN.
-pub(super) const SCANOUT_EXTENSIONS: [&CStr; 2] = [MODIFIERS, c"VK_EXT_queue_family_foreign"];
+pub const SCANOUT_EXTENSIONS: [&CStr; 2] = [MODIFIERS, c"VK_EXT_queue_family_foreign"];
 
 /// Imports client-independent pixel pages as transfer sources.
-pub(super) const HOST_IMPORT: &CStr = c"VK_EXT_external_memory_host";
+pub const HOST_IMPORT: &CStr = c"VK_EXT_external_memory_host";
 
 /// Queue global priority, promoted from the EXT variant; both share struct layout and values.
 const GLOBAL_PRIORITY: [&CStr; 2] = [c"VK_KHR_global_priority", c"VK_EXT_global_priority"];
@@ -31,10 +31,10 @@ const DRM_PROPERTIES_EXTENSION: &CStr = c"VK_EXT_physical_device_drm";
 const VK_INCOMPLETE: i32 = 5;
 
 /// `VK_DRIVER_ID_MESA_LLVMPIPE`: the lavapipe CPU driver.
-pub(super) const VK_DRIVER_ID_MESA_LLVMPIPE: u32 = 13;
+pub const VK_DRIVER_ID_MESA_LLVMPIPE: u32 = 13;
 
 /// Whether a Vulkan 1.2 `driverID` identifies Mesa lavapipe (CPU Vulkan).
-pub(super) fn is_lavapipe_driver(driver_id: u32) -> bool {
+pub fn is_lavapipe_driver(driver_id: u32) -> bool {
     driver_id == VK_DRIVER_ID_MESA_LLVMPIPE
 }
 
@@ -52,7 +52,7 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
     clippy::struct_excessive_bools,
     reason = "independent device capability flags"
 )]
-pub(super) struct SelectedDevice {
+pub struct SelectedDevice {
     pub modifiers: bool,
     /// Device semaphores can be imported again and host import is available.
     pub copy_supported: bool,
@@ -162,7 +162,7 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
 ///
 /// The matching device must then export SYNC_FD semaphores and have a graphics and
 /// compute queue family; otherwise selection fails instead of trying later devices.
-pub(super) fn select_device(instance: &Instance, render_node: DevT) -> Result<SelectedDevice> {
+pub fn select_device(instance: &Instance, render_node: DevT) -> Result<SelectedDevice> {
     // SAFETY: list supplies either null or space for count handles.
     let devices = list(|count, handles| unsafe {
         (instance.functions.enumerate)(instance.handle, count, handles)

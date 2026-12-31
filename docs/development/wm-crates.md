@@ -39,7 +39,7 @@ See [thin crates](thin-crates.md) for graph checks.
 
 The compositor supplies Vulkan types to the worker queue and renderer. These substitutions are resolved by Rust at compile time. The device owner retains its mappings, driver calls and thread-local early device. Worker targets alone cross threads.
 
-[`Device::submit`](../../libs/platform/sys-vulkan/src/vk/command.rs) returns `Ok(None)` when Vulkan reports an already-signaled empty submission. DMA-BUF, KMS and protocol paths that pass a fence descriptor require a kernel sync_file.
+[`Device::submit`](../../libs/platform/sys-vulkan-device/src/command.rs) returns `Ok(None)` when Vulkan reports an already-signaled empty submission. DMA-BUF, KMS and protocol paths that pass a fence descriptor require a kernel sync_file.
 
 Run the shared-memory WM unit suite with the Nix Lavapipe manifest in `VK_DRIVER_FILES` and `VK_LOADER_LAYERS_DISABLE=*`. The greeter and direct-presentation pixel fixtures select Lavapipe explicitly.
 

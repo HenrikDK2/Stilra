@@ -1,7 +1,7 @@
 //! Amortized device-to-monotonic calibration with drift margin and clock-jump validation.
 
 /// Reuse a calibrated device/monotonic anchor for up to 200 ms (5 Hz instead of 120 Hz).
-pub(super) const CALIBRATE_INTERVAL_NS: u64 = 200_000_000;
+pub const CALIBRATE_INTERVAL_NS: u64 = 200_000_000;
 /// Conservative 100 ppm drift margin added to cached calibration uncertainty.
 const DRIFT_PPM_DIVISOR: u64 = 10_000;
 
@@ -22,7 +22,7 @@ fn project(
 
 /// Resolves `(start_ns, uncertainty_ns)` for `tick0`, reusing `cached` within
 /// `CALIBRATE_INTERVAL_NS` unless the projected timestamp falls outside `[submitted_ns - margin, observed_ns]`.
-pub(super) fn resolve(
+pub fn resolve(
     cached: &mut Option<([u64; 2], u64)>,
     tick0: u64,
     clock: (f64, i128),

@@ -104,7 +104,7 @@ struct Live {
 }
 
 /// Counters per category plus the handle table that lets frees find their category.
-pub(super) struct Ledger {
+pub struct Ledger {
     slots: [Slot; COUNT + 1],
     /// Category and size of live allocations.
     live: Mutex<Live>,
@@ -112,8 +112,14 @@ pub(super) struct Ledger {
     base: AtomicUsize,
 }
 
+impl Default for Ledger {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Ledger {
-    pub(super) const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             slots: [const {
                 Slot {
@@ -132,7 +138,7 @@ impl Ledger {
         }
     }
 
-    pub(super) fn record(&self, handle: usize, category: Category, size: usize, alignment: usize) {
+    pub fn record(&self, handle: usize, category: Category, size: usize, alignment: usize) {
         if handle == 0 {
             return;
         }
@@ -144,7 +150,7 @@ impl Ledger {
         self.slots[TOTAL].add(size, alignment);
     }
 
-    pub(super) fn release(&self, handle: usize) {
+    pub fn release(&self, handle: usize) {
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
         let shadowed = live.shadowed.iter().position(|entry| entry.0 == handle);
         let freed = match shadowed {
@@ -160,7 +166,7 @@ impl Ledger {
         }
     }
 
-    pub(super) fn tallies(&self) -> ([Tally; COUNT], Tally) {
+    pub fn tallies(&self) -> ([Tally; COUNT], Tally) {
         (
             std::array::from_fn(|index| self.slots[index].tally()),
             self.slots[TOTAL].tally(),
@@ -168,7 +174,7 @@ impl Ledger {
     }
 
     /// Peaks restart from the current live bytes, which become the baseline of [`Self::peak_growth`].
-    pub(super) fn reset_peak(&self) {
+    pub fn reset_peak(&self) {
         let _hold = self.live.lock().unwrap_or_else(|e| e.into_inner());
         for slot in &self.slots {
             slot.peak.store(slot.live.load(Relaxed), Relaxed);
@@ -178,7 +184,7 @@ impl Ledger {
     }
 
     /// Total peak above the live bytes at the last reset.
-    pub(super) fn peak_growth(&self) -> usize {
+    pub fn peak_growth(&self) -> usize {
         let peak = self.slots[TOTAL].peak.load(Relaxed);
         peak.saturating_sub(self.base.load(Relaxed))
     }
@@ -186,18 +192,18 @@ impl Ledger {
 
 static LEDGER: Ledger = Ledger::new();
 
-pub(super) fn record(handle: super::Handle, category: Category, requirements: &MemoryRequirements) {
+pub fn record(handle: super::Handle, category: Category, requirements: &MemoryRequirements) {
     let (size, alignment) = (requirements.size, requirements.alignment);
     LEDGER.record(handle as usize, category, size as usize, alignment as usize);
 }
 
-pub(super) fn release(handle: super::Handle) {
+pub fn release(handle: super::Handle) {
     LEDGER.release(handle as usize);
 }
 
 /// Live tagged allocation bytes per category.
 /// ```
-/// for (category, bytes) in stilra_sys_vulkan::vk::tagged_memory() {
+/// for (category, bytes) in stilra_sys_vulkan_device::alloc_tag::tagged_memory() {
 ///     println!("{}: {bytes}", category.label());
 /// }
 /// ```

@@ -1,6 +1,7 @@
 use super::readback::Readback;
 use super::{FORMATS, Feedback, HALF_FLOAT, Image, Shared, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
+use stilra_sys_vulkan::vk::external::DmabufCopy as _;
 use stilra_sys_vulkan::vk::{
     Device, Format,
     external::{Copy, DmabufSource, HostBuffer, ImageSize, Plane},

@@ -5,23 +5,23 @@ use std::io::{Error, Result};
 use std::ptr::from_mut;
 
 /// `VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT`.
-pub(super) const HOST_ALLOCATION: u32 = 0x80;
+pub const HOST_ALLOCATION: u32 = 0x80;
 /// `VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT`.
 const DEDICATED_ONLY: u32 = 0x1;
 /// `VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT`.
 const IMPORTABLE: u32 = 0x4;
 
-pub(super) struct HostImportLimits {
+pub struct HostImportLimits {
     /// Minimum alignment of an imported host pointer.
-    pub(super) alignment: usize,
+    pub alignment: usize,
     /// The memory must be a dedicated allocation of its buffer.
-    pub(super) dedicated_only: bool,
+    pub dedicated_only: bool,
 }
 
 impl Device {
     /// The limits for a buffer with `usage`, or an error when none can import host memory.
     /// Call only with `VK_EXT_external_memory_host` enabled.
-    pub(super) fn host_import_limits(&self, usage: u32) -> Result<HostImportLimits> {
+    pub fn host_import_limits(&self, usage: u32) -> Result<HostImportLimits> {
         let query = PhysicalDeviceExternalBufferInfo {
             usage,
             handle_type: HOST_ALLOCATION,

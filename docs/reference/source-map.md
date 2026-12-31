@@ -77,6 +77,7 @@ libs/
     sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan-ffi/  raw Vulkan layouts, loader, instance, result codes
+    sys-vulkan-device/ device selection, queue, formats, timestamps, allocation ledger
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
                      api/ defines shared graphics types and device contracts
     os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale

@@ -1,7 +1,8 @@
 //! Entry points for this crate's allocation tests and microbenchmarks.
 
-use super::Device;
-use super::alloc_tag::{Category, Ledger};
+use crate::Device;
+use crate::alloc_tag::Ledger;
+use stilra_sys_vulkan_api::vk::Category;
 
 /// An allocation ledger holding `live` allocations, as a session with many windows does.
 pub struct Allocations {

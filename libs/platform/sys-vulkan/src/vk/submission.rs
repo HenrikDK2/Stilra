@@ -175,7 +175,8 @@ impl Submission {
 
         if self.profile_gpu {
             if let Some(queries) = &mut self.queries {
-                queries.begin(self.command);
+                // SAFETY: the slot's own command buffer just began recording.
+                unsafe { queries.begin(self.command) };
             }
         } else if let Some(queries) = &mut self.queries {
             queries.discard();
@@ -200,7 +201,8 @@ impl Submission {
         if self.profile_gpu
             && let Some(queries) = &mut self.queries
         {
-            queries.mark(self.command, stage, surface);
+            // SAFETY: the slot's recording command buffer, the one the queries began in.
+            unsafe { queries.mark(self.command, stage, surface) };
         }
     }
 

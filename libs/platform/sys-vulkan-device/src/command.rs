@@ -10,14 +10,14 @@ use std::ptr::{from_ref, null, null_mut};
 const USAGE_SIMULTANEOUS_USE: u32 = 0x4;
 
 /// Sync objects of one `Device::submit`: the exported semaphore and its completion fence.
-pub(super) struct Slot {
+pub struct Slot {
     pub semaphore: Handle,
     pub fence: Handle,
 }
 
 impl Device {
     /// Fetches the queue and creates its shared command pool.
-    pub(super) fn init_commands(&mut self, family: u32) -> Result<()> {
+    pub fn init_commands(&mut self, family: u32) -> Result<()> {
         let pool = CommandPoolCreateInfo {
             queue_family_index: family,
             ..Default::default()

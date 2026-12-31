@@ -2,19 +2,16 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
-mod alloc_tag;
-#[doc(hidden)]
-pub mod bench_api;
-pub use alloc_tag::{
-    Category, SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies,
-    register_bench_probe, reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
+pub use stilra_sys_vulkan_api::vk::Category;
+pub use stilra_sys_vulkan_device::alloc_tag::{
+    SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
+    reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
 mod blur;
 mod blur_kernel;
 mod blur_passes;
 mod canvas;
 mod capture_patch;
-mod command;
 mod commit_copy;
 pub use commit_copy::TextureReadTiming;
 mod commit_detach;
@@ -32,7 +29,6 @@ mod hdr_pipelines;
 mod hdr_scene;
 mod hdr_scene_pipelines;
 pub use hdr_scene::{ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit};
-mod host_import;
 mod host_pixels;
 mod layers;
 mod shm_probe;
@@ -55,23 +51,17 @@ mod submission;
 pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
 pub use commit_stats::CommitStats;
-mod device;
 mod display_overlay;
 pub mod external;
-pub use device::Device;
-use device::leak;
-use fence_budget::FenceBudget;
 use ffi::*;
-use instance::Instance;
-use stilra_sys_vulkan_ffi::{
-    SEMAPHORE_HANDLE_SYNC_FD, constants, fence_budget, ffi, global_priority, instance, llvm_trim,
-    loader, result,
-};
-mod device_extensions;
-mod device_selection;
-mod format;
+#[cfg(test)]
+use stilra_sys_vulkan_device::device_selection;
+use stilra_sys_vulkan_device::leak;
+pub use stilra_sys_vulkan_device::{Device, Format, Modifier};
+use stilra_sys_vulkan_device::{alloc_tag, host_import};
 pub use stilra_sys_vulkan_ffi::global_priority::Outcome as GlobalPriority;
 pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
+use stilra_sys_vulkan_ffi::{SEMAPHORE_HANDLE_SYNC_FD, constants, ffi, llvm_trim, result};
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
@@ -80,7 +70,7 @@ mod pipeline_cache;
 mod pipelines;
 mod pq_read;
 mod quad;
-use stilra_sys_vulkan_ffi::result::{VK_SUCCESS, VK_TIMEOUT, check, check_wait};
+use stilra_sys_vulkan_ffi::result::{VK_SUCCESS, VK_TIMEOUT, check};
 mod readback;
 mod renderer;
 pub use readback::CapturePlanes;
@@ -96,7 +86,7 @@ pub use screen::Screen;
 mod target;
 mod timestamps;
 mod ycbcr;
-pub use format::{Format, Modifier};
+
 pub use pipelines::QuadPipelines;
 use std::io::Result;
 pub use target::OutputTarget;
@@ -107,6 +97,3 @@ mod pipeline_timing;
 mod profile_wait;
 pub use pipeline_timing::{PipelineTiming, profile_pipelines};
 pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
-
-#[cfg(test)]
-mod open_tests;
