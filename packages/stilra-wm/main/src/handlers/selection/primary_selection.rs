@@ -65,7 +65,7 @@ requests!(
     |s, _obj, req, _ud, init| {
         match req {
             manager::Request::CreateSource { id } => {
-                init.init(id, Mutex::new(Vec::<String>::new()));
+                init.init(id, Data(Mutex::new(Vec::<String>::new())));
             }
             manager::Request::GetDevice { id, .. } => {
                 let device = init.init(id, Data(()));
@@ -92,7 +92,7 @@ requests!(
 
 tracked_requests!(
     source::ZwpPrimarySelectionSourceV1,
-    Mutex<Vec<String>>,
+    Data<Mutex<Vec<String>>>,
     |_s, _obj, req, mimes, _init| {
         if let source::Request::Offer { mime_type } = req {
             super::mimes::add(

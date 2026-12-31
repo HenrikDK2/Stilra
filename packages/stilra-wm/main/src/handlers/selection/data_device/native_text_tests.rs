@@ -59,7 +59,11 @@ impl ClipboardCase {
         let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let object = client
-            .create_resource::<WlDataSource, _, State>(&handle, 3, Mutex::new(Source::default()))
+            .create_resource::<WlDataSource, _, State>(
+                &handle,
+                3,
+                Data(Mutex::new(Source::default())),
+            )
             .unwrap();
         let owner = Arc::new(ControlText {
             object,

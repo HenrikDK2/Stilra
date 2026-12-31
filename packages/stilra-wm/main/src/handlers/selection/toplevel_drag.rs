@@ -55,7 +55,7 @@ requests!(
                 object.post_error(manager::Error::InvalidSource, "data source already used");
             } else {
                 source.extension.requested = true;
-                init.init(id, data_source.clone());
+                init.init(id, Data(data_source.clone()));
             }
         }
     }
@@ -63,7 +63,7 @@ requests!(
 
 requests!(
     drag::XdgToplevelDragV1,
-    WlDataSource,
+    Data<WlDataSource>,
     |state, object, message, data_source, _init| {
         if !data_source.is_alive() {
             return;

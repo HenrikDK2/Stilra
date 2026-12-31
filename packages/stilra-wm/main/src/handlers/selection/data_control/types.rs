@@ -116,7 +116,7 @@ impl Owner {
             Self::Wl(source) => lock(super::super::dnd::source(source)).mimes.clone(),
             Self::Control(source) => source.mimes(),
             Self::Primary(source) => source
-                .data::<Mutex<Vec<String>>>()
+                .data::<Data<Mutex<Vec<String>>>>()
                 .map(|mimes| lock(mimes).clone())
                 .unwrap_or_default(),
             Self::XText(_) => TEXT_MIMES.map(str::to_owned).to_vec(),
@@ -131,7 +131,7 @@ impl Owner {
                 .any(|offered| offered == mime),
             Self::Control(source) => source.offers(mime),
             Self::Primary(source) => source
-                .data::<Mutex<Vec<String>>>()
+                .data::<Data<Mutex<Vec<String>>>>()
                 .is_some_and(|mimes| lock(mimes).iter().any(|offered| offered == mime)),
             Self::XText(_) => TEXT_MIMES.contains(&mime),
         }

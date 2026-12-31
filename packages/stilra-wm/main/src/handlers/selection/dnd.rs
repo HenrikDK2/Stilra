@@ -19,7 +19,9 @@ pub(super) struct Source {
 unbound!(std::sync::Mutex<Source>);
 
 pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
-    object.data::<Mutex<Source>>().expect("data source state")
+    object
+        .data::<Data<Mutex<Source>>>()
+        .expect("data source state")
 }
 
 struct Target {

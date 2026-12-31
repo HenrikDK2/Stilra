@@ -66,7 +66,7 @@ requests!(
                 s.selection.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
-                init.init(id, Mutex::new(Source::default()));
+                init.init(id, Data(Mutex::new(Source::default())));
             }
             _ => {}
         }
@@ -74,7 +74,7 @@ requests!(
 );
 tracked_requests!(
     wl_data_source::WlDataSource,
-    Mutex<Source>,
+    Data<Mutex<Source>>,
     |_s, object, req, data, _init| {
         let mut data = data.lock().unwrap();
 
