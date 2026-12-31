@@ -2,7 +2,7 @@
 //! checks and the legacy flat summary.
 
 mod decode;
-mod parse;
+pub mod parse;
 mod run;
 
 pub use decode::{Frame, Sample, decode};

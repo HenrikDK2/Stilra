@@ -43,7 +43,7 @@ pub struct Groups<'a> {
 }
 
 impl<'a> Groups<'a> {
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self {
             index: HashMap::new(),
             rows: Vec::new(),

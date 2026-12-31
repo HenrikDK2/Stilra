@@ -14,7 +14,7 @@ mod tests;
 
 /// Fixed labels keep commands, paths and symbol names out of the diagnostic.
 #[derive(Clone, Copy)]
-pub(crate) enum Stage {
+pub enum Stage {
     Stacks,
     PerfRecords,
     Decode,
@@ -65,7 +65,7 @@ impl Stage {
 }
 
 /// Each analyzer invocation has its own monotonic reference, including concurrent reruns.
-pub(crate) struct Progress<'a> {
+pub struct Progress<'a> {
     directory: &'a Path,
     capture_id: Option<&'a str>,
     started_ns: u64,
@@ -97,7 +97,7 @@ impl<'a> Progress<'a> {
 
 /// Borrowed source/item context; nested stages share only their diagnostic failure latch.
 #[derive(Clone, Copy)]
-pub(crate) struct Scope<'a> {
+pub struct Scope<'a> {
     progress: &'a Progress<'a>,
     source: &'static str,
     item: Option<usize>,

@@ -2011,6 +2011,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "stilra-json",
+ "stilra-microbench",
  "stilra-os",
  "stilra-score",
  "stilra-sys",
