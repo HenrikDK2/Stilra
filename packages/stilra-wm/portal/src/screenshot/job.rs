@@ -1,6 +1,8 @@
 //! One screenshot in flight: who asked, and how far the capture got.
-use crate::{capture::Key, permissions::grants::source::Selection, slot::SlotPixels};
+use crate::permissions::grants::source::Selection;
+use crate::slot::SlotPixels;
 use stilra_dbus::Message;
+use wm_portal_core::capture::Key;
 
 /// Who gets the result.
 pub(super) enum Origin {

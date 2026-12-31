@@ -23,7 +23,12 @@ wm-core-api.workspace = true
 wm-settings.workspace = true
 wayland-server = "0.31"
 
+[[bench]]
+name = "report"
+harness = false
+
 [dev-dependencies]
+stilra-microbench.workspace = true
 stilra-test = { workspace = true }
 
 [lib]

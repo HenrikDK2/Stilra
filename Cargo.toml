@@ -40,6 +40,8 @@ members = [
     "packages/stilra-wm/core/api",
     "packages/stilra-wm/kms/api",
     "packages/stilra-wm/profile-report/api",
+    "packages/stilra-wm/profile-memory",
+    "packages/stilra-wm/profile-report/memory",
     "packages/stilra-wm/session/api",
     "tools/bench",
     "tools/common",
@@ -214,16 +216,35 @@ wm-effects = { path = "packages/stilra-wm/effects" }
 wm-buffer = { path = "packages/stilra-wm/buffer" }
 wm-gpu = { path = "packages/stilra-wm/gpu" }
 wm-kms-api = { path = "packages/stilra-wm/kms/api" }
+wm-kms-timing = { path = "packages/stilra-wm/kms-timing" }
+wm-kms-heads = { path = "packages/stilra-wm/kms-heads" }
+wm-kms-scanout = { path = "packages/stilra-wm/kms-scanout" }
+wm-kms-plan = { path = "packages/stilra-wm/kms-plan" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
+wm-testkit = { path = "packages/stilra-wm/testkit" }
 wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-input = { path = "packages/stilra-wm/input" }
 wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
+wm-profile-memory = { path = "packages/stilra-wm/profile-report/memory" }
 wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }
+profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
+profile-trace = { path = "packages/stilra-wm/profile-trace" }
+profile-stacks = { path = "packages/stilra-wm/profile-stacks" }
+profile-gpu = { path = "packages/stilra-wm/profile-gpu" }
+profile-frames = { path = "packages/stilra-wm/profile-frames" }
+profile-memory = { path = "packages/stilra-wm/profile-memory" }
+profile-proc = { path = "packages/stilra-wm/profile-proc" }
+profile-symbols = { path = "packages/stilra-wm/profile-symbols" }
+profile-base = { path = "packages/stilra-wm/profile-base" }
 wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
+wm-portal-core = { path = "packages/stilra-wm/portal-core" }
+wm-portal-capture = { path = "packages/stilra-wm/portal-capture" }
+wm-portal-shortcuts = { path = "packages/stilra-wm/portal-shortcuts" }
+wm-portal-picker-ui = { path = "packages/stilra-wm/portal-picker/ui" }
 stilra-wm = { path = "packages/stilra-wm/main" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }

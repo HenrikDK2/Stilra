@@ -24,8 +24,10 @@ impl Host {
     }
 
     pub(super) fn field_frame(&mut self) -> bool {
-        if let Some(poll) = &self.field_wake {
-            let _ = poll.try_wait();
+        if let Some(poll) = &self.field_wake
+            && let Err(error) = poll.try_wait()
+        {
+            stilra_log::warn!("portal-picker", error = error, "wake poll failed");
         }
 
         let focused = self
@@ -35,11 +37,17 @@ impl Host {
         let mut redraw = self.field_focus != focused;
         self.field_focus = focused;
 
-        while let Some(paste) = self
-            .link
-            .as_mut()
-            .and_then(|link| link.state.clipboard.as_mut()?.receive().ok().flatten())
-        {
+        while let Some(paste) = self.link.as_mut().and_then(|link| {
+            link.state
+                .clipboard
+                .as_mut()?
+                .receive()
+                .inspect_err(|error| {
+                    stilra_log::warn!("portal-picker", error = error, "paste failed");
+                })
+                .ok()
+                .flatten()
+        }) {
             if focused == Some(Kind::Picker)
                 && let Some(active) = &mut self.active
                 && active.model.filtering

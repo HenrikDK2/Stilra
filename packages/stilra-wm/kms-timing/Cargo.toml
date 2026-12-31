@@ -1,0 +1,15 @@
+[package]
+name = "wm-kms-timing"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-trace.workspace = true
+
+[lib]
+doctest = false

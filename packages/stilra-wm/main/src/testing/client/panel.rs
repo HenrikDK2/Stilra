@@ -1,16 +1,11 @@
 //! A fullscreen window covers the output and the top-layer panel stays out of sight.
 
-use super::{Client, Handlers};
+use super::Client;
 use crate::testing::PassHarness;
-use stilra_wlclient::noop_core;
 use wayland_protocols_wlr::layer_shell::v1::client::{
-    zwlr_layer_shell_v1::{self, Layer},
-    zwlr_layer_surface_v1::{self, Anchor},
+    zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
 use wm_core::layout::Rect;
-
-pub(super) type Shell = zwlr_layer_shell_v1::ZwlrLayerShellV1;
-noop_core!(Handlers: Shell, zwlr_layer_surface_v1::ZwlrLayerSurfaceV1);
 
 const ZONE: i32 = 60;
 

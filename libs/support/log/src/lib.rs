@@ -147,7 +147,7 @@ pub fn directory() -> Option<PathBuf> {
 /// Start the process logger, with persistent diagnostics inside Stilra.
 /// Use a static executable name made of ASCII letters, digits, hyphens or underscores.
 pub fn init(component: &'static str) -> Guard {
-    start(component, in_session())
+    start(component, in_session(), Level::Info)
 }
 
 /// Start persistent diagnostics for a process that hosts a Stilra session.
@@ -156,7 +156,7 @@ pub fn init(component: &'static str) -> Guard {
 /// let _logs = stilra_log::init_session("stilra-session");
 /// ```
 pub fn init_session(component: &'static str) -> Guard {
-    start(component, true)
+    start(component, true, Level::Info)
 }
 
 /// Log synchronously to stderr for a one-shot command.
@@ -166,10 +166,20 @@ pub fn init_session(component: &'static str) -> Guard {
 /// stilra_log::warn!("config", "invalid setting");
 /// ```
 pub fn init_stderr(component: &'static str) -> Guard {
-    start(component, false)
+    start(component, false, Level::Info)
 }
 
-fn start(component: &'static str, persistent: bool) -> Guard {
+/// Like [`init_stderr`], for a command whose stderr is read by people: no startup line, only
+/// warnings and errors unless `STILRA_LOG` asks for more.
+///
+/// ```no_run
+/// let _logs = stilra_log::init_warnings("profile");
+/// ```
+pub fn init_warnings(component: &'static str) -> Guard {
+    start(component, false, Level::Warn)
+}
+
+fn start(component: &'static str, persistent: bool, level: Level) -> Guard {
     LOGGER.get_or_init(|| {
         assert!(
             !component.is_empty()
@@ -183,7 +193,7 @@ fn start(component: &'static str, persistent: bool) -> Guard {
             .then(|| start_writer(component, Arc::clone(&dropped), Arc::clone(&repeat_gate)))
             .flatten();
 
-        let mut default = Level::Info;
+        let mut default = level;
         let mut overrides = HashMap::new();
 
         for rule in std::env::var("STILRA_LOG").unwrap_or_default().split(',') {

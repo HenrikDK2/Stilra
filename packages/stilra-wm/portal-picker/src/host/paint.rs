@@ -4,7 +4,7 @@ use crate::{
     layout::Layout,
     paint::{self, View},
     session::State,
-    surface::{Kind, Surface},
+    surface::{Kind, Surface, flush},
 };
 
 use stilra_app::{Frost, FrostRegion, PixelCanvas, RegionBackdrop};
@@ -18,6 +18,7 @@ fn dim(pixels: &mut [u32], _: Scale, look: &Look) {
 
 impl Host {
     pub(super) fn paint_all(&mut self, redraw: bool) {
+        let _stall = stilra_log::StallGuard::start("portal-picker", "paint", 16);
         let Some(link) = &self.link else {
             return;
         };
@@ -108,7 +109,7 @@ impl Host {
         }
 
         if paint.committed {
-            let _ = link.connection.flush();
+            flush(&link.connection);
         }
     }
 }

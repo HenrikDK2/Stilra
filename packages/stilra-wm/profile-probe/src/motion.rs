@@ -64,7 +64,7 @@ pub fn refused(reason: Refusal) {
 }
 
 #[cfg(test)]
-#[path = "../../profile/src/idle_motion/labels.rs"]
+#[path = "../../profile-stacks/src/idle_motion/labels.rs"]
 mod labels;
 
 #[test]

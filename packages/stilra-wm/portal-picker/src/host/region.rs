@@ -27,7 +27,7 @@ impl Host {
         active.region_output = name;
         active.region_only = only;
         active.surface = None;
-        let _ = link.connection.flush();
+        crate::surface::flush(&link.connection);
     }
 
     /// Esc in the region overlay: back to the picker, or end a direct request.
@@ -52,7 +52,7 @@ impl Host {
         active.surface = link.overlay(Kind::Picker, None, Some(look.theme.overlay_scrim));
 
         if active.surface.is_some() {
-            let _ = link.connection.flush();
+            crate::surface::flush(&link.connection);
         }
     }
 }

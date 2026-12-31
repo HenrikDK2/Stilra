@@ -1,0 +1,26 @@
+[package]
+name = "wm-kms-plan"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-display = { workspace = true }
+stilra-log = { workspace = true }
+stilra-scale = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+wm-kms-heads = { workspace = true }
+wm-kms-scanout = { workspace = true }
+wm-kms-timing = { workspace = true }
+wm-output = { workspace = true }
+wm-settings = { workspace = true }
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+wm-core-api = { workspace = true }

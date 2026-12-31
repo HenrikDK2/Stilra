@@ -19,6 +19,7 @@ const CAST: Meta = Meta {
         "packages/stilra-wm/portal/src/screencast",
         "packages/stilra-wm/portal/src/screencast.rs",
         "packages/stilra-wm/portal-picker/src",
+        "packages/stilra-wm/portal-picker/ui/src",
     ],
     replaces: "python journey sharing_picker.py cancel_picker and prompt's Escape \
                fallback (case webrtc-share, step 'cancel a fresh picker from its footer')",

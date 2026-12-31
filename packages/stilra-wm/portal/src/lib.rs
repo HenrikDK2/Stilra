@@ -5,16 +5,15 @@
 //! session environment push, app scopes and the `--ensure` activation helper.
 //! PipeWire production and the picker plug in behind `streams` and `picker`.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
-pub mod capture;
-mod compositor;
+pub mod bench_api;
 mod dbus;
 pub mod permissions;
 pub mod session;
 pub use wm_portal_picker as picker;
 mod screencast;
 mod screenshot;
-mod shortcuts;
 use wm_portal_picker::slot;
 
 pub use crate::dbus::portal::serve;

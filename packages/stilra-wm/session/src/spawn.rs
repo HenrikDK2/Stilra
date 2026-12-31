@@ -34,6 +34,24 @@ pub struct StartedProgram {
     pub token: Option<String>,
 }
 
+fn start_tokened(
+    children: &mut Children,
+    token: &mut Option<String>,
+    launch: &mut Launch,
+) -> std::io::Result<StartedProgram> {
+    let token = pass_token(token, launch);
+    let pid = children.spawn(launch)?;
+    let app_id = launch.id().into();
+    Ok(StartedProgram { pid, app_id, token })
+}
+
+/// Kills and reaps `child`; a failure may leave a zombie, so it is logged.
+fn kill_and_reap(mut child: std::process::Child) {
+    if let Err(error) = child.kill().and_then(|()| child.wait().map(drop)) {
+        stilra_log::warn!("app", "child not reaped: {error}");
+    }
+}
+
 pub struct Programs {
     terminal: Option<Launch>,
     launcher: Option<Launch>,
@@ -267,30 +285,14 @@ impl Programs {
                 .env("STILRA_MOTION_SPEED", motion_speed.to_string());
         }
 
-        let token = pass_token(&mut self.activation_token, launch);
-
-        let pid = self.children.spawn(launch)?;
-
-        Ok(StartedProgram {
-            pid,
-            app_id: launch.id().into(),
-            token,
-        })
+        start_tokened(&mut self.children, &mut self.activation_token, launch)
     }
 
     /// Starts the `spawn` command at `index` of `Keys::commands`.
     pub fn spawn(&mut self, index: usize) -> std::io::Result<StartedProgram> {
         let launch = self.spawns.get_mut(index).and_then(Option::as_mut);
         let launch = launch.ok_or(std::io::ErrorKind::NotFound)?;
-        let token = pass_token(&mut self.activation_token, launch);
-
-        let pid = self.children.spawn(launch)?;
-
-        Ok(StartedProgram {
-            pid,
-            app_id: launch.id().into(),
-            token,
-        })
+        start_tokened(&mut self.children, &mut self.activation_token, launch)
     }
 
     pub fn has_spawn(&self, index: usize) -> bool {
@@ -299,8 +301,10 @@ impl Programs {
 
     /// Shows the layout using the command prepared when the config was applied.
     pub fn show_layout(&mut self, index: usize) {
-        if let Some(launch) = self.layout_indicators.get_mut(index) {
-            let _ = self.children.spawn(launch);
+        if let Some(launch) = self.layout_indicators.get_mut(index)
+            && let Err(error) = self.children.spawn(launch)
+        {
+            stilra_log::warn!("app", "layout indicator failed to start: {error}");
         }
     }
 

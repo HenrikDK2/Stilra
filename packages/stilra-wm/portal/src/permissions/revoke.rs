@@ -6,31 +6,16 @@
 //! `(suv)`. `List`, `Lookup` each token, and `DeletePermission` where vendor is
 //! `wm` and the `grant` hint equals the revoked id. Old tokens then fall back
 //! to the picker.
-use crate::{
-    dbus::bus::{Awaiting, Bus},
-    permissions::grants,
-};
+use crate::permissions::grants;
+use wm_portal_core::bus::{Awaiting, Bus, RevokeStep as Step};
 
 use std::io;
 use stilra_dbus::{Kind, Message, Value};
+pub use wm_portal_core::bus::Revoked;
 
 const STORE: &str = "org.freedesktop.impl.portal.PermissionStore";
 const STORE_PATH: &str = "/org/freedesktop/impl/portal/PermissionStore";
 const TABLE: &str = "screencast";
-
-/// The revoked grant a PermissionStore reply belongs to.
-#[derive(Clone, Debug)]
-pub struct Revoked {
-    pub id: String,
-    pub app_key: String,
-}
-
-#[derive(Debug)]
-pub enum Step {
-    List(Revoked),
-    Lookup { revoked: Revoked, token: String },
-    Done,
-}
 
 fn store_call(member: &str, mut arguments: Vec<Value>) -> Message {
     arguments.insert(0, Value::String(TABLE.into()));

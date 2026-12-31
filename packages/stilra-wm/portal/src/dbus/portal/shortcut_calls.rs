@@ -1,9 +1,7 @@
 //! Portal glue for [`GlobalShortcuts`]: calls, frontend changes and wm events.
 use super::Portal;
-use crate::{
-    dbus::frontend::ACCESS_DENIED,
-    shortcuts::{self, Env, GlobalShortcuts},
-};
+use crate::dbus::frontend::ACCESS_DENIED;
+use wm_portal_shortcuts::{self as shortcuts, Env, GlobalShortcuts};
 
 use std::io;
 use stilra_dbus::Message;

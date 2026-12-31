@@ -2,9 +2,9 @@
 //!
 //! The owner of `org.freedesktop.portal.Desktop` is followed with a `NameWatch`.
 //! Unknown owner: deny all.
-use crate::dbus::bus::Bus;
 use std::io;
 use stilra_dbus::{Message, NameWatch};
+use wm_portal_core::bus::Bus;
 
 pub const FRONTEND_NAME: &str = "org.freedesktop.portal.Desktop";
 pub const SYSTEMD_NAME: &str = "org.freedesktop.systemd1";

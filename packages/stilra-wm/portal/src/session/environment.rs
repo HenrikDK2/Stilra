@@ -2,10 +2,8 @@
 //! `## Session environment`): D-Bus activation environment, systemd user
 //! environment, then one restart of a frontend that started without
 //! `XDG_CURRENT_DESKTOP=wm`.
-use crate::{
-    dbus::bus::{Awaiting, Bus},
-    session::systemd,
-};
+use crate::session::systemd;
+use wm_portal_core::bus::{Awaiting, Bus, EnvironmentStep as Step};
 
 use std::io;
 use stilra_dbus::{Kind, Message, Type, Value};
@@ -14,17 +12,6 @@ const SERVICE: &str = "org.freedesktop.systemd1.Service";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const FRONTEND_UNIT: &str = "xdg-desktop-portal.service";
 const DESKTOP_MARKER: &[u8] = b"XDG_CURRENT_DESKTOP=wm";
-
-/// Reply steps of the frontend restart check.
-#[derive(Debug)]
-pub enum Step {
-    /// GetUnit: the frontend unit's object path.
-    Unit,
-    /// Properties.Get MainPID of the frontend service.
-    MainPid,
-    /// UpdateActivationEnvironment, SetEnvironment or TryRestartUnit.
-    Done,
-}
 
 /// The variables wm sets for its children, as pushed to D-Bus and systemd.
 fn variables() -> Vec<(String, String)> {

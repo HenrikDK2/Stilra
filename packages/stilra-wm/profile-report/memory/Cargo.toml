@@ -1,0 +1,29 @@
+[package]
+name = "wm-profile-memory"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-profiling = { workspace = true }
+stilra-trace.workspace = true
+wm-profile-probe = { workspace = true }
+
+[dev-dependencies]
+stilra-microbench = { workspace = true, features = ["switches"] }
+stilra-score = { workspace = true }
+
+[lib]
+doctest = false
+
+[[bench]]
+name = "dump_reads"
+harness = false
+
+[[bench]]
+name = "memory"
+harness = false

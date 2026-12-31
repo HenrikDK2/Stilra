@@ -192,8 +192,7 @@ fn stop_with_grace(child: &mut Option<Child>, grace: std::time::Duration) {
         }
     }
 
-    let _ = child.kill();
-    let _ = child.wait();
+    super::kill_and_reap(child);
 }
 
 #[cfg(test)]

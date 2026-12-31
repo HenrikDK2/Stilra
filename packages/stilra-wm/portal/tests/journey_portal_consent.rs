@@ -16,7 +16,7 @@ const CONSENT: Meta = Meta {
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/stilra-wm/portal-picker/src/consent.rs",
-        "packages/stilra-wm/portal/src/compositor",
+        "packages/stilra-wm/portal-core/src/compositor",
         "packages/stilra-wm/main/src/handlers/capture",
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/capture/src",

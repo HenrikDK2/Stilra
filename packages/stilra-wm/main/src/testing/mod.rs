@@ -37,9 +37,8 @@
 //! ```
 
 mod boot;
+#[cfg(feature = "unit-tests")]
 mod client;
-mod clipboard;
-mod clock;
 mod compositor;
 mod device;
 mod dumb;
@@ -57,15 +56,17 @@ pub use release_load::ReleaseLoad;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod peer;
 mod query;
+use wm_testkit::clock;
+#[cfg(feature = "unit-tests")]
 pub(crate) mod wayland;
 mod xwayland;
 
 pub use stilra_wm_control::{Codes, Frame, LayerInfo, Options};
 
-pub use client::{Client, Window, WindowId};
 pub use fixture::{ClientId, Fixture};
 pub(crate) use hdr::frames_cursor;
 pub use pass::PassHarness;
+pub use wm_testkit::client::{Client, Window, WindowId};
 pub(crate) use xwayland::glamor_stub;
 pub use xwayland::{Sprite, XDisplay, XWindow};
 

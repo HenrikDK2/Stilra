@@ -83,7 +83,9 @@ fn accept_next(next: io::Result<UnixStream>) -> io::Result<Option<UnixStream>> {
         Err(e) if matches!(e.raw_os_error(), Some(9 | 22 | 88)) => Err(e),
         Err(e) if matches!(e.raw_os_error(), Some(12 | 23 | 24)) => {
             eprintln!("display keeper accept resource limit: {e}");
-            let _ = Timer::sleep(Duration::from_millis(50));
+            if let Err(e) = Timer::sleep(Duration::from_millis(50)) {
+                eprintln!("display keeper accept backoff: {e}");
+            }
             Ok(None)
         }
         Err(e) => {
@@ -113,7 +115,12 @@ pub(super) fn run() -> io::Result<()> {
         if let Err(e) = handle(stream, greeter) {
             eprintln!("display keeper refused handoff: {e}")
         }
-        let _ = fs::remove_file(ORIGINAL);
+
+        if let Err(e) = fs::remove_file(ORIGINAL)
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            eprintln!("display keeper cannot withdraw the record: {e}");
+        }
     }
     Ok(())
 }

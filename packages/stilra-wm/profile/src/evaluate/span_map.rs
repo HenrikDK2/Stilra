@@ -1,7 +1,7 @@
 //! Span source map against the Rust sources and the trace contract.
 //!
-//! This crate is left out of the "emitted by a Rust source" scan: its own span map holds every
-//! name as a string literal, which would make the check vacuous.
+//! The profiler's crates are left out of the "emitted by a Rust source" scan: the span map holds
+//! every name as a string literal, which would make the check vacuous.
 
 use super::rust_text::has_fn;
 use super::{read_lossy, root, verdict};
@@ -11,10 +11,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const CONTRACT: &str = "docs/reference/trace.md";
-const SELF_CRATE: &str = "packages/stilra-wm/profile";
+const PROFILER: [&str; 10] = [
+    "packages/stilra-wm/profile",
+    "packages/stilra-wm/profile-base",
+    "packages/stilra-wm/profile-symbols",
+    "packages/stilra-wm/profile-proc",
+    "packages/stilra-wm/profile-memory",
+    "packages/stilra-wm/profile-frames",
+    "packages/stilra-wm/profile-gpu",
+    "packages/stilra-wm/profile-stacks",
+    "packages/stilra-wm/profile-trace",
+    "packages/stilra-wm/profile-report-cli",
+];
 
 /// Every `*.rs` file below `directory`, skipping `excluded` (symlinked directories not followed).
-fn walk(directory: &Path, excluded: &Path, found: &mut Vec<PathBuf>) {
+fn walk(directory: &Path, excluded: &[PathBuf], found: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
@@ -25,7 +36,7 @@ fn walk(directory: &Path, excluded: &Path, found: &mut Vec<PathBuf>) {
             continue;
         };
 
-        if kind.is_dir() && path != excluded && !path.ends_with("tests") {
+        if kind.is_dir() && !excluded.contains(&path) && !path.ends_with("tests") {
             walk(&path, excluded, found);
         } else if kind.is_file() && path.extension().is_some_and(|extension| extension == "rs") {
             found.push(path);
@@ -33,10 +44,10 @@ fn walk(directory: &Path, excluded: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-/// Text of the Rust sources under `packages` and `libs`, without this crate.
+/// Text of the Rust sources under `packages` and `libs`, without the profiler's.
 fn rust_sources(root: &Path) -> BTreeSet<String> {
     let mut paths = Vec::new();
-    let excluded = root.join(SELF_CRATE);
+    let excluded = PROFILER.map(|crate_| root.join(crate_));
 
     for base in ["packages", "libs"] {
         walk(&root.join(base), &excluded, &mut paths);

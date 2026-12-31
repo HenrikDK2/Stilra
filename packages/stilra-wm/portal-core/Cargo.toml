@@ -1,0 +1,24 @@
+[package]
+name = "wm-portal-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "wm_portal_core"
+doctest = false
+
+[lints]
+workspace = true
+
+[features]
+# A `WmLink` over a test's own socket.
+testing = []
+
+[dependencies]
+stilra-app.workspace = true
+stilra-dbus = { workspace = true }
+stilra-os-api = { workspace = true }
+stilra-protocols = { workspace = true, features = ["client"] }
+stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
+wm-portal-picker.workspace = true
+wayland-client = "0.31"

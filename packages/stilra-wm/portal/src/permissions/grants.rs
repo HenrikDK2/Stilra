@@ -4,18 +4,19 @@
 //! and app key to a selection. Permanent grants also live in the grants file;
 //! session grants live in memory, so a portal restart forgets them.
 mod file;
-pub(crate) use file::{escape, state_file, unescape, write_atomic};
+pub(crate) use file::{decode_lines, encode};
 pub use wm_portal_picker::source;
 
 use source::Selection;
 use std::{
     collections::BTreeMap,
-    io::{self, Read},
+    io,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use stilra_dbus::Value;
+use stilra_log::StallGuard;
 
 /// restore_data vendor and version this portal writes and accepts.
 const VENDOR: &str = "wm";
@@ -203,6 +204,7 @@ impl Grants {
 
     /// Writes the grants file; false (logged) when that failed.
     fn save(&self) -> bool {
+        let _stall = StallGuard::start("portal", "grants save", 16);
         let Some(path) = &self.path else {
             return true;
         };
@@ -233,21 +235,8 @@ pub fn now() -> u64 {
 }
 
 /// 32 lowercase hex digits from 128 kernel random bits.
-fn random_id() -> io::Result<String> {
-    random_hex(ID_BYTES)
-}
-
-/// `count` kernel random bytes as lowercase hex.
-#[expect(
-    clippy::format_collect,
-    reason = "perf-ok: portal grant ids, one short string per request"
-)]
-pub fn random_hex(count: usize) -> io::Result<String> {
-    let mut bytes = vec![0; count];
-
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+pub fn random_id() -> io::Result<String> {
+    stilra_os::random::hex(ID_BYTES)
 }
 
 pub fn valid_id(id: &str) -> bool {
