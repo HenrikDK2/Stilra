@@ -88,6 +88,8 @@ jobs:
       - name: Clippy tools and desktop packages
         run: |
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
             -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \

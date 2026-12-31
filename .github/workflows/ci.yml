@@ -183,6 +183,8 @@ jobs:
         run: |
           cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
             -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
@@ -261,6 +263,8 @@ jobs:
             -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
             -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
             -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
@@ -327,7 +331,9 @@ jobs:
           cargo nextest run --locked -p stilra-bench --bin stilra-bench --test stress_ref -E \
             'binary(stress_ref) | test(stress_ref::) | test(session::) | test(stress::) | test(micro::)'
           cargo nextest run --locked -p stilra-bench --bin stilra-bench -E 'test(collector::)'
-          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-trace-resources -p stilra-microbench
+          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-trace-resources -p stilra-microbench \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli
           cargo test --locked --doc -p stilra-trace -p stilra-trace-resources -p stilra-microbench
       - uses: ./.github/actions/command-costs
         if: always()
@@ -627,7 +633,7 @@ jobs:
               | test(render::gpu::test_vulkan::) | test(render::direct::tests::pq_scanout::)
               | test(render::hdr_surface::gpu_tests::)"
             cargo nextest run --locked -p stilra-trace -p stilra-trace-resources -p stilra-sys-profiling --lib
-            cargo nextest run --locked -p stilra-profile -E "test(resources::)"
+            cargo nextest run --locked -p stilra-profile -p profile-proc -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
       - name: Verify native capture pixels and completion
@@ -931,7 +937,9 @@ jobs:
             cargo nextest run --locked -p stilra-bench --bin stilra-bench -E \
               "test(proc::) | test(stress::memory::) | test(stress::profile_control::)"
             cargo nextest run --locked -p stilra-bench --bin stilra-bench -E "test(collector::)"
-            cargo nextest run --locked -p stilra-profile -j 1
+            cargo nextest run --locked -j 1 -p stilra-profile \
+              -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+              -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli
           '
       - uses: ./.github/actions/command-costs
         if: always()

@@ -33,8 +33,6 @@ fn hot_paths_stay_within_their_allocation_ceilings() {
 }
 
 fn span_lookups() {
-    // The sorted index is built once.
-    let _ = profile_frames::diag_stats::is_kind("event-handler");
     let lookups = count_allocs(|| {
         for name in fixtures::EVENT_NAMES {
             std::hint::black_box(profile_frames::diag_stats::is_kind(name));
