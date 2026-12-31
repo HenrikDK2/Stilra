@@ -120,12 +120,14 @@ pub fn parse_cpus_into(bytes: &[u8], out: &mut Cpus) -> Option<()> {
                     {
                         sorted = false;
                     }
+
                     last_id = Some(id);
                     out.cores.push((id, ticks));
                 }
             }
         }
     }
+
     if !sorted {
         out.cores.sort_unstable_by_key(|&(id, _)| id);
         out.cores.dedup_by_key(|entry| entry.0);
@@ -237,6 +239,7 @@ pub fn parse_memory(text: &str) -> Memory {
         {
             swap_free = kilobytes(rest);
         }
+
         if mem_total.is_some()
             && mem_avail.is_some()
             && cached.is_some()
@@ -246,6 +249,7 @@ pub fn parse_memory(text: &str) -> Memory {
             break;
         }
     }
+
     let ram = mem_total
         .filter(|&total| total > 0)
         .and_then(|total| Some((total, total.checked_sub(mem_avail?)?)));

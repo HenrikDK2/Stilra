@@ -241,6 +241,7 @@ fn hover_damage_covers_changed_pixels_and_restores_the_previous_row() {
                 if hover == Hit::Row(0) {
                     assert!(!tip.is_empty());
                 }
+
                 let damage = task_views::layout::hover_damage(layout.bounds, area, last_tip, tip)
                     .scaled(scale);
                 assert_ne!(before, pixels);

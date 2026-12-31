@@ -95,6 +95,7 @@ fn sample_proc_stat() -> Vec<u8> {
             610_000 + i * 409
         );
     }
+
     s.push_str("intr 98123456 0 12 45 0 0 0 0 1 2 3 4 5\n");
     s.push_str("ctxt 182934120\n");
     s.push_str("btime 1700000000\n");
@@ -133,6 +134,7 @@ fn main() {
     for _ in 0..4 {
         let _ = table_paint.paint_frame();
     }
+
     bench.run("paint/table_frame_80", || {
         black_box(table_paint.paint_frame())
     });
@@ -142,6 +144,7 @@ fn main() {
     for _ in 0..4 {
         let _ = graph_paint.paint_frame();
     }
+
     bench.run("paint/graph_frame_60", || {
         black_box(graph_paint.paint_frame())
     });

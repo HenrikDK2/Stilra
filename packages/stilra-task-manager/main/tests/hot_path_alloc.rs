@@ -89,6 +89,7 @@ ctxt 182934120\n";
     for _ in 0..4 {
         let _ = table.paint_frame();
     }
+
     let table_allocs = count_allocs(|| {
         for _ in 0..4 {
             let _ = table.paint_frame();
@@ -104,6 +105,7 @@ ctxt 182934120\n";
     for _ in 0..4 {
         let _ = graph.paint_frame();
     }
+
     let graph_allocs = count_allocs(|| {
         for _ in 0..4 {
             let _ = graph.paint_frame();

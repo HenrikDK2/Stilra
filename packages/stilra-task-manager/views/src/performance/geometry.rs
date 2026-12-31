@@ -235,6 +235,7 @@ fn sections(view: &Performance, detail: &Detail, mut body: Rect) -> Sections {
     let Some(data) = &view.dashboard else {
         return Sections::default();
     };
+
     let mut result = Sections::default();
     let mut first = 0;
     let mut add = |title, count: usize, max_cols: usize, height, timeline| {

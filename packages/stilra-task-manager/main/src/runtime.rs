@@ -257,6 +257,7 @@ impl Client {
             self.app.notice_until = None;
             self.dirty = true;
         }
+
         let (caret, damage) = search_caret(
             &mut self.app,
             self.seat.keyboard_focus(),

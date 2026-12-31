@@ -94,6 +94,7 @@ fn parents(tasks: &[Process]) -> (Vec<Option<usize>>, Vec<bool>) {
                         next = parents[j].take();
                     }
                 }
+
                 break;
             }
             seen[i] = Some(start);
