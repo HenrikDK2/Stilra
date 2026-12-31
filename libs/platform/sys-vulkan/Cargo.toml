@@ -13,6 +13,9 @@ stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
 stilra-sys-proc = { workspace = true }
 
+[dev-dependencies]
+stilra-microbench.workspace = true
+
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).
 flow-client = []
@@ -23,3 +26,10 @@ name = "all"
 
 [[test]]
 name = "vk_hdr_scene"
+
+[[test]]
+name = "hot_path_alloc"
+
+[[bench]]
+name = "hot_paths"
+harness = false

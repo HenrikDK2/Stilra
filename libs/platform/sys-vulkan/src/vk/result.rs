@@ -20,21 +20,31 @@ pub(super) const VK_ERROR_DEVICE_LOST: i32 = -4;
 const VK_ERRORS_EXHAUSTED: [i32; 3] = [-1, -2, -10];
 
 /// Converts a `VkResult` from `call` to an error unless it is `VK_SUCCESS`.
+#[inline]
 pub(super) fn check(code: i32, call: &str) -> Result<()> {
     if code == VK_SUCCESS {
         Ok(())
-    } else if code == VK_ERROR_DEVICE_LOST {
-        Err(Error::new(
+    } else {
+        Err(failure(code, call))
+    }
+}
+
+/// Builds the error for a failed call, out of line so [`check`] stays one branch.
+#[cold]
+#[inline(never)]
+fn failure(code: i32, call: &str) -> Error {
+    if code == VK_ERROR_DEVICE_LOST {
+        Error::new(
             std::io::ErrorKind::BrokenPipe,
             format!("{call}: VK_ERROR_DEVICE_LOST"),
-        ))
+        )
     } else if VK_ERRORS_EXHAUSTED.contains(&code) {
-        Err(Error::new(
+        Error::new(
             std::io::ErrorKind::OutOfMemory,
             format!("{call}: VkResult {code}"),
-        ))
+        )
     } else {
-        Err(Error::other(format!("{call}: VkResult {code}")))
+        Error::other(format!("{call}: VkResult {code}"))
     }
 }
 
@@ -61,6 +71,7 @@ pub(super) unsafe fn export_sync_file(
 }
 
 /// Like [`check`], reporting a fence wait that outlasted [`FENCE_TIMEOUT_NS`] as `TimedOut`.
+#[inline]
 pub(super) fn check_wait(code: i32, call: &str) -> Result<()> {
     if code == VK_TIMEOUT {
         Err(Error::new(

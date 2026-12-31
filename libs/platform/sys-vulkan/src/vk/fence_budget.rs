@@ -9,6 +9,7 @@ impl FenceBudget {
     /// submissions, too short to stall the main thread again.
     const WEDGED_TIMEOUT_NS: u64 = 20_000_000;
 
+    #[inline]
     pub(super) fn timeout(&self) -> u64 {
         if self.0.get() {
             Self::WEDGED_TIMEOUT_NS
@@ -18,6 +19,7 @@ impl FenceBudget {
     }
 
     /// A timeout shrinks the bound; any signalled fence restores it.
+    #[inline]
     pub(super) fn record(&self, code: i32) {
         match code {
             VK_TIMEOUT => self.0.set(true),

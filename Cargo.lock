@@ -2251,6 +2251,7 @@ version = "0.1.0"
 name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-sys",
  "stilra-sys-dmabuf",
  "stilra-sys-proc",
