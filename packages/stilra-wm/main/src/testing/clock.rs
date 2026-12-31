@@ -82,7 +82,7 @@ impl Clock {
 impl Drop for Clock {
     fn drop(&mut self) {
         if let Err(error) = std::fs::remove_file(&self.path) {
-            stilra_log::warn!("remove virtual clock page {}: {error}", self.path.display());
+            stilra_log::warn!("testing", "remove {}: {error}", self.path.display());
         }
     }
 }

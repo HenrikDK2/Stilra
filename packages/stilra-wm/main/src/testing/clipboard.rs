@@ -111,7 +111,7 @@ impl Dispatch<WlDataSource, ()> for Handlers {
             let text = state.clipboard.text.clone();
             std::thread::spawn(move || {
                 if let Err(error) = std::fs::File::from(fd).write_all(&text) {
-                    stilra_log::warn!("test client clipboard write failed: {error}");
+                    stilra_log::warn!("testing", "clipboard paste write failed: {error}");
                 }
             });
         }
