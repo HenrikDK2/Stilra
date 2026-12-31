@@ -30,6 +30,9 @@ name = "all"
 name = "vk_hdr_scene"
 
 
+[[test]]
+name = "hot_path_alloc"
+
 [[bench]]
 name = "hot_paths"
 harness = false
