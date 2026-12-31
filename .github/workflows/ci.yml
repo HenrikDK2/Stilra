@@ -612,7 +612,7 @@ jobs:
             test -r "${icds[0]}"
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
-            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan-resources --lib --no-capture -E \
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p stilra-sys-vulkan-resources --lib --no-capture -E \
               "test(=effect_pool::tests::memory_breakdown_keeps_retired_cache_allocations_without_reaping)"
           ' 2>&1 | tee "$RUNNER_TEMP/memory-owners.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/memory-owners.log"; then exit 1; fi

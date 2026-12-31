@@ -53,6 +53,7 @@ impl Light<'_> {
                 unsafe {
                     light.barrier(command, Stage::Written);
                 };
+
                 let light = light.storage.set();
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
                 // damage budget, replaying the prefix even on full-area fallback.

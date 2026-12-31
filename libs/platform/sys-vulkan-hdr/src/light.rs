@@ -107,6 +107,7 @@ impl<'a> PaintLight<'a> for Paint<'a> {
             unsafe {
                 light.barrier(command, before(stage.lit));
             };
+
             let framebuffer = light.storage.framebuffer();
             let render_area = Rect2D {
                 offset: Offset2D::default(),

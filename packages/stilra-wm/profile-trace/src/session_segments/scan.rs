@@ -212,6 +212,7 @@ impl Recording {
         } else {
             0
         };
+
         let mut replayed = 0;
 
         for (position, row) in self.rows.iter().enumerate().rev() {
@@ -229,6 +230,7 @@ impl Recording {
                 }
                 _ => continue,
             };
+
             from = from.max(missed);
         }
 

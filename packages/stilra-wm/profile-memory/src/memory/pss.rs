@@ -58,6 +58,7 @@ impl<'a> Snapshot<'a> {
                 invalid += 1;
             }
         }
+
         Self {
             tick,
             rows,
