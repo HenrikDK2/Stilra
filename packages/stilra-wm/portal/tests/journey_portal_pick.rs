@@ -13,6 +13,7 @@ const PICK: Meta = Meta {
     paths: &[
         "packages/stilra-wm/portal/src/screenshot",
         "packages/stilra-wm/portal-picker/src",
+        "packages/stilra-wm/portal-picker/ui/src",
         "packages/stilra-wm/main/src/handlers/capture",
     ],
     replaces: "python journey portal_cases.py portal_requests (case portal, step 'pick a \

@@ -45,7 +45,7 @@ enum Edit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Hit {
+pub enum Hit {
     Trigger(usize),
     Modifiers(usize),
     Option(usize),

@@ -46,7 +46,7 @@ impl Setting {
         }
     }
 
-    pub(crate) fn value(self, model: &Model) -> usize {
+    pub fn value(self, model: &Model) -> usize {
         match self {
             Self::StreamSize => model.settings.stream_size,
             Self::FrameRate => model.settings.frame_rate,

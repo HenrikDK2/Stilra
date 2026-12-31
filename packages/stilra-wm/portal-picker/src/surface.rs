@@ -61,3 +61,13 @@ impl Link {
         })
     }
 }
+
+/// Sends queued requests. A full socket is normal (the next flush retries);
+/// anything else means the overlay connection is gone, so say so.
+pub(crate) fn flush(connection: &wayland_client::Connection) {
+    if let Err(error) = connection.flush()
+        && !matches!(&error, wayland_client::backend::WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock)
+    {
+        stilra_log::warn!("portal-picker", error = error, "wayland flush failed");
+    }
+}

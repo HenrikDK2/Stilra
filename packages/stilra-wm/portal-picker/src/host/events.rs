@@ -29,7 +29,8 @@ impl Host {
             return;
         };
 
-        if link.queue.dispatch_pending(&mut link.state).is_err() {
+        if let Err(error) = link.queue.dispatch_pending(&mut link.state) {
+            stilra_log::warn!("portal-picker", error = error, "wayland dispatch failed");
             return;
         }
 
@@ -295,7 +296,7 @@ impl Host {
             self.arm_at = None;
 
             if let Some(link) = &self.link {
-                let _ = link.connection.flush();
+                crate::surface::flush(&link.connection);
             }
         }
     }

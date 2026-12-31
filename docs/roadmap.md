@@ -125,14 +125,14 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 7 | `packages/stilra-task-manager/main` | 16,300 → **4,290** | `runtime/` 1.7k, `tests/` 2.0k, `bin/` 0.2k | Extracted `task-core` (**829**), `task-metrics` (**4,366**), `task-views` (**4,370**), `task-paint` (**3,316**), leaving thin `stilra-task-manager` root (**4,290**); removed from `crate-size-caps` | 3 | `[x]` |
 | 8 | `packages/stilra-wm/portal` | 11,826 → **4,623** | `shortcuts/`, `capture/`, `dbus/`, `compositor/`, `screenshot/` | Extracted `wm-portal-core` (**1,520**), `wm-portal-capture` (**2,742**) and `wm-portal-shortcuts` (**3,310**), leaving the `stilra-portal` daemon (**4,623**); removed from `crate-size-caps` | 5 | `[x]` |
 | 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
-| 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
+| 10 | `packages/stilra-wm/portal-picker` | 8,675 → **4,346** | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | Extracted `wm-portal-picker-ui` (**4,565** lines) from `wm-portal-picker` (**4,346** lines); removed from `crate-size-caps` | 5 | `[x]` |
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 → **1,394** | `alerts/` 0.4k, `lib.rs` 0.3k, `brightness/` 0.2k, `events`/`vpn`/`bluetooth` | Extracted `panel-zerotier-model` (**1,859**) and `panel-zerotier-service` (**3,909**), leaving `panel-system` (**1,394**); removed from `crate-size-caps` | 3 | `[x]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **5,000** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed to the `5,000` ceiling; removed from `crate-size-caps`; audited and hardened in Wave 5 | 1A/5 | `[x]` |
 
-**Progress:** **9 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`); **6 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `stilra-wm/profile`, `stilra-wm/main`).
+**Progress:** **10 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`, `wm-portal-picker`); **5 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-kms`, `stilra-wm/profile`, `stilra-wm/main`).
 
 ### Wave 5 benches: portal and session
 
@@ -238,7 +238,8 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
   - `packages/stilra-wm/session` (`5,024 -> 5,000` — `[x]` `<= 5,000`, audited and hardened in Wave 5; no line headroom left)
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
-  - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
+  - `packages/stilra-wm/portal-picker` (`8,675 -> 4,346` + `wm-portal-picker-ui` `4,565` — `[x]` split, audited, `CountingAlloc`; `tty-check` pending)
+    - **Needs owner (`.github/`):** `ci.yml` lines 199, 246, 265 and 367 and `fast.yml` line 107 list `wm-portal-picker` but omit `wm-portal-picker-ui`. The `pointer::tests::` moved to `wm-portal-picker-ui`, so the `ci.yml` 367-373 filter `binary_id(wm-portal-picker) & test(pointer::tests::)` now selects none of them.
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
   - `packages/stilra-wm/portal` (`11,826 -> 4,623` — `[x]` split into `wm-portal-core`, `wm-portal-capture`, `wm-portal-shortcuts`; *(staging CI journeys and owner `tty-check` pending)*)
   - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)

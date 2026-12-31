@@ -217,6 +217,7 @@ wm-portal-picker = { path = "packages/stilra-wm/portal-picker" }
 wm-portal-core = { path = "packages/stilra-wm/portal-core" }
 wm-portal-capture = { path = "packages/stilra-wm/portal-capture" }
 wm-portal-shortcuts = { path = "packages/stilra-wm/portal-shortcuts" }
+wm-portal-picker-ui = { path = "packages/stilra-wm/portal-picker/ui" }
 stilra-wm = { path = "packages/stilra-wm/main" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }

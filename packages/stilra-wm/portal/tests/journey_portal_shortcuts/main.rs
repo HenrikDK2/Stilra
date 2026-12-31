@@ -12,7 +12,7 @@ const KEY: Meta = Meta {
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/stilra-wm/portal-shortcuts/src",
-        "packages/stilra-wm/portal-picker/src/bind/ui",
+        "packages/stilra-wm/portal-picker/ui/src/bind/ui",
         "packages/stilra-wm/main/src/handlers/capture",
     ],
     replaces: "python journey portal_cases.py bind_shortcut (case portal, steps 'bind and \
@@ -36,6 +36,7 @@ const PAGES: Meta = Meta {
     paths: &[
         "packages/stilra-wm/settings/src/config/combo.rs",
         "packages/stilra-wm/portal-picker/src",
+        "packages/stilra-wm/portal-picker/ui/src",
         "packages/stilra-wm/portal-shortcuts/src",
     ],
     replaces: "",

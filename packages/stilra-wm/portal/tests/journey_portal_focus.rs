@@ -9,7 +9,7 @@ const FOCUS: Meta = Meta {
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/stilra-wm/portal-shortcuts/src",
-        "packages/stilra-wm/portal-picker/src/bind/ui",
+        "packages/stilra-wm/portal-picker/ui/src/bind/ui",
         "packages/stilra-wm/main/src/handlers/capture/share",
         "packages/stilra-wm/main/src/capture/share",
         "packages/stilra-wm/main/src/input.rs",

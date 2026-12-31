@@ -36,7 +36,7 @@ impl BindUi {
         (Reply::Redraw, None)
     }
 
-    pub(crate) fn refresh_search(&mut self) {
+    pub fn refresh_search(&mut self) {
         let query = self.query.value().to_lowercase();
         self.matches.clear();
         self.matches
@@ -49,11 +49,11 @@ impl BindUi {
         self.feedback = stilra_ui::interact::PointerFeedback::default();
     }
 
-    pub(crate) fn search_field(&mut self) -> (&mut stilra_ui::TextEdit, bool) {
+    pub fn search_field(&mut self) -> (&mut stilra_ui::TextEdit, bool) {
         (&mut self.query, self.edit == Edit::Search)
     }
 
-    pub(crate) fn focus_search(&mut self) {
+    pub fn focus_search(&mut self) {
         self.feedback.track(None, stilra_wlclient::monotonic_ns());
         self.edit = Edit::Search;
     }

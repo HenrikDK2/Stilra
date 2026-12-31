@@ -62,7 +62,8 @@ fn path_lines(text: &mut Text, path: &str, width: i32) -> Vec<String> {
     let mut lines = vec![String::new()];
 
     for (index, part) in path.split_inclusive('/').enumerate() {
-        let line = lines.last_mut().expect("one line");
+        let end = lines.len() - 1;
+        let line = &mut lines[end];
         let joined = format!("{line}{part}");
 
         if index == 0 || text.measure(&joined, Modal::BODY) <= width {
