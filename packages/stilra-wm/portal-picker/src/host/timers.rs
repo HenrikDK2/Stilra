@@ -1,7 +1,12 @@
 //! Thumbnail subscriptions and deadlines for thumbnail pacing, consent arming,
 //! and releasing idle overlay buffers.
 use crate::{
-    host::Host, images::Subject, layout::Layout, model::Tab, surface::Kind, thumbs,
+    host::Host,
+    images::Subject,
+    layout::Layout,
+    model::Tab,
+    surface::{Kind, flush},
+    thumbs,
     ui::input::Pointer,
 };
 
@@ -29,10 +34,12 @@ impl Host {
             match model.tab {
                 Tab::Windows => {
                     let cards = model.cards(catalog);
-                    cards[visible]
+                    cards
                         .iter()
-                        .filter(|card| !card.toplevel.excluded())
-                        .map(|card| Subject::Window(card.toplevel.handle))
+                        .skip(visible.start)
+                        .take(visible.len())
+                        .filter(|top| !top.excluded())
+                        .map(|top| Subject::Window(top.handle))
                         .collect()
                 }
                 Tab::Screens => catalog.outputs[visible]
@@ -46,7 +53,7 @@ impl Host {
         let queue = link.queue.handle();
 
         link.state.thumbs.sync(&link.share, &wanted, &queue);
-        let _ = link.connection.flush();
+        flush(&link.connection);
     }
 
     pub(super) fn tick_thumbs(&mut self) {
@@ -55,7 +62,7 @@ impl Host {
         if let (true, Some(link)) = (due, &mut self.link) {
             link.state.thumbs.tick();
             self.next_tick = None;
-            let _ = link.connection.flush();
+            flush(&link.connection);
         }
     }
 
@@ -127,8 +134,11 @@ impl Host {
                 at.saturating_duration_since(now).as_nanos().max(1) as u64
             });
 
-            if timer.set(wait).is_ok() {
-                self.timer_at = next;
+            match timer.set(wait) {
+                Ok(()) => self.timer_at = next,
+                Err(error) => {
+                    stilra_log::warn!("portal-picker", error = error, "timer not armed");
+                }
             }
         }
     }
@@ -145,7 +155,7 @@ impl Host {
                 self.canvas = PixelCanvas::default();
             }
 
-            let _ = link.connection.flush();
+            flush(&link.connection);
             return None;
         }
 

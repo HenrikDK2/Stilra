@@ -29,6 +29,17 @@ const HOLD: Duration = Duration::from_secs(5);
 /// the neutral framebuffer holds the greeter's last presented picture.
 const CONTENT: u32 = 1 << 31;
 
+/// Little-endian words of a record field.
+fn words<const N: usize>(bytes: &[u8]) -> [u32; N] {
+    let mut words = [0; N];
+
+    for (word, chunk) in words.iter_mut().zip(bytes.as_chunks::<4>().0) {
+        *word = u32::from_le_bytes(*chunk);
+    }
+
+    words
+}
+
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid display handoff")
 }
@@ -90,8 +101,7 @@ impl Scanout {
     }
 
     fn parse(bytes: [u8; 8]) -> io::Result<Self> {
-        let framebuffer = u32::from_le_bytes(bytes[..4].try_into().unwrap());
-        let mode = u32::from_le_bytes(bytes[4..].try_into().unwrap());
+        let [framebuffer, mode] = words(&bytes);
         if framebuffer == 0 || mode == 0 {
             return Err(invalid());
         }
@@ -119,7 +129,10 @@ pub fn prepare(plan: &Plan) -> io::Result<Held> {
     std::thread::Builder::new()
         .name("display-keeper".into())
         .spawn(move || {
-            let _ = writer.send(connect(id, request));
+            // Nobody listens once the wait below timed out; the socket then just closes.
+            if writer.send(connect(id, request)).is_err() {
+                stilra_log::warn!("kms", "display keeper answered too late");
+            }
         })?;
     let socket = reader
         .recv_timeout(LIMIT)
@@ -191,7 +204,13 @@ pub fn inherit(plan: &mut Plan) -> Option<bool> {
     }
 
     let (neutral, content) = recorded.split();
-    let retained = Scanout::active(&plan.card, plan.crtc, plan.plane).ok() == Some(neutral);
+    let retained = match Scanout::active(&plan.card, plan.crtc, plan.plane) {
+        Ok(active) => active == neutral,
+        Err(error) => {
+            stilra_log::warn!("kms", "reading the inherited scanout: {error}");
+            false
+        }
+    };
     stilra_log::info!(
         "kms",
         retained = retained,

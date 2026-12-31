@@ -1,7 +1,7 @@
 //! No property names, arbitrary values or metadata blobs can be supplied.
 //! Rollback always restores untagged SDR (`max bpc` only); an already-HDR
 //! connector is eligible only when this session drives HDR on it.
-use super::{HOLD, invalid};
+use super::{HOLD, invalid, words};
 use crate::Plan;
 use std::{
     fs::File,
@@ -37,14 +37,16 @@ impl Original {
     }
 
     pub fn parse(bytes: [u8; Self::SIZE]) -> io::Result<Self> {
+        let [card, space, bpc, saved, ids @ ..] = bytes;
+        let [connector, crtc, blob] = words(&ids);
         let value = Self {
-            card: bytes[0],
-            space: bytes[1],
-            bpc: bytes[2],
-            saved: bytes[3],
-            connector: u32::from_le_bytes(bytes[4..8].try_into().unwrap()),
-            crtc: u32::from_le_bytes(bytes[8..12].try_into().unwrap()),
-            blob: u32::from_le_bytes(bytes[12..].try_into().unwrap()),
+            card,
+            space,
+            bpc,
+            saved,
+            connector,
+            crtc,
+            blob,
         };
         if value.card >= 64
             || value.connector == 0
@@ -59,9 +61,9 @@ impl Original {
     }
 
     pub fn fresh(bytes: &[u8], now: u64) -> io::Result<Self> {
-        let (time, data) = bytes.split_at_checked(8).ok_or_else(invalid)?;
+        let (time, data) = bytes.split_first_chunk::<8>().ok_or_else(invalid)?;
         let age = now
-            .checked_sub(u64::from_le_bytes(time.try_into().unwrap()))
+            .checked_sub(u64::from_le_bytes(*time))
             .ok_or_else(invalid)?;
         if age >= HOLD.as_nanos() as u64 {
             return Err(invalid());

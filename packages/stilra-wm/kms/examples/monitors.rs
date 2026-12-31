@@ -133,7 +133,7 @@ fn main() -> Result<()> {
             .collect();
 
         if !gone.is_empty() {
-            off::request(&card, &gone)?.commit(drm::ALLOW_MODESET, 0)?;
+            off::commit(&card, &gone, drm::ALLOW_MODESET)?;
         }
 
         let held: Vec<Route> = lit.iter().map(|monitor| monitor.route.clone()).collect();

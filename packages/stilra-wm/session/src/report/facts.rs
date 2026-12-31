@@ -71,7 +71,7 @@ pub fn system() -> String {
     let mut out = String::new();
     let cpu = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let memory = fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let _ = write!(
+    _ = write!(
         out,
         "os: {}\nkernel: {}\ncpu: {}\nmemory: {}\n",
         os_release(),
@@ -81,7 +81,7 @@ pub fn system() -> String {
     );
 
     for gpu in gpus() {
-        let _ = writeln!(out, "gpu {gpu}");
+        _ = writeln!(out, "gpu {gpu}");
     }
 
     out

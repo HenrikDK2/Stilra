@@ -183,6 +183,8 @@ jobs:
         run: |
           cargo test --locked --no-run --timings \
             -p stilra-dev -p stilra-tool-common -p stilra-login -p stilra-bench -p stilra-profile \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
             -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
@@ -202,6 +204,15 @@ jobs:
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
+            -p wm-profile-memory -p wm-profile-report \
             --features "$DEV_FEATURES"
           cargo build --locked -p stilra-bench --bins
       # Per-unit compile timings of the test build, for finding where compile time goes.
@@ -244,8 +255,16 @@ jobs:
           cargo check --locked -p stilra-files -p files-core -p files-ops -p stilra-samba-admin -p stilra-greeter \
             -p stilra-image-viewer -p stilra-seek -p stilra-lock -p stilra-notifications-daemon \
             -p stilra-ui -p stilra-ui-core -p wm-portal-picker -p stilra-osd -p stilra-panel -p panel-media -p panel-system -p stilra-polkit \
-            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager
+            -p stilra-screenshot-editor -p stilra-screenshot -p stilra-task-manager \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui
           cargo clippy --locked -p stilra-dev -p stilra-tool-common -p stilra-bench -p stilra-profile \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli \
             -p stilra-trace -p stilra-microbench \
             -p stilra-sys-runtime -p stilra-sys-mapping -p stilra-os-files -p stilra-trace-resources \
             -p stilra-dbus-wire -p stilra-pipewire-codec -p stilra-wlclient-transport \
@@ -263,6 +282,12 @@ jobs:
             -p stilra-polkit -p stilra-greeter -p stilra-image-viewer -p panel-system -p stilra-panel \
             -p stilra-screenshot-editor -p stilra-task-manager \
             -p stilra-lock -p stilra-notifications-daemon -p wm-portal-picker -p stilra-ui -p stilra-ui-core \
+            -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
+            -p files-app-state -p files-app-nav -p files-app-ops -p files-app-input -p files-view -p files-sidebar -p files-menu \
+            -p files-dialogs -p files-navigation -p files-ops-ui -p files-picker -p files-properties -p files-sharing-ui -p files-network-ui \
+            -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
+            -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
+            -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui \
             --features stilra-app/ui,stilra-app/audio --all-targets -- -D warnings
       - name: Clippy the compositor
         shell: bash tools/scripts/dev/run --tee ci-clippy-wm -- bash --noprofile --norc -euo pipefail {0}
@@ -271,6 +296,9 @@ jobs:
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
+            -p wm-profile-memory -p wm-profile-report \
             --all-targets -- -D warnings
       - uses: ./.github/actions/command-costs
         if: always()
@@ -303,7 +331,9 @@ jobs:
           cargo nextest run --locked -p stilra-bench --bin stilra-bench --test stress_ref -E \
             'binary(stress_ref) | test(stress_ref::) | test(session::) | test(stress::) | test(micro::)'
           cargo nextest run --locked -p stilra-bench --bin stilra-bench -E 'test(collector::)'
-          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-trace-resources -p stilra-microbench
+          cargo nextest run --locked -p stilra-profile -p stilra-trace -p stilra-trace-resources -p stilra-microbench \
+            -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+            -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli
           cargo test --locked --doc -p stilra-trace -p stilra-trace-resources -p stilra-microbench
       - uses: ./.github/actions/command-costs
         if: always()
@@ -351,7 +381,10 @@ jobs:
         run: |
           cargo nextest run --locked -p stilra-samba-admin -p stilra-samba-admin-api -p stilra-samba-client \
             -p files-ops -p stilra-files -p stilra-seek \
-            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-network -p stilra-image --features "$DEV_FEATURES" -E '
+            -p stilra-screenshot-editor -p stilra-task-manager -p stilra-network -p stilra-image \
+            -p files-fileops -p files-transfer -p files-archiver -p files-app-nav -p files-navigation \
+            -p files-picker -p files-app-state -p screenshot-annotations -p screenshot-toolbar -p task-core \
+            --features "$DEV_FEATURES" -E '
               package(stilra-samba-admin) | package(stilra-samba-admin-api) | package(stilra-samba-client)
               | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
               | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
@@ -360,12 +393,22 @@ jobs:
               | binary_id(stilra-screenshot-editor)
               | (binary_id(stilra-task-manager) & test(actions::tests::))
               | (binary_id(stilra-task-manager::bin/stilra-task-manager)
+                & (test(runtime::control::tests::) | test(runtime::authorize::tests::)))
+              | binary_id(files-fileops) | binary_id(files-transfer) | binary_id(files-archiver)
+              | (binary_id(files-app-nav) & test(metadata::))
+              | (binary_id(files-navigation) & test(metadata::tests))
+              | binary_id(files-picker)
+              | (binary_id(files-app-state) & test(pathbar::tests))
+              | binary_id(screenshot-annotations) | binary_id(screenshot-toolbar)
+              | (binary_id(task-core) & test(actions::tests::))
+              | (binary_id(stilra-task-manager)
                 & (test(runtime::control::tests::) | test(runtime::authorize::tests::)))'
       - name: Verify scrolling, reply focus and lock clock updates
         shell: bash tools/scripts/dev/run --tee ci-verify-scrolling-and-focus -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo nextest run --locked -p stilra-ui -p stilra-ui-lists -p stilra-ui-dialogs -p stilra-ui-core-paint -p wm-portal-picker -p stilra-lock \
             -p stilra-panel -p stilra-task-manager -p stilra-notifications-daemon -p stilra-network \
+            -p wm-portal-picker-ui -p panel-input -p panel-rail -p task-paint \
             --features "$DEV_FEATURES" -E '
               (binary_id(stilra-ui-core-paint) & test(thumb::tests::))
               | (binary_id(stilra-ui-lists) & test(widgets::scroll_window))
@@ -375,7 +418,12 @@ jobs:
               | (binary_id(stilra-panel::bin/stilra-panel) & (test(history::tests) | test(stationary_pointer)))
               | (binary_id(stilra-task-manager::bin/stilra-task-manager)
                 & (test(both_partial_rows) | test(tests::graphs::scroll)))
-              | (binary_id(stilra-notifications-daemon::bin/stilra-notify) & (test(reply::) | test(tab_visits)))'
+              | (binary_id(stilra-notifications-daemon::bin/stilra-notify) & (test(reply::) | test(tab_visits)))
+              | (binary_id(wm-portal-picker-ui) & test(pointer::tests::))
+              | binary_id(panel-input::history_tests)
+              | (binary_id(panel-rail) & test(stationary_pointer))
+              | (binary_id(task-paint) & test(both_partial_rows))
+              | (binary_id(stilra-task-manager) & test(tests::graphs::scroll))'
       - name: Verify authentication and panel services
         shell: bash tools/scripts/dev/run --tee ci-verify-authentication-and-panel-services -- bash --noprofile --norc -euo pipefail {0}
         run: |
@@ -387,10 +435,11 @@ jobs:
           # nextest counts filtered-out tests as skipped in its Starting and Summary lines.
           if grep -Ev '^ *(Starting|Summary) ' "$RUNNER_TEMP/keyring-tests.log" | grep -Eiw 'skip|skipped|skipping'; then exit 1; fi
           cargo nextest run --locked -p stilra-network -p stilra-greeter -p stilra-mpris -p stilra-bluetooth \
-            -p panel-system --features "$DEV_FEATURES" -E '
+            -p panel-system -p panel-zerotier-model -p panel-zerotier-service --features "$DEV_FEATURES" -E '
               (binary_id(stilra-network) & test(secret_agent::))
               | (binary_id(stilra-greeter::bin/stilra-greeter) & test(auth::))
-              | binary_id(stilra-mpris) | binary_id(stilra-bluetooth) | binary_id(panel-system)'
+              | binary_id(stilra-mpris) | binary_id(stilra-bluetooth) | binary_id(panel-system)
+              | binary_id(panel-zerotier-model) | binary_id(panel-zerotier-service)'
       - uses: ./.github/actions/command-costs
         if: always()
         with:
@@ -462,9 +511,13 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-native-files-network-browsing -- bash --noprofile --norc -euo pipefail {0}
         run: |
           $ND bash -eu -c '
-            cargo nextest run --locked -p files-ops -p stilra-files -E "
+            cargo nextest run --locked -p files-ops -p stilra-files \
+              -p files-network-ops -p files-network-ui -p files-sharing-ui -p files-app-input -E "
               (package(files-ops) & (test(network::) | test(gvfs::)))
-              | (binary_id(stilra-files::bin/stilra-files) & test(app::network::))"
+              | (binary_id(stilra-files::bin/stilra-files) & test(app::network::))
+              | (package(files-network-ops) & (test(network::) | test(gvfs::)))
+              | binary_id(files-network-ui) | binary_id(files-sharing-ui)
+              | (binary_id(files-app-input) & test(network::))"
           '
       - name: Drive Files in the private Vulkan compositor
         shell: bash tools/scripts/dev/run --tee ci-drive-files-in-the-private-vulkan-compositor -- bash --noprofile --norc -euo pipefail {0}
@@ -603,7 +656,7 @@ jobs:
               | test(render::gpu::test_vulkan::) | test(render::direct::tests::pq_scanout::)
               | test(render::hdr_surface::gpu_tests::)"
             cargo nextest run --locked -p stilra-trace -p stilra-trace-resources -p stilra-sys-profiling --lib
-            cargo nextest run --locked -p stilra-profile -E "test(resources::)"
+            cargo nextest run --locked -p stilra-profile -p profile-proc -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"
           if grep -F 'skipped:' "$RUNNER_TEMP/wm-resources.log"; then exit 1; fi
       - name: Verify native capture pixels and completion
@@ -681,8 +734,12 @@ jobs:
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
+            -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
+            -p wm-profile-memory -p wm-profile-report -p wm-portal-picker-ui \
             --features "$DEV_FEATURES" \
-            -E 'not package(stilra-network) & (kind(lib) | binary_id(stilra-wm::unit))' \
+            -E 'not package(stilra-network) & (kind(lib) | binary_id(stilra-wm::unit)
+                | binary(hot_path_alloc) | binary_id(wm-session::report_alloc))' \
             --success-output immediate 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       - uses: ./.github/actions/command-costs
         if: always()
@@ -903,7 +960,9 @@ jobs:
             cargo nextest run --locked -p stilra-bench --bin stilra-bench -E \
               "test(proc::) | test(stress::memory::) | test(stress::profile_control::)"
             cargo nextest run --locked -p stilra-bench --bin stilra-bench -E "test(collector::)"
-            cargo nextest run --locked -p stilra-profile -j 1
+            cargo nextest run --locked -j 1 -p stilra-profile \
+              -p profile-base -p profile-symbols -p profile-proc -p profile-memory -p profile-frames \
+              -p profile-gpu -p profile-stacks -p profile-trace -p profile-report-cli
           '
       - uses: ./.github/actions/command-costs
         if: always()

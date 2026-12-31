@@ -39,20 +39,24 @@ fn content(row: &str) -> &str {
         .map_or(row, |(_, body)| body)
 }
 
+/// The readable tails of a log and its two rotations, in the order given.
+fn tails<'a>(dir: &'a Path, names: [&'a str; 3]) -> impl Iterator<Item = String> + 'a {
+    names
+        .into_iter()
+        .filter_map(|name| tail(&dir.join(name)).ok())
+}
+
 /// Half-open wall-time range of the session containing the report instant.
 pub(super) fn session(dir: &Path, now: Duration) -> Range<Duration> {
     let mut newest = None;
     let mut end = Duration::MAX;
 
-    for name in [
+    let names = [
         "stilra-session.log.2",
         "stilra-session.log.1",
         "stilra-session.log",
-    ] {
-        let Ok(text) = tail(&dir.join(name)) else {
-            continue;
-        };
-
+    ];
+    for text in tails(dir, names) {
         for row in text.lines() {
             if row.contains("component=stilra-session")
                 && row.ends_with("msg=starting")
@@ -74,11 +78,7 @@ pub(super) fn session(dir: &Path, now: Duration) -> Range<Duration> {
 pub(super) fn build(dir: &Path, now: Duration) -> String {
     let mut found = String::from("unknown");
 
-    for name in ["wm.log.2", "wm.log.1", "wm.log"] {
-        let Ok(text) = tail(&dir.join(name)) else {
-            continue;
-        };
-
+    for text in tails(dir, ["wm.log.2", "wm.log.1", "wm.log"]) {
         let started = |row: &&str| {
             row.ends_with("msg=starting") && wall(row).is_none_or(|start| start <= now)
         };
@@ -151,7 +151,7 @@ pub(super) fn session_rows(
             repeats += 1;
         }
         if repeats > 0 {
-            let _ = writeln!(out, "# {repeats} identical rows dropped");
+            _ = writeln!(out, "# {repeats} identical rows dropped");
         }
         // A short malformed input row may expand in projection. Evict in
         // chunks to avoid shifting the whole buffer on every append.
@@ -210,11 +210,11 @@ pub(super) fn session_logs(dir: &Path, window: &Range<Duration>) -> Vec<(String,
         {
             continue;
         }
-        let Ok(text) = tail(&path) else {
+
+        let Ok(raw) = tail(&path) else {
             continue;
         };
 
-        let raw = text;
         let mut text = super::closed::export_rows(&raw, window);
         if name.starts_with("crash-") {
             text.push_str(&super::closed::crash_location(&raw));
@@ -274,7 +274,7 @@ mod tests {
             text,
             &(Duration::from_secs(100)..Duration::MAX),
             |out, row, _| {
-                let _ = writeln!(out, "{row}");
+                _ = writeln!(out, "{row}");
             },
         );
         assert!(!kept.contains("msg=old"));

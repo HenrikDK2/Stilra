@@ -2,9 +2,9 @@
 //! portal through `wm_share_launcher_v1`, then waits until the portal's name
 //! has an owner (exit 0) or 5 s pass (exit 1). Activation never sees this
 //! process exit before the name exists.
-use crate::{
-    compositor::protocol::launcher::wm_share_launcher_v1::{self, WmShareLauncherV1},
-    dbus::portal::NAME,
+use crate::dbus::portal::NAME;
+use wm_portal_core::compositor::protocol::launcher::wm_share_launcher_v1::{
+    self, WmShareLauncherV1,
 };
 
 use std::{error::Error, io, os::fd::AsFd};

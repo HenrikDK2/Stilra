@@ -89,9 +89,8 @@ impl Identity {
     }
 }
 
-/// The wrapper when it exists, even as a dangling link (its exec then fails loudly), unless
-/// its permission bits shut this user out; else the store sibling. An unknown identity
-/// tries the wrapper.
+/// The wrapper when it exists, even as a dangling link (its exec then fails loudly), unless its
+/// permission bits shut this user out; else the store sibling. Unknown identity: the wrapper.
 fn choose(wrapper: &Path, sibling: PathBuf, identity: Option<Identity>) -> Compositor {
     let shut_out = |identity: &Identity| {
         wrapper

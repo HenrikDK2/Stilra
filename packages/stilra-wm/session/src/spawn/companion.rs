@@ -104,9 +104,8 @@ impl Companion {
     fn stop(&mut self) {
         self.status = None;
         self.started_at = None;
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(child) = self.child.take() {
+            super::kill_and_reap(child);
         }
     }
 
@@ -170,7 +169,8 @@ impl Companion {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 stilra_log::info!("startup", binary = self.name, "optional binary missing");
             }
-            Err(_) => {
+            Err(error) => {
+                stilra_log::warn!("startup", "{}: {error}; retrying", self.name);
                 self.retried = true;
                 self.start(socket, signals)?;
             }

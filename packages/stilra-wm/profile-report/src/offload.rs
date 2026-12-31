@@ -79,12 +79,20 @@ impl Writer {
                 io::Write::flush(&mut out)
             })
         });
-        let _ = self.jobs.send(Message::Job(job));
+        self.send(job);
     }
 
     /// Queue work that writes its own files.
     pub fn job(&self, run: impl FnOnce() -> io::Result<()> + Send + 'static) {
-        let _ = self.jobs.send(Message::Job(Box::new(run)));
+        self.send(Box::new(run));
+    }
+
+    /// The worker only stops after `Done`, which consumes the writer, so a failed send means
+    /// it died and the file will be missing.
+    fn send(&self, job: Job) {
+        if self.jobs.send(Message::Job(job)).is_err() {
+            stilra_log::warn!("profile", "dump worker stopped: a file job was dropped");
+        }
     }
 
     /// Render on the calling thread, then queue the bytes. Yields first and last.

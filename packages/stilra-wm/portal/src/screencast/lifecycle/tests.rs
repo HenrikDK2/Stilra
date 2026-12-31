@@ -1,8 +1,6 @@
 use super::*;
-use crate::{
-    permissions::grants::{Grants, source::Options},
-    screencast::session::Session,
-};
+use crate::permissions::grants::{Grants, source::Options};
+use crate::screencast::session::Session;
 
 fn selection() -> Selection {
     Selection {

@@ -1,0 +1,17 @@
+[package]
+name = "profile-frames"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+profile-base = { workspace = true }
+stilra-json = { workspace = true }
+
+[dev-dependencies]
+profile-memory = { workspace = true }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

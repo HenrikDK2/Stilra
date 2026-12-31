@@ -1,0 +1,21 @@
+[package]
+name = "profile-stacks"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+profile-base = { workspace = true }
+profile-frames = { workspace = true }
+profile-proc = { workspace = true }
+profile-symbols = { workspace = true }
+stilra-json = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-os-files = { workspace = true }

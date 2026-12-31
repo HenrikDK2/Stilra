@@ -38,7 +38,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
         "packages/stilra-wm/main/src/render/white_ease.rs",
         "packages/stilra-wm/main/src/render/color_control.rs",
         "packages/stilra-wm/main/src/render/hdr_white.rs",
-        "packages/stilra-wm/kms/src/persist.rs",
+        "packages/stilra-wm/kms-heads/src/persist.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
     ],

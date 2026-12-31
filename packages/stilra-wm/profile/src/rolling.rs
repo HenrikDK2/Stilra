@@ -69,7 +69,7 @@ fn capture(
         .map_err(|error| host::os_error(error, &samples))?;
     let mut text = json::dumps(&Value::Dict(metadata), Style::Spaced);
     text.push('\n');
-    crate::report::atomic(directory, "capture.json", text.as_bytes())?;
+    crate::files::atomic(directory, "capture.json", text.as_bytes())?;
     crate::report::report(directory, Some(&session.runtime))?;
 
     Ok(())
@@ -96,7 +96,7 @@ fn automatic(path: &Path) -> bool {
         && bytes[17..]
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
-        && crate::report::read_json(&path.join("capture.json"))
+        && crate::files::read_json(&path.join("capture.json"))
             .is_ok_and(|value| value["mode"].s() == "rolling")
 }
 

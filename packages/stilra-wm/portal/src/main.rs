@@ -1,6 +1,7 @@
 //! `wm-portal [--ensure]`. Spawned by wm; `--ensure` is the D-Bus activation
 //! fallback.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 use stilra_app::command_status;
 

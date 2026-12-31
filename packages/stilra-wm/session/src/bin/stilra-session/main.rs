@@ -1,3 +1,4 @@
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -190,8 +191,9 @@ fn activate(
     }
 
     // Autostarted programs wait for this: services they activate now see the display.
-    // A compositor that is gone needs no answer; waiting for it reports why.
-    let _ = ready.write_all(b"\n");
+    if let Err(error) = ready.write_all(b"\n") {
+        stilra_log::info!("session", "compositor gone, waiting reports why: {error}");
+    }
 
     let mut start = helper_command("systemctl");
     start.args(["--user", "start", SESSION_TARGET]);
@@ -276,7 +278,9 @@ fn run(
         Ok(true) => signals.wait_child(child, SHUTDOWN_GRACE_NS),
         Ok(false) => signals.stop_child(child, SHUTDOWN_GRACE_NS),
         Err(error) => {
-            let _ = signals.stop_child(child, SHUTDOWN_GRACE_NS);
+            if let Err(stop) = signals.stop_child(child, SHUTDOWN_GRACE_NS) {
+                stilra_log::warn!("session", "compositor not stopped: {stop}");
+            }
             Err(error)
         }
     }

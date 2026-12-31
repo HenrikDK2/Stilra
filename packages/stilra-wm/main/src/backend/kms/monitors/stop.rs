@@ -57,7 +57,7 @@ impl Stops {
         (now, settled): (u64, bool),
     ) -> bool {
         self.run(used, (now, settled), |crtcs| {
-            off::request(card, crtcs)?.commit(drm::NONBLOCK | drm::ALLOW_MODESET, 0)
+            off::commit(card, crtcs, drm::NONBLOCK | drm::ALLOW_MODESET)
         })
     }
 

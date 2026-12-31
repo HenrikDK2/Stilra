@@ -9,31 +9,21 @@
 use super::{Grant, Persist, valid_id};
 use crate::permissions::grants::source::{Options, Selection, Source};
 use std::{
+    fmt::Write,
     fs, io,
     path::{Path, PathBuf},
 };
 
-use stilra_os::{AtomicWrite, xdg};
+use wm_portal_core::state_file::{Escaped, fields, state_file, write_atomic};
 
 const HEADER: &str = "wm-share-grants 1";
 const FIELDS: usize = 5;
+/// Typical line length, to size the file text once.
+const LINE_BYTES: usize = 96;
 
 /// Default location; `None` when neither XDG_STATE_HOME nor HOME is set.
 pub fn default_path() -> Option<PathBuf> {
     state_file("share-grants")
-}
-
-/// `$XDG_STATE_HOME/stilra/<name>`; `None` when neither XDG_STATE_HOME nor
-/// HOME is set.
-pub(crate) fn state_file(name: &str) -> Option<PathBuf> {
-    let state = xdg::state_home().or_else(|| {
-        // Keep the relative path used by the portal when HOME is explicitly empty.
-        std::env::var_os("HOME")
-            .filter(|home| home.is_empty())
-            .map(|_| PathBuf::from(".local/state"))
-    })?;
-
-    Some(state.join("stilra").join(name))
 }
 
 /// Reads every well-formed grant. A missing or empty file is an empty store;
@@ -63,16 +53,14 @@ pub fn load(path: &Path) -> Option<Vec<(String, Grant)>> {
 }
 
 fn parse_line(line: &str) -> Option<(String, Grant)> {
-    let fields: Vec<String> = line.split('\t').map(unescape).collect::<Option<_>>()?;
-
-    let [id, app_key, source, options, last_used] = <[String; FIELDS]>::try_from(fields).ok()?;
+    let [id, app_key, source, options, last_used] = fields::<FIELDS>(line)?;
 
     if !valid_id(&id) || app_key.is_empty() {
         return None;
     }
 
     let grant = Grant {
-        app_key,
+        app_key: app_key.into_owned(),
         selection: Selection {
             source: Source::parse(&source)?,
             options: Options::parse(&options)?,
@@ -81,7 +69,12 @@ fn parse_line(line: &str) -> Option<(String, Grant)> {
         last_used: last_used.parse().ok()?,
     };
 
-    Some((id, grant))
+    Some((id.into_owned(), grant))
+}
+
+/// The grants of every well-formed line after the header.
+pub(crate) fn decode_lines(text: &str) -> impl Iterator<Item = (String, Grant)> + '_ {
+    text.lines().skip(1).filter_map(parse_line)
 }
 
 /// Writes all permanent grants through a temporary file and rename.
@@ -89,85 +82,68 @@ pub fn save<'grant>(
     path: &Path,
     grants: impl Iterator<Item = (&'grant String, &'grant Grant)>,
 ) -> io::Result<()> {
-    let mut text = format!("{HEADER}\n");
+    write_atomic(path, &encode(grants))
+}
+
+/// The grants file text of the permanent grants among `grants`.
+pub(crate) fn encode<'grant>(
+    grants: impl Iterator<Item = (&'grant String, &'grant Grant)>,
+) -> String {
+    let mut text = String::with_capacity(grants.size_hint().0 * LINE_BYTES + HEADER.len() + 1);
+    text.push_str(HEADER);
+    text.push('\n');
 
     for (id, grant) in grants.filter(|(_, grant)| grant.persist == Persist::Permanent) {
-        let fields = [
-            id.clone(),
-            grant.app_key.clone(),
-            grant.selection.source.to_string(),
-            grant.selection.options.to_string(),
-            grant.last_used.to_string(),
-        ];
+        let start = text.len();
+        let selection = &grant.selection;
+        let mut field = Escaped(&mut text);
+        // Writing into a `String` only fails when a `Display` impl reports it.
+        let written = field
+            .write_str(id)
+            .and_then(|()| field.separate())
+            .and_then(|()| field.write_str(&grant.app_key))
+            .and_then(|()| field.separate())
+            .and_then(|()| write!(field, "{}", selection.source))
+            .and_then(|()| field.separate())
+            .and_then(|()| write!(field, "{}", selection.options))
+            .and_then(|()| field.separate())
+            .and_then(|()| write!(field, "{}", grant.last_used));
 
-        let escaped: Vec<String> = fields.iter().map(|field| escape(field)).collect();
-
-        text.push_str(&escaped.join("\t"));
-        text.push('\n');
-    }
-
-    write_atomic(path, &text)
-}
-
-/// Replaces `path` with `text` through a temporary file and rename, mode 0600.
-pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
-    // No fsync: this runs on the portal's single epoll loop, and a stall there
-    // stutters live PipeWire streams. The rename still replaces atomically.
-    AtomicWrite::private(path)
-        .without_sync()
-        .write(text.as_bytes())
-}
-
-pub(crate) fn escape(field: &str) -> String {
-    let mut escaped = String::with_capacity(field.len());
-
-    for character in field.chars() {
-        match character {
-            '\t' => escaped.push_str("\\t"),
-            '\n' => escaped.push_str("\\n"),
-            '\r' => escaped.push_str("\\r"),
-            '\\' => escaped.push_str("\\\\"),
-            other => escaped.push(other),
+        match written {
+            Ok(()) => text.push('\n'),
+            Err(error) => {
+                stilra_log::warn!("app", "wm-portal: grant {id} not written: {error}");
+                text.truncate(start);
+            }
         }
     }
 
-    escaped
-}
-
-/// `None` for an unknown escape or a trailing backslash (malformed line).
-pub(crate) fn unescape(field: &str) -> Option<String> {
-    let mut text = String::with_capacity(field.len());
-    let mut characters = field.chars();
-
-    while let Some(character) = characters.next() {
-        if character != '\\' {
-            text.push(character);
-            continue;
-        }
-
-        match characters.next()? {
-            't' => text.push('\t'),
-            'n' => text.push('\n'),
-            'r' => text.push('\r'),
-            '\\' => text.push('\\'),
-            _ => return None,
-        }
-    }
-
-    Some(text)
+    text
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Bytes as the pre-split encoder wrote them: users' files must keep loading.
+    const OLD: &str = "wm-share-grants 1\n\
+        0123456789abcdef0123456789abcdef\tapp\\twith\\\\slash\\r\\n\toutput:DP-1\t\t7\n\
+        fedcba9876543210fedcba9876543210\torg.example.App\t\
+        region:DP-1:1,2,30,40:pin=term\tcursor=embedded,fps=60,switch=yes\t1700000000\n";
+
     #[test]
-    fn escape_and_unescape_preserve_carriage_returns_and_newlines() {
-        let raw = "app\rwith\r\ncr\tand\\slash\r";
-        let escaped = escape(raw);
-        assert!(!escaped.contains(['\r', '\n', '\t']));
-        assert_eq!(unescape(&escaped).as_deref(), Some(raw));
-        assert!(unescape("bad\\x").is_none());
-        assert!(unescape("trailing\\").is_none());
+    fn a_file_written_by_the_old_format_loads_and_reencodes_unchanged() {
+        let path = std::env::temp_dir().join(format!("old-grants-{}", std::process::id()));
+        fs::write(&path, OLD).unwrap();
+        let grants = load(&path);
+        fs::remove_file(path).unwrap();
+        let grants = grants.unwrap();
+
+        assert_eq!(grants.len(), 2);
+        assert_eq!(grants[0].1.app_key, "app\twith\\slash\r\n");
+        assert_eq!(grants[1].1.selection.options.fps, Some(60));
+        assert!(grants[1].1.selection.options.switchable);
+        assert_eq!(grants[1].1.last_used, 1_700_000_000);
+        assert_eq!(encode(grants.iter().map(|(id, grant)| (id, grant))), OLD);
     }
 }

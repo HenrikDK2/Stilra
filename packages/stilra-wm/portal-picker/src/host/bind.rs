@@ -100,7 +100,7 @@ impl Host {
                 frost: stilra_app::FrostRegion::default(),
             });
 
-            let _ = link.connection.flush();
+            crate::surface::flush(&link.connection);
             break;
         }
     }

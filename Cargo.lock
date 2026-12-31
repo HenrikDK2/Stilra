@@ -1028,6 +1028,124 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-json",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+]
+
+[[package]]
+name = "profile-frames"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-memory",
+ "stilra-json",
+]
+
+[[package]]
+name = "profile-gpu"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-frames",
+ "profile-proc",
+ "stilra-json",
+]
+
+[[package]]
+name = "profile-memory"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-proc",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-profiling",
+]
+
+[[package]]
+name = "profile-proc"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-score",
+ "stilra-sys",
+]
+
+[[package]]
+name = "profile-report-cli"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-frames",
+ "profile-gpu",
+ "profile-memory",
+ "profile-proc",
+ "profile-stacks",
+ "profile-symbols",
+ "profile-trace",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-score",
+]
+
+[[package]]
+name = "profile-stacks"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-frames",
+ "profile-proc",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-os-files",
+ "stilra-sys-dmabuf",
+]
+
+[[package]]
+name = "profile-symbols"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "stilra-json",
+ "stilra-log",
+ "stilra-sys",
+]
+
+[[package]]
+name = "profile-trace"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "profile-base",
+ "profile-frames",
+ "profile-gpu",
+ "profile-memory",
+ "profile-proc",
+ "profile-stacks",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os-files",
+ "stilra-score",
+ "stilra-sys",
+ "stilra-sys-net",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1990,6 +2108,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-image",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-pipewire",
  "stilra-protocols",
@@ -1998,24 +2117,31 @@ dependencies = [
  "stilra-sys-profiling",
  "stilra-time",
  "stilra-wlclient",
- "wayland-backend",
  "wayland-client",
- "wayland-server",
  "wm-journey",
+ "wm-portal-capture",
+ "wm-portal-core",
  "wm-portal-picker",
+ "wm-portal-shortcuts",
 ]
 
 [[package]]
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
- "flate2",
+ "profile-base",
+ "profile-frames",
+ "profile-gpu",
+ "profile-memory",
+ "profile-proc",
+ "profile-report-cli",
+ "profile-symbols",
+ "profile-trace",
  "stilra-json",
+ "stilra-log",
+ "stilra-microbench",
  "stilra-os",
- "stilra-score",
  "stilra-sys",
- "stilra-sys-dmabuf",
- "stilra-sys-net",
  "stilra-sys-proc",
 ]
 
@@ -2549,6 +2675,7 @@ dependencies = [
  "wm-profile-report-api",
  "wm-session",
  "wm-session-api",
+ "wm-testkit",
  "wm-xwayland",
 ]
 
@@ -2943,16 +3070,17 @@ dependencies = [
  "stilra-display",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os-api",
- "stilra-scale",
  "stilra-sys",
  "stilra-sys-display",
  "stilra-sys-vulkan-api",
- "stilra-trace",
- "wayland-protocols",
  "wm-core-api",
  "wm-kms-api",
- "wm-output",
+ "wm-kms-heads",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-kms-timing",
  "wm-settings",
 ]
 
@@ -2961,6 +3089,57 @@ name = "wm-kms-api"
 version = "0.1.0"
 dependencies = [
  "stilra-display",
+]
+
+[[package]]
+name = "wm-kms-heads"
+version = "0.1.0"
+dependencies = [
+ "stilra-display",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wm-output",
+]
+
+[[package]]
+name = "wm-kms-plan"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-display",
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wm-core-api",
+ "wm-kms-heads",
+ "wm-kms-scanout",
+ "wm-kms-timing",
+ "wm-output",
+ "wm-settings",
+]
+
+[[package]]
+name = "wm-kms-scanout"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-vulkan-api",
+ "wayland-protocols",
+ "wm-core-api",
+]
+
+[[package]]
+name = "wm-kms-timing"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -2975,6 +3154,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-portal-capture"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-pipewire",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "wm-portal-core",
+ "wm-portal-picker",
+]
+
+[[package]]
+name = "wm-portal-core"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-os-api",
+ "stilra-protocols",
+ "stilra-share-protocol",
+ "wayland-client",
+ "wm-portal-picker",
+]
+
+[[package]]
 name = "wm-portal-picker"
 version = "0.1.0"
 dependencies = [
@@ -2983,13 +3189,58 @@ dependencies = [
  "stilra-config",
  "stilra-image-api",
  "stilra-keymap",
+ "stilra-log",
  "stilra-os-api",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
+ "wm-portal-picker-ui",
+]
+
+[[package]]
+name = "wm-portal-picker-ui"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-keymap",
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
  "wm-core",
+]
+
+[[package]]
+name = "wm-portal-shortcuts"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "wayland-client",
+ "wayland-server",
+ "wm-portal-core",
+ "wm-portal-picker",
+]
+
+[[package]]
+name = "wm-profile-memory"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-score",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-trace",
+ "wm-profile-probe",
 ]
 
 [[package]]
@@ -3006,13 +3257,12 @@ dependencies = [
 name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
- "stilra-microbench",
+ "stilra-log",
  "stilra-os-api",
  "stilra-score",
  "stilra-sys",
- "stilra-sys-profiling",
  "stilra-trace",
- "wm-profile-probe",
+ "wm-profile-memory",
  "wm-profile-report-api",
 ]
 
@@ -3033,6 +3283,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-log",
  "stilra-login",
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-test",
@@ -3062,6 +3313,18 @@ dependencies = [
  "stilra-log",
  "stilra-scale",
  "wm-core-api",
+]
+
+[[package]]
+name = "wm-testkit"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-wlclient",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]

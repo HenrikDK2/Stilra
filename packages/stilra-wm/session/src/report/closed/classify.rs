@@ -21,7 +21,7 @@ pub(super) fn event(head: &str, message: &str, out: &mut String) -> &'static str
                 if category == "shm"
                     && let Some(step) = import_step(message)
                 {
-                    let _ = write!(out, " step={step}");
+                    _ = write!(out, " step={step}");
                     return "shm import failed";
                 }
             }
@@ -65,11 +65,12 @@ pub(super) fn disconnect(head: &str, out: &mut String) -> Option<()> {
     let object = object.parse::<u32>().ok()?;
     let code = code.parse::<u32>().ok()?;
 
-    let _ = write!(out, " client={REDACTED}");
+    _ = write!(out, " client={REDACTED}");
     if let Some(name) = interface {
-        let _ = write!(out, " interface={name}");
+        _ = write!(out, " interface={name}");
     }
-    let _ = write!(out, " object={object} code={code}");
+
+    _ = write!(out, " object={object} code={code}");
     Some(())
 }
 

@@ -1,11 +1,9 @@
 //! Portal glue for [`Screenshots`]: calls, picker answers, wm capture events
 //! and finished saves.
 use super::Portal;
-use crate::{
-    capture::{CaptureEvent, Key},
-    picker::PickOutcome,
-    screenshot::{Env, Screenshots},
-};
+use crate::picker::PickOutcome;
+use crate::screenshot::{Env, Screenshots};
+use wm_portal_core::capture::{CaptureEvent, Key};
 
 use std::io;
 use stilra_dbus::Message;

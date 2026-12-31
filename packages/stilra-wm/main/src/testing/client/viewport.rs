@@ -2,15 +2,10 @@
 
 mod cursor;
 
-use super::{Client, Handlers, wl_shm};
+use super::{Client, wl_shm};
 use crate::testing::PassHarness;
 use std::os::fd::AsFd;
 use stilra_sys::memory::OutputMemory;
-use stilra_wlclient::noop_core;
-use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
-
-pub(super) type Viewporter = wp_viewporter::WpViewporter;
-noop_core!(Handlers: Viewporter, wp_viewport::WpViewport);
 
 #[stilra_unit::test]
 fn magnified_pixel_update_matches_a_complete_repaint() {

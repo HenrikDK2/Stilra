@@ -8,8 +8,8 @@ const FOCUS: Meta = Meta {
     risk: "denial breaks focused shortcuts, leaks other clients’ input or leaves push-to-talk held",
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
-        "packages/stilra-wm/portal/src/shortcuts",
-        "packages/stilra-wm/portal-picker/src/bind/ui",
+        "packages/stilra-wm/portal-shortcuts/src",
+        "packages/stilra-wm/portal-picker/ui/src/bind/ui",
         "packages/stilra-wm/main/src/handlers/capture/share",
         "packages/stilra-wm/main/src/capture/share",
         "packages/stilra-wm/main/src/input.rs",
