@@ -90,12 +90,12 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, Data<()>> for State {
                 let object = init.init(session, SessionData::Capture(id));
                 let content = Content::Output { cursor };
 
-                match source.data::<Source>() {
-                    Some(Source::Toplevel {
+                match source.data::<Data<Source>>() {
+                    Some(Data(Source::Toplevel {
                         surface,
                         generation,
-                    }) => state.start_window_capture(id, object, (*surface, *generation), content),
-                    Some(Source::Output(output_id)) => {
+                    })) => state.start_window_capture(id, object, (*surface, *generation), content),
+                    Some(Data(Source::Output(output_id))) => {
                         if let Some(output) =
                             state.outputs.iter().find(|output| output.id == *output_id)
                         {
@@ -111,7 +111,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, Data<()>> for State {
                 // A toplevel gone already stopped the session: nothing to ask about.
                 if verdict == Verdict::Ask
                     && state.capture.session_mut(id).is_some()
-                    && let Some(source) = source.data::<Source>().copied()
+                    && let Some(source) = source.data::<Data<Source>>().map(|d| d.0)
                 {
                     let title = state.source_title(Some(&source));
 
@@ -137,7 +137,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, Data<()>> for State {
             manager::Request::CreatePointerCursorSession {
                 session, source, ..
             } => {
-                let source = source.data::<Source>().copied();
+                let source = source.data::<Data<Source>>().map(|d| d.0);
                 let admitted = admit_cursor_session(state, client, source);
                 let id = admitted.then(|| state.capture.allocate_id());
 
@@ -267,7 +267,7 @@ mod tests {
         let bind_data = Bind::default();
         bind_data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, bind_data)
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(bind_data))
             .unwrap();
         state.consent.share.binds.push(bind);
 

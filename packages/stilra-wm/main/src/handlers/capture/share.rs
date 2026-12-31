@@ -58,7 +58,7 @@ impl GlobalDispatch<WmShareV1, Data<()>> for State {
         _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let bind = init.init(new, Bind::default());
+        let bind = init.init(new, Data(Bind::default()));
         bind.capabilities(CURSOR_MODES, memory());
         send_config(&bind, &state.consent.share.settings);
         bind.private(state.capture.private.into());
@@ -70,13 +70,13 @@ impl GlobalDispatch<WmShareV1, Data<()>> for State {
     }
 }
 
-impl Dispatch<WmShareV1, Bind> for State {
+impl Dispatch<WmShareV1, Data<Bind>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         bind: &WmShareV1,
         request: manager::Request,
-        data: &Bind,
+        data: &Data<Bind>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -157,7 +157,7 @@ impl Dispatch<WmShareV1, Bind> for State {
         state: &mut Self,
         client: wayland_server::backend::ClientId,
         bind: &WmShareV1,
-        _: &Bind,
+        _: &Data<Bind>,
     ) {
         state.consent.share.binds.retain(|held| held != bind);
         state.consent.share.shortcuts.drop_bind(bind);
@@ -176,13 +176,13 @@ impl Dispatch<WmShareV1, Bind> for State {
     }
 }
 
-impl Dispatch<WmShareSourceV1, ShareSource> for State {
+impl Dispatch<WmShareSourceV1, Data<ShareSource>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &WmShareSourceV1,
         _: protocol::wm_share_source_v1::Request,
-        _: &ShareSource,
+        _: &Data<ShareSource>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {

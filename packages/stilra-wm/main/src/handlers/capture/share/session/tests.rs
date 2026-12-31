@@ -70,7 +70,11 @@ fn window_only_delivery_keeps_composition_and_its_source_without_global_cpu_pixe
     };
     let client = state.surfaces[1].obj.client().unwrap();
     let source = client
-        .create_resource::<WmShareSourceV1, ShareSource, State>(&display.handle(), 1, output)
+        .create_resource::<WmShareSourceV1, Data<ShareSource>, State>(
+            &display.handle(),
+            1,
+            Data(output),
+        )
         .unwrap();
     state.dirty.clear();
     state.retarget(&object, 1, &source);
@@ -253,7 +257,11 @@ fn covers_ignores_window_streams_and_xr30_outputs() {
     };
     let client = state.surfaces[1].obj.client().unwrap();
     let source = client
-        .create_resource::<WmShareSourceV1, ShareSource, State>(&display.handle(), 1, output)
+        .create_resource::<WmShareSourceV1, Data<ShareSource>, State>(
+            &display.handle(),
+            1,
+            Data(output),
+        )
         .unwrap();
     state.retarget(&object, 1, &source);
     assert!(state.capture.covers(area));

@@ -73,7 +73,11 @@ impl State {
             return;
         }
 
-        let Some(source) = request.source.data::<ShareSource>().cloned() else {
+        let Some(source) = request
+            .source
+            .data::<Data<ShareSource>>()
+            .map(|d| d.0.clone())
+        else {
             return;
         };
 

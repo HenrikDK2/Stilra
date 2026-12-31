@@ -47,10 +47,10 @@ impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, Data<()>> for State
 
         init.init(
             source,
-            Source::Toplevel {
+            Data(Source::Toplevel {
                 surface,
                 generation,
-            },
+            }),
         );
     }
 }

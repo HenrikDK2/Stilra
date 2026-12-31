@@ -27,7 +27,7 @@ impl State {
 
         match request {
             manager::Request::OutputSource { id, output } => {
-                init.init(id, ShareSource::Output { output });
+                init.init(id, Data(ShareSource::Output { output }));
             }
             manager::Request::ToplevelSource { id, handle } => {
                 let generation = state
@@ -37,7 +37,7 @@ impl State {
                         surface.id == handle && crate::capture::share::picker::listed(surface)
                     })
                     .map(|surface| surface.map_generation);
-                init.init(id, ShareSource::Toplevel { handle, generation });
+                init.init(id, Data(ShareSource::Toplevel { handle, generation }));
             }
             manager::Request::RegionSource {
                 id,
@@ -61,7 +61,7 @@ impl State {
                     height.min(REGION_LIMIT as u32) as i32,
                 );
                 let pin = (pin_toplevel != 0).then(|| state.pin(pin_toplevel, &output, rect));
-                init.init(id, ShareSource::Region { output, rect, pin });
+                init.init(id, Data(ShareSource::Region { output, rect, pin }));
             }
             manager::Request::UltrawideSource { id, output, part } => {
                 let part = match part {
@@ -74,12 +74,12 @@ impl State {
                     }
                 };
 
-                init.init(id, ShareSource::Ultrawide { output, part });
+                init.init(id, Data(ShareSource::Ultrawide { output, part }));
             }
             manager::Request::SwitchableSource { id, initial } => {
                 let inner = plain(bind, &initial)?;
 
-                init.init(id, ShareSource::Switchable(Box::new(inner)));
+                init.init(id, Data(ShareSource::Switchable(Box::new(inner))));
             }
             manager::Request::ThumbnailSource {
                 id,
@@ -100,17 +100,17 @@ impl State {
 
                 init.init(
                     id,
-                    ShareSource::Thumbnail {
+                    Data(ShareSource::Thumbnail {
                         inner: Box::new(inner),
                         max_width,
                         max_height,
-                    },
+                    }),
                 );
             }
             manager::Request::StillSource { id, source } => {
                 let inner = plain(bind, &source)?;
 
-                init.init(id, ShareSource::Still(Box::new(inner)));
+                init.init(id, Data(ShareSource::Still(Box::new(inner))));
             }
             request => return Some(request),
         }
@@ -139,7 +139,7 @@ impl State {
 
 /// The descriptor of `source` when it may be wrapped; wrapper sources are a protocol error.
 fn plain(bind: &WmShareV1, source: &WmShareSourceV1) -> Option<ShareSource> {
-    let inner = source.data::<ShareSource>()?.clone();
+    let inner = source.data::<Data<ShareSource>>()?.0.clone();
 
     if inner.is_wrapper() {
         bind.post_error(manager::Error::BadSource, "wrapper source wraps a wrapper");

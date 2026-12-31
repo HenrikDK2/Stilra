@@ -33,7 +33,7 @@ impl ConsentCase {
         let data = Bind::default();
         data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, data)
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(data))
             .unwrap();
         state.consent.share.binds.push(bind);
 
