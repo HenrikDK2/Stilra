@@ -104,15 +104,37 @@ pub(super) fn number_of(dict: &Dict, key: &str) -> Value {
         .into()
 }
 
+/// [`number_of`] for one `key: value` line of `text`, without building the dict.
+fn number_in(text: &str, key: &str) -> Value {
+    text.lines()
+        .rev()
+        .find_map(|line| line.split_once(':').filter(|(name, _)| *name == key))
+        .and_then(|(_, value)| number(value))
+        .into()
+}
+
+/// The start time of `/proc/PID/stat` alone, to notice a replaced thread.
+fn start_time(path: &Path) -> Option<i64> {
+    let stat = read(&path.join("stat"));
+    let mut fields = stat
+        .get(stat.rfind(')')? + 2..)
+        .unwrap_or("")
+        .split_whitespace();
+    let started = fields.nth(19)?.parse().ok()?;
+
+    // As `counters`: a stat line of fewer than 22 fields is not believed.
+    fields.nth(1).map(|_| started)
+}
+
 /// One thread's counters, or `None` when it exited (or was replaced) while being read.
 fn thread(path: &Path) -> Option<Value> {
     let mut stat = counters(path)?;
     let schedule = read(&path.join("schedstat"));
-    let schedule: Vec<&str> = schedule.split_whitespace().collect();
-    let status = fields(&path.join("status"));
+    let status = read(&path.join("status"));
     let at = |index: usize| -> Value {
         schedule
-            .get(index)
+            .split_whitespace()
+            .nth(index)
             .and_then(|word| word.parse::<i64>().ok())
             .into()
     };
@@ -120,14 +142,14 @@ fn thread(path: &Path) -> Option<Value> {
     stat.insert("tid", name_of(path).parse::<i64>().ok());
     stat.insert("runqueue_ns", at(1));
     stat.insert("scheduled", at(2));
-    stat.insert("voluntary", number_of(&status, "voluntary_ctxt_switches"));
+    stat.insert("voluntary", number_in(&status, "voluntary_ctxt_switches"));
     stat.insert(
         "involuntary",
-        number_of(&status, "nonvoluntary_ctxt_switches"),
+        number_in(&status, "nonvoluntary_ctxt_switches"),
     );
-    let latest = counters(path)?;
+    let started = Value::from(start_time(path)?);
 
-    (latest.get("started") == stat.get("started")).then_some(Value::Dict(stat))
+    (stat.get("started") == Some(&started)).then_some(Value::Dict(stat))
 }
 
 /// One process row of `samples.jsonl` (`details()`).
