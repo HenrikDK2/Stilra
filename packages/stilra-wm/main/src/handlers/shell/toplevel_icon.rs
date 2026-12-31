@@ -3,6 +3,7 @@
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
 //! client may release them at once.
 
+use crate::handlers::user_data::Data;
 mod pixels;
 
 use crate::handlers::*;
@@ -142,7 +143,7 @@ impl ToplevelIcons {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelIconManagerV1, |_state, object| {
@@ -155,7 +156,7 @@ global!(manager::XdgToplevelIconManagerV1, |_state, object| {
 
 requests!(
     manager::XdgToplevelIconManagerV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         match req {
             manager::Request::CreateIcon { id } => {

@@ -1,5 +1,6 @@
 //! Virtual wheel requests reach receivers as complete versioned pointer frames.
 use super::*;
+use crate::handlers::user_data::Data;
 use wayland_client::{
     WEnum,
     protocol::{
@@ -59,7 +60,10 @@ fn receiver(version: u32) -> (TestSeat, Pointer) {
         // Production advertises version 5; exercise the existing value120 branch too.
         seat.display
             .handle()
-            .create_global::<State, wayland_server::protocol::wl_seat::WlSeat, _>(version, ());
+            .create_global::<State, wayland_server::protocol::wl_seat::WlSeat, _>(
+                version,
+                Data(()),
+            );
         seat.pump();
     }
     let q = &seat.queue.handle();

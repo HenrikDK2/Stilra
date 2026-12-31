@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 // Blur region requests become surface state on commit.
 use super::compositor::RegionData;
 use crate::effects::Region;
@@ -13,8 +14,8 @@ use wayland_protocols::ext::background_effect::v1::server::{
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ExtBackgroundEffectManagerV1, _>(1, ());
-    display.create_global::<State, kde_manager::OrgKdeKwinBlurManager, _>(1, ());
+    display.create_global::<State, manager::ExtBackgroundEffectManagerV1, _>(1, Data(()));
+    display.create_global::<State, kde_manager::OrgKdeKwinBlurManager, _>(1, Data(()));
 }
 
 global!(manager::ExtBackgroundEffectManagerV1, |_state, object| {
@@ -78,7 +79,7 @@ global!(kde_manager::OrgKdeKwinBlurManager);
 
 requests!(
     kde_manager::OrgKdeKwinBlurManager,
-    (),
+    Data<()>,
     |state, _object, request, _data, init| {
         match request {
             kde_manager::Request::Create { id, surface } => {

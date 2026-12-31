@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
     use zwlr_layer_shell_v1::Layer::*;
@@ -12,7 +13,7 @@ fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
 restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
-    (),
+    Data<()>,
     |s, obj, req, _ud, init| {
         if let zwlr_layer_shell_v1::Request::GetLayerSurface {
             id,

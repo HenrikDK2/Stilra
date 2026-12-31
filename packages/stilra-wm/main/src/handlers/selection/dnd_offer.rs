@@ -23,6 +23,8 @@ pub(super) struct DragOffer {
     preferred: DndAction,
 }
 
+unbound!(std::sync::Mutex<DragOffer>);
+
 impl DragOffer {
     pub(super) fn action(object: &WlDataOffer) -> DndAction {
         let offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
@@ -216,7 +218,7 @@ impl Dispatch<wl_data_offer::WlDataOffer, Mutex<DragOffer>> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, message.opcode());
+        crate::handlers::pending::note(state, object, data, message.opcode());
         let mut offer = data.lock().unwrap();
 
         if !offer.source.is_alive() {

@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{
@@ -15,7 +16,7 @@ mod surface;
 use description::Image;
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpColorManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpColorManagerV1, _>(1, Data(()));
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
     use manager::{Feature::*, RenderIntent};
@@ -55,40 +56,44 @@ fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
         .count()
 }
 
-requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
-    use manager::Request::*;
+requests!(
+    manager::WpColorManagerV1,
+    Data<()>,
+    |s, obj, req, _ud, init| {
+        use manager::Request::*;
 
-    match req {
-        GetOutput { id, output } => {
-            let output = crate::output::outputs::output_id(&output);
-            s.displays.color.track_output(init.init(id, output));
-        }
-        GetSurface { id, surface } => {
-            init.init(id, surface.clone());
+        match req {
+            GetOutput { id, output } => {
+                let output = crate::output::outputs::output_id(&output);
+                s.displays.color.track_output(init.init(id, output));
+            }
+            GetSurface { id, surface } => {
+                init.init(id, surface.clone());
 
-            if let Some(w) = s.surface_mut(&surface) {
-                let color = w.hints.color.get_or_insert_with(Default::default);
+                if let Some(w) = s.surface_mut(&surface) {
+                    let color = w.hints.color.get_or_insert_with(Default::default);
 
-                if color.managed {
-                    obj.post_error(manager::Error::SurfaceExists, "surface already managed");
-                } else {
-                    color.managed = true;
+                    if color.managed {
+                        obj.post_error(manager::Error::SurfaceExists, "surface already managed");
+                    } else {
+                        color.managed = true;
+                    }
                 }
             }
+            GetSurfaceFeedback { id, surface } => {
+                s.displays.color.track_feedback(init.init(id, surface));
+            }
+            CreateParametricCreator { obj } => {
+                init.init(obj, Mutex::new(creator::Params::default()));
+            }
+            Destroy => {}
+            _ => obj.post_error(
+                manager::Error::UnsupportedFeature,
+                "unsupported color feature",
+            ),
         }
-        GetSurfaceFeedback { id, surface } => {
-            s.displays.color.track_feedback(init.init(id, surface));
-        }
-        CreateParametricCreator { obj } => {
-            init.init(obj, Mutex::new(creator::Params::default()));
-        }
-        Destroy => {}
-        _ => obj.post_error(
-            manager::Error::UnsupportedFeature,
-            "unsupported color feature",
-        ),
     }
-});
+);
 
 #[cfg(feature = "unit-tests")]
 mod tests;

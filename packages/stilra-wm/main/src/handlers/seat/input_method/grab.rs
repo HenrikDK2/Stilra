@@ -54,7 +54,7 @@ impl State {
         init: &mut DataInit<'_, Self>,
         keyboard: New<grab_object::ZwpInputMethodKeyboardGrabV2>,
     ) {
-        let grab = init.init(keyboard, ());
+        let grab = init.init(keyboard, Data(()));
         let (file, size) = self.active_keymap();
         grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
         let (rate, delay) = self.seat.devices.repeat();

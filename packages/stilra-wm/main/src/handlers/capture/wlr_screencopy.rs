@@ -12,6 +12,7 @@ use crate::capture::{
     consent::{Held, Permission, Subject},
     policy::Verdict,
 };
+use crate::handlers::user_data::Data;
 
 use crate::handlers::*;
 
@@ -35,11 +36,11 @@ const VERSION: u32 = 3;
 pub(crate) struct Sessions(Mutex<Vec<u32>>);
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ZwlrScreencopyManagerV1, _>(VERSION, ());
+    display.create_global::<State, ZwlrScreencopyManagerV1, _>(VERSION, Data(()));
 }
 
-impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for State {
-    fn can_view(client: Client, _: &()) -> bool {
+impl GlobalDispatch<ZwlrScreencopyManagerV1, Data<()>> for State {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::session::security_context::unrestricted(&client)
     }
 
@@ -48,7 +49,7 @@ impl GlobalDispatch<ZwlrScreencopyManagerV1, ()> for State {
         _: &DisplayHandle,
         _: &Client,
         new: New<ZwlrScreencopyManagerV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
         init.init(new, Sessions::default());

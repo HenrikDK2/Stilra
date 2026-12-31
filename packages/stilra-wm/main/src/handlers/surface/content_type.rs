@@ -1,12 +1,13 @@
 //! `wp_content_type_v1`: what a surface shows (photo, video, game). Used in `commit/hints.rs`.
 use crate::commit::hints::ContentKind;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::wp::content_type::v1::server::{
     wp_content_type_manager_v1 as manager, wp_content_type_v1 as content,
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpContentTypeManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpContentTypeManagerV1, _>(1, Data(()));
 }
 
 global!(manager::WpContentTypeManagerV1);

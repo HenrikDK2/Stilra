@@ -1,4 +1,5 @@
 use super::workspace;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use ::wayland_server;
 use wm_core::action::Action;
@@ -144,7 +145,7 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
         _: &(),
         init: &mut DataInit<'_, Self>,
     ) {
-        let obj = init.init(new, ());
+        let obj = init.init(new, Data(()));
 
         if !is_trusted_panel(state, client) {
             state.bind_holder(client, obj);
@@ -185,13 +186,13 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
     }
 }
 
-impl Dispatch<WmPanelV1, ()> for State {
+impl Dispatch<WmPanelV1, Data<()>> for State {
     fn request(
         state: &mut State,
         client: &Client,
         _: &WmPanelV1,
         req: wm_panel_v1::Request,
-        _: &(),
+        _: &Data<()>,
         display: &DisplayHandle,
         init: &mut DataInit<'_, State>,
     ) {
@@ -258,7 +259,12 @@ impl Dispatch<WmPanelV1, ()> for State {
         }
     }
 
-    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+    fn destroyed(
+        state: &mut State,
+        _: wayland_server::backend::ClientId,
+        obj: &WmPanelV1,
+        _: &Data<()>,
+    ) {
         state.panel.forget_holder(obj);
         let was_registered = state.panel.clients.iter().any(|client| client == obj);
         state.panel.clients.retain(|client| client != obj);

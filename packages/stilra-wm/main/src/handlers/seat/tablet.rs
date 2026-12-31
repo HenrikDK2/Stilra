@@ -1,5 +1,6 @@
 //! Tablet seat subscriptions and device registration.
 
+use crate::handlers::user_data::Data;
 mod pad;
 mod tool;
 
@@ -22,13 +23,13 @@ requests!(group::ZwpTabletPadGroupV2);
 requests!(ring::ZwpTabletPadRingV2);
 requests!(strip::ZwpTabletPadStripV2);
 
-impl Dispatch<manager::ZwpTabletManagerV2, ()> for State {
+impl Dispatch<manager::ZwpTabletManagerV2, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         _: &manager::ZwpTabletManagerV2,
         request: manager::Request,
-        _: &(),
+        _: &Data<()>,
         display: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -37,13 +38,13 @@ impl Dispatch<manager::ZwpTabletManagerV2, ()> for State {
                 .seat
                 .handlers
                 .tablets
-                .subscribe(init.init(tablet_seat, ()), display.clone());
+                .subscribe(init.init(tablet_seat, Data(())), display.clone());
         }
     }
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwpTabletManagerV2, _>(1, ());
+    display.create_global::<State, manager::ZwpTabletManagerV2, _>(1, Data(()));
 }
 
 #[derive(Clone, Copy)]

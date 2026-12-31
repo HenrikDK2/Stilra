@@ -17,6 +17,8 @@ pub struct Positioner {
     adjust: u32,
 }
 
+unbound!(std::sync::Mutex<Positioner>);
+
 fn axis(edge: u32, horizontal: bool) -> i64 {
     if horizontal {
         match edge {

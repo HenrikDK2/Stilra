@@ -46,7 +46,7 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
     assert_eq!(color.outputs.len(), MAX_OUTPUTS_PER_CLIENT);
 
     let surf = client
-        .create_resource::<WlSurface, _, State>(&handle, 1, ())
+        .create_resource::<WlSurface, _, State>(&handle, 1, Data(()))
         .unwrap();
     for _ in 0..MAX_FEEDBACK_PER_CLIENT {
         let fb = client

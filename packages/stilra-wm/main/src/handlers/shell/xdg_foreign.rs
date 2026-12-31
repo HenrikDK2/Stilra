@@ -5,6 +5,7 @@
 //! `set_parent_of` does what `xdg_toplevel.set_parent` does: the child floats
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use std::hash::BuildHasher;
 use wayland_protocols::xdg::foreign::zv2::server::{
@@ -17,8 +18,8 @@ pub use registry::Registry;
 use registry::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, exporter::ZxdgExporterV2, _>(1, ());
-    display.create_global::<State, importer::ZxdgImporterV2, _>(1, ());
+    display.create_global::<State, exporter::ZxdgExporterV2, _>(1, Data(()));
+    display.create_global::<State, importer::ZxdgImporterV2, _>(1, Data(()));
 }
 
 global!(exporter::ZxdgExporterV2);
@@ -26,7 +27,7 @@ global!(importer::ZxdgImporterV2);
 
 requests!(
     exporter::ZxdgExporterV2,
-    (),
+    Data<()>,
     |state, object, req, _data, init| {
         let exporter::Request::ExportToplevel { id, surface } = req else {
             return;
@@ -68,7 +69,7 @@ requests!(
 
 requests!(
     importer::ZxdgImporterV2,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         let importer::Request::ImportToplevel { id, handle } = req else {
             return;

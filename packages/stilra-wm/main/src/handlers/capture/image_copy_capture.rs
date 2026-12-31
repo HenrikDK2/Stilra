@@ -10,6 +10,7 @@ use crate::capture::{
     fail_frame,
     policy::Verdict,
 };
+use crate::handlers::user_data::Data;
 
 use crate::handlers::*;
 
@@ -43,18 +44,18 @@ pub(crate) struct CursorData {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ExtImageCopyCaptureManagerV1, _>(1, ());
+    display.create_global::<State, ExtImageCopyCaptureManagerV1, _>(1, Data(()));
 }
 
 restricted!(ExtImageCopyCaptureManagerV1);
 
-impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
+impl Dispatch<ExtImageCopyCaptureManagerV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         manager: &ExtImageCopyCaptureManagerV1,
         request: manager::Request,
-        _: &(),
+        _: &Data<()>,
         handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {

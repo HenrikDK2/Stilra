@@ -8,6 +8,7 @@
 //! follows the first presented frame of the locked scene. Recovery runs on a
 //! supervised private connection.
 
+use crate::handlers::user_data::Data;
 mod presented;
 mod recovery;
 mod surface;
@@ -65,7 +66,7 @@ impl SessionLock {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ExtSessionLockManagerV1, _>(VERSION, ());
+    display.create_global::<State, manager::ExtSessionLockManagerV1, _>(VERSION, Data(()));
 }
 
 // Sandboxed clients must not lock the session.
@@ -73,22 +74,22 @@ restricted!(manager::ExtSessionLockManagerV1);
 
 requests!(
     manager::ExtSessionLockManagerV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         if let manager::Request::Lock { id } = req {
-            let object = init.init(id, ());
+            let object = init.init(id, Data(()));
             state.take_lock(object);
         }
     }
 );
 
-impl Dispatch<lock::ExtSessionLockV1, ()> for State {
+impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &lock::ExtSessionLockV1,
         req: lock::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -125,7 +126,7 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &lock::ExtSessionLockV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         // A crashed or erroring lock client never unlocks: stay locked.
         if state.session.lock.owns(object) {

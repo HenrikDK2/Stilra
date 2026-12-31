@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::ext::workspace::v1::server::{
     ext_workspace_group_handle_v1 as group, ext_workspace_handle_v1 as space,
@@ -69,7 +70,7 @@ impl Subscription {
             return false;
         };
 
-        let Ok(handle) = client.create_resource::<Group, _, State>(dh, 1, ()) else {
+        let Ok(handle) = client.create_resource::<Group, _, State>(dh, 1, Data(())) else {
             return false;
         };
 
@@ -195,11 +196,11 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, Manager, _>(1, ());
+    display.create_global::<State, Manager, _>(1, Data(()));
 }
 
-impl GlobalDispatch<Manager, ()> for State {
-    fn can_view(client: Client, _: &()) -> bool {
+impl GlobalDispatch<Manager, Data<()>> for State {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::session::security_context::unrestricted(&client)
     }
 
@@ -208,10 +209,10 @@ impl GlobalDispatch<Manager, ()> for State {
         dh: &DisplayHandle,
         client: &Client,
         new: New<Manager>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, State>,
     ) {
-        let manager = init.init(new, ());
+        let manager = init.init(new, Data(()));
         let mut sub = Subscription {
             manager: manager.clone(),
             groups: Vec::with_capacity(state.outputs.len()),
@@ -276,13 +277,13 @@ requests!(
         }
     }
 );
-impl Dispatch<Manager, ()> for State {
+impl Dispatch<Manager, Data<()>> for State {
     fn request(
         state: &mut State,
         client: &Client,
         obj: &Manager,
         req: manager::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, State>,
     ) {
@@ -323,7 +324,12 @@ impl Dispatch<Manager, ()> for State {
         }
     }
 
-    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &Manager, _: &()) {
+    fn destroyed(
+        state: &mut State,
+        _: wayland_server::backend::ClientId,
+        obj: &Manager,
+        _: &Data<()>,
+    ) {
         state.panel.groups.retain(|sub| sub.manager != *obj);
     }
 }

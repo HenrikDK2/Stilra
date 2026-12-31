@@ -1,5 +1,6 @@
 //! `wp_color_representation_v1`: stages a surface's representation (`commit/representation.rs`).
 use crate::commit::representation::PendingRepresentation;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
@@ -20,7 +21,7 @@ const COEFFICIENTS: [Coefficients; 4] = [
 const RANGES: [Range; 2] = [Range::Full, Range::Limited];
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, Data(()));
 }
 
 global!(manager::WpColorRepresentationManagerV1, |_s, obj| {
@@ -39,7 +40,7 @@ global!(manager::WpColorRepresentationManagerV1, |_s, obj| {
 
 requests!(
     manager::WpColorRepresentationManagerV1,
-    (),
+    Data<()>,
     |s, obj, req, _data, init| {
         if let manager::Request::GetSurface { id, surface } = req {
             let representation = init.init(id, surface.clone());

@@ -3,6 +3,7 @@
 //! side, `commit` makes it current and bumps the serial that `done` echoes back.
 
 use super::*;
+use crate::handlers::user_data::Data;
 
 /// Field-changed bits: which parts of the state a commit touched.
 pub(super) const SURROUNDING: u8 = 1;
@@ -192,10 +193,10 @@ global!(ti_manager::ZwpTextInputManagerV3);
 
 requests!(
     ti_manager::ZwpTextInputManagerV3,
-    (),
+    Data<()>,
     |state, _manager, request, _data, init| {
         if let ti_manager::Request::GetTextInput { id, .. } = request {
-            let object = init.init(id, ());
+            let object = init.init(id, Data(()));
             state.ime.text_inputs.push(TextInput::new(object));
 
             // A role can die during dispatch, before cleanup moves keyboard focus.
@@ -211,13 +212,13 @@ requests!(
     }
 );
 
-impl Dispatch<ti::ZwpTextInputV3, ()> for State {
+impl Dispatch<ti::ZwpTextInputV3, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &ti::ZwpTextInputV3,
         request: ti::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -239,7 +240,7 @@ impl Dispatch<ti::ZwpTextInputV3, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &ti::ZwpTextInputV3,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.ime.text_input_gone(object);
         state.position_input_popups();

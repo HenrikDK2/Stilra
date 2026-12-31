@@ -6,6 +6,7 @@
 //!
 //! The listener lives until its close fd hangs up, then it is dropped.
 use crate::capture::policy::{Origin, Sandbox};
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
@@ -53,15 +54,17 @@ struct Pending {
     committed: bool,
 }
 
+unbound!(std::sync::Mutex<Pending>);
+
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpSecurityContextManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpSecurityContextManagerV1, _>(1, Data(()));
 }
 
 restricted!(manager::WpSecurityContextManagerV1);
 
 requests!(
     manager::WpSecurityContextManagerV1,
-    (),
+    Data<()>,
     |_state, object, req, _data, init| {
         if let manager::Request::CreateListener {
             id,

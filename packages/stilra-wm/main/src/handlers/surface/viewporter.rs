@@ -1,5 +1,6 @@
 //! `wp_viewporter` and `wp_fractional_scale_manager_v1`: their requests only record state
 //! (`commit/viewport.rs`).
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::wp::fractional_scale::v1::server::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
@@ -7,9 +8,9 @@ use wayland_protocols::wp::fractional_scale::v1::server::{
 use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, wp_viewporter::WpViewporter, _>(1, ());
+    display.create_global::<State, wp_viewporter::WpViewporter, _>(1, Data(()));
 
-    display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, ());
+    display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, Data(()));
 }
 
 global!(wp_viewporter::WpViewporter);
@@ -18,7 +19,7 @@ global!(fractional_manager::WpFractionalScaleManagerV1);
 
 requests!(
     wp_viewporter::WpViewporter,
-    (),
+    Data<()>,
     |state, viewporter, req, _data, init| {
         let wp_viewporter::Request::GetViewport { id, surface } = req else {
             return;
@@ -99,7 +100,7 @@ requests!(
 
 requests!(
     fractional_manager::WpFractionalScaleManagerV1,
-    (),
+    Data<()>,
     |state, manager, req, _data, init| {
         let fractional_manager::Request::GetFractionalScale { id, surface } = req else {
             return;

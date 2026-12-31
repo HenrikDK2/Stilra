@@ -1,4 +1,5 @@
 //! Device-free DRM lease simulation for the headless fake KMS device.
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use std::{os::fd::AsFd, sync::Mutex};
 use stilra_sys::eventfd::EventFd;
@@ -62,7 +63,7 @@ impl FakeLeases {
 }
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
-    display.create_global::<State, device::WpDrmLeaseDeviceV1, _>(1, ());
+    display.create_global::<State, device::WpDrmLeaseDeviceV1, _>(1, Data(()));
 }
 
 restricted!(device::WpDrmLeaseDeviceV1, |state, object| {
@@ -92,13 +93,15 @@ struct LeaseRequest {
     connector: Mutex<Option<connector::WpDrmLeaseConnectorV1>>,
 }
 
-impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
+unbound!(LeaseRequest);
+
+impl Dispatch<device::WpDrmLeaseDeviceV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &device::WpDrmLeaseDeviceV1,
         message: device::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -128,7 +131,7 @@ impl Dispatch<device::WpDrmLeaseDeviceV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &device::WpDrmLeaseDeviceV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state
             .displays
@@ -172,7 +175,7 @@ requests!(
                     return;
                 };
 
-                let lease = init.init(id, ());
+                let lease = init.init(id, Data(()));
                 let display = lease.handle().upgrade().expect("new lease").into();
                 state.displays.leases.reap(&display);
                 let available = state
@@ -203,13 +206,13 @@ requests!(
     }
 );
 
-impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
+impl Dispatch<lease::WpDrmLeaseV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &lease::WpDrmLeaseV1,
         _: lease::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -219,7 +222,7 @@ impl Dispatch<lease::WpDrmLeaseV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &lease::WpDrmLeaseV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         if state.displays.leases.active.as_ref() == Some(object)
             && let Some(handle) = object.handle().upgrade()
@@ -235,7 +238,11 @@ fn destroyed_lease_device_is_pruned_from_fake_leases() {
     let mut scene = crate::testing::scene::Scene::new(1);
     let client = scene.clients[0].0.clone();
     let dev = client
-        .create_resource::<device::WpDrmLeaseDeviceV1, _, State>(&scene.display.handle(), 1, ())
+        .create_resource::<device::WpDrmLeaseDeviceV1, _, State>(
+            &scene.display.handle(),
+            1,
+            Data(()),
+        )
         .unwrap();
     scene.state.displays.leases.bindings.push(Binding {
         device: dev.clone(),
@@ -243,11 +250,11 @@ fn destroyed_lease_device_is_pruned_from_fake_leases() {
     });
     assert_eq!(scene.state.displays.leases.bindings.len(), 1);
 
-    <State as Dispatch<device::WpDrmLeaseDeviceV1, ()>>::destroyed(
+    <State as Dispatch<device::WpDrmLeaseDeviceV1, Data<()>>>::destroyed(
         &mut scene.state,
         client.id(),
         &dev,
-        &(),
+        &Data(()),
     );
     assert!(scene.state.displays.leases.bindings.is_empty());
 }

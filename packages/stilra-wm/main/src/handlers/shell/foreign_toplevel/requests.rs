@@ -15,13 +15,13 @@ macro_rules! invalidate_on_destroy {
 
 macro_rules! manager_requests {
     ($module:ident::$interface:ident, $variant:ident) => {
-        impl Dispatch<$module::$interface, ()> for State {
+        impl Dispatch<$module::$interface, Data<()>> for State {
             fn request(
                 state: &mut Self,
                 _: &Client,
                 list: &$module::$interface,
                 request: $module::Request,
-                _: &(),
+                _: &Data<()>,
                 _: &DisplayHandle,
                 _: &mut DataInit<'_, Self>,
             ) {
@@ -37,7 +37,7 @@ macro_rules! manager_requests {
                 }
             }
 
-            invalidate_on_destroy!($module::$interface, ());
+            invalidate_on_destroy!($module::$interface, Data<()>);
         }
     };
 }

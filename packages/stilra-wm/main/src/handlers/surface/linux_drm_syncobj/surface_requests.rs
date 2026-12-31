@@ -15,7 +15,7 @@ impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(wm, obj, req.opcode());
+        crate::handlers::pending::note(wm, obj, wl, req.opcode());
         let state = wm
             .surface_mut(wl)
             .filter(|target| target.obj.is_alive())
@@ -68,11 +68,11 @@ impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>> for 
         _: &Client,
         obj: &timeline::WpLinuxDrmSyncobjTimelineV1,
         req: timeline::Request,
-        _: &Option<Arc<Timeline>>,
+        data: &Option<Arc<Timeline>>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(wm, obj, req.opcode());
+        crate::handlers::pending::note(wm, obj, data, req.opcode());
     }
 
     fn destroyed(

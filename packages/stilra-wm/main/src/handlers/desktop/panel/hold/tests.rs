@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::handlers::desktop::panel::WmPanelV1;
+use crate::handlers::user_data::Data;
 use std::{io::Read, os::unix::net::UnixStream};
 use wayland_server::Client;
 
@@ -46,7 +47,7 @@ fn companion_receives_hold_on_bind_and_on_lock_changes() {
     let handle = display.handle();
     let (client, mut stream) = extra_client(&handle, &state);
     let obj = client
-        .create_resource::<WmPanelV1, (), State>(&handle, 7, ())
+        .create_resource::<WmPanelV1, Data<()>, State>(&handle, 7, Data(()))
         .unwrap();
     let object = obj.id().protocol_id();
 
@@ -74,7 +75,7 @@ fn unrelated_panel_changes_send_the_companion_nothing() {
     let handle = display.handle();
     let (client, mut stream) = extra_client(&handle, &state);
     let obj = client
-        .create_resource::<WmPanelV1, (), State>(&handle, 7, ())
+        .create_resource::<WmPanelV1, Data<()>, State>(&handle, 7, Data(()))
         .unwrap();
 
     state.add_holder(obj);

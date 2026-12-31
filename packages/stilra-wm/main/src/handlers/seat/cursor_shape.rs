@@ -1,5 +1,6 @@
 //! `wp_cursor_shape_v1`: clients name a cursor, the wm draws it from the cursor theme.
 
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
@@ -43,14 +44,14 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpCursorShapeManagerV1, _>(2, ());
+    display.create_global::<State, manager::WpCursorShapeManagerV1, _>(2, Data(()));
 }
 
 global!(manager::WpCursorShapeManagerV1);
 
 requests!(
     manager::WpCursorShapeManagerV1,
-    (),
+    Data<()>,
     |_state, _manager, req, _data, init| {
         match req {
             manager::Request::GetPointer {

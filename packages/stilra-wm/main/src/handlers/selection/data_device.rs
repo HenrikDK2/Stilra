@@ -1,5 +1,6 @@
 use super::data_control::{ControlDevice, ControlSource, Owner};
 use super::dnd::{Source, source};
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use std::sync::{Arc, Mutex};
 use wl_data_device::WlDataDevice;
@@ -35,14 +36,16 @@ struct Offer {
     owner: Option<Owner>,
     generation: u64,
 }
+
+unbound!(Offer);
 global!(wl_data_device_manager::WlDataDeviceManager);
 requests!(
     wl_data_device_manager::WlDataDeviceManager,
-    (),
+    Data<()>,
     |s, _obj, req, _ud, init| {
         match req {
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
-                let dev = init.init(id, ());
+                let dev = init.init(id, Data(()));
 
                 if super::mimes::too_many_devices(&s.selection.clipboard.devices, &dev) {
                     dev.post_error(wl_data_device::Error::Role, "too many data devices");
@@ -100,7 +103,7 @@ tracked_requests!(
 );
 tracked_requests!(
     wl_data_device::WlDataDevice,
-    (),
+    Data<()>,
     |s, dev, req, _ud, _init| {
         if let wl_data_device::Request::StartDrag {
             source,

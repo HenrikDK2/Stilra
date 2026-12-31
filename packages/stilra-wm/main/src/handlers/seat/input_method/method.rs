@@ -2,6 +2,7 @@
 //! field's state and answers with preedit, commit and delete requests that apply on `commit`.
 
 use super::*;
+use crate::handlers::user_data::Data;
 
 /// What the input method asked for since its last `commit`.
 #[derive(Default)]
@@ -121,13 +122,13 @@ restricted!(method_manager::ZwpInputMethodManagerV2);
 
 requests!(
     method_manager::ZwpInputMethodManagerV2,
-    (),
+    Data<()>,
     |state, _manager, request, _data, init| {
         let method_manager::Request::GetInputMethod { input_method, .. } = request else {
             return;
         };
 
-        let object = init.init(input_method, ());
+        let object = init.init(input_method, Data(()));
 
         state.recheck_input_method();
         if !can_use_method(&object)
@@ -146,13 +147,13 @@ requests!(
     }
 );
 
-impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
+impl Dispatch<method_object::ZwpInputMethodV2, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &method_object::ZwpInputMethodV2,
         request: method_object::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -164,10 +165,10 @@ impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
         if !state.ime.is_method(object) {
             match request {
                 GetInputPopupSurface { id, .. } => {
-                    init.init(id, ());
+                    init.init(id, Data(()));
                 }
                 GrabKeyboard { keyboard } => {
-                    init.init(keyboard, ());
+                    init.init(keyboard, Data(()));
                 }
                 _ => {}
             }
@@ -204,7 +205,7 @@ impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &method_object::ZwpInputMethodV2,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.ime.method_gone(object);
         state.position_input_popups();

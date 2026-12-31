@@ -142,6 +142,7 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::handlers::user_data::Data;
     use std::{os::unix::net::UnixStream, sync::Arc};
     use wayland_server::protocol::wl_surface;
 
@@ -170,7 +171,7 @@ mod tests {
     ) -> (u32, wl_surface::WlSurface) {
         let handle = display.handle();
         let obj = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, ())
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
             .unwrap();
         state.new_surface(obj.clone());
         let surf = state.surfaces.last_mut().unwrap();

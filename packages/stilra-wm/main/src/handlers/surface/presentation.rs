@@ -1,4 +1,5 @@
 //! `wp_presentation`: queues feedback on its surface (`render/presentation.rs`).
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::Surface;
 use wayland_protocols::wp::presentation_time::server::{wp_presentation, wp_presentation_feedback};
@@ -8,7 +9,7 @@ use wp_presentation_feedback::WpPresentationFeedback;
 const MAX_PENDING_FEEDBACK: usize = 64;
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, wp_presentation::WpPresentation, _>(2, ());
+    display.create_global::<State, wp_presentation::WpPresentation, _>(2, Data(()));
 }
 
 global!(wp_presentation::WpPresentation, |_s, obj| {
@@ -29,10 +30,10 @@ fn push_pending_feedback(surface: &mut Surface, feedback: WpPresentationFeedback
 
 requests!(
     wp_presentation::WpPresentation,
-    (),
+    Data<()>,
     |s, _obj, req, _ud, init| {
         if let wp_presentation::Request::Feedback { surface, callback } = req {
-            let feedback = init.init(callback, ());
+            let feedback = init.init(callback, Data(()));
             crate::handlers::pending::mark(s, &surface);
 
             if let Some(surface) = s.surface_mut(&surface) {

@@ -2,6 +2,7 @@
 //! for `zwp_pointer_gestures_v1`.
 
 use super::{Gestures, gestures, hold, pinch, swipe};
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 
 /// Most pointer gesture objects one client may hold at once (across swipe, pinch, hold).
@@ -35,13 +36,13 @@ impl Gestures {
 global!(gestures::ZwpPointerGesturesV1);
 requests!(
     gestures::ZwpPointerGesturesV1,
-    (),
+    Data<()>,
     |state, manager, req, _ud, init| {
         let gestures = &mut state.seat.handlers.gestures;
 
         match req {
             gestures::Request::GetSwipeGesture { id, pointer } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 gestures.prune_dead();
                 if gestures.client_count(&obj.id()) >= MAX_GESTURES_PER_CLIENT {
                     manager.post_error(0u32, "too many pointer gestures");
@@ -50,7 +51,7 @@ requests!(
                 gestures.swipes.push((pointer, obj));
             }
             gestures::Request::GetPinchGesture { id, pointer } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 gestures.prune_dead();
                 if gestures.client_count(&obj.id()) >= MAX_GESTURES_PER_CLIENT {
                     manager.post_error(0u32, "too many pointer gestures");
@@ -59,7 +60,7 @@ requests!(
                 gestures.pinches.push((pointer, obj));
             }
             gestures::Request::GetHoldGesture { id, pointer } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 gestures.prune_dead();
                 if gestures.client_count(&obj.id()) >= MAX_GESTURES_PER_CLIENT {
                     manager.post_error(0u32, "too many pointer gestures");
@@ -72,24 +73,24 @@ requests!(
     }
 );
 
-impl Dispatch<swipe::ZwpPointerGestureSwipeV1, ()> for State {
+impl Dispatch<swipe::ZwpPointerGestureSwipeV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         obj: &swipe::ZwpPointerGestureSwipeV1,
         req: swipe::Request,
-        _: &(),
+        data: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, obj, req.opcode());
+        crate::handlers::pending::note(state, obj, data, req.opcode());
     }
 
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &swipe::ZwpPointerGestureSwipeV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state
             .seat
@@ -100,24 +101,24 @@ impl Dispatch<swipe::ZwpPointerGestureSwipeV1, ()> for State {
     }
 }
 
-impl Dispatch<pinch::ZwpPointerGesturePinchV1, ()> for State {
+impl Dispatch<pinch::ZwpPointerGesturePinchV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         obj: &pinch::ZwpPointerGesturePinchV1,
         req: pinch::Request,
-        _: &(),
+        data: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, obj, req.opcode());
+        crate::handlers::pending::note(state, obj, data, req.opcode());
     }
 
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &pinch::ZwpPointerGesturePinchV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state
             .seat
@@ -128,31 +129,31 @@ impl Dispatch<pinch::ZwpPointerGesturePinchV1, ()> for State {
     }
 }
 
-impl Dispatch<hold::ZwpPointerGestureHoldV1, ()> for State {
+impl Dispatch<hold::ZwpPointerGestureHoldV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         obj: &hold::ZwpPointerGestureHoldV1,
         req: hold::Request,
-        _: &(),
+        data: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, obj, req.opcode());
+        crate::handlers::pending::note(state, obj, data, req.opcode());
     }
 
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &hold::ZwpPointerGestureHoldV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.seat.handlers.gestures.holds.retain(|(_, g)| g != obj);
     }
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, gestures::ZwpPointerGesturesV1, _>(3, ());
+    display.create_global::<State, gestures::ZwpPointerGesturesV1, _>(3, Data(()));
 }
 
 #[cfg(feature = "unit-tests")]

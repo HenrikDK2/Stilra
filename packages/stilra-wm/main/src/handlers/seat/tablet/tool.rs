@@ -22,7 +22,7 @@ impl Tool {
     ) -> Option<Self> {
         let version = seat.version();
         let tablet = client
-            .create_resource::<tablet::ZwpTabletV2, _, State>(display, version, ())
+            .create_resource::<tablet::ZwpTabletV2, _, State>(display, version, Data(()))
             .ok()?;
         seat.tablet_added(&tablet);
         tablet.name(name.to_owned());
@@ -50,7 +50,11 @@ impl Tool {
         pressure: bool,
     ) -> Option<tool_v2::ZwpTabletToolV2> {
         let object = client
-            .create_resource::<tool_v2::ZwpTabletToolV2, _, State>(display, seat.version(), ())
+            .create_resource::<tool_v2::ZwpTabletToolV2, _, State>(
+                display,
+                seat.version(),
+                Data(()),
+            )
             .ok()?;
         seat.tool_added(&object);
         object._type(match kind {

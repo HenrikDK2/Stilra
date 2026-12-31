@@ -1,19 +1,20 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols_wlr::output_power_management::v1::server::{
     zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, ());
+    display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, Data(()));
 }
 
 restricted!(manager::ZwlrOutputPowerManagerV1);
 
 requests!(
     manager::ZwlrOutputPowerManagerV1,
-    (),
+    Data<()>,
     |state, _manager, request, _data, init| {
         if let manager::Request::GetOutputPower { id, output } = request {
             let output = crate::output::outputs::output_id(&output);

@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::Surface;
 use wayland_protocols::xdg::toplevel_drag::v1::server::{
@@ -7,7 +8,7 @@ use wayland_protocols::xdg::toplevel_drag::v1::server::{
 use wl_data_source::WlDataSource;
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelDragManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelDragManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelDragManagerV1);
@@ -45,7 +46,7 @@ pub(super) struct Extension {
 
 requests!(
     manager::XdgToplevelDragManagerV1,
-    (),
+    Data<()>,
     |_state, object, message, _data, init| {
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
             let mut source = super::dnd::source(&data_source).lock().unwrap();

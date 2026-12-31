@@ -3,7 +3,9 @@
 //! or not, and every wl_surface request except `frame` and `commit` marks.
 
 use super::*;
-use std::path::Path;
+use crate::handlers::shell::{positioner::Positioner, toplevel::Toplevel};
+use std::{os::unix::net::UnixStream, path::Path, sync::Arc};
+use wayland_server::protocol::wl_callback::WlCallback;
 
 /// User data that binds an object to a surface; `bound_surface` resolves each.
 const SURFACE_DATA: &[&str] = &[
@@ -18,6 +20,7 @@ const SURFACE_DATA: &[&str] = &[
 /// stage surface state through an argument marks it in its handler (`pending::mark`).
 const OTHER_DATA: &[&str] = &[
     "()",
+    "Data<()>",
     "(Manager,usize)",
     "(Shared,Account)",
     "Bind",
@@ -87,6 +90,42 @@ fn wl_surface_requests_mark_except_frame_and_commit() {
     }
 }
 
+/// Each user data type that binds a surface must name it: an unrecognised one lets the
+/// callback-only fast path drop what the object's requests staged.
+#[stilra_unit::test]
+fn every_surface_bearing_type_is_recognised() {
+    let (harness, _ordinary) = crate::testing::PassHarness::new(false);
+    let (display, _state) = harness.into_parts();
+    let mut handle = display.handle();
+    let (server, _peer) = UnixStream::pair().unwrap();
+    let client = handle
+        .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+        .unwrap();
+    let surface = client
+        .create_resource::<WlSurface, _, State>(&handle, 6, Data(()))
+        .unwrap();
+    let toplevel = client
+        .create_resource::<XdgToplevel, _, State>(&handle, 6, Toplevel::new(surface.clone()))
+        .unwrap();
+    let other = client
+        .create_resource::<WlCallback, _, State>(&handle, 1, Data(()))
+        .unwrap();
+    let bound = Some(surface.clone());
+
+    // wl_surface itself, by its interface.
+    assert_eq!(
+        target(&surface, &Data(()), wl_surface::REQ_ATTACH_OPCODE),
+        bound
+    );
+    assert_eq!(target(&other, &surface, 0), bound, "WlSurface data");
+    let popup = (surface.clone(), Positioner::default());
+    assert_eq!(target(&other, &popup, 0), bound, "(WlSurface, Positioner)");
+    let role = Toplevel::new(surface);
+    assert_eq!(target(&toplevel, &role, 0), bound, "Toplevel data");
+    assert_eq!(target(&other, &toplevel, 0), bound, "XdgToplevel data");
+    assert_eq!(target(&other, &Data(()), 0), None);
+}
+
 #[stilra_unit::test]
 fn every_request_path_classifies_its_surface() {
     let handlers = handlers();
@@ -121,9 +160,19 @@ fn every_request_path_classifies_its_surface() {
 }
 
 fn handlers() -> Vec<Handler> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/handlers");
     let mut found = Vec::new();
-    let mut dirs = vec![root];
+
+    for (file, text) in sources("src/handlers") {
+        scan(&file, &text, &mut found);
+    }
+
+    found
+}
+
+/// Every `.rs` file under `dir` of the crate, but this one.
+fn sources(dir: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)];
 
     while let Some(dir) = dirs.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
@@ -135,8 +184,7 @@ fn handlers() -> Vec<Handler> {
                 && !path.ends_with("pending/tests.rs")
             {
                 let text = std::fs::read_to_string(&path).unwrap();
-                let file = path.display().to_string();
-                scan(&file, &text, &mut found);
+                found.push((path.display().to_string(), text));
             }
         }
     }
@@ -177,7 +225,7 @@ fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
         }
 
         let data = if rest.trim_start().starts_with(')') {
-            "()".to_owned()
+            "Data<()>".to_owned()
         } else {
             split_top(rest.trim_start().trim_start_matches(',')).0
         };

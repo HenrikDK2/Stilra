@@ -2,6 +2,7 @@
 //! (`docs/usage/capture.md` `# Screen sharing`).
 
 use crate::capture::Source;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::ext::image_capture_source::v1::server::{
     ext_image_capture_source_v1::ExtImageCaptureSourceV1,
@@ -11,7 +12,7 @@ use wayland_protocols::ext::image_capture_source::v1::server::{
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ExtOutputImageCaptureSourceManagerV1, _>(1, ());
+    display.create_global::<State, ExtOutputImageCaptureSourceManagerV1, _>(1, Data(()));
 }
 
 pub(super) fn output_name(state: &State, source: Option<&Source>) -> Option<String> {
@@ -28,13 +29,13 @@ pub(super) fn output_name(state: &State, source: Option<&Source>) -> Option<Stri
 
 restricted!(ExtOutputImageCaptureSourceManagerV1);
 
-impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for State {
+impl Dispatch<ExtOutputImageCaptureSourceManagerV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtOutputImageCaptureSourceManagerV1,
         request: output_manager::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {

@@ -6,6 +6,7 @@
 //! toplevel; once it closes, sessions on its source stop at creation.
 
 use crate::capture::Source;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::ext::{
     foreign_toplevel_list::v1::server::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1,
@@ -18,18 +19,18 @@ use wayland_protocols::ext::{
 type ToplevelKey = (u32, u64);
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ExtForeignToplevelImageCaptureSourceManagerV1, _>(1, ());
+    display.create_global::<State, ExtForeignToplevelImageCaptureSourceManagerV1, _>(1, Data(()));
 }
 
 restricted!(ExtForeignToplevelImageCaptureSourceManagerV1);
 
-impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, ()> for State {
+impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtForeignToplevelImageCaptureSourceManagerV1,
         request: toplevel_manager::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {

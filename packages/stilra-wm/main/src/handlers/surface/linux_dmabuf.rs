@@ -1,6 +1,7 @@
 //! `zwp_linux_dmabuf_v1`: formats, feedback objects and buffer creation. Commits are applied in
 //! `commit/dmabuf.rs`.
 use crate::commit::dmabuf::{Feedback, Shared};
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use std::io;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{
@@ -61,7 +62,7 @@ requests!(
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 if !s.can_add_dmabuf_feedback(&obj) {
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
@@ -72,7 +73,7 @@ requests!(
                 s.render.copier.listeners.push(obj);
             }
             manager::Request::GetSurfaceFeedback { id, surface } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 if !s.can_add_dmabuf_feedback(&obj) {
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
@@ -86,13 +87,13 @@ requests!(
     }
 );
 
-impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
+impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &feedback::ZwpLinuxDmabufFeedbackV1,
         _: feedback::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -102,7 +103,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &feedback::ZwpLinuxDmabufFeedbackV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.render.copier.listeners.retain(|item| item != obj);
         state

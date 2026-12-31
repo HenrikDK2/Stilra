@@ -2,6 +2,7 @@
 //! keyboard focus, every key goes to it and compositor shortcuts stay off.
 
 use super::*;
+use crate::handlers::user_data::Data;
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::server::{
     zwp_keyboard_shortcuts_inhibit_manager_v1 as manager,
     zwp_keyboard_shortcuts_inhibitor_v1 as inhibitor,
@@ -15,7 +16,7 @@ pub(super) struct Inhibitor {
 }
 
 pub(super) fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwpKeyboardShortcutsInhibitManagerV1, _>(1, ());
+    display.create_global::<State, manager::ZwpKeyboardShortcutsInhibitManagerV1, _>(1, Data(()));
 }
 
 impl InputLock {
@@ -51,7 +52,7 @@ global!(manager::ZwpKeyboardShortcutsInhibitManagerV1);
 
 requests!(
     manager::ZwpKeyboardShortcutsInhibitManagerV1,
-    (),
+    Data<()>,
     |state, manager, request, _data, init| {
         let manager::Request::InhibitShortcuts { id, surface, .. } = request else {
             return;
@@ -73,7 +74,7 @@ requests!(
         }
 
         state.pointer.lock.inhibitors.push(Inhibitor {
-            object: init.init(id, ()),
+            object: init.init(id, Data(())),
             surface,
             active: false,
         });
@@ -83,7 +84,7 @@ requests!(
 
 requests!(
     inhibitor::ZwpKeyboardShortcutsInhibitorV1,
-    (),
+    Data<()>,
     |state, object, request, _data, _init| {
         if let inhibitor::Request::Destroy = request {
             state

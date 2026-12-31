@@ -1,4 +1,5 @@
 use crate::commit::subsurfaces::Subsurface;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::render::Damage;
 use crate::state::{NestingError, check_nesting};
@@ -13,7 +14,7 @@ mod place_tests;
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
-    (),
+    Data<()>,
     |s, obj, req, _ud, init| {
         if let wl_subcompositor::Request::GetSubsurface {
             id,

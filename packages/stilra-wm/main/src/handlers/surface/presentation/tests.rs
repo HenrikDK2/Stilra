@@ -12,12 +12,12 @@ fn pending_feedback_is_capped_and_overflow_is_discarded() {
 
     for _ in 0..MAX_PENDING_FEEDBACK {
         let fb = client
-            .create_resource::<WpPresentationFeedback, _, State>(&handle, 1, ())
+            .create_resource::<WpPresentationFeedback, _, State>(&handle, 1, Data(()))
             .unwrap();
         assert!(push_pending_feedback(&mut scene.state.surfaces[idx], fb));
     }
     let extra = client
-        .create_resource::<WpPresentationFeedback, _, State>(&handle, 1, ())
+        .create_resource::<WpPresentationFeedback, _, State>(&handle, 1, Data(()))
         .unwrap();
     assert!(!push_pending_feedback(
         &mut scene.state.surfaces[idx],

@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
 use crate::state::Output;
@@ -12,7 +13,7 @@ pub(crate) const MAX_OUTPUTS_PER_CLIENT: usize = 64;
 
 /// Registers the xdg-output manager and one `wl_output` global per output.
 pub fn register(display: &DisplayHandle, state: &mut State) {
-    display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
+    display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, Data(()));
 
     for index in 0..state.outputs.len() {
         state.register_output(display, index);
@@ -128,7 +129,7 @@ global!(xdg_output_manager::ZxdgOutputManagerV1);
 
 requests!(
     xdg_output_manager::ZxdgOutputManagerV1,
-    (),
+    Data<()>,
     |state, manager, req, _data, init| {
         let xdg_output_manager::Request::GetXdgOutput { id, output } = req else {
             return;
@@ -168,11 +169,11 @@ impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
         _: &Client,
         object: &xdg_output::ZxdgOutputV1,
         req: xdg_output::Request,
-        _: &wl_output::WlOutput,
+        data: &wl_output::WlOutput,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, req.opcode());
+        crate::handlers::pending::note(state, object, data, req.opcode());
         if let xdg_output::Request::Destroy = req {
             state.displays.xdg.retain(|known| known != object);
         }

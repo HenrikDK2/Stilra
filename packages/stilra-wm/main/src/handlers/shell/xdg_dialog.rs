@@ -5,6 +5,7 @@
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use crate::state::{Surface, SurfaceIndex, check_nesting};
 use std::collections::{HashMap, HashSet};
@@ -14,14 +15,14 @@ use wayland_protocols::xdg::dialog::v1::server::{
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgWmDialogV1, _>(1, ());
+    display.create_global::<State, manager::XdgWmDialogV1, _>(1, Data(()));
 }
 
 global!(manager::XdgWmDialogV1);
 
 requests!(
     manager::XdgWmDialogV1,
-    (),
+    Data<()>,
     |state, object, req, _data, init| {
         let manager::Request::GetXdgDialog { id, toplevel } = req else {
             return;

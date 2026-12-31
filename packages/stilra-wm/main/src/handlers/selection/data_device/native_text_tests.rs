@@ -68,7 +68,7 @@ impl ClipboardCase {
             sent: Mutex::default(),
         });
         let surface = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, ())
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
             .unwrap();
         state.new_surface(surface.clone());
         state.surfaces[0].x.window = Some(42);

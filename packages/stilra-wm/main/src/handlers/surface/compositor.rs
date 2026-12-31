@@ -1,3 +1,4 @@
+use crate::handlers::user_data::Data;
 use crate::state::InputRegionUpdate;
 use wm_buffer::staged::Update;
 
@@ -45,11 +46,11 @@ impl State {
 }
 requests!(
     wl_compositor::WlCompositor,
-    (),
+    Data<()>,
     |s, compositor, req, _ud, init| {
         match req {
             wl_compositor::Request::CreateSurface { id } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
 
                 if s.client_surface_count(&obj) >= MAX_CLIENT_SURFACES {
                     compositor.post_error(0u32, "too many surfaces");
@@ -91,11 +92,11 @@ requests!(
     }
 );
 requests!(wl_callback::WlCallback);
-tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
+tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
 
     if let Frame { callback } = req {
-        let callback = init.init(callback, ());
+        let callback = init.init(callback, Data(()));
 
         // One lookup serves the limit check and the push; an untracked surface gets neither.
         if let Some(index) = s.surfaces.iter().position(|surface| surface.obj == *obj) {

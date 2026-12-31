@@ -4,18 +4,19 @@
 //! (same `*` rules as app ids), for placement, floating, effects and borders.
 //! The description is only a label for people and is not kept.
 use super::toplevel::Toplevel;
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::xdg::toplevel_tag::v1::server::xdg_toplevel_tag_manager_v1 as manager;
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelTagManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelTagManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelTagManagerV1);
 
 requests!(
     manager::XdgToplevelTagManagerV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, _init| {
         let manager::Request::SetToplevelTag { toplevel, tag } = req else {
             return;

@@ -1,4 +1,5 @@
 //! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit/timing.rs`).
+use crate::handlers::user_data::Data;
 use crate::handlers::*;
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
@@ -11,8 +12,8 @@ use wl_surface::WlSurface;
 const SECOND: u64 = 1_000_000_000;
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
-    display.create_global::<State, fifo_manager::WpFifoManagerV1, _>(1, ());
-    display.create_global::<State, timing::WpCommitTimingManagerV1, _>(1, ());
+    display.create_global::<State, fifo_manager::WpFifoManagerV1, _>(1, Data(()));
+    display.create_global::<State, timing::WpCommitTimingManagerV1, _>(1, Data(()));
 }
 
 global!(fifo_manager::WpFifoManagerV1);
@@ -21,7 +22,7 @@ global!(timing::WpCommitTimingManagerV1);
 
 requests!(
     fifo_manager::WpFifoManagerV1,
-    (),
+    Data<()>,
     |state, object, message, _data, init| {
         if let fifo_manager::Request::GetFifo { id, surface } = message {
             let fifo = init.init(id, surface.clone());
@@ -49,7 +50,7 @@ requests!(
 
 requests!(
     timing::WpCommitTimingManagerV1,
-    (),
+    Data<()>,
     |state, object, message, _data, init| {
         if let timing::Request::GetTimer { id, surface } = message {
             let timer = init.init(id, surface.clone());
