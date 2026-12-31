@@ -46,7 +46,8 @@ fn check_edges(video: bool, crop: [i32; 4]) {
         use_bottom_shader(&mut graphics);
     }
 
-    let mut canvas = Canvas::new(Rc::new(graphics), 24, 16).unwrap();
+    // SAFETY: the canvas is private to this function or test.
+    let mut canvas = unsafe { Canvas::new(Rc::new(graphics), 24, 16) }.unwrap();
     let mut uploads = canvas.uploads().unwrap();
     let pixels: Vec<_> = (0..16 * 12)
         .flat_map(|i| [0, (i % 16 * 7 + i / 16 * 9) as u8, 0, 255])

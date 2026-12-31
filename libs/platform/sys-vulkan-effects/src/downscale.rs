@@ -250,15 +250,18 @@ fn draw(
 
     // SAFETY: `command` is recording outside a render pass; the target is initialized.
     unsafe { target.attachment_barrier(command, recording, true) };
-    begin(
-        canvas,
-        graphics.layer_pass(),
-        target.framebuffer(),
-        Rect2D {
-            offset: Offset2D::default(),
-            extent,
-        },
-    );
+    // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+    unsafe {
+        begin(
+            canvas,
+            graphics.layer_pass(),
+            target.framebuffer(),
+            Rect2D {
+                offset: Offset2D::default(),
+                extent,
+            },
+        )
+    };
 
     let functions = &graphics.functions;
     // SAFETY: the pass on the target's framebuffer is active; the set samples

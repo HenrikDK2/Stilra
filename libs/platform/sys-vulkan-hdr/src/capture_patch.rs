@@ -30,7 +30,7 @@ impl UploadsCapturePatch for Uploads<'_> {
             return Err(Error::other("capture patch without a capture readback"));
         };
 
-        if !super::readback::inside(layer.area, capture) {
+        if !super::readback::inside(layer.area(), capture) {
             return Err(Error::other("capture patch outside the readback"));
         }
 
@@ -57,7 +57,7 @@ impl CanvasCapturePatch for Canvas {
             .capture
             .patches
             .iter()
-            .filter(|patch| self.effects.get(patch.image).kind == Kind::Layer)
+            .filter(|patch| self.effects.get(patch.image()).kind == Kind::Layer)
             .peekable();
         if patches.peek().is_none() {
             return;
@@ -89,10 +89,10 @@ impl CanvasCapturePatch for Canvas {
         }
 
         for patch in patches {
-            let image = self.effects.get(patch.image).storage.image;
+            let image = self.effects.get(patch.image()).storage.image;
             let (x, y) = (
-                u64::from((patch.area.x - area.x) as u32),
-                u64::from((patch.area.y - area.y) as u32),
+                u64::from((patch.area().x - area.x) as u32),
+                u64::from((patch.area().y - area.y) as u32),
             );
             let copy = region_copy(
                 (y * u64::from(area.width) + x) * BYTES_PER_PIXEL,
@@ -100,8 +100,8 @@ impl CanvasCapturePatch for Canvas {
                 Area {
                     x: 0,
                     y: 0,
-                    width: patch.area.width,
-                    height: patch.area.height,
+                    width: patch.area().width,
+                    height: patch.area().height,
                 },
             );
 

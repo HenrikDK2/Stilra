@@ -92,14 +92,17 @@ impl UploadsBlurPasses for Uploads<'_> {
             push(spec, 1, &mut canvas.effects.kernels),
         );
 
-        record(
-            canvas,
-            image_ref(canvas, image),
-            origin_area(size),
-            source,
-            &push,
-            Stage::Discard,
-        );
+        // SAFETY: the source set samples another pool image, written and barriered above.
+        unsafe {
+            record(
+                canvas,
+                image_ref(canvas, image),
+                origin_area(size),
+                source,
+                &push,
+                Stage::Discard,
+            )
+        };
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
 
@@ -185,7 +188,8 @@ impl UploadsBlurPasses for Uploads<'_> {
         };
         let push = vertical(cache.cells, first, size, base);
 
-        record(canvas, &cache.image, area, source, &push, stage);
+        // SAFETY: the source set samples another pool image, written and barriered above.
+        unsafe { record(canvas, &cache.image, area, source, &push, stage) };
         canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.recycle(horizontal);
         let cache = canvas.effects.cached_mut(id).expect("cached above");
@@ -240,14 +244,17 @@ impl UploadsBlurPasses for Uploads<'_> {
             ..push(spec, 0, &mut canvas.effects.kernels)
         };
 
-        record(
-            canvas,
-            image_ref(canvas, image),
-            origin_area(rows),
-            canvas.effects.get(source).storage.set,
-            &push,
-            Stage::Discard,
-        );
+        // SAFETY: the source set samples another pool image, written and barriered above.
+        unsafe {
+            record(
+                canvas,
+                image_ref(canvas, image),
+                origin_area(rows),
+                canvas.effects.get(source).storage.set,
+                &push,
+                Stage::Discard,
+            )
+        };
         canvas.slot.gpu_boundary("gpu-blur-horizontal");
 
         // At scale one we borrowed the layer itself, not a private scratch image.
@@ -268,15 +275,15 @@ impl UploadsBlurPasses for Uploads<'_> {
         let canvas = &mut *self.canvas;
         let (source, area, src_offset) = match layer {
             Input::Layer(layer) => {
-                let area = layer.area;
+                let area = layer.area();
                 if spec.scale == 1 {
                     return Ok((
-                        layer.image,
+                        layer.image(),
                         [area.x, area.y],
                         [area.width as i32, area.height as i32],
                     ));
                 }
-                (canvas.effects.get(layer.image).storage.set, area, [0; 2])
+                (canvas.effects.get(layer.image()).storage.set, area, [0; 2])
             }
             Input::Texture { set, area, offset } => (set, area, offset),
         };
@@ -300,14 +307,17 @@ impl UploadsBlurPasses for Uploads<'_> {
             )
         };
 
-        record(
-            canvas,
-            image_ref(canvas, image),
-            origin_area(cells),
-            source,
-            &push,
-            Stage::Discard,
-        );
+        // SAFETY: the source set samples another pool image, written and barriered above.
+        unsafe {
+            record(
+                canvas,
+                image_ref(canvas, image),
+                origin_area(cells),
+                source,
+                &push,
+                Stage::Discard,
+            )
+        };
         canvas.slot.gpu_boundary("gpu-blur-downsample");
 
         Ok((image, origin, cells))

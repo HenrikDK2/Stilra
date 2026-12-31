@@ -22,7 +22,8 @@ mod instrumentation_tests {
             super::super::super::QuadPipelines::new(std::rc::Rc::new(device)).unwrap(),
         );
         assert!(pipelines.instrumented);
-        let canvas = super::Canvas::new(pipelines, 16, 16).unwrap();
+        // SAFETY: the canvas is private to this function or test.
+        let canvas = unsafe { super::Canvas::new(pipelines, 16, 16) }.unwrap();
         assert!(canvas.sim_counters_active());
     }
 }

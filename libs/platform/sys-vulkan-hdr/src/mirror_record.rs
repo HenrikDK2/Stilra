@@ -188,7 +188,8 @@ mod tests {
             return;
         };
         let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-        let mut canvas = Canvas::new(graphics, 16, 16).unwrap();
+        // SAFETY: the canvas is private to this function or test.
+        let mut canvas = unsafe { Canvas::new(graphics, 16, 16) }.unwrap();
 
         {
             let mut uploads = canvas.uploads().unwrap();

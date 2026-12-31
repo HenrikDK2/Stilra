@@ -36,7 +36,9 @@ pub fn origin_area(size: [i32; 2]) -> Rect2D {
 
 /// Records one float pass over `area` of `image`, sampling `source`. The
 /// viewport spans the whole image, so fragment coordinates are texels.
-pub fn record(
+/// # Safety
+/// `source` is a live set sampling another image of `canvas`, already written and barriered.
+pub unsafe fn record(
     canvas: &Canvas,
     image: &EffectImage,
     area: Rect2D,
@@ -52,12 +54,15 @@ pub fn record(
     unsafe {
         image.barrier(command, stage);
     };
-    begin(
-        canvas,
-        graphics.float_pass(),
-        image.storage.framebuffer,
-        area,
-    );
+    // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+    unsafe {
+        begin(
+            canvas,
+            graphics.float_pass(),
+            image.storage.framebuffer,
+            area,
+        )
+    };
 
     let viewport = Viewport {
         width: image.width as f32,

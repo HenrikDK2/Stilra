@@ -135,7 +135,8 @@ impl CanvasHdrScene for Canvas {
             offset: Offset2D::default(),
             extent,
         };
-        begin(self, pass, framebuffer, render_area);
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(self, pass, framebuffer, render_area) };
         self.hdr_scene_pass = true;
         let origin = self.origin;
         Ok(Paint::new_hdr(self, origin, extent, params))

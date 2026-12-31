@@ -201,8 +201,10 @@ fn detached_short_write_initializes_the_entire_bucket() {
         return eprintln!("skipped: no Vulkan device");
     };
 
+    // SAFETY: the canvas is private to this function or test.
     let mut canvas =
-        Canvas::new(Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()), 8, 8).unwrap();
+        unsafe { Canvas::new(Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()), 8, 8) }
+            .unwrap();
     let mut short = canvas.commit_detach(1, 4).unwrap();
     let mut target = short.target().unwrap();
     assert_eq!(target.capacity, bucket(4));

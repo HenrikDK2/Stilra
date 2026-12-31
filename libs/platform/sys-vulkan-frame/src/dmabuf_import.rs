@@ -69,8 +69,10 @@ impl Canvas {
 
         let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
 
-        let imported = Imported::new(graphics, image, ycbcr, size.height, format, modifier)?;
-        Ok(DmabufTexture(Rc::new(imported)))
+        // SAFETY: image and conversion were just made on this device for this format.
+        let imported =
+            unsafe { Imported::new(graphics, image, ycbcr, size.height, format, modifier) }?;
+        Ok(DmabufTexture::new(imported))
     }
 
     /// The cached pipelines sampling `format` with `ycbcr`, created on first use.

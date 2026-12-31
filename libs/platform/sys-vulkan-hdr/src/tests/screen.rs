@@ -24,7 +24,8 @@ fn open(width: u32, height: u32) -> Option<Canvas> {
     let mut graphics = QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap();
     test_hooks::hook_pipelines(&mut graphics);
     let graphics = Rc::new(graphics);
-    Some(Canvas::new(graphics, width, height).unwrap())
+    // SAFETY: the canvas is private to this function or test.
+    Some(unsafe { Canvas::new(graphics, width, height) }.unwrap())
 }
 
 fn clip(first: Area, second: Area) -> Area {

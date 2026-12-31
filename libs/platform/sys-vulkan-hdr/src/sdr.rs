@@ -112,12 +112,15 @@ impl CanvasSdr for Canvas {
             extent,
         };
 
-        begin(
-            self,
-            graphics.layer_pass(),
-            scene.storage.framebuffer,
-            render_area,
-        );
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe {
+            begin(
+                self,
+                graphics.layer_pass(),
+                scene.storage.framebuffer,
+                render_area,
+            )
+        };
 
         self.scene_pass = true;
         let origin = self.origin;

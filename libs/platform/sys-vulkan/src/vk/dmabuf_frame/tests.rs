@@ -42,7 +42,8 @@ fn imported() -> Result<ImportedFrame> {
 
 fn import_on(device: Device) -> Result<ImportedFrame> {
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device))?);
-    let mut producer = Canvas::new(graphics.clone(), 32, 16)?;
+    // SAFETY: the canvas is private to this function or test.
+    let mut producer = unsafe { Canvas::new(graphics.clone(), 32, 16) }?;
     producer.make_scanout(Format::AR24, Some(&[0]), 1)?;
     let mut paint = producer.begin()?;
     paint.overwrite(
@@ -66,7 +67,8 @@ fn import_on(device: Device) -> Result<ImportedFrame> {
     drop(paint.submit()?);
     producer.reap_completed()?;
     let source = producer.export(0)?;
-    let canvas = Canvas::new(graphics, 32, 16)?;
+    // SAFETY: the canvas is private to this function or test.
+    let canvas = unsafe { Canvas::new(graphics, 32, 16) }?;
     let planes: Vec<_> = source
         .planes
         .iter()
@@ -106,7 +108,7 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
             return;
         }
     };
-    let weak = Rc::downgrade(&texture.0);
+    let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .dmabuf(
@@ -169,7 +171,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
             return;
         }
     };
-    let weak = Rc::downgrade(&texture.0);
+    let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .dmabuf(

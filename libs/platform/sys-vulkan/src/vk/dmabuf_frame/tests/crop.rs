@@ -26,11 +26,14 @@ fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {
         crop: Some([18, 0, 10, 16]),
         linear: false,
     };
-    let mut other = Canvas::new(
-        Rc::new(QuadPipelines::new(Rc::new(Device::open(0).unwrap())).unwrap()),
-        32,
-        16,
-    )
+    // SAFETY: the canvas is private to this function or test.
+    let mut other = unsafe {
+        Canvas::new(
+            Rc::new(QuadPipelines::new(Rc::new(Device::open(0).unwrap())).unwrap()),
+            32,
+            16,
+        )
+    }
     .unwrap();
     let mut uploads = other.uploads().unwrap();
     uploads.texture(7, 32, 16, true).unwrap();

@@ -169,11 +169,11 @@ impl DmabufFrame {
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| {
-                let texture = &self.acquired[entry.acquired].texture.0;
+                let texture = &self.acquired[entry.acquired].texture.imported();
                 Binding {
                     set: entry.set,
                     ycbcr: texture.ycbcr(),
-                    height: texture.height,
+                    height: texture.height(),
                     signal_gain: entry.signal_gain,
                     crop: entry.crop,
                 }
@@ -193,7 +193,7 @@ impl DmabufFrame {
     /// `command` is a recording buffer of `graphics`' device, outside a render pass.
     pub unsafe fn release(&self, graphics: &QuadPipelines, command: Handle) {
         for acquired in &self.acquired {
-            let image = &acquired.texture.0.image;
+            let image = &acquired.texture.imported().image();
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_SHADER_READ_BIT,
                 old_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -224,7 +224,14 @@ impl DmabufFrame {
     pub fn publish(&self, completion: BorrowedFd<'_>) -> Result<()> {
         let mut result = Ok(());
         for acquired in &self.acquired {
-            result = result.and(acquired.texture.0.image.storage.publish(completion));
+            result = result.and(
+                acquired
+                    .texture
+                    .imported()
+                    .image()
+                    .storage
+                    .publish(completion),
+            );
         }
         result
     }
@@ -266,7 +273,7 @@ impl Uploads<'_> {
     pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, draw: DmabufDraw<'_>) -> Result<()> {
         let canvas = &mut self.canvas;
 
-        if !Rc::ptr_eq(canvas.device(), &texture.0.graphics.device) {
+        if !Rc::ptr_eq(canvas.device(), &texture.imported().graphics().device) {
             return Err(std::io::Error::other(
                 "dma-buf belongs to another Vulkan device",
             ));
@@ -276,7 +283,7 @@ impl Uploads<'_> {
             .dmabufs
             .acquired
             .iter()
-            .position(|acquired| Rc::ptr_eq(&acquired.texture.0, &texture.0));
+            .position(|acquired| std::ptr::eq(acquired.texture.imported(), texture.imported()));
         let waited_implicit =
             existing.is_some_and(|index| canvas.dmabufs.acquired[index].waited_implicit);
         let is_implicit = matches!(draw.writes, WriteFence::Implicit);
@@ -299,7 +306,7 @@ impl Uploads<'_> {
             }
             index
         } else {
-            let image = &texture.0.image;
+            let image = &texture.imported().image();
             let barrier = ImageMemoryBarrier {
                 dst_access_mask: VK_ACCESS_SHADER_READ_BIT,
                 old_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -334,7 +341,7 @@ impl Uploads<'_> {
         let entry = Entry {
             id,
             acquired,
-            set: texture.0.set(draw.alpha, draw.linear),
+            set: texture.imported().set(draw.alpha, draw.linear),
             signal_gain: draw.signal_gain,
             crop: draw.crop.unwrap_or_default(),
         };

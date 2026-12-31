@@ -139,7 +139,7 @@ impl PaintQuad for Paint<'_> {
 
     #[inline]
     fn layer_image(&mut self, layer: &LayerImage, clip: Area, opacity: f32) -> Result<()> {
-        self.textured(Texture::Layer(layer), layer.area, clip, None, opacity)
+        self.textured(Texture::Layer(layer), layer.area(), clip, None, opacity)
     }
 
     #[inline]
@@ -185,12 +185,12 @@ impl PaintQuad for Paint<'_> {
                 (id, binding)
             }
             Texture::Layer(layer) => {
-                let image = canvas.effects.get(layer.image);
+                let image = canvas.effects.get(layer.image());
                 let mut binding = rgba(image.storage.set);
-                if image.width != layer.area.width || image.height != layer.area.height {
+                if image.width != layer.area().width || image.height != layer.area().height {
                     // The pool rounds up allocations and can reuse larger images.
                     // Only the recorded render area contains this layer.
-                    binding.crop = [0, 0, layer.area.width as i32, layer.area.height as i32];
+                    binding.crop = [0, 0, layer.area().width as i32, layer.area().height as i32];
                 }
                 (0, binding)
             }

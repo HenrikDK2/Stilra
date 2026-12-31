@@ -28,19 +28,19 @@ const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
 /// Offscreen targets use optimal tiling in private memory. Scanout targets use
 /// dedicated exportable memory and a DRM format modifier.
 pub struct OutputTarget {
-    pub graphics: Rc<QuadPipelines>,
+    pub(crate) graphics: Rc<QuadPipelines>,
     pub(crate) image: Handle,
     pub(crate) memory: Handle,
-    pub allocation_bytes: usize,
+    pub(crate) allocation_bytes: usize,
     pub(crate) view: Handle,
     /// Framebuffer of `view` for `graphics.pass`.
     pub(crate) framebuffer: Handle,
-    pub extent: Extent2D,
-    pub format: Format,
+    pub(crate) extent: Extent2D,
+    pub(crate) format: Format,
     /// Also selects DRM modifier tiling at image creation.
-    pub shared: bool,
+    pub(crate) shared: bool,
     /// What the last recorded command left the image in.
-    pub layout: Layout,
+    pub(crate) layout: Layout,
 }
 
 /// Image layout and ownership between frames.
@@ -323,6 +323,44 @@ impl Drop for OutputTarget {
 
 /// Read access to the handles `OutputTarget` owns: do not destroy them.
 impl OutputTarget {
+    #[inline]
+    pub fn graphics(&self) -> &Rc<QuadPipelines> {
+        &self.graphics
+    }
+
+    /// Device allocation backing this attachment, including driver padding.
+    #[inline]
+    pub fn allocation_bytes(&self) -> usize {
+        self.allocation_bytes
+    }
+
+    #[inline]
+    pub fn extent(&self) -> Extent2D {
+        self.extent
+    }
+
+    #[inline]
+    pub fn format(&self) -> Format {
+        self.format
+    }
+
+    #[inline]
+    pub fn shared(&self) -> bool {
+        self.shared
+    }
+
+    #[inline]
+    pub fn layout(&self) -> Layout {
+        self.layout
+    }
+
+    /// # Safety
+    /// `layout` is what the recorded commands leave the image in.
+    #[inline]
+    pub unsafe fn set_layout(&mut self, layout: Layout) {
+        self.layout = layout;
+    }
+
     #[inline]
     pub fn image(&self) -> Handle {
         self.image

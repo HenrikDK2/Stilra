@@ -114,7 +114,12 @@ impl Canvas {
         self.graphics.instrumented
     }
 
-    pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
+    /// Unsafe so that safe code never holds this type: its fields and methods expose the
+    /// recording state and every resource in-flight frames use.
+    /// # Safety
+    /// The caller keeps those invariants: no resource a submitted frame still reads is
+    /// dropped or replaced, and commands are recorded only while the slot records.
+    pub unsafe fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         let extent = validate_extent(width, height)?;
 
         Ok(Self {
@@ -292,10 +297,14 @@ impl Canvas {
     #[inline]
     pub fn transition(&self, old_layout: u32, new_layout: u32) {
         let image = self.target.as_ref().expect("SDR target allocated").image();
-        self.transition_image(image, old_layout, new_layout);
+        // SAFETY: the canvas's own target; callers name the layout it is in.
+        unsafe { self.transition_image(image, old_layout, new_layout) };
     }
 
-    pub fn transition_image(&self, image: Handle, old_layout: u32, new_layout: u32) {
+    /// # Safety
+    /// `image` is a live image of this device in `old_layout`, and the slot records
+    /// outside a render pass.
+    pub unsafe fn transition_image(&self, image: Handle, old_layout: u32, new_layout: u32) {
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {

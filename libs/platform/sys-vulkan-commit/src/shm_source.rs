@@ -11,7 +11,7 @@ use super::upload::Uploads;
 use super::upload_region::imported_copy_region;
 use std::io::{Error, Result};
 use std::os::fd::{AsRawFd, BorrowedFd, IntoRawFd};
-use std::ptr::{from_ref, null, null_mut};
+use std::ptr::{from_ref, null};
 use std::rc::Rc;
 use stilra_sys_dmabuf::shm_route::{Cause, Step};
 use stilra_sys_vulkan_frame::shm_buffer::{Imported, ShmSource};
@@ -152,12 +152,7 @@ impl CanvasShmSource for Canvas {
             ..Default::default()
         };
 
-        let mut imported = Imported {
-            graphics: graphics.clone(),
-            buffer: null_mut(),
-            memory: null_mut(),
-            len,
-        };
+        let mut imported = Imported::new(graphics.clone(), len);
 
         let mut requirements = MemoryRequirements::default();
         let mut types = MemoryFdPropertiesKHR::default();
@@ -169,24 +164,18 @@ impl CanvasShmSource for Canvas {
 
         injected(Step::ImageCreate)?;
 
+        // SAFETY: only the fresh buffer and its ledgered memory are written below.
+        let (buffer, memory) = unsafe { imported.handles_mut() };
+
         // SAFETY: the external memory extensions are enabled with `copy_supported`;
         // the descriptor is live and the outputs are writable storage.
         unsafe {
             vk(
-                (graphics.functions.create_buffer)(
-                    device.device(),
-                    &info,
-                    null(),
-                    &mut imported.buffer,
-                ),
+                (graphics.functions.create_buffer)(device.device(), &info, null(), buffer),
                 "vkCreateBuffer",
                 Step::ImageCreate,
             )?;
-            (graphics.functions.buffer_requirements)(
-                device.device(),
-                imported.buffer,
-                &mut requirements,
-            );
+            (graphics.functions.buffer_requirements)(device.device(), *buffer, &mut requirements);
             injected(Step::FdProps)?;
             vk(
                 (fds.fd_props)(device.device(), DMA_BUF, file.as_raw_fd(), &mut types),
@@ -210,7 +199,7 @@ impl CanvasShmSource for Canvas {
         requirements.memory_type_bits &= types.memory_type_bits;
         requirements.size = len;
         injected(Step::Allocate)?;
-        imported.memory = super::shm_memory::allocate_imported(
+        *memory = super::shm_memory::allocate_imported(
             &graphics,
             requirements,
             from_ref(&import).cast(),
@@ -223,12 +212,7 @@ impl CanvasShmSource for Canvas {
         // SAFETY: compatible imported memory, retained until buffer destruction.
         unsafe {
             vk(
-                (graphics.functions.bind_buffer)(
-                    device.device(),
-                    imported.buffer,
-                    imported.memory,
-                    0,
-                ),
+                (graphics.functions.bind_buffer)(device.device(), *buffer, *memory, 0),
                 "vkBindBufferMemory",
                 Step::Bind,
             )?;
@@ -263,7 +247,7 @@ impl UploadsShmSource for Uploads<'_> {
         stride: usize,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
-        if !Rc::ptr_eq(canvas.device(), &source.imported().graphics.device) {
+        if !Rc::ptr_eq(canvas.device(), &source.imported().graphics().device) {
             return Err(Error::other(
                 "shared-memory source belongs to another Vulkan device",
             ));
@@ -294,7 +278,7 @@ impl UploadsShmSource for Uploads<'_> {
         unsafe {
             (canvas.graphics.functions.upload)(
                 canvas.slot.command,
-                source.imported().buffer,
+                source.imported().buffer(),
                 texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,

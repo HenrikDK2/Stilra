@@ -46,7 +46,8 @@ pub trait CanvasHdrCapture {
     fn record_hdr_sdr_capture(&mut self, sdr_capture_color: Option<&shaders::Color>) -> Result<()>;
 
     /// # Safety
-    /// `pipeline` is a live pipeline of this canvas's HDR layer pass.
+    /// `pipeline` is a live pipeline of this canvas's layer pass whose layout matches `color`,
+    /// the slot records outside a render pass, and the capture images it reads are in `GENERAL`.
     unsafe fn draw_hdr_capture_pass(
         &mut self,
         pipeline: Handle,
@@ -173,7 +174,8 @@ impl CanvasHdrCapture for Canvas {
             offset: Offset2D::default(),
             extent,
         };
-        begin(self, graphics.layer_pass(), capture_fb, render_area);
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(self, graphics.layer_pass(), capture_fb, render_area) };
 
         let mut scene_color = *color;
         scene_color.rows[2][3] = 0.0;
@@ -203,12 +205,12 @@ impl CanvasHdrCapture for Canvas {
         };
         if drawn.is_ok() {
             for patch in &patches {
-                let image = paint.canvas.effects.get(patch.image);
+                let image = paint.canvas.effects.get(patch.image());
                 if image.kind != Kind::HdrLayer {
                     continue;
                 }
 
-                let (patch_set, patch_area) = (image.storage.set, patch.area);
+                let (patch_set, patch_area) = (image.storage.set, patch.area());
                 let mut patch_color = *color;
                 patch_color.rows[2][3] = (patch_area.x - origin.0) as f32;
                 patch_color.dst[3] = (patch_area.y - origin.1) as f32;

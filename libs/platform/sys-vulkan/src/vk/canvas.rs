@@ -49,7 +49,8 @@ impl Canvas {
 
     #[inline]
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
-        inner::Canvas::new(graphics, width, height).map(Self)
+        // SAFETY: the canvas is private to this function or test.
+        unsafe { inner::Canvas::new(graphics, width, height) }.map(Self)
     }
 
     /// Counts cached textures and retired textures held for the in-flight frame.

@@ -12,11 +12,14 @@ fn orphaned_imports_retire_before_completion_and_release_after() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
-    let mut canvas = Canvas::new(
-        Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
-        32,
-        32,
-    )
+    // SAFETY: the canvas is private to this function or test.
+    let mut canvas = unsafe {
+        Canvas::new(
+            Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
+            32,
+            32,
+        )
+    }
     .unwrap();
     let area = Area {
         x: 0,
@@ -75,11 +78,14 @@ fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
-    let mut canvas = Canvas::new(
-        Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
-        32,
-        32,
-    )
+    // SAFETY: the canvas is private to this function or test.
+    let mut canvas = unsafe {
+        Canvas::new(
+            Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
+            32,
+            32,
+        )
+    }
     .unwrap();
     let area = Area {
         x: 0,
@@ -138,11 +144,14 @@ fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
-    let mut canvas = Canvas::new(
-        Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
-        32,
-        32,
-    )
+    // SAFETY: the canvas is private to this function or test.
+    let mut canvas = unsafe {
+        Canvas::new(
+            Rc::new(QuadPipelines::new(Rc::new(device)).unwrap()),
+            32,
+            32,
+        )
+    }
     .unwrap();
     let area = Area {
         x: 0,
@@ -200,7 +209,8 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     let mut graphics = QuadPipelines::new(Rc::new(device)).unwrap();
     test_hooks::hook_pipelines(&mut graphics);
     let graphics = Rc::new(graphics);
-    let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
+    // SAFETY: the canvas is private to this function or test.
+    let mut canvas = unsafe { Canvas::new(graphics, 32, 32) }.unwrap();
     let area = Area {
         x: 0,
         y: 0,

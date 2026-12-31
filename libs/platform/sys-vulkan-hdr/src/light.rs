@@ -112,7 +112,8 @@ impl<'a> PaintLight<'a> for Paint<'a> {
                 offset: Offset2D::default(),
                 extent,
             };
-            begin(canvas, graphics.float_pass(), framebuffer, render_area);
+            // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+            unsafe { begin(canvas, graphics.float_pass(), framebuffer, render_area) };
             None
         };
 

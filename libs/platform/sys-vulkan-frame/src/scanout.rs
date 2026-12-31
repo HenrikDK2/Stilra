@@ -19,7 +19,8 @@ impl Canvas {
     #[inline]
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if (width, height) != (self.extent.width, self.extent.height) {
-            *self = Self::new(self.graphics.clone(), width, height)?;
+            // SAFETY: the caller resizes its own canvas; drop drains the slot first.
+            *self = unsafe { Self::new(self.graphics.clone(), width, height) }?;
         }
 
         Ok(())
@@ -90,7 +91,7 @@ impl Canvas {
         let Extent2D { width, height } = self.extent;
         if self
             .target_at(self.current)
-            .is_none_or(|target| target.format != format)
+            .is_none_or(|target| target.format() != format)
         {
             return Err(Error::other("scanout format differs from the swapchain"));
         }
@@ -181,7 +182,7 @@ impl Canvas {
         let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         let target = self.target.as_ref().expect("SDR target allocated");
 
-        match target.layout {
+        match target.layout() {
             Layout::Undefined => self.transition(VK_IMAGE_LAYOUT_UNDEFINED, attachment),
             Layout::Attachment => self.transition(attachment, attachment),
             Layout::Foreign => {
@@ -216,10 +217,11 @@ impl Canvas {
 
         let general = VK_IMAGE_LAYOUT_GENERAL;
 
-        match target.layout {
-            Layout::Undefined => {
+        match target.layout() {
+            // SAFETY: a PQ image of this canvas, never rendered; the slot records.
+            Layout::Undefined => unsafe {
                 self.transition_image(target.image(), VK_IMAGE_LAYOUT_UNDEFINED, general)
-            }
+            },
             Layout::Foreign => self.ownership(target.image(), general, general, true),
             Layout::Attachment => unreachable!("PQ images leave every submission in GENERAL"),
         }
@@ -243,13 +245,15 @@ impl Canvas {
         if let Some(layout) = self.pending_layout.take()
             && let Some(target) = &mut self.target
         {
-            target.layout = layout;
+            // SAFETY: the submission that left the image in `layout` succeeded.
+            unsafe { target.set_layout(layout) };
         }
 
         if let Some((index, layout)) = self.pending_pq_layout.take()
             && let Some(target) = self.pq_chain.get_mut(index)
         {
-            target.layout = layout;
+            // SAFETY: the submission that left the image in `layout` succeeded.
+            unsafe { target.set_layout(layout) };
         }
     }
 

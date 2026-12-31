@@ -30,9 +30,24 @@ const LINEAR: usize = 2;
 /// Between frames the image belongs to the foreign queue family, in `GENERAL`
 /// layout; each frame acquires and releases it (`Uploads::dmabuf`).
 #[derive(Clone)]
-pub struct DmabufTexture(pub Rc<Imported>);
+pub struct DmabufTexture(pub(crate) Rc<Imported>);
 
 impl DmabufTexture {
+    pub fn new(imported: Imported) -> Self {
+        Self(Rc::new(imported))
+    }
+
+    /// Observes when the last clone and the last frame drop the image.
+    #[inline]
+    pub fn downgrade(&self) -> std::rc::Weak<Imported> {
+        Rc::downgrade(&self.0)
+    }
+
+    #[inline]
+    pub fn imported(&self) -> &Imported {
+        &self.0
+    }
+
     /// Whether [`DmabufDraw::linear`](super::DmabufDraw::linear) can filter this image.
     #[inline]
     pub fn filters_linear(&self) -> bool {
@@ -41,9 +56,9 @@ impl DmabufTexture {
 }
 
 pub struct Imported {
-    pub height: u32,
-    pub graphics: Rc<QuadPipelines>,
-    pub image: SampledImage,
+    pub(crate) height: u32,
+    pub(crate) graphics: Rc<QuadPipelines>,
+    pub(crate) image: SampledImage,
     /// Views indexed by `OPAQUE` and `ALPHA`.
     pub(crate) views: [Handle; 2],
     /// Descriptor pool holding exactly `sets`.
@@ -53,12 +68,30 @@ pub struct Imported {
     pub(crate) sets: [Handle; 4],
     /// Conversion and pipelines of a Y'CbCr image: one view and one set,
     /// sampled through the conversion's immutable sampler.
-    pub ycbcr: Option<Rc<YcbcrPipelines>>,
+    pub(crate) ycbcr: Option<Rc<YcbcrPipelines>>,
 }
 
 impl Imported {
+    #[inline]
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    #[inline]
+    pub fn graphics(&self) -> &Rc<QuadPipelines> {
+        &self.graphics
+    }
+
+    #[inline]
+    pub fn image(&self) -> &SampledImage {
+        &self.image
+    }
+
     /// Creates the views and descriptor sets over `image`.
-    pub fn new(
+    /// # Safety
+    /// `image` was imported on `graphics`' device in `format` with `modifier`, and
+    /// `ycbcr` was built for them.
+    pub unsafe fn new(
         graphics: Rc<QuadPipelines>,
         image: SampledImage,
         ycbcr: Option<Rc<YcbcrPipelines>>,

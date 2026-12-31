@@ -34,7 +34,10 @@ pub trait CanvasDisplayCodes {
     /// After captures copied the encoded output into `framebuffer`: draws the
     /// display-only `shown` codes (`frame` converts the SDR frame) and the
     /// `overlay` rects in one code pass.
-    fn after_capture(
+    /// # Safety
+    /// `framebuffer` is a live framebuffer of the code pass over `extent`, and the slot
+    /// records outside a render pass.
+    unsafe fn after_capture(
         &mut self,
         framebuffer: Handle,
         extent: Extent2D,
@@ -44,7 +47,7 @@ pub trait CanvasDisplayCodes {
 }
 
 impl CanvasDisplayCodes for Canvas {
-    fn after_capture(
+    unsafe fn after_capture(
         &mut self,
         framebuffer: Handle,
         extent: Extent2D,
@@ -60,7 +63,8 @@ impl CanvasDisplayCodes for Canvas {
         let graphics = self.graphics.clone();
         let command = self.slot.command;
         let image = self.code_image().expect("encoded output");
-        self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+        // SAFETY: the code image is this canvas's, in GENERAL; the slot records outside a pass.
+        unsafe { self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL) };
 
         // DISPLAY samples the SDR frame: the target, or the scene image (in GENERAL).
         let sampled = !shown.is_empty() && !self.scene_pass;
@@ -77,7 +81,8 @@ impl CanvasDisplayCodes for Canvas {
             extent,
         };
 
-        begin(self, graphics.hdr.pass, framebuffer, render_area);
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(self, graphics.hdr.pass, framebuffer, render_area) };
         let origin = self.origin;
         let mut paint = Paint::new(self, origin, extent);
 

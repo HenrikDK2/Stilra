@@ -12,7 +12,8 @@
 use super::Canvas;
 use crate::prelude::*;
 pub mod frosted;
-use super::blur_kernel::{GridKernel, Kernels};
+mod spec;
+use super::blur_kernel::Kernels;
 use super::canvas::{Area, Paint};
 use super::constants::VK_SUBPASS_CONTENTS_INLINE;
 use super::ffi::*;
@@ -26,71 +27,8 @@ use crate::shaders;
 use std::io::{Error, Result};
 use std::ops::{Deref, DerefMut};
 
-/// Blur grid and frost of one effect; the grid follows the wm's effects/blur.rs.
-#[derive(Clone, Copy)]
-pub struct BlurSpec {
-    /// Output pixels per grid cell.
-    pub scale: i32,
-    /// Gaussian sigma in cells.
-    pub sigma: f32,
-    /// Kernel half-width in cells.
-    pub reach: i32,
-    /// Frost strength in percent.
-    pub frost: u8,
-    /// Average all sixteen pixels at scale four and allow fused compositing.
-    pub smooth: bool,
-}
-
-impl BlurSpec {
-    /// First and last grid cell that reconstructing output `area` reads.
-    pub fn cells(&self, area: Area) -> ([i32; 2], [i32; 2]) {
-        let scale = self.scale;
-        let first = [area.x.div_euclid(scale), area.y.div_euclid(scale)];
-        let last = [
-            (area.x + area.width as i32 - 1).div_euclid(scale) + 1,
-            (area.y + area.height as i32 - 1).div_euclid(scale) + 1,
-        ];
-
-        (first, last)
-    }
-
-    #[inline]
-    pub fn kernel(self) -> GridKernel {
-        GridKernel {
-            scale: self.scale,
-            sigma_bits: self.sigma.to_bits(),
-            reach: self.reach,
-            smooth: self.scale == 4 && self.smooth,
-        }
-    }
-
-    #[inline]
-    pub fn valid(&self, area: Area) -> bool {
-        self.scale >= 1 && self.reach >= 0 && area.width != 0 && area.height != 0
-    }
-}
-
+pub use spec::{BlurSpec, Blurred, Cells};
 pub use stilra_sys_vulkan_frame::readback_state::LayerImage;
-
-/// Where blurred grid cells live.
-#[derive(Clone, Copy)]
-pub enum Cells {
-    /// A pool image of this frame.
-    Pool(usize),
-    /// A cache kept across frames.
-    Cache(u32),
-}
-
-/// Blurred backdrop for one output area, drawn by `Paint::blurred`. Valid
-/// for the frame that produced it.
-#[derive(Clone, Copy)]
-pub struct Blurred {
-    pub source: Cells,
-    /// Grid cell of image texel (0, 0).
-    pub cells: [i32; 2],
-    pub size: [i32; 2],
-    pub spec: BlurSpec,
-}
 
 /// An offscreen paint pass in output coordinates. Draw with `Paint`
 /// methods, then `finish` to sample it.
@@ -133,10 +71,8 @@ impl Layer<'_> {
                 .barrier(command, Stage::Written);
         };
 
-        LayerImage {
-            image: self.image,
-            area: self.area,
-        }
+        // SAFETY: this pass just painted `image` over `area`.
+        unsafe { LayerImage::new(self.image, self.area) }
     }
 }
 
@@ -197,19 +133,20 @@ impl UploadsBlur for Uploads<'_> {
 
     #[inline]
     fn recycle_layer(&mut self, layer: LayerImage) {
-        self.canvas.effects.recycle(layer.image);
+        self.canvas.effects.recycle(layer.image());
     }
 
     #[inline]
     fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
-        self.canvas.effects.hold(id, layer.image);
+        self.canvas.effects.hold(id, layer.image());
     }
 
     #[inline]
     fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
         let image = self.canvas.effects.held(id)?;
 
-        Some(LayerImage { image, area })
+        // SAFETY: the pool holds this image for `id` over `area`.
+        Some(unsafe { LayerImage::new(image, area) })
     }
 
     #[inline]
@@ -275,7 +212,8 @@ impl UploadsBlur for Uploads<'_> {
         unsafe {
             effect.barrier(canvas.slot.command, Stage::Discard);
         };
-        begin(canvas, pass, effect.storage.framebuffer, render_area);
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(canvas, pass, effect.storage.framebuffer, render_area) };
 
         let paint = match hdr_params {
             Some(params) => Paint::new_hdr(canvas, (area.x, area.y), extent, params),
@@ -389,7 +327,15 @@ pub fn push(spec: BlurSpec, pass: i32, kernels: &mut Kernels) -> shaders::Blur {
 }
 
 /// Begins `pass` on `framebuffer` over `render_area`.
-pub fn begin(canvas: &super::Canvas, pass: Handle, framebuffer: Handle, render_area: Rect2D) {
+/// # Safety
+/// `framebuffer` is compatible with `pass`, both live on `canvas`'s device, and the
+/// slot records outside a render pass.
+pub unsafe fn begin(
+    canvas: &super::Canvas,
+    pass: Handle,
+    framebuffer: Handle,
+    render_area: Rect2D,
+) {
     canvas.flush_uploads();
 
     let graphics = &canvas.graphics;

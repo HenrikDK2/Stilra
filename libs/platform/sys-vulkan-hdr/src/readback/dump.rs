@@ -35,7 +35,7 @@ impl CanvasDump for Canvas {
         let Some(target) = &self.target else {
             return Err(Error::other("output has no submitted frame"));
         };
-        if target.layout == Layout::Undefined {
+        if target.layout() == Layout::Undefined {
             return Err(Error::other("output has no submitted frame"));
         }
 
@@ -86,7 +86,7 @@ impl CanvasDump for Canvas {
             || self
                 .pq_chain
                 .get(self.current)
-                .is_some_and(|target| target.layout == Layout::Undefined)
+                .is_some_and(|target| target.layout() == Layout::Undefined)
         {
             return Ok(None);
         }
@@ -126,7 +126,7 @@ impl CanvasDump for Canvas {
         let Some(image) = self
             .pq_chain
             .get(index)
-            .filter(|target| target.layout != Layout::Undefined)
+            .filter(|target| target.layout() != Layout::Undefined)
             .map(|target| target.image())
         else {
             return Ok(None);

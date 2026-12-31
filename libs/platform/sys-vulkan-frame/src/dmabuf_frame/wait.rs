@@ -15,8 +15,8 @@ impl DmabufFrame {
         let clients = self.client_waits.len();
         let result = match writes {
             WriteFence::Implicit => texture
-                .0
-                .image
+                .imported()
+                .image()
                 .storage
                 .waits(true)
                 .try_for_each(|fence| self.wait_for_fence(graphics, fence?, surface)),

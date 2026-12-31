@@ -66,11 +66,3 @@ impl OutputTarget {
         })
     }
 }
-
-impl OutputTarget {
-    /// Device allocation backing this attachment, including driver padding.
-    #[inline]
-    pub fn allocation_bytes(&self) -> usize {
-        self.allocation_bytes
-    }
-}

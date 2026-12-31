@@ -30,7 +30,7 @@ impl Canvas {
                 .as_ref()
                 .map_or(0, OutputTarget::allocation_bytes),
             swapchain: swapchain
-                .map(|target: &OutputTarget| target.allocation_bytes)
+                .map(|target: &OutputTarget| target.allocation_bytes())
                 .sum(),
             backdrops: self.effect_bytes(),
             output_stage,

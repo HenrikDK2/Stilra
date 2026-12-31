@@ -13,8 +13,27 @@ pub const BYTES_PER_CODE: usize = 4;
 /// A finished backdrop layer. Valid for the frame that recorded it.
 #[must_use]
 pub struct LayerImage {
-    pub image: usize,
-    pub area: Area,
+    pub(crate) image: usize,
+    pub(crate) area: Area,
+}
+
+impl LayerImage {
+    /// # Safety
+    /// `image` is the pool image of this frame holding the finished layer over `area`.
+    #[inline]
+    pub unsafe fn new(image: usize, area: Area) -> Self {
+        Self { image, area }
+    }
+
+    #[inline]
+    pub fn image(&self) -> usize {
+        self.image
+    }
+
+    #[inline]
+    pub fn area(&self) -> Area {
+        self.area
+    }
 }
 
 /// The frame's download into host memory, for capture clients and frame dumps.

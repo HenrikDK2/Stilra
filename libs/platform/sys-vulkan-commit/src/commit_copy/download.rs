@@ -57,7 +57,9 @@ pub trait CanvasDownload {
     fn overlay_commits(&self, id: u32, layout: Layout, out: &mut [u8]);
 
     /// # Safety
-    /// `image` and `buffer` belong to this device and hold `width` by `height` pixels.
+    /// `image` and `buffer` are live on this canvas's device, hold `width` by `height`
+    /// pixels and outlive the frame; `image` is in `GENERAL` and the slot records outside a
+    /// render pass.
     unsafe fn record_texture_read(&self, image: Handle, buffer: Handle, width: u32, height: u32);
 }
 

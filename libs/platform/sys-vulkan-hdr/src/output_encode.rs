@@ -95,7 +95,8 @@ impl Light<'_> {
 
         canvas.direct_codes = Some(direct.is_some());
         canvas.record_capture_codes()?;
-        canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
+        // SAFETY: the code framebuffer of this canvas at `extent`; no pass is open.
+        unsafe { canvas.after_capture(framebuffer, extent, (frame, shown), overlay) }?;
 
         if canvas.tune.is_active() {
             canvas.submit_tuned()
@@ -140,7 +141,8 @@ impl CanvasOutputEncode for Canvas {
             extent: self.extent,
         });
 
-        begin(self, self.graphics.hdr.pass, framebuffer, render_area);
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(self, self.graphics.hdr.pass, framebuffer, render_area) };
         framebuffer
     }
 

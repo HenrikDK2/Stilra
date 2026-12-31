@@ -43,7 +43,8 @@ fn open_with(
     let mut graphics = pipelines(Rc::new(device)).unwrap();
     test_hooks::hook_pipelines(&mut graphics);
     let graphics = Rc::new(graphics);
-    Some(Canvas::new(graphics, width, height).unwrap())
+    // SAFETY: the canvas is private to this function or test.
+    Some(unsafe { Canvas::new(graphics, width, height) }.unwrap())
 }
 
 fn run_hdr_frame(canvas: &mut Canvas, direct: bool) {

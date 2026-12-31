@@ -182,15 +182,18 @@ pub fn draw(
 
     // SAFETY: `command` is recording outside a render pass; the target is initialized.
     unsafe { texture.attachment_barrier(command, recording, true) };
-    begin(
-        canvas,
-        pass,
-        texture.framebuffer(),
-        Rect2D {
-            offset: Offset2D::default(),
-            extent,
-        },
-    );
+    // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+    unsafe {
+        begin(
+            canvas,
+            pass,
+            texture.framebuffer(),
+            Rect2D {
+                offset: Offset2D::default(),
+                extent,
+            },
+        )
+    };
 
     let whole = Area {
         x: 0,

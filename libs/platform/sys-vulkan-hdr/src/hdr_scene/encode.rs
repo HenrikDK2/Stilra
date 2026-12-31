@@ -99,7 +99,8 @@ impl PaintEncode for Paint<'_> {
 
         canvas.direct_codes = Some(true);
         canvas.record_capture_codes()?;
-        canvas.apply_hdr_post_capture(params, framebuffer, extent, &submit)?;
+        // SAFETY: the code framebuffer of this canvas at `extent`; no pass is open.
+        unsafe { canvas.apply_hdr_post_capture(params, framebuffer, extent, &submit) }?;
         canvas.submit_recorded_frame()
     }
 }
@@ -114,7 +115,10 @@ pub trait CanvasEncode {
         dither: bool,
     ) -> Result<()>;
 
-    fn apply_hdr_post_capture(
+    /// # Safety
+    /// `framebuffer` is a live framebuffer of the code pass, and the slot records outside
+    /// a render pass.
+    unsafe fn apply_hdr_post_capture(
         &mut self,
         params: HdrSceneParams,
         framebuffer: Handle,
@@ -187,7 +191,7 @@ impl CanvasEncode for Canvas {
         Ok(())
     }
 
-    fn apply_hdr_post_capture(
+    unsafe fn apply_hdr_post_capture(
         &mut self,
         params: HdrSceneParams,
         framebuffer: Handle,
@@ -224,7 +228,8 @@ impl CanvasEncode for Canvas {
                 };
                 scene.storage.framebuffer
             };
-            begin(self, pass, scene_fb, render_area);
+            // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+            unsafe { begin(self, pass, scene_fb, render_area) };
             let origin = self.origin;
             let mut paint = Paint::new_hdr(self, origin, extent, params);
             for &(clip, rgba) in post.shade {
@@ -251,8 +256,12 @@ impl CanvasEncode for Canvas {
         }
 
         let code_image = self.code_image().expect("encoded output");
-        self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
-        begin(self, graphics.hdr.pass, framebuffer, render_area);
+        // SAFETY: the code image is this canvas's, in GENERAL; the slot records outside a pass.
+        unsafe {
+            self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL)
+        };
+        // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
+        unsafe { begin(self, graphics.hdr.pass, framebuffer, render_area) };
 
         if reencode {
             self.encode_hdr_scene(params, post.reencoded(), submit.icc, submit.dither)?;

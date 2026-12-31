@@ -69,7 +69,10 @@ impl CanvasShmProbe for Canvas {
             )
         })?;
 
-        let mut scratch = step("import", Canvas::new(self.graphics.clone(), WIDTH, HEIGHT))?;
+        // SAFETY: the canvas is private to this function or test.
+        let mut scratch = step("import", unsafe {
+            Canvas::new(self.graphics.clone(), WIDTH, HEIGHT)
+        })?;
         let source = step(
             "import",
             scratch.import_shm_source(range.dmabuf.as_fd(), range.len),
