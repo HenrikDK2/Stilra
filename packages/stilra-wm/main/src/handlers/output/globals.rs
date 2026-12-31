@@ -20,16 +20,16 @@ pub fn register(display: &DisplayHandle, state: &mut State) {
     }
 }
 
-impl GlobalDispatch<wl_output::WlOutput, u32> for State {
+impl GlobalDispatch<wl_output::WlOutput, Data<u32>> for State {
     fn bind(
         state: &mut State,
         _: &DisplayHandle,
         _: &Client,
         new: New<wl_output::WlOutput>,
-        id: &u32,
+        id: &Data<u32>,
         init: &mut DataInit<'_, State>,
     ) {
-        let out = init.init(new, *id);
+        let out = init.init(new, Data(id.0));
 
         state.displays.wl.retain(Resource::is_alive);
         let count = state
@@ -44,7 +44,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         }
 
         // A client can bind a global the compositor removed a moment ago.
-        let Some(output) = state.outputs.iter().find(|output| output.id == *id) else {
+        let Some(output) = state.outputs.iter().find(|output| output.id == id.0) else {
             return;
         };
 
@@ -68,7 +68,11 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         state.shell.foreign.changed();
     }
 }
-tracked_requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
+tracked_requests!(
+    wl_output::WlOutput,
+    Data<u32>,
+    |_s, _obj, _req, _ud, _init| {}
+);
 
 /// Logical position and physical size in millimeters at 96 dpi.
 fn send_geometry(output: &Output, object: &wl_output::WlOutput, (x, y): (i32, i32)) {
@@ -135,7 +139,7 @@ requests!(
             return;
         };
 
-        let object = init.init(id, output);
+        let object = init.init(id, Data(output));
         state.displays.xdg.retain(Resource::is_alive);
         let count = state
             .displays
@@ -153,7 +157,7 @@ requests!(
         // Version 3 drops xdg_output.done; wl_output.done ends the batch.
         if object.version() < 3 {
             object.done();
-        } else if let Some(output) = object.data::<wl_output::WlOutput>()
+        } else if let Some(output) = object.data::<Data<wl_output::WlOutput>>()
             && output.version() >= 2
         {
             output.done();
@@ -163,13 +167,13 @@ requests!(
     }
 );
 
-impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
+impl Dispatch<xdg_output::ZxdgOutputV1, Data<wl_output::WlOutput>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &xdg_output::ZxdgOutputV1,
         req: xdg_output::Request,
-        data: &wl_output::WlOutput,
+        data: &Data<wl_output::WlOutput>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -183,7 +187,7 @@ impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &xdg_output::ZxdgOutputV1,
-        _: &wl_output::WlOutput,
+        _: &Data<wl_output::WlOutput>,
     ) {
         state.displays.xdg.retain(|known| known != object);
     }
@@ -191,7 +195,7 @@ impl Dispatch<xdg_output::ZxdgOutputV1, wl_output::WlOutput> for State {
 
 /// Logical position and size, plus stable metadata on the first batch.
 fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bool) {
-    let Some(wl) = object.data::<wl_output::WlOutput>() else {
+    let Some(wl) = object.data::<Data<wl_output::WlOutput>>() else {
         return;
     };
 
@@ -215,7 +219,7 @@ impl State {
     /// Creates the `wl_output` global of output `index`.
     pub fn register_output(&mut self, display: &DisplayHandle, index: usize) {
         let id = self.outputs[index].id;
-        let global = display.create_global::<State, wl_output::WlOutput, _>(4, id);
+        let global = display.create_global::<State, wl_output::WlOutput, _>(4, Data(id));
         self.outputs[index].global = Some(global);
     }
 

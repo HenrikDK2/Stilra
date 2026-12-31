@@ -60,8 +60,11 @@ const OTHER_DATA: &[&str] = &[
     "SyncDevice",
     "WlDataSource",
     "WlOutput",
+    "Data<WlOutput>",
     "WpDrmLeaseDeviceV1",
+    "Data<WpDrmLeaseDeviceV1>",
     "u32",
+    "Data<u32>",
 ];
 
 /// A request handler in the source: interface, user data, and the text up to the next

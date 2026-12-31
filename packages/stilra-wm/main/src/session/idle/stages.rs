@@ -1,5 +1,6 @@
 //! What each built-in idle stage does.
 
+use crate::handlers::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
 use wm_session::idle::{
@@ -126,7 +127,7 @@ impl State {
             .retain(|object| object.is_alive());
 
         for object in &self.session.idle.power_objects {
-            if object.data::<u32>() == Some(&id) {
+            if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
                 object.mode(if on { Mode::On } else { Mode::Off });
             }
         }

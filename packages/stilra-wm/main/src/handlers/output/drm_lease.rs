@@ -30,7 +30,7 @@ impl Binding {
         if let Ok(connector) = client.create_resource::<connector::WpDrmLeaseConnectorV1, _, State>(
             display,
             1,
-            self.device.clone(),
+            Data(self.device.clone()),
         ) {
             self.device.connector(&connector);
             connector.name("FAKE-VR-1".into());
@@ -143,7 +143,7 @@ impl Dispatch<device::WpDrmLeaseDeviceV1, Data<()>> for State {
 
 requests!(
     connector::WpDrmLeaseConnectorV1,
-    device::WpDrmLeaseDeviceV1,
+    Data<device::WpDrmLeaseDeviceV1>,
     |_state, _object, _message, _data, _init| {}
 );
 
@@ -155,7 +155,11 @@ requests!(
 
         match message {
             request::Request::RequestConnector { connector } => {
-                if connector.data::<device::WpDrmLeaseDeviceV1>() != Some(&data.device) {
+                if connector
+                    .data::<Data<device::WpDrmLeaseDeviceV1>>()
+                    .map(|d| &d.0)
+                    != Some(&data.device)
+                {
                     object.post_error(
                         request::Error::WrongDevice,
                         "connector belongs to another device",
