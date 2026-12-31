@@ -144,8 +144,15 @@ fn verify_private(path: &Path, strict_mode: bool) -> io::Result<()> {
     }
 }
 
+/// The root's directory name. Sockets below it (`run/pipewire-0-manager`) must fit
+/// `sun_path` (108 bytes) under a long `TMPDIR` such as CI's nix shell, so the case
+/// name is cut short; the pid keeps the name unique.
+fn root_name(name: &str, pid: u32) -> String {
+    format!("stilra-{name:.24}-{pid}")
+}
+
 fn reexec(name: &str, environment: &[(&str, &str)]) -> io::Error {
-    let root = std::env::temp_dir().join(format!("stilra-journey-{name}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(root_name(name, std::process::id()));
     if let Err(error) = create_root(&root) {
         return error;
     }
@@ -327,5 +334,16 @@ mod tests {
         std::os::unix::fs::symlink(&base, &link).unwrap();
         assert!(create_root(&link).is_err());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn pipewire_sockets_fit_under_the_ci_tmpdir() {
+        let tmp = Path::new("/home/runner/work/_temp/nix-shell.XXXXXX");
+        let socket = tmp
+            .join(root_name("portal_cast_stream_pipewire", 4_194_304))
+            .join("run/pipewire-0-manager");
+
+        // `sun_path` holds 108 bytes including the terminating null.
+        assert!(socket.as_os_str().len() < 108, "{}", socket.display());
     }
 }

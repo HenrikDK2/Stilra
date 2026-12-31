@@ -266,11 +266,7 @@ fn regular(options: &[String], tail: &[String]) -> ExitCode {
     let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
     let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
     let journeys = journey::required(&packages, &selected, filters);
-    let prepared = if journeys {
-        journey::prebuild(&profile, &timeout)
-    } else {
-        0
-    };
+    let prepared = journey::prepare(&packages, &selected, filters, &profile, &timeout);
 
     let cached = (prepared == 0
         && !super::gate_cache::profile_requested()
