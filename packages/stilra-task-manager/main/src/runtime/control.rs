@@ -1,6 +1,5 @@
 use super::authorize;
 use crate::{Action, Key, actions};
-use std::fmt::Write as _;
 use std::{collections::BTreeSet, io};
 
 #[cfg(test)]
@@ -10,7 +9,7 @@ pub(super) struct Report {
     pub(super) action: Action,
     pub(super) success: BTreeSet<Key>,
     skipped: usize,
-    failed: Vec<(Key, io::Error)>,
+    pub(super) failed: Vec<(Key, io::Error)>,
 }
 
 pub(super) fn perform(request: (Action, Vec<stilra_task_manager::Selection>, usize)) -> Report {
@@ -82,13 +81,22 @@ impl Report {
         {
             let mut message = format!("{error} · PID {}", key.pid);
             if !self.success.is_empty() {
-                let _ = write!(message, " · {} changed", self.success.len());
+                crate::format::write_fmt_infallible(
+                    &mut message,
+                    format_args!(" · {} changed", self.success.len()),
+                );
             }
             if self.failed.len() > 1 {
-                let _ = write!(message, " · {} failed", self.failed.len());
+                crate::format::write_fmt_infallible(
+                    &mut message,
+                    format_args!(" · {} failed", self.failed.len()),
+                );
             }
             if self.skipped != 0 {
-                let _ = write!(message, " · {} skipped", self.skipped);
+                crate::format::write_fmt_infallible(
+                    &mut message,
+                    format_args!(" · {} skipped", self.skipped),
+                );
             }
             return message;
         }
@@ -101,14 +109,19 @@ impl Report {
         };
         let mut message = format!("{verb} · {}", self.success.len());
         if self.skipped != 0 {
-            let _ = write!(message, " · {} skipped", self.skipped);
+            crate::format::write_fmt_infallible(
+                &mut message,
+                format_args!(" · {} skipped", self.skipped),
+            );
         }
         if let Some((key, error)) = self.failed.first() {
-            let _ = write!(
-                message,
-                " · {} failed · PID {} · {error}",
-                self.failed.len(),
-                key.pid
+            crate::format::write_fmt_infallible(
+                &mut message,
+                format_args!(
+                    " · {} failed · PID {} · {error}",
+                    self.failed.len(),
+                    key.pid
+                ),
             );
         }
         message

@@ -1,5 +1,6 @@
 //! pkexec entry point. No passwords, paths, or shell commands.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 use std::{
     env,
     io::{self, Write},

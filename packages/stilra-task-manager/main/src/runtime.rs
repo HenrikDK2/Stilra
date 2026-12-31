@@ -184,6 +184,7 @@ impl Client {
                 self.app.preload_icons(self.target.scale());
             }
             Err(error) => {
+                stilra_log::warn!("task-manager", "metrics refresh failed: {error}");
                 self.app.loading = false;
                 let message = format!("Refresh failed · {error}");
                 self.app.error = Some(message.clone());
@@ -195,6 +196,15 @@ impl Client {
 
     fn report(&mut self, report: Report) {
         self.app.pending = None;
+        if let Some((key, error)) = report.failed.first() {
+            stilra_log::warn!(
+                "task-control",
+                "action {:?} failed for {} target(s); first pid {}: {error}",
+                report.action,
+                report.failed.len(),
+                key.pid
+            );
+        }
         self.app.notify(report.message());
         if self.app.paused {
             self.app.record_changes(report.action, &report.success);
@@ -218,6 +228,7 @@ impl Client {
             Some(Request::CopyProperty(index, value)) => self.copy(value, Some(index)),
             Some(Request::Change(action, keys, skipped)) => {
                 if self.changes.submit((action, keys, skipped)).is_err() {
+                    stilra_log::warn!("task-control", "control lane unavailable");
                     self.app.pending = None;
                     self.app.notify("Process controls unavailable".into());
                 }
@@ -246,9 +257,12 @@ impl Client {
             self.app.notice_until = None;
             self.dirty = true;
         }
-        let (caret, damage) =
-            self.app
-                .search_caret(self.seat.keyboard_focus(), now, &mut self.dirty);
+        let (caret, damage) = search_caret(
+            &mut self.app,
+            self.seat.keyboard_focus(),
+            now,
+            &mut self.dirty,
+        );
         self.dirty |= damage.is_some();
         let (moved, moving) = self.app.tick_scroll(now);
         if moved {
@@ -283,39 +297,19 @@ fn graph_wake(next: Option<u64>, now: u64) -> Option<u64> {
     next.filter(|&due| due > now)
 }
 
-/// Only a move between rows or blank space can skip full-window damage.
-pub(crate) fn hover_rows(layout: &crate::Layout, old: Hit, new: Hit) -> Rect {
-    let mut band = Rect::default();
-    for hit in [old, new] {
-        match hit {
-            Hit::None => (),
-            Hit::Row(index) => band = band.union(layout.row(index)),
-            _ => return Rect::default(),
-        }
-    }
-    band.intersection(layout.list)
-}
+pub(crate) use task_views::layout::{hover_damage, hover_rows};
 
-pub(crate) fn hover_damage(bounds: Rect, rows: Rect, old_tip: Rect, new_tip: Rect) -> Rect {
-    rows.union(old_tip)
-        .union(new_tip)
-        .inset(-1)
-        .intersection(bounds)
-}
-
-impl App {
-    fn search_caret(
-        &mut self,
-        focused: Option<()>,
-        now: u64,
-        dirty: &mut bool,
-    ) -> (Option<u64>, Option<Rect>) {
-        *dirty |= std::mem::replace(&mut self.keyboard_focus, focused) != focused
-            && self.focus == Hit::Search;
-        text_field::advance(
-            &mut self.query,
-            focused.is_some() && self.focus == Hit::Search,
-            now,
-        )
-    }
+fn search_caret(
+    app: &mut App,
+    focused: Option<()>,
+    now: u64,
+    dirty: &mut bool,
+) -> (Option<u64>, Option<Rect>) {
+    *dirty |=
+        std::mem::replace(&mut app.keyboard_focus, focused) != focused && app.focus == Hit::Search;
+    text_field::advance(
+        &mut app.query,
+        focused.is_some() && app.focus == Hit::Search,
+        now,
+    )
 }

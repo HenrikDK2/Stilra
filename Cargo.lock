@@ -2086,11 +2086,15 @@ dependencies = [
  "stilra-desktop",
  "stilra-journey",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-sys",
- "stilra-sys-proc",
  "stilra-test",
  "stilra-ui",
+ "task-core",
+ "task-metrics",
+ "task-paint",
+ "task-views",
 ]
 
 [[package]]
@@ -2401,6 +2405,55 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "task-core"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-test",
+]
+
+[[package]]
+name = "task-metrics"
+version = "0.1.0"
+dependencies = [
+ "stilra-announce",
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-proc",
+ "stilra-test",
+ "task-core",
+]
+
+[[package]]
+name = "task-paint"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-test",
+ "stilra-ui",
+ "task-core",
+ "task-metrics",
+ "task-views",
+]
+
+[[package]]
+name = "task-views"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-test",
+ "stilra-ui",
+ "task-core",
+ "task-metrics",
 ]
 
 [[package]]

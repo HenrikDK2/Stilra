@@ -57,6 +57,10 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "stilra-task-manager",
+        &["task-core", "task-metrics", "task-views", "task-paint"],
+    ),
+    (
         "stilra-wm",
         &[
             "wm-core-api",

@@ -310,3 +310,8 @@ fn initial_view_applies_only_at_launch() {
         assert_eq!(app.filter, (expected + 1) % 4);
     }
 }
+
+mod appimage_tests;
+mod components;
+mod identity_tests;
+mod popup_tests;

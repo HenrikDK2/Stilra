@@ -1,0 +1,21 @@
+[package]
+name = "task-metrics"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-announce.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-log.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+task-core.workspace = true
+
+[dev-dependencies]
+stilra-test.workspace = true
+
+[lib]
+doctest = false

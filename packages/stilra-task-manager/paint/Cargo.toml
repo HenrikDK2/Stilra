@@ -1,0 +1,22 @@
+[package]
+name = "task-paint"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-log.workspace = true
+stilra-ui = { workspace = true, features = ["icons"] }
+task-core.workspace = true
+task-metrics.workspace = true
+task-views.workspace = true
+
+[dev-dependencies]
+stilra-sys.workspace = true
+stilra-test.workspace = true
+
+[lib]
+doctest = false

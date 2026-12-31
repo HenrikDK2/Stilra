@@ -135,7 +135,7 @@ fn leaving_search_stops_caret_deadline_and_repaints() {
     app.open_search();
     let mut dirty = false;
     assert!(
-        app.search_caret(None, monotonic_ns(), &mut dirty)
+        super::search_caret(&mut app, None, monotonic_ns(), &mut dirty)
             .0
             .is_none()
     );

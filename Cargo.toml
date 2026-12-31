@@ -183,6 +183,10 @@ panel-media = { path = "packages/stilra-panel/media" }
 panel-zerotier-model = { path = "packages/stilra-panel/zerotier-model" }
 panel-zerotier-service = { path = "packages/stilra-panel/zerotier-service" }
 panel-system = { path = "packages/stilra-panel/system" }
+task-core = { path = "packages/stilra-task-manager/core" }
+task-metrics = { path = "packages/stilra-task-manager/metrics" }
+task-views = { path = "packages/stilra-task-manager/views" }
+task-paint = { path = "packages/stilra-task-manager/paint" }
 wm-settings = { path = "packages/stilra-wm/settings" }
 wm-core-api = { path = "packages/stilra-wm/core/api" }
 wm-core = { path = "packages/stilra-wm/core" }

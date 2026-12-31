@@ -51,7 +51,11 @@ packages/<component>/<crate>/
   stilra-image-viewer/
     main/            bin stilra-image-viewer: still viewer/Files picker; decode/input here, view/layout/paint in stilra-ui
   stilra-task-manager/
-    main/            crate/bin stilra-task-manager: resources/process control
+    core/            crate task-core: process identity, actions, typed errors, formatting
+    metrics/         crate task-metrics: procfs/sysfs/GPU/identity sampling
+    views/           crate task-views: App state, layout, table/tree, performance series, popups, input
+    paint/           crate task-paint: cards, table, performance plots, overlays
+    main/            crate/bin stilra-task-manager & stilra-priority: runtime/process control
   stilra-files/
     main/            bins stilra-files (manager/native selection), stilra-files-portal (activatable FileChooser), stilra-files-remove (polkit helper)
     core/            compact listings, views/selection, history/undo/bookmarks, operation names

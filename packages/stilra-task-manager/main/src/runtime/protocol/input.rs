@@ -128,7 +128,7 @@ impl SeatHandler for Client {
 impl Client {
     // A clipboard key may edit immediately or start an asynchronous receive.
     pub(super) fn refresh_clipboard_query(&mut self, received: Option<&Paste>) {
-        if self.app.refresh_clipboard_query(received) {
+        if refresh_clipboard_query(&mut self.app, received) {
             self.update_cursor();
             self.dirty = true;
         }
@@ -138,48 +138,35 @@ impl Client {
         self.seat.set_pointer_cursor(
             self.cursor.as_ref(),
             &self.shell.queue,
-            stilra_app::pointer::shape(self.app.cursor_hit()),
+            stilra_app::pointer::shape(cursor_hit(&self.app)),
         );
     }
 }
 
-impl crate::App {
-    fn refresh_clipboard_query(&mut self, received: Option<&Paste>) -> bool {
-        if self.focus != Hit::Search
-            || self.pressed != Hit::None
-            || received.is_some_and(|paste| !paste.apply_if(&mut self.query, |_| true, 4096))
-        {
-            return false;
-        }
-        self.open_search();
-        self.rebuild(true);
-        true
+fn refresh_clipboard_query(app: &mut crate::App, received: Option<&Paste>) -> bool {
+    if app.focus != Hit::Search
+        || app.pressed != Hit::None
+        || received.is_some_and(|paste| !paste.apply_if(&mut app.query, |_| true, 4096))
+    {
+        return false;
     }
+    app.open_search();
+    app.rebuild(true);
+    true
+}
 
-    pub(crate) fn memory_tooltip(&self) -> bool {
-        let Hit::Row(index) = self.hover else {
-            return false;
-        };
-
-        self.visible.get(index).is_some_and(|row| row.group())
-            && self.pointer.is_some_and(|(x, _)| {
-                let cell = self.layout.columns[4];
-                (cell.x..cell.right()).contains(&x)
-            })
+fn cursor_hit(app: &crate::App) -> PointerHit<Hit> {
+    if matches!(app.pressed, Hit::Divider(_)) {
+        return PointerHit::Resize(ResizeCursor::Horizontal);
     }
-    fn cursor_hit(&self) -> PointerHit<Hit> {
-        if matches!(self.pressed, Hit::Divider(_)) {
-            return PointerHit::Resize(ResizeCursor::Horizontal);
-        }
-        if self.query.pointer_dragging() {
-            return PointerHit::Text;
-        }
-        match self.hover {
-            Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
-            Hit::Search => PointerHit::Text,
-            hit if self.enabled(hit) => PointerHit::Action(hit),
-            _ => PointerHit::None,
-        }
+    if app.query.pointer_dragging() {
+        return PointerHit::Text;
+    }
+    match app.hover {
+        Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
+        Hit::Search => PointerHit::Text,
+        hit if app.enabled(hit) => PointerHit::Action(hit),
+        _ => PointerHit::None,
     }
 }
 
@@ -188,17 +175,17 @@ fn query_edits_retarget_clear_without_pointer_motion() {
     let mut app = crate::tests::fixture();
     app.pointer = Some(app.layout.clear.center());
     app.track_pointer();
-    assert!(app.cursor_hit() == PointerHit::Text);
+    assert!(cursor_hit(&app) == PointerHit::Text);
     app.query.insert('x');
     app.rebuild(true);
-    assert!(app.cursor_hit() == PointerHit::Action(Hit::Clear));
+    assert!(cursor_hit(&app) == PointerHit::Action(Hit::Clear));
     app.query.clear();
     app.rebuild(true);
-    assert!(app.cursor_hit() == PointerHit::Text);
+    assert!(cursor_hit(&app) == PointerHit::Text);
     app.hover = Hit::End;
-    assert!(app.cursor_hit() == PointerHit::None);
+    assert!(cursor_hit(&app) == PointerHit::None);
     app.pressed = Hit::Divider(1);
-    assert!(app.cursor_hit() == PointerHit::Resize(ResizeCursor::Horizontal));
+    assert!(cursor_hit(&app) == PointerHit::Resize(ResizeCursor::Horizontal));
 }
 
 #[test]
@@ -209,14 +196,14 @@ fn async_paste_retargets_the_stationary_cursor_only_for_current_requests() {
     app.track_pointer();
     let stale = Paste::new(app.query.begin_paste(), b"old".to_vec());
     let latest = Paste::new(app.query.begin_paste(), b"Worker".to_vec());
-    assert!(!app.refresh_clipboard_query(Some(&stale)));
-    assert!(app.cursor_hit() == PointerHit::Text);
-    assert!(app.refresh_clipboard_query(Some(&latest)));
-    assert!(app.cursor_hit() == PointerHit::Action(Hit::Clear));
+    assert!(!refresh_clipboard_query(&mut app, Some(&stale)));
+    assert!(cursor_hit(&app) == PointerHit::Text);
+    assert!(refresh_clipboard_query(&mut app, Some(&latest)));
+    assert!(cursor_hit(&app) == PointerHit::Action(Hit::Clear));
     assert_eq!(app.query.value(), "Worker");
     let late = Paste::new(app.query.begin_paste(), b"late".to_vec());
     app.focus = Hit::Processes;
-    assert!(!app.refresh_clipboard_query(Some(&late)));
+    assert!(!refresh_clipboard_query(&mut app, Some(&late)));
     assert_eq!(app.query.value(), "Worker");
 }
 
@@ -226,7 +213,7 @@ fn held_row_rejects_pending_paste() {
     app.open_search();
     let paste = Paste::new(app.query.begin_paste(), b"Worker-2".to_vec());
     app.pressed = Hit::Row(1);
-    assert!(!app.refresh_clipboard_query(Some(&paste)));
+    assert!(!refresh_clipboard_query(&mut app, Some(&paste)));
     assert!(app.query.is_empty());
 }
 
