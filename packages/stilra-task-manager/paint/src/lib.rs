@@ -29,9 +29,9 @@ mod readings;
 mod table;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-use chrome::action_content;
 pub use chrome::search;
+#[cfg(test)]
+use chrome::{ActionContent, action_content};
 #[cfg(test)]
 use frame::draw;
 pub use frame::frame;

@@ -47,7 +47,11 @@ fn action_labels_fit_including_physical_glyph_margins() {
     let mut text = Text::hermetic();
     for scale in [Scale::ONE, Scale::from_units(138), Scale::from_integer(2)] {
         for (label, area, small) in labels {
-            let (icon, caption, style) = action_content(&mut text, scale, area, label);
+            let ActionContent {
+                icon,
+                caption,
+                style,
+            } = action_content(&mut text, scale, area, label);
             assert_eq!(caption.x - icon.right(), 8);
             assert!(caption.right() <= area.right());
             assert_eq!(
@@ -55,7 +59,8 @@ fn action_labels_fit_including_physical_glyph_margins() {
                 label.len(),
                 "{label} at {scale:?}"
             );
-            let (icon, caption, _) = action_content(&mut text, scale, small, label);
+            let ActionContent { icon, caption, .. } =
+                action_content(&mut text, scale, small, label);
             assert_eq!(icon, small);
             assert!(caption.is_empty());
         }
