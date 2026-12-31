@@ -390,14 +390,8 @@ jobs:
             -p files-picker -p files-app-state -p screenshot-annotations -p screenshot-toolbar -p task-core \
             --features "$DEV_FEATURES" -E '
               package(stilra-samba-admin) | package(stilra-samba-admin-api) | package(stilra-samba-client)
-              | (binary_id(files-ops) & (test(fileops::) | test(archiver::)))
-              | (binary_id(stilra-files::bin/stilra-files) & (test(app::navigation::metadata::tests)
-                | test(app::picker::tests) | test(app::pathbar::tests)))
               | (binary_id(stilra-seek::bin/stilra-seek) & test(model::tests))
               | binary_id(stilra-screenshot-editor)
-              | (binary_id(stilra-task-manager) & test(actions::tests::))
-              | (binary_id(stilra-task-manager::bin/stilra-task-manager)
-                & (test(runtime::control::tests::) | test(runtime::authorize::tests::)))
               | binary_id(files-fileops) | binary_id(files-transfer) | binary_id(files-archiver)
               | (binary_id(files-app-nav) & test(metadata::))
               | (binary_id(files-navigation) & test(metadata::tests))
@@ -417,11 +411,7 @@ jobs:
               (binary_id(stilra-ui-core-paint) & test(thumb::tests::))
               | (binary_id(stilra-ui-lists) & test(widgets::scroll_window))
               | (binary_id(stilra-ui-dialogs) & test(widgets::notification))
-              | (binary_id(wm-portal-picker) & test(pointer::tests::))
               | (binary_id(stilra-lock::bin/stilra-lock) & test(clock_damage_tracks_displayed_minutes))
-              | (binary_id(stilra-panel::bin/stilra-panel) & (test(history::tests) | test(stationary_pointer)))
-              | (binary_id(stilra-task-manager::bin/stilra-task-manager)
-                & (test(both_partial_rows) | test(tests::graphs::scroll)))
               | (binary_id(stilra-notifications-daemon::bin/stilra-notify) & (test(reply::) | test(tab_visits)))
               | (binary_id(wm-portal-picker-ui) & test(pointer::tests::))
               | binary_id(panel-input::history_tests)
@@ -517,8 +507,7 @@ jobs:
           $ND bash -eu -c '
             cargo nextest run --locked -p files-ops -p stilra-files \
               -p files-network-ops -p files-network-ui -p files-sharing-ui -p files-app-input -E "
-              (package(files-ops) & (test(network::) | test(gvfs::)))
-              | (package(files-network-ops) & (test(network::) | test(gvfs::)))
+              (package(files-network-ops) & (test(network::) | test(gvfs::)))
               | binary_id(files-network-ui) | binary_id(files-sharing-ui)
               | (binary_id(files-app-input) & test(network::))"
           '
