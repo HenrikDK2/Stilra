@@ -11,6 +11,7 @@ stilra-os-api.workspace = true
 stilra-sys.workspace = true
 
 [dev-dependencies]
+stilra-microbench.workspace = true
 stilra-os-files.workspace = true
 
 [lints]

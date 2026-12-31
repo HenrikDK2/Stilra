@@ -1,6 +1,9 @@
+use files_app_nav::prelude::*;
+use files_app_ops::prelude::*;
 use stilra_sys::inotify::{DirectoryWatch, WatchId};
 
 use super::{App, Result};
+use crate::app::ops_ui::clipboard::ClipboardImpl;
 
 pub(super) fn watched(
     app: &mut App,

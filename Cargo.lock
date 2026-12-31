@@ -215,6 +215,109 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-app-input"
+version = "0.1.0"
+dependencies = [
+ "files-app-nav",
+ "files-app-ops",
+ "files-app-state",
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-navigation",
+ "files-network-ui",
+ "files-ops",
+ "files-picker",
+ "files-sharing-ui",
+ "files-sidebar",
+ "files-view",
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-desktop-picker",
+ "stilra-log",
+ "stilra-network-api",
+ "stilra-network-client",
+ "stilra-os-api",
+ "stilra-sys",
+]
+
+[[package]]
+name = "files-app-nav"
+version = "0.1.0"
+dependencies = [
+ "files-app-state",
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-navigation",
+ "files-network-ui",
+ "files-ops",
+ "files-picker",
+ "files-sidebar",
+ "files-view",
+ "stilra-app",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-udisks",
+]
+
+[[package]]
+name = "files-app-ops"
+version = "0.1.0"
+dependencies = [
+ "files-app-state",
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-navigation",
+ "files-ops",
+ "files-properties",
+ "files-sidebar",
+ "files-view",
+ "stilra-app",
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-udisks",
+]
+
+[[package]]
+name = "files-app-state"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-navigation",
+ "files-network-ui",
+ "files-ops",
+ "files-ops-ui",
+ "files-picker",
+ "files-properties",
+ "files-sharing-ui",
+ "files-sidebar",
+ "files-view",
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop-entries",
+ "stilra-desktop-picker",
+ "stilra-file-uri",
+ "stilra-log",
+ "stilra-network-client",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-udisks",
+ "stilra-ui",
+]
+
+[[package]]
 name = "files-archiver"
 version = "0.1.0"
 dependencies = [
@@ -316,6 +419,7 @@ dependencies = [
  "files-core",
  "files-ops",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os-api",
  "stilra-os-files",
  "stilra-sys",
@@ -397,6 +501,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-picker"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-view",
+ "stilra-app",
+ "stilra-desktop-entries",
+ "stilra-desktop-picker",
+ "stilra-os-files",
+]
+
+[[package]]
 name = "files-properties"
 version = "0.1.0"
 dependencies = [
@@ -470,6 +588,27 @@ dependencies = [
  "stilra-os-files",
  "stilra-sys",
  "stilra-sys-proc",
+]
+
+[[package]]
+name = "files-view"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-ops",
+ "files-sidebar",
+ "stilra-app",
+ "stilra-config",
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-ui",
 ]
 
 [[package]]
@@ -1086,6 +1225,10 @@ version = "0.1.0"
 name = "stilra-files"
 version = "0.1.0"
 dependencies = [
+ "files-app-input",
+ "files-app-nav",
+ "files-app-ops",
+ "files-app-state",
  "files-core",
  "files-dialogs",
  "files-menu",
@@ -1093,9 +1236,11 @@ dependencies = [
  "files-network-ui",
  "files-ops",
  "files-ops-ui",
+ "files-picker",
  "files-properties",
  "files-sharing-ui",
  "files-sidebar",
+ "files-view",
  "stilra-app",
  "stilra-config",
  "stilra-dbus",

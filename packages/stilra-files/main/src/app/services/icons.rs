@@ -6,6 +6,34 @@ use stilra_sys::time::monotonic_ns;
 
 use super::App;
 
+pub(super) fn load_file_types_state(
+    app: &mut files_app_state::App<App>,
+    keys: Vec<String>,
+    first_batch: bool,
+) {
+    let before_frame = app.window.first_frame < super::window::FirstFrame::Submitted;
+
+    if !(first_batch && before_frame) {
+        app.lanes
+            .icons(IconTask::Types(keys, ALL_SIDES, Need::Show));
+        return;
+    }
+
+    let (shown, later) = if app.settings.grid.active {
+        (TILE_SIDES, LIST_SIDES)
+    } else {
+        (LIST_SIDES, TILE_SIDES)
+    };
+
+    if app
+        .lanes
+        .icons(IconTask::Types(keys.clone(), shown, Need::Gate))
+    {
+        app.services.first_icons.request(monotonic_ns());
+        app.lanes.icons(IconTask::Types(keys, later, Need::Spare));
+    }
+}
+
 impl App {
     /// Starts the sidebar and folder symbols, plus tile artwork when Grid is showing.
     pub(super) fn load_first_icons(&mut self) {
@@ -18,32 +46,6 @@ impl App {
         if self.settings.grid.active && self.lanes.icons(IconTask::Tiles) {
             self.services.tile_symbols_requested = true;
             self.services.first_icons.request(now);
-        }
-    }
-
-    /// Queues a batch of file types. The first batch before the first frame loads only the
-    /// sides the current view draws and holds the frame; the rest follow lazily.
-    pub(super) fn load_file_types(&mut self, keys: Vec<String>, first_batch: bool) {
-        let before_frame = self.window.first_frame < super::window::FirstFrame::Submitted;
-
-        if !(first_batch && before_frame) {
-            self.lanes
-                .icons(IconTask::Types(keys, ALL_SIDES, Need::Show));
-            return;
-        }
-
-        let (shown, later) = if self.settings.grid.active {
-            (TILE_SIDES, LIST_SIDES)
-        } else {
-            (LIST_SIDES, TILE_SIDES)
-        };
-
-        if self
-            .lanes
-            .icons(IconTask::Types(keys.clone(), shown, Need::Gate))
-        {
-            self.services.first_icons.request(monotonic_ns());
-            self.lanes.icons(IconTask::Types(keys, later, Need::Spare));
         }
     }
 
@@ -71,34 +73,36 @@ impl App {
                 ));
             }
             Loaded::TileSymbols(symbols) => {
-                self.services.first_icons.arrived();
-                self.window.shapes.add_file_symbols(symbols);
+                let app = &mut self.0;
+                app.services.first_icons.arrived();
+                app.window.shapes.add_file_symbols(symbols);
 
-                if self.settings.grid.active {
-                    self.damage.add(self.layout.list.area());
+                if app.settings.grid.active {
+                    app.damage.add(app.layout.list.area());
                 }
 
-                self.trace.emit(format_args!(
+                app.trace.emit(format_args!(
                     "files-tile-symbols-ready ns={}",
-                    monotonic_ns() - self.trace.start
+                    monotonic_ns() - app.trace.start
                 ));
             }
             Loaded::FileTypes(types, need) => {
+                let app = &mut self.0;
                 if need == Need::Gate {
-                    self.services.first_icons.arrived();
+                    app.services.first_icons.arrived();
                 }
 
-                for art in self.list.types.resolved(types) {
-                    self.window.shapes.add_file_art(art);
+                for art in app.list.types.resolved(types) {
+                    app.window.shapes.add_file_art(art);
                 }
 
                 if need != Need::Spare {
-                    self.damage.add(self.layout.list.area());
+                    app.damage.add(app.layout.list.area());
                 }
 
-                self.trace.emit(format_args!(
+                app.trace.emit(format_args!(
                     "files-types-ready ns={}",
-                    monotonic_ns() - self.trace.start
+                    monotonic_ns() - app.trace.start
                 ));
             }
             _ => {}

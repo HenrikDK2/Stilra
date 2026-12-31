@@ -1,3 +1,6 @@
+use files_app_input::prelude::*;
+use files_app_nav::prelude::*;
+use files_app_ops::prelude::*;
 use files_core::Kind;
 use files_ops::{
     lanes::{Priority, Reply},
@@ -9,35 +12,38 @@ use stilra_config::Look;
 
 use super::{App, DEVICES_TOKEN, Direction, Settings};
 
+use crate::app::ops_ui::clipboard::ClipboardImpl;
 const TEXT_TOKEN: u64 = u64::MAX - 16;
+
+pub(in crate::app) fn queue_space_state(app: &mut files_app_state::App<App>) {
+    for path in app.sidebar.drives.iter().flat_map(|drive| &drive.points) {
+        app.lanes.load(
+            DEVICES_TOKEN,
+            app.mounts.device(path),
+            Priority::Metadata,
+            Task::Space(path.clone()),
+        );
+    }
+}
+
+pub(in crate::app) fn queue_file_types_state(app: &mut files_app_state::App<App>) {
+    let names = app
+        .list
+        .entries
+        .all()
+        .filter(|&id| app.list.entries.kind(id) == Some(Kind::File))
+        .filter_map(|id| app.list.entries.name(id).map(|name| name.to_string_lossy()));
+
+    let batches = app.list.types.unresolved(names);
+
+    for (index, keys) in batches.into_iter().enumerate() {
+        super::icons::load_file_types_state(app, keys, index == 0);
+    }
+}
 
 impl App {
     pub fn queue_space(&mut self) {
-        for path in self.sidebar.drives.iter().flat_map(|drive| &drive.points) {
-            self.lanes.load(
-                DEVICES_TOKEN,
-                self.mounts.device(path),
-                Priority::Metadata,
-                Task::Space(path.clone()),
-            );
-        }
-    }
-
-    /// Asks a worker to type the listed files' extensions and names that are
-    /// not yet known, so painting only ever reads resolved icons.
-    pub(in crate::app) fn queue_file_types(&mut self) {
-        let list = &mut self.list;
-        let names = list
-            .entries
-            .all()
-            .filter(|&id| list.entries.kind(id) == Some(Kind::File))
-            .filter_map(|id| list.entries.name(id).map(|name| name.to_string_lossy()));
-
-        let batches = list.types.unresolved(names);
-
-        for (index, keys) in batches.into_iter().enumerate() {
-            self.load_file_types(keys, index == 0);
-        }
+        queue_space_state(&mut self.0);
     }
 
     pub(super) fn prepare_text(&mut self) {
@@ -114,10 +120,11 @@ impl App {
                     self.write_bookmark();
                 }
 
-                self.services.retry_devices(
-                    &mut self.lanes,
-                    &self.mounts,
-                    &self.settings.hidden_mounts,
+                let app = &mut self.0;
+                app.services.retry_devices(
+                    &mut app.lanes,
+                    &app.mounts,
+                    &app.settings.hidden_mounts,
                 );
                 self.loaded(token, result);
             }
@@ -142,8 +149,9 @@ impl App {
             Loaded::SizeCacheLoaded(loaded) => self.size_cache_loaded(loaded),
             Loaded::SizeCacheSaved(result) => self.size_cache_saved(result),
             Loaded::TimeZone(Some(zone)) => {
-                self.zone = zone;
-                self.damage.add(self.layout.list.area());
+                let app = &mut self.0;
+                app.zone = zone;
+                app.damage.add(app.layout.list.area());
             }
             Loaded::PreparedText(font, mono, text)
                 if self.settings.look.font == font && self.settings.look.mono == mono =>
@@ -178,18 +186,19 @@ impl App {
             Loaded::Metadata(rows) => self.update_metadata(token, rows),
             Loaded::Places(places, bookmarks, saved, watched) => {
                 stilra_app::profiling::phase("startup:places-ready");
-                self.services.places_pending = false;
+                let app = &mut self.0;
+                app.services.places_pending = false;
 
-                self.navigation
+                app.navigation
                     .retired
-                    .extend(self.sidebar.watched.iter().map(|watch| watch.id));
-                self.replace_places(places, bookmarks, saved);
-                self.sidebar.watched = watched;
-                self.release_directory_watches();
-                self.damage.add(self.layout.sidebar);
+                    .extend(app.sidebar.watched.iter().map(|watch| watch.id));
+                app.replace_places(places, bookmarks, saved);
+                app.sidebar.watched = watched;
+                app.release_directory_watches();
+                app.damage.add(app.layout.sidebar);
 
-                if self.sidebar.edits.reload {
-                    self.queue_places();
+                if app.sidebar.edits.reload {
+                    super::queue_places_state(app);
                 }
             }
             Loaded::Devices(drives, local, ended) => {
@@ -200,16 +209,17 @@ impl App {
             }
             Loaded::BusyDevice(process) => self.device_busy(process),
             Loaded::Space(path, Some(space)) => {
-                self.trace.emit(format_args!(
+                let app = &mut self.0;
+                app.trace.emit(format_args!(
                     "files-free mount={} free={}",
                     path.display(),
                     space.available
                 ));
 
                 // Every focus change asks again, usually for the same answer.
-                if self.sidebar.spaces.insert(path, space) != Some(space) {
-                    self.damage.add(self.layout.sidebar);
-                    self.damage.add(self.layout.footer);
+                if app.sidebar.spaces.insert(path, space) != Some(space) {
+                    app.damage.add(app.layout.sidebar);
+                    app.damage.add(app.layout.footer);
                 }
             }
             Loaded::SourcesMeasured(request, size) => self.compress_measured(request, size),

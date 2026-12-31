@@ -30,12 +30,18 @@ pub(crate) fn verify_run_stamp(path: &Path, expected: Stamp) -> io::Result<()> {
     Ok(())
 }
 
-impl App {
-    pub(crate) fn stamp_run_target(path: &Path) -> io::Result<Stamp> {
-        stamp_run_target(path)
-    }
+pub(in crate::app) trait LaunchImpl {
+    fn run_file(&mut self, path: &Path, stamp: Stamp);
+    fn run_in_terminal(&mut self, path: &Path, stamp: Stamp);
+    fn terminal(&mut self, path: PathBuf);
+    fn new_window(&mut self);
+    fn spawn_window(&mut self, path: PathBuf);
+    fn launch(&mut self, launch: Launch);
+    fn launch_prepared(&mut self, launch: Launch);
+}
 
-    pub fn run_file(&mut self, path: &Path, stamp: Stamp) {
+impl LaunchImpl for files_app_state::App<App> {
+    fn run_file(&mut self, path: &Path, stamp: Stamp) {
         if let Err(error) = verify_run_stamp(path, stamp) {
             self.report(error.to_string());
             return;
@@ -43,14 +49,14 @@ impl App {
         self.launch(Launch::file(path));
     }
 
-    pub fn run_in_terminal(&mut self, path: &Path, stamp: Stamp) {
+    fn run_in_terminal(&mut self, path: &Path, stamp: Stamp) {
         match terminal::prepare(&self.settings.terminal, path, stamp) {
             Ok(launch) => self.launch(launch),
             Err(error) => self.report(error.to_string()),
         }
     }
 
-    pub fn terminal(&mut self, path: PathBuf) {
+    fn terminal(&mut self, path: PathBuf) {
         let Some(mut launch) = Launch::from_argv(&self.settings.terminal) else {
             self.report("No terminal is configured".to_owned());
             return;
@@ -60,15 +66,15 @@ impl App {
         self.launch(launch);
     }
 
-    pub fn new_window(&mut self) {
+    fn new_window(&mut self) {
         self.spawn_window(self.current().to_owned());
     }
 
-    pub fn spawn_window(&mut self, path: PathBuf) {
+    fn spawn_window(&mut self, path: PathBuf) {
         self.instance.open(path);
     }
 
-    pub fn launch(&mut self, mut launch: Launch) {
+    fn launch(&mut self, mut launch: Launch) {
         Clipboard::detach(launch.command_mut());
 
         if let (Some(activation), Some(seat)) = (&self.window.activation, self.seat.wl_seat()) {
@@ -79,7 +85,7 @@ impl App {
                 self.seat.serial(),
                 Some(self.window.role.surface()),
                 (&app_id, app_image.as_deref()),
-                move |app, token| app.launch_prepared(launch.activation_token(token)),
+                move |app, token| app.0.launch_prepared(launch.activation_token(token)),
             );
             return;
         }

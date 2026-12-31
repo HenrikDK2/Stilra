@@ -1,0 +1,38 @@
+[package]
+name = "files-app-state"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-dialogs.workspace = true
+files-menu.workspace = true
+files-navigation.workspace = true
+files-network-ui.workspace = true
+files-ops.workspace = true
+files-ops-ui.workspace = true
+files-picker.workspace = true
+files-properties.workspace = true
+files-sharing-ui.workspace = true
+files-sidebar.workspace = true
+files-view.workspace = true
+stilra-app = { workspace = true, features = ["config", "dbus", "image-view", "ui"] }
+stilra-config = { workspace = true, features = ["watch"] }
+stilra-dbus.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-desktop-picker.workspace = true
+stilra-file-uri.workspace = true
+stilra-log.workspace = true
+stilra-network-client.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+stilra-udisks.workspace = true
+stilra-ui = { workspace = true, features = ["icons"] }
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

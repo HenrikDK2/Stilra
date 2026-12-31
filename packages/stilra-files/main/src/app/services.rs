@@ -1,12 +1,17 @@
+use files_app_input::prelude::*;
+use files_app_nav::prelude::*;
+use files_app_ops::prelude::*;
 mod closing;
 mod gvfs;
 mod icons;
-mod launch;
+pub(super) mod launch;
 mod mounts;
+pub(super) mod register;
 mod replies;
 mod startup;
 mod watch;
 
+use super::ops_ui::clipboard::wayland::{drag::DragImpl, target::DropTargetImpl};
 use std::{fs::File, ops::ControlFlow, path::Path, sync::Arc};
 
 use files_ops::{
@@ -30,27 +35,12 @@ use super::{
     window,
 };
 
-const PLACES_TOKEN: u64 = 0;
-const DEVICES_TOKEN: u64 = 1;
-const TIME_ZONE_TOKEN: u64 = u64::MAX;
-pub(super) const QUIET_NS: u64 = 1_000_000_000;
+pub(super) use files_app_state::services::{
+    DEVICES_TOKEN, PLACES_TOKEN, QUIET_NS, TIME_ZONE_TOKEN,
+};
+pub(super) type Services = files_app_state::services::Services<App>;
 
 type Result<T> = std::io::Result<T>;
-
-#[derive(Default)]
-pub(super) struct Services {
-    pub(super) places_pending: bool,
-    pub(super) text_pending: bool,
-    mount_refresh: mounts::MountRefresh,
-    gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
-    pub(super) udisks:
-        Option<stilra_app::system_bus::SystemHandle<'static, App, stilra_udisks::Client>>,
-    gvfs_due: Option<u64>,
-    space_due: Option<u64>,
-    pub(super) trim_due: Option<u64>,
-    tile_symbols_requested: bool,
-    first_icons: stilra_app::ui::icon::Hold,
-}
 
 pub(super) fn window(
     config: &Path,
@@ -67,8 +57,8 @@ pub(super) fn window(
     let queue = runtime.queue();
     let mut seat = DesktopShell::bind_seat(&globals, &queue)?;
     seat.bind_pinch(&globals, &queue);
-    let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
-    let window = window::Window::new(&globals, queue)?;
+    let wayland_clipboard = super::ops_ui::bind_wayland_clipboard(&globals, &queue, &seat)?;
+    let window = window::new_window(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);
     let clipboard = shared.clipboard().clone();
     let watch_clipboard = clipboard.watch(&watch).ok();
@@ -84,7 +74,7 @@ pub(super) fn window(
     let picker = request.picker.take().map(super::picker::Picker::new);
 
     let viewer = if picker.is_none() {
-        super::viewer::Embedded::attach(
+        register::attach_viewer(
             &mut runtime,
             settings.animations == super::theme::Animations::On,
         )?
@@ -93,7 +83,7 @@ pub(super) fn window(
     };
     let config_watch = WatchedConfig::open(config).ok();
     let mut mounts = File::open("/proc/self/mountinfo")?;
-    let mut app = App {
+    let mut app = App(files_app_state::App {
         picker,
         viewer,
         window,
@@ -127,7 +117,7 @@ pub(super) fn window(
         menu_icons: Default::default(),
         properties: None,
         flash: Default::default(),
-        property_watch: runtime.attach(super::properties::Watch::default(), |app, ()| {
+        property_watch: runtime.attach(files_properties::Watch::default(), |app, ()| {
             app.refresh_properties();
             Ok(())
         })?,
@@ -141,7 +131,7 @@ pub(super) fn window(
         pending_list_trace: None,
         pending_changes: 0,
         scroll_paint: super::paint::ScrollPaint::from_env(),
-    };
+    });
 
     app.sync_sharing_menu();
     app.start_browser(&mut runtime, path, &mut mounts)?;
@@ -258,22 +248,7 @@ impl App {
     }
 
     pub fn queue_places(&mut self) {
-        self.sidebar.edits.reload = self.services.places_pending;
-
-        if !self.services.places_pending {
-            self.services.places_pending = self.lanes.load(
-                PLACES_TOKEN,
-                None,
-                Priority::Visible,
-                Task::Places(self.settings.bookmarks.clone()),
-            );
-        }
-    }
-
-    pub fn space_after_change(&mut self) {
-        self.services
-            .space_due
-            .get_or_insert_with(|| monotonic_ns() + QUIET_NS);
+        queue_places_state(&mut self.0);
     }
 
     fn reload(&mut self, mut settings: Settings) {
@@ -283,12 +258,13 @@ impl App {
 
         if self.settings.hidden_mounts != settings.hidden_mounts
             && let Ok(mut file) = File::open("/proc/self/mountinfo")
+            && let Err(error) = self.update_mounts(&mut file)
         {
-            let _ = self.update_mounts(&mut file);
+            stilra_log::warn!("mounts", "files: mountinfo refresh failed: {error}");
         }
 
-        if self.settings.look.theme != settings.look.theme
-            && let Some(menu) = &mut self.menu
+        if self.0.settings.look.theme != settings.look.theme
+            && let Some(menu) = &mut self.0.menu
         {
             menu.damage_menu();
         }
@@ -307,16 +283,36 @@ impl App {
         self.queue_places();
         self.relayout();
 
-        if let Some(dialog) = &self.properties {
-            self.damage_properties(dialog.id);
+        if let Some(id) = self.properties.as_ref().map(|dialog| dialog.id) {
+            self.damage_properties(id);
         }
 
         self.trace.emit(format_args!("files-config-reloaded"));
     }
 
     pub(super) fn report(&mut self, message: String) {
-        stilra_log::warn!("app", "{message}");
-        self.status = message;
-        self.damage.add(self.layout.footer);
+        self.0.report(message);
     }
+}
+
+pub(super) use mounts::schedule_mount_refresh_state;
+pub(super) use replies::{queue_file_types_state, queue_space_state};
+
+pub(super) fn queue_places_state(app: &mut files_app_state::App<App>) {
+    app.sidebar.edits.reload = app.services.places_pending;
+
+    if !app.services.places_pending {
+        app.services.places_pending = app.lanes.load(
+            PLACES_TOKEN,
+            None,
+            Priority::Visible,
+            Task::Places(app.settings.bookmarks.clone()),
+        );
+    }
+}
+
+pub(super) fn space_after_change_state(app: &mut files_app_state::App<App>) {
+    app.services
+        .space_due
+        .get_or_insert_with(|| monotonic_ns() + QUIET_NS);
 }

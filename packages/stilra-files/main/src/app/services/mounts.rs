@@ -1,44 +1,8 @@
 use std::{fs::File, io};
 
-use files_ops::{
-    lanes::{Lanes, Priority},
-    loader::Task,
-};
-use stilra_os::mountinfo::Mount;
+use files_app_state::services::MountRefresh;
 
-use super::{App, DEVICES_TOKEN, Services};
-use crate::app::Mounts;
-
-#[derive(Default)]
-pub(super) enum MountRefresh {
-    #[default]
-    Idle,
-    Pending(Vec<Mount>),
-    RetryDevices,
-}
-
-impl Services {
-    fn submit_devices(&mut self, lanes: &mut Lanes, mounts: Vec<Mount>, hidden: &[String]) {
-        self.mount_refresh = if lanes.load(
-            DEVICES_TOKEN,
-            None,
-            Priority::Visible,
-            Task::Devices(mounts, hidden.to_vec()),
-        ) {
-            MountRefresh::Idle
-        } else {
-            MountRefresh::RetryDevices
-        };
-    }
-
-    // A loader completion can free capacity. Retry only the rejected device
-    // scan, leaving newer mount events to run their full refresh below.
-    pub(super) fn retry_devices(&mut self, lanes: &mut Lanes, mounts: &Mounts, hidden: &[String]) {
-        if matches!(self.mount_refresh, MountRefresh::RetryDevices) {
-            self.submit_devices(lanes, mounts.snapshot(), hidden);
-        }
-    }
-}
+use super::{App, DEVICES_TOKEN};
 
 impl App {
     pub(super) fn update_mounts(&mut self, file: &mut File) -> io::Result<()> {
@@ -48,37 +12,45 @@ impl App {
         Ok(())
     }
 
-    pub(in crate::app) fn schedule_mount_refresh(&mut self) {
-        self.services.mount_refresh = MountRefresh::Pending(self.mounts.snapshot());
-    }
-
     pub(super) fn queue_mounts(&mut self, now: u64) {
-        if self.services.gvfs_due.is_some_and(|due| now >= due) {
-            self.services.gvfs_due = None;
-            self.schedule_mount_refresh();
+        let app = &mut self.0;
+        if app.services.gvfs_due.is_some_and(|due| now >= due) {
+            app.services.gvfs_due = None;
+            schedule_mount_refresh_state(app);
         }
 
-        if let MountRefresh::Pending(mounts) = &mut self.services.mount_refresh {
+        if let MountRefresh::Pending(mounts) = &mut app.services.mount_refresh {
             let mounts = std::mem::take(mounts);
             if mounts
                 .iter()
                 .any(|mount| mount.filesystem == "fuse.gvfsd-fuse")
-                && let Some(link) = &self.services.gvfs
+                && let Some(link) = &app.services.gvfs
+                && let Err(error) = link.start()
             {
-                let _ = link.start();
+                stilra_log::warn!("mounts", "files: gvfs mount watcher start failed: {error}");
             }
 
-            self.queue_places();
-            self.lanes.cancel(DEVICES_TOKEN);
-            self.services
-                .submit_devices(&mut self.lanes, mounts, &self.settings.hidden_mounts);
+            super::queue_places_state(app);
+            app.lanes.cancel(DEVICES_TOKEN);
+            app.services
+                .submit_devices(&mut app.lanes, mounts, &app.settings.hidden_mounts);
         }
     }
+}
+
+pub(in crate::app) fn schedule_mount_refresh_state(app: &mut files_app_state::App<App>) {
+    app.services.mount_refresh = MountRefresh::Pending(app.mounts.snapshot());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::services::Services;
+    use files_app_state::mounts::Mounts;
+    use files_ops::{
+        lanes::{Lanes, Priority},
+        loader::Task,
+    };
     use std::sync::Arc;
     use stilra_sys::inotify::DirectoryWatch;
 

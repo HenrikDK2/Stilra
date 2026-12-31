@@ -16,6 +16,12 @@ files-dialogs.workspace = true
 files-ops-ui.workspace = true
 files-menu.workspace = true
 files-navigation.workspace = true
+files-view.workspace = true
+files-picker.workspace = true
+files-app-state.workspace = true
+files-app-nav.workspace = true
+files-app-ops.workspace = true
+files-app-input.workspace = true
 stilra-app = { workspace = true, features = ["config", "dbus", "image-view", "ui"] }
 stilra-config = { workspace = true, features = ["watch"] }
 stilra-dbus.workspace = true

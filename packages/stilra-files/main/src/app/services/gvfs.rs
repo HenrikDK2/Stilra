@@ -1,32 +1,8 @@
-use std::io;
-
+pub(super) use files_app_state::services::MountTracker;
 use stilra_app::{Runtime, system_bus::ServiceEvent};
-use stilra_dbus::{Connection, Kind, Message, Service, ServiceBus};
 use stilra_sys::time::monotonic_ns;
 
 use super::App;
-
-const TRACKER: &str = "org.gtk.vfs.MountTracker";
-
-pub(super) struct MountTracker;
-
-impl Service for MountTracker {
-    type Event = bool;
-    const BUS: ServiceBus = ServiceBus::Session;
-
-    fn attach_bus(bus: &mut Connection) -> io::Result<Self> {
-        bus.add_match(&format!(
-            "type='signal',sender='org.gtk.vfs.Daemon',interface='{TRACKER}'"
-        ))?;
-        Ok(Self)
-    }
-
-    fn on_message(&mut self, _: &mut Connection, message: &mut Message) -> io::Result<bool> {
-        Ok(message.kind == Kind::Signal
-            && message.interface.as_deref() == Some(TRACKER)
-            && matches!(message.member.as_deref(), Some("Mounted" | "Unmounted")))
-    }
-}
 
 impl App {
     pub(in crate::app) fn register_gvfs(&mut self, runtime: &Runtime<'static, Self>) {
@@ -49,6 +25,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stilra_dbus::{Kind, Message, Service};
+    const TRACKER: &str = "org.gtk.vfs.MountTracker";
     use stilra_dbus::testing::TestBus;
 
     #[test]

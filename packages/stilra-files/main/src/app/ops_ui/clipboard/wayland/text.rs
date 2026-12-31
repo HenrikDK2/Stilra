@@ -6,30 +6,46 @@ use stilra_app::{
 
 use super::*;
 
-impl WaylandClipboard {
-    fn copy_text(&mut self, queue: &QueueHandle<App>, serial: u32, value: &str) -> bool {
-        let Some(source) = offer_text(
-            &self.manager,
-            &self.device,
-            queue,
-            serial,
-            value,
-            Payload::Text,
-        ) else {
-            return false;
-        };
-        self.owner = Some(source);
-        self.publishing = true;
-        true
-    }
+fn copy_text(
+    clipboard: &mut WaylandClipboard,
+    queue: &QueueHandle<App>,
+    serial: u32,
+    value: &str,
+) -> bool {
+    let Some(source) = offer_text(
+        &clipboard.manager,
+        &clipboard.device,
+        queue,
+        serial,
+        value,
+        Payload::Text,
+    ) else {
+        return false;
+    };
+    clipboard.owner = Some(source);
+    clipboard.publishing = true;
+    true
 }
 
-impl App {
-    pub(in crate::app) fn copy_clipboard_text(&mut self, value: &str) -> bool {
+use super::super::ClipboardImpl;
+
+pub(in crate::app) trait TextClipboardImpl {
+    fn copy_clipboard_text(&mut self, value: &str) -> bool;
+    fn text_clipboard_key(&mut self, event: KeyEvent) -> bool;
+    fn finish_text_paste(&mut self, token: u64, data: io::Result<Vec<u8>>);
+}
+
+impl TextClipboardImpl for files_app_state::App<App> {
+    fn copy_clipboard_text(&mut self, value: &str) -> bool {
         let Some(clipboard) = &mut self.wayland_clipboard else {
             return false;
         };
-        if !clipboard.copy_text(&self.window.shell.queue, self.seat.serial(), value) {
+        if !copy_text(
+            clipboard,
+            &self.window.shell.queue,
+            self.seat.serial(),
+            value,
+        ) {
             return false;
         }
         if std::mem::take(&mut clipboard.cut) {
@@ -38,7 +54,7 @@ impl App {
         true
     }
 
-    pub(in crate::app) fn text_clipboard_key(&mut self, event: KeyEvent) -> bool {
+    fn text_clipboard_key(&mut self, event: KeyEvent) -> bool {
         let (_, symbol) = Binding::event(event).parts();
         let Some(command) = ClipboardCommand::for_key(symbol, event.mods) else {
             return false;
@@ -62,7 +78,7 @@ impl App {
             ClipboardCommand::Copy | ClipboardCommand::Cut => {
                 let selected = edit.selected_text();
 
-                if clipboard.copy_text(&queue, serial, selected) {
+                if copy_text(&mut clipboard, &queue, serial, selected) {
                     cancel_file_cut = std::mem::take(&mut clipboard.cut);
 
                     if command == ClipboardCommand::Cut {
@@ -103,7 +119,7 @@ impl App {
         true
     }
 
-    pub(super) fn finish_text_paste(&mut self, token: u64, data: io::Result<Vec<u8>>) {
+    fn finish_text_paste(&mut self, token: u64, data: io::Result<Vec<u8>>) {
         if self.seat.keyboard_focus().is_some()
             && let Ok(bytes) = data
             && let Some((target, edit)) = self.focused_text_edit()

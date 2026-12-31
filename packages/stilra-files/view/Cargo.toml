@@ -1,0 +1,26 @@
+[package]
+name = "files-view"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-dialogs.workspace = true
+files-menu.workspace = true
+files-ops.workspace = true
+files-sidebar.workspace = true
+stilra-app = { workspace = true, features = ["config", "ui"] }
+stilra-config.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+stilra-ui = { workspace = true, features = ["icons"] }
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+
+[lints]
+workspace = true

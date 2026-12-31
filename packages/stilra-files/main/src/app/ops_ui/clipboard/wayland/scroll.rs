@@ -2,9 +2,14 @@ use super::*;
 
 const EDGE: i32 = 24;
 
-impl App {
+pub(super) trait DragScrollImpl {
+    fn edge_scroll(&self, at: (i32, i32)) -> i32;
+    fn pin_target(&self, at: (i32, i32)) -> Option<target::Target>;
+}
+
+impl DragScrollImpl for files_app_state::App<App> {
     /// Rows the list scrolls by while a drag rests near its top or bottom edge.
-    pub(super) fn edge_scroll(&self, at: (i32, i32)) -> i32 {
+    fn edge_scroll(&self, at: (i32, i32)) -> i32 {
         let list = self.layout.list.area();
 
         if self.network.open() || !list.contains(at.0, at.1) || self.navigation.pending.is_some() {
@@ -25,7 +30,7 @@ impl App {
     }
 
     /// A folder dragged out of this window over a Bookmarks edge: dropping pins it.
-    pub(super) fn pin_target(&self, at: (i32, i32)) -> Option<target::Target> {
+    fn pin_target(&self, at: (i32, i32)) -> Option<target::Target> {
         let folder = self
             .wayland_clipboard
             .as_ref()?

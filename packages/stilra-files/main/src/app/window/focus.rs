@@ -1,4 +1,7 @@
 use super::{App, Role};
+use files_app_input::prelude::*;
+use files_app_nav::prelude::*;
+use files_app_ops::prelude::*;
 
 impl App {
     pub(super) fn leave_keyboard(&mut self, role: Role) {
@@ -53,20 +56,28 @@ impl App {
         self.damage_focus();
         // Only a repaint refreshes relative dates, and this window may have
         // been left alone since yesterday.
-        self.update_list_date();
+        let app = &mut self.0;
+        if app
+            .details
+            .update_date(app.settings.grid.active, &app.zone)
+            .1
+        {
+            app.damage.add(app.layout.list.area());
+        }
         self.queue_space();
-        self.refresh_clipboard();
+        crate::app::ops_ui::clipboard::ClipboardImpl::refresh_clipboard(&mut self.0);
     }
 
     /// Damages what looks different with and without keyboard focus. Call it while the
     /// window has the focus: before losing it or after gaining it.
     fn damage_focus(&mut self) {
         if self.focus_beyond_ring() {
-            self.damage.add(self.layout.path);
-            self.damage.add(self.layout.list.area());
+            let app = &mut self.0;
+            app.damage.add(app.layout.path);
+            app.damage.add(app.layout.list.area());
         }
 
-        self.damage_focus_ring();
+        self.0.damage_focus_ring();
     }
 
     /// Text fields and dialogs draw the focus themselves.
@@ -75,18 +86,5 @@ impl App {
             || self.network.open()
             || self.ops.overlays_list()
             || self.main_text_edit().is_some()
-    }
-
-    /// Damages the one row, tile or sidebar entry that shows the keyboard focus, if any.
-    pub(in crate::app) fn damage_focus_ring(&mut self) {
-        if !self.input.keyboard_navigation() {
-            return;
-        }
-
-        if self.input.sidebar_focused {
-            self.damage.add(self.layout.sidebar);
-        } else if let Some(index) = self.list_focus() {
-            self.damage_item(index);
-        }
     }
 }

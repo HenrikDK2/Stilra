@@ -8,7 +8,7 @@ use stilra_app::wl::wayland_client::{
     protocol::{wl_data_device, wl_data_offer, wl_data_source},
 };
 
-use super::*;
+use super::{super::ClipboardImpl, target::DropTargetImpl, *};
 
 delegate_noop!(App: ignore WlDataDeviceManager);
 
@@ -41,14 +41,16 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
                 data.action = Some(action);
                 drop(data);
 
-                if let Some(hover) = app
+                if let Some(area) = app
+                    .0
                     .wayland_clipboard
                     .as_ref()
                     .and_then(|clipboard| clipboard.hover.as_ref())
-                    && &hover.offer == offer
-                    && let Some(target) = &hover.target
+                    .filter(|hover| &hover.offer == offer)
+                    .and_then(|hover| hover.target.as_ref())
+                    .map(|target| target.area)
                 {
-                    app.damage.add(target.area);
+                    app.0.damage.add(area);
                 }
             }
             _ => {}
@@ -175,9 +177,12 @@ impl Dispatch<WlDataDevice, ()> for App {
                 id: Some(offer),
             } => {
                 app.leave_drop();
-                let clipboard = app.wayland_clipboard.as_mut().expect("checked above");
+                let inner = &mut app.0;
+                let Some(clipboard) = inner.wayland_clipboard.as_mut() else {
+                    return;
+                };
 
-                if &surface == app.window.role.surface() {
+                if &surface == inner.window.role.surface() {
                     clipboard.hover = Some(Hover {
                         offer,
                         serial,
@@ -251,10 +256,9 @@ impl App {
     }
 
     fn receive_drop_paths(&mut self, offer: &WlDataOffer, folder: PathBuf, kind: Kind) -> bool {
-        let clipboard = self
-            .wayland_clipboard
-            .as_mut()
-            .expect("the drop came from it");
+        let Some(clipboard) = self.wayland_clipboard.as_mut() else {
+            return false;
+        };
         let incoming = Incoming::Drop {
             folder,
             kind,

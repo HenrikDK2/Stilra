@@ -1,208 +1,65 @@
-mod bindings;
-mod click;
-mod filter;
-mod flash;
-mod grid;
-mod input;
+mod host;
 mod instance;
-mod layout;
-mod list;
-mod menu;
-mod mounts;
-mod navigation;
-mod network;
-mod open_with;
 mod ops_ui;
-mod paint;
-mod pathbar;
-mod picker;
-mod properties;
-mod search;
 mod services;
-mod sidebar;
-mod theme;
-mod viewer;
-mod viewport;
 mod window;
 
-use std::{path::PathBuf, sync::Arc};
+pub(super) use files_app_input::picker;
+use files_app_input::prelude::*;
+use files_app_nav::prelude::*;
+pub(super) use files_app_nav::{navigation, paint, sidebar};
+pub(super) use files_app_ops::menu;
+pub(super) use files_app_state::{Trace, next_token};
+pub(super) use files_dialogs::layout;
+pub(super) use files_view::{filter, list, theme};
 
-use files_ops::lanes::Lanes;
-use stilra_app::{
-    Size,
-    ui::{Damage, IconKind, Text, widgets::Segmented},
+use std::{
+    ops::{Deref, DerefMut},
+    path::PathBuf,
 };
 
-use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
+use self::layout::Layout;
 
-use self::{
-    filter::Filter, input::Input, layout::Layout, list::List, menu::PopupMenu, mounts::Mounts,
-    navigation::Navigation, pathbar::PathBar, services::Services, sidebar::Sidebar,
-    theme::Settings, window::Window,
-};
+pub(super) struct App(pub(super) files_app_state::App<Self>);
 
-/// Request IDs shared across windows and service lanes, above listing generations.
-fn next_token() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
-    NEXT.fetch_add(1, Ordering::Relaxed)
-}
+impl Deref for App {
+    type Target = files_app_state::App<Self>;
 
-struct App {
-    picker: Option<picker::Picker>,
-    viewer: Option<viewer::Embedded>,
-    window: Window,
-    seat: stilra_app::wl::Seat<window::Role>,
-    settings: Settings,
-    config: PathBuf,
-    instance: instance::WindowRequests,
-    view_size: Size,
-    layout: Layout,
-    view_toggle: Segmented<[IconKind; 2]>,
-    damage: Damage,
-    text: Text,
-    zone: stilra_time::TimeZone,
-    details: list::DetailsState,
-    sidebar: Sidebar,
-    mounts: Mounts,
-    list: List,
-    thumbnails: grid::Thumbnails,
-    navigation: Navigation,
-    network: network::Network,
-    pathbar: PathBar,
-    input: Input,
-    filter: Filter,
-    search: search::Search,
-    menu: Option<PopupMenu>,
-    pending_menu: Option<menu::PendingMenu>,
-    menu_serial: Option<u32>,
-    menu_icons: stilra_app::ui::icon::Icons,
-    properties: Option<properties::Dialog>,
-    flash: flash::Flash,
-    property_watch: stilra_app::ServiceHandle<properties::Watch>,
-    ops: ops_ui::Operations,
-    clipboard: files_ops::fileops::clipboard::Clipboard,
-    wayland_clipboard: Option<ops_ui::WaylandClipboard>,
-    watch: Arc<DirectoryWatch>,
-    lanes: Lanes,
-    services: Services,
-    status: String,
-    started: bool,
-    metadata_for_change: bool,
-    pending_list_trace: Option<u64>,
-    pending_changes: usize,
-    scroll_paint: paint::ScrollPaint,
-    trace: Trace,
-}
-
-struct Trace {
-    enabled: bool,
-    archiver_ready: Option<PathBuf>,
-    start: u64,
-}
-
-impl Trace {
-    fn new() -> Self {
-        Self {
-            enabled: stilra_sys::test_var!("WM_FILES_TRACE").is_some(),
-            archiver_ready: stilra_sys::test_var!("WM_FILES_TRACE_ARCHIVER_READY")
-                .map(PathBuf::from),
-            start: monotonic_ns(),
-        }
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
+}
 
-    fn archiver_ready(&self) {
-        if let Some(path) = &self.archiver_ready
-            && let Err(error) = std::fs::File::create(path)
-        {
-            stilra_log::warn!("app", "files: could not signal archiver readiness: {error}");
-        }
-    }
-
-    fn emit(&self, message: std::fmt::Arguments<'_>) {
-        if self.enabled {
-            // Windows can inherit the same stderr pipe from their parent.
-            let line = format!("{message}\n");
-            let _ = std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes());
-        }
+impl DerefMut for App {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
 impl App {
     fn sample_memory(&self) {
-        let bytes = self.thumbnails.tiles.retained_bytes();
-        stilra_app::profiling::memory("memory:Thumbnail cache", bytes, 0, (0, 0));
-        stilra_app::profiling::text(&self.text);
+        self.0.sample_memory();
     }
 
     fn invalidate(&mut self) {
-        self.damage.add(self.layout.full);
-    }
-
-    fn apply_filter(&mut self) {
-        self.apply_filter_preserving(filter::Focus::capture(&self.list));
-    }
-
-    fn apply_filter_preserving(&mut self, focus: filter::Focus) {
-        self.cancel_marquee();
-        self.sidebar.browsing = self.ops.picking_folder();
-        self.sync_sharing_menu();
-        self.thumbnails.replan();
-        if self.search.active() {
-            self.list.entries.order_search(self.search.sort);
-        } else if self.picker.is_some() || self.sidebar.browsing {
-            self.filter.apply(
-                &mut self.list.entries,
-                self.settings.sort,
-                self.settings.hidden,
-                self.sidebar.browsing,
-            );
-        } else {
-            self.list
-                .entries
-                .view(self.settings.sort, self.settings.hidden, "");
-        }
-
-        if let Some(picker) = &self.picker {
-            self.list
-                .entries
-                .retain_visible(|name, kind| picker.visible(std::path::Path::new(name), kind));
-        }
-
-        let count = self.list.entries.visible().len();
-        self.list.scroll = self.list.scroll.clamp(0, self.layout.max_scroll(count));
-        focus.restore(&mut self.list);
-        self.reconcile_rename();
-        self.update_drop_action();
-    }
-
-    fn finish_removal(&mut self, focus: filter::Focus) {
-        self.cancel_marquee();
-        self.sync_sharing_menu();
-        self.thumbnails.replan();
-        self.list.finish_removal(self.layout, focus);
-        self.reconcile_rename();
-        self.update_drop_action();
-        self.damage.add(self.layout.list.area());
-        self.damage.add(self.layout.footer);
+        self.0.invalidate();
     }
 
     fn configure_main(&mut self, configure: &stilra_app::wl::Configure) {
-        let previous = (
-            self.view_size,
-            self.window.maximized,
-            self.window.first_frame,
-        );
+        let app = &mut self.0;
+        let previous = (app.view_size, app.window.maximized, app.window.first_frame);
 
         if configure.size.width > 0 {
-            self.view_size.width = configure.size.width;
+            app.view_size.width = configure.size.width;
         }
 
         if configure.size.height > 0 {
-            self.view_size.height = configure.size.height;
+            app.view_size.height = configure.size.height;
         }
 
-        self.window.maximized = configure
+        app.window.maximized = configure
             .states
             .contains(stilra_app::wl::xdg::State::Maximized);
         let visibility = if configure
@@ -213,78 +70,123 @@ impl App {
         } else {
             window::Visibility::Visible
         };
-        let entering_suspend = self.window.visibility != window::Visibility::Suspended
+        let entering_suspend = app.window.visibility != window::Visibility::Suspended
             && visibility == window::Visibility::Suspended;
-        self.window.visibility = visibility;
-        if let Some(viewer) = &mut self.viewer {
+        app.window.visibility = visibility;
+        if let Some(viewer) = &mut app.viewer {
             viewer.set_hidden(visibility == window::Visibility::Suspended);
         }
-        self.window.first_frame = self.window.first_frame.max(window::FirstFrame::Configured);
+        app.window.first_frame = app.window.first_frame.max(window::FirstFrame::Configured);
 
         // PERF: P-files-suspended-reclaim
         // opt-switch: owner=lead since=2026-12-17 untested
         if entering_suspend && stilra_sys::opt!("xdg-suspended-state") {
             stilra_sys::opt_active!("xdg-suspended-state");
-            self.reclaim_suspended();
+            app.reclaim_suspended();
         }
 
         // Focus changes configure only the activated state, which the window does not
         // draw: a relayout would repaint the whole window for nothing.
-        if previous
-            != (
-                self.view_size,
-                self.window.maximized,
-                self.window.first_frame,
-            )
-        {
-            self.relayout();
+        if previous != (app.view_size, app.window.maximized, app.window.first_frame) {
+            relayout_state(app);
         }
     }
+}
 
-    fn relayout(&mut self) {
-        self.cancel_marquee();
-        let previous = self.layout;
-        self.layout = Layout::new(
-            self.view_size,
-            self.sidebar_edge(),
-            self.settings.grid,
-            self.details.widths,
-            self.settings.details_widths,
-            self.picker.as_ref().map(picker::Picker::mode),
+pub(super) fn apply_filter_state(app: &mut files_app_state::App<App>) {
+    apply_filter_preserving_state(app, filter::Focus::capture(&app.list));
+}
+
+pub(super) fn apply_filter_preserving_state(
+    app: &mut files_app_state::App<App>,
+    focus: filter::Focus,
+) {
+    app.cancel_marquee();
+    app.sidebar.browsing = app.ops.picking_folder();
+    app.sync_sharing_menu();
+    app.thumbnails.replan();
+    if app.search.active() {
+        app.list.entries.order_search(app.search.sort);
+    } else if app.picker.is_some() || app.sidebar.browsing {
+        app.filter.apply(
+            &mut app.list.entries,
+            app.settings.sort,
+            app.settings.hidden,
+            app.sidebar.browsing,
         );
-
-        self.place_dialog();
-        self.ops.reserve_folder_controls(&mut self.layout);
-        if self.layout.columns != previous.columns || self.layout.details != previous.details {
-            self.cancel_details_gesture();
-        }
-
-        self.list.scroll = self
-            .list
-            .scroll
-            .clamp(0, self.layout.max_scroll(self.list.entries.visible().len()));
-        self.layout_pathbar();
-        self.layout_network();
-        self.drop_layout_changed();
-        self.refresh_main_feedback();
-        self.invalidate();
+    } else {
+        app.list
+            .entries
+            .view(app.settings.sort, app.settings.hidden, "");
     }
 
-    fn layout_pathbar(&mut self) {
-        if !self.services.text_pending || self.window.first_frame >= window::FirstFrame::Submitted {
-            self.pathbar.layout(
-                self.layout.path,
-                self.navigation.history.path(),
-                &mut self.text,
-                self.window.target.scale(),
-            );
-        }
+    if let Some(picker) = &app.picker {
+        app.list
+            .entries
+            .retain_visible(|name, kind| picker.visible(std::path::Path::new(name), kind));
     }
 
-    fn layout_network(&mut self) {
-        self.network.relayout();
-        self.anchor_sharing();
+    let count = app.list.entries.visible().len();
+    app.list.scroll = app.list.scroll.clamp(0, app.layout.max_scroll(count));
+    focus.restore(&mut app.list);
+    app.reconcile_rename();
+    app.update_drop_action();
+}
+
+pub(super) fn finish_removal_state(app: &mut files_app_state::App<App>, focus: filter::Focus) {
+    app.cancel_marquee();
+    app.sync_sharing_menu();
+    app.thumbnails.replan();
+    app.list.finish_removal(app.layout, focus);
+    app.reconcile_rename();
+    app.update_drop_action();
+    app.damage.add(app.layout.list.area());
+    app.damage.add(app.layout.footer);
+}
+
+pub(super) fn relayout_state(app: &mut files_app_state::App<App>) {
+    app.cancel_marquee();
+    let previous = app.layout;
+    app.layout = Layout::new(
+        app.view_size,
+        app.sidebar_edge(),
+        app.settings.grid,
+        app.details.widths,
+        app.settings.details_widths,
+        app.picker.as_ref().map(picker::Picker::mode),
+    );
+
+    app.place_dialog();
+    app.ops.reserve_folder_controls(&mut app.layout);
+    if app.layout.columns != previous.columns || app.layout.details != previous.details {
+        app.cancel_details_gesture();
     }
+
+    app.list.scroll = app
+        .list
+        .scroll
+        .clamp(0, app.layout.max_scroll(app.list.entries.visible().len()));
+    layout_pathbar_state(app);
+    layout_network_state(app);
+    app.drop_layout_changed();
+    app.refresh_main_feedback();
+    app.invalidate();
+}
+
+pub(super) fn layout_pathbar_state(app: &mut files_app_state::App<App>) {
+    if !app.services.text_pending || app.window.first_frame >= window::FirstFrame::Submitted {
+        app.pathbar.layout(
+            app.layout.path,
+            app.navigation.history.path(),
+            &mut app.text,
+            app.window.target.scale(),
+        );
+    }
+}
+
+pub(super) fn layout_network_state(app: &mut files_app_state::App<App>) {
+    app.network.relayout();
+    app.anchor_sharing();
 }
 
 pub fn run(config: PathBuf, path: Option<PathBuf>) -> std::io::Result<()> {

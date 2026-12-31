@@ -3,18 +3,30 @@ mod hit;
 pub(super) use files_ops_ui::{SCROLL_NS, SPRING_NS, Target};
 use stilra_sys::time::monotonic_ns;
 
-use super::*;
+use self::hit::DropHitImpl;
+use super::{drag::DragImpl, scroll::DragScrollImpl, *};
 use crate::app::navigation::Direction;
 
-impl App {
-    pub(in crate::app) fn drop_highlight(&self) -> Option<Rect> {
+pub(in crate::app) trait DropTargetImpl {
+    fn drop_highlight(&self) -> Option<Rect>;
+    fn update_drop_action(&mut self);
+    fn show_pin_gap(&mut self);
+    fn next_target(&self, hover: &Hover) -> (bool, Option<Target>);
+    fn leave_drop(&mut self);
+    fn drop_layout_changed(&mut self);
+    fn drag_deadline(&mut self, now: u64) -> Option<u64>;
+    fn hover_deadline(&mut self, now: u64) -> Option<u64>;
+}
+
+impl DropTargetImpl for files_app_state::App<App> {
+    fn drop_highlight(&self) -> Option<Rect> {
         let hover = self.wayland_clipboard.as_ref()?.hover.as_ref()?;
         events::action(&hover.offer)?;
 
         Some(hover.target.as_ref()?.area)
     }
 
-    pub(in crate::app) fn update_drop_action(&mut self) {
+    fn update_drop_action(&mut self) {
         let Some(clipboard) = &self.wayland_clipboard else {
             return;
         };
@@ -65,11 +77,13 @@ impl App {
             preferred
         };
         let scroll = self.edge_scroll(at);
-        let hover = self
+        let Some(hover) = self
             .wayland_clipboard
             .as_mut()
             .and_then(|clipboard| clipboard.hover.as_mut())
-            .expect("checked above");
+        else {
+            return;
+        };
 
         if target_changed {
             for target in [hover.target.as_ref(), target.as_ref()]
@@ -188,7 +202,7 @@ impl App {
         (target_changed, target)
     }
 
-    pub(in crate::app) fn leave_drop(&mut self) {
+    fn leave_drop(&mut self) {
         if let Some(hover) = self
             .wayland_clipboard
             .as_mut()
@@ -204,7 +218,7 @@ impl App {
         self.set_bookmark_gap(None);
     }
 
-    pub(in crate::app) fn drop_layout_changed(&mut self) {
+    fn drop_layout_changed(&mut self) {
         if let Some(hover) = self
             .wayland_clipboard
             .as_mut()
@@ -218,7 +232,7 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn drag_deadline(&mut self, now: u64) -> Option<u64> {
+    fn drag_deadline(&mut self, now: u64) -> Option<u64> {
         let gap = self.sidebar.edits.gap.deadline(now);
 
         let marquee = self.marquee_deadline(now);

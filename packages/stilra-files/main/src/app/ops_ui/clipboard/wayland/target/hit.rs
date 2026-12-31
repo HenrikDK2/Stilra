@@ -2,8 +2,12 @@ pub(super) use files_ops_ui::{Hit, list_or_chrome_drop_hit};
 
 use crate::app::App;
 
-impl App {
-    pub(super) fn drop_hit(&self, at: (i32, i32)) -> Option<Hit<'_>> {
+pub(super) trait DropHitImpl {
+    fn drop_hit(&self, at: (i32, i32)) -> Option<Hit<'_>>;
+}
+
+impl DropHitImpl for files_app_state::App<App> {
+    fn drop_hit(&self, at: (i32, i32)) -> Option<Hit<'_>> {
         if self.ops.overlays_list() || self.menu.is_some() || self.flash.open() {
             return None;
         }

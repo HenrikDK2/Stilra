@@ -1,8 +1,10 @@
+use files_app_input::prelude::*;
+use files_app_ops::prelude::*;
 mod focus;
 
 use stilra_app::{
     CroppedSurface, DamageSurface, DesktopShell, ScrollViewport, Size,
-    ui::{Rect, Shapes},
+    ui::Shapes,
     wl::{
         self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
         Seat, SeatHandler, XdgHandler,
@@ -22,106 +24,61 @@ use wl::cursor_shapes::{
     wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
 };
 
-pub(super) const DEFAULT_SIZE: Size = Size::new(1240, 780);
+pub(super) use files_app_state::window::{DEFAULT_SIZE, FirstFrame, Role, Visibility};
+pub(super) type Window = files_app_state::window::Window<App>;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Role {
-    Main,
-    Menu(u64),
-    Properties(u64),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum FirstFrame {
-    Unconfigured,
-    Configured,
-    Submitted,
-    Presented,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Visibility {
-    Visible,
-    Suspended,
-}
-
-pub(super) struct Window {
-    pub dialog_surface: Option<CroppedSurface>,
-    pub dialog_shapes: Shapes,
-    pub dialog_card: Option<Rect>,
-    /// What the last paint drew of the open modals on the main surface: `Scrim` when their
-    /// cards went to the glass layer.
-    pub overlay_layer: Layer,
-    pub activation: Option<wl::activation::Activation<App>>,
-    pub cursor_shapes: Option<WpCursorShapeManagerV1>,
-    pub frost: stilra_app::Frost,
-    pub frost_region: stilra_app::FrostRegion,
-    pub role: wl::Window,
-    pub shell: DesktopShell<App>,
-    pub target: DamageSurface,
-    pub viewport: Option<ScrollViewport>,
-    pub shapes: Shapes,
-    pub first_frame: FirstFrame,
-    pub awaiting_frame: bool,
-    pub closed: bool,
-    pub maximized: bool,
-    pub visibility: Visibility,
-}
-
-impl Window {
-    pub fn new(globals: &Globals, queue: QueueHandle<App>) -> Result<Self, Error> {
-        let activation = wl::activation::Activation::bind(globals, &queue);
-        let cursor_shapes = globals.try_bind(&queue, 1);
-        let shell = DesktopShell::bind(globals, queue)?;
-        let builder = wl::Window::builder()
-            .app_id("files")
-            .title("Files")
-            .min_size(Size::new(640, 420));
-        let (role, scale) = shell.window(builder, Role::Main);
-        let mode = stilra_sys::test_var!("WM_FILES_SCROLL");
-        let viewport = mode
-            .as_ref()
-            .is_none_or(|mode| mode == "viewport")
-            .then(|| {
-                // paint_list_viewport fills both children with solid_window_color.
-                Some(ScrollViewport::new_opaque(
-                    CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
-                    CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
-                ))
-            })
-            .flatten();
-        let mut target = DamageSurface::new(Some(scale));
-
-        if mode.is_some_and(|mode| mode == "copy") {
-            target.alternate_scroll_buffers();
-        }
-
-        Ok(Self {
-            dialog_surface: CroppedSurface::new(
-                globals,
-                &shell.compositor,
-                role.surface(),
-                &shell.queue,
-            ),
-            dialog_shapes: Shapes::default(),
-            dialog_card: None,
-            overlay_layer: Layer::All,
-            activation,
-            cursor_shapes,
-            frost: shell.frost(globals),
-            frost_region: stilra_app::FrostRegion::default(),
-            role,
-            shell,
-            target,
-            viewport,
-            shapes: Shapes::default(),
-            first_frame: FirstFrame::Unconfigured,
-            awaiting_frame: false,
-            closed: false,
-            maximized: false,
-            visibility: Visibility::Visible,
+pub(super) fn new_window(globals: &Globals, queue: QueueHandle<App>) -> Result<Window, Error> {
+    let activation = wl::activation::Activation::bind(globals, &queue);
+    let cursor_shapes = globals.try_bind(&queue, 1);
+    let shell = DesktopShell::bind(globals, queue)?;
+    let builder = wl::Window::builder()
+        .app_id("files")
+        .title("Files")
+        .min_size(Size::new(640, 420));
+    let (role, scale) = shell.window(builder, Role::Main);
+    let mode = stilra_sys::test_var!("WM_FILES_SCROLL");
+    let viewport = mode
+        .as_ref()
+        .is_none_or(|mode| mode == "viewport")
+        .then(|| {
+            // paint_list_viewport fills both children with solid_window_color.
+            Some(ScrollViewport::new_opaque(
+                CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
+                CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
+            ))
         })
+        .flatten();
+    let mut target = DamageSurface::new(Some(scale));
+
+    if mode.is_some_and(|mode| mode == "copy") {
+        target.alternate_scroll_buffers();
     }
+
+    Ok(Window {
+        dialog_surface: CroppedSurface::new(
+            globals,
+            &shell.compositor,
+            role.surface(),
+            &shell.queue,
+        ),
+        dialog_shapes: Shapes::default(),
+        dialog_card: None,
+        overlay_layer: Layer::All,
+        activation,
+        cursor_shapes,
+        frost: shell.frost(globals),
+        frost_region: stilra_app::FrostRegion::default(),
+        role,
+        shell,
+        target,
+        viewport,
+        shapes: Shapes::default(),
+        first_frame: FirstFrame::Unconfigured,
+        awaiting_frame: false,
+        closed: false,
+        maximized: false,
+        visibility: Visibility::Visible,
+    })
 }
 
 wl::delegate_core!(App);
@@ -146,10 +103,11 @@ impl XdgHandler for App {
         }
 
         if let Role::Menu(token) = role {
-            if let Some(menu) = self.menu.as_mut().and_then(|menu| menu.for_token(token)) {
+            let app = &mut self.0;
+            if let Some(menu) = app.menu.as_mut().and_then(|menu| menu.for_token(token)) {
                 menu.position = Some((configure.x, configure.y));
                 menu.configured = true;
-                self.trace.emit(format_args!(
+                app.trace.emit(format_args!(
                     "files-menu-ready width={} height={} child={} open={:?}",
                     menu.area.width,
                     menu.area.height,
@@ -173,15 +131,16 @@ impl XdgHandler for App {
         match role {
             Role::Main => self.window.closed = true,
             Role::Menu(token) => {
-                if let Some(menu) = self.menu.as_mut() {
+                let app = &mut self.0;
+                if let Some(menu) = app.menu.as_mut() {
                     if menu.token == token {
-                        self.menu = None;
+                        app.menu = None;
                     } else if menu
                         .child
                         .as_ref()
                         .is_some_and(|child| child.token == token)
                     {
-                        self.trace.emit(format_args!("files-submenu-close"));
+                        app.trace.emit(format_args!("files-submenu-close"));
                         menu.child = None;
                         menu.open = None;
                         menu.focus_child = false;

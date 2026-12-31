@@ -1,11 +1,6 @@
-mod bus;
-mod picker;
-mod preferences;
-use picker::{finish_picker, picker_poll, stop_requested};
 mod request;
 
 use std::{
-    cell::RefCell,
     collections::{BTreeMap, VecDeque},
     os::fd::AsFd,
     path::{Path, PathBuf},
@@ -13,54 +8,16 @@ use std::{
     sync::Arc,
 };
 
-use files_ops::fileops::clipboard::Clipboard;
+pub(super) use files_app_state::instance::{
+    BUS, FIRST_WINDOW, SIGNAL, Shared, WindowRequest, WindowRequests, bus,
+    picker::{finish_picker, picker_poll},
+};
 use stilra_app::Runtime;
-use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
+use stilra_sys::event::Poll;
 
 use super::{App, services};
-use preferences::Preferences;
-pub(super) use request::{WindowRequest, WindowRequests};
 
 type Result<T> = std::io::Result<T>;
-
-const BUS: u64 = 0;
-const SIGNAL: u64 = 1;
-const STARTUP_DEADLINE: u64 = 2;
-const FIRST_WINDOW: u64 = 3;
-
-/// Process-wide resources shared by the independent window runtimes.
-#[derive(Clone)]
-pub(super) struct Shared(Rc<Resources>);
-
-struct Resources {
-    signals: RefCell<SignalWatch>,
-    clipboard: Clipboard,
-    openings: RefCell<VecDeque<WindowRequest>>,
-    preferences: Preferences,
-}
-
-impl Shared {
-    fn new() -> Result<Self> {
-        Ok(Self(Rc::new(Resources {
-            signals: RefCell::new(SignalWatch::new()?),
-            clipboard: Clipboard::open()?,
-            openings: RefCell::default(),
-            preferences: Preferences::load(),
-        })))
-    }
-
-    fn stop_requested(&self) -> Result<bool> {
-        stop_requested(|| self.0.signals.borrow_mut().read())
-    }
-
-    pub fn clipboard(&self) -> &Clipboard {
-        &self.0.clipboard
-    }
-
-    pub(super) fn preferences(&self) -> &Preferences {
-        &self.0.preferences
-    }
-}
 
 static FIRST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

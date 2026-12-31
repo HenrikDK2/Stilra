@@ -1,8 +1,11 @@
-mod drag;
+use files_app_input::prelude::*;
+use files_app_nav::prelude::*;
+use files_app_ops::prelude::*;
+pub(in crate::app) mod drag;
 mod events;
 mod scroll;
-mod target;
-mod text;
+pub(in crate::app) mod target;
+pub(in crate::app) mod text;
 
 use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
 
@@ -33,100 +36,99 @@ use files_ops_ui::{ACTIONS, GNOME_FILES, Hover, Incoming, Payload, Press, URI_LI
 
 use super::App;
 
-pub(in crate::app) struct WaylandClipboard {
-    manager: WlDataDeviceManager,
-    device: WlDataDevice,
-    transfers: Transfers<Incoming>,
-    selection: Option<WlDataOffer>,
-    publishing: bool,
-    owner: Option<WlDataSource>,
-    cut: bool,
-    press: Option<Press>,
-    drag: Option<drag::ActiveDrag>,
-    hover: Option<Hover>,
+pub(in crate::app) use files_app_state::wayland::WaylandClipboard;
+
+pub(in crate::app) fn bind_wayland_clipboard(
+    globals: &Globals,
+    queue: &QueueHandle<App>,
+    seat: &Seat<crate::app::window::Role>,
+) -> io::Result<Option<WaylandClipboard>> {
+    let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(queue, 3..=3) else {
+        return Ok(None);
+    };
+
+    let Some(seat) = seat.wl_seat() else {
+        return Ok(None);
+    };
+
+    let device = manager.get_data_device(seat, queue, ());
+
+    Ok(Some(WaylandClipboard {
+        manager,
+        device,
+        transfers: Transfers::new(16 * 1024 * 1024)?,
+        selection: None,
+        publishing: false,
+        owner: None,
+        cut: false,
+        press: None,
+        drag: None,
+        hover: None,
+    }))
 }
 
-impl WaylandClipboard {
-    pub(in crate::app) fn bind(
-        globals: &Globals,
-        queue: &QueueHandle<App>,
-        seat: &Seat<crate::app::window::Role>,
-    ) -> io::Result<Option<Self>> {
-        let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(queue, 3..=3) else {
-            return Ok(None);
-        };
+pub(super) fn can_paste(clipboard: &WaylandClipboard) -> bool {
+    clipboard
+        .selection
+        .as_ref()
+        .is_some_and(|offer| events::has(offer, URI_LIST) || events::has(offer, GNOME_FILES))
+}
 
-        let Some(seat) = seat.wl_seat() else {
-            return Ok(None);
-        };
+pub(super) fn make_source(
+    clipboard: &WaylandClipboard,
+    queue: &QueueHandle<App>,
+    paths: &[PathBuf],
+    cut: bool,
+) -> WlDataSource {
+    let uris = encode_list(paths);
+    let mut gnome = String::from(if cut { "cut\n" } else { "copy\n" });
 
-        let device = manager.get_data_device(seat, queue, ());
-
-        Ok(Some(Self {
-            manager,
-            device,
-            transfers: Transfers::new(16 * 1024 * 1024)?,
-            selection: None,
-            publishing: false,
-            owner: None,
-            cut: false,
-            press: None,
-            drag: None,
-            hover: None,
-        }))
+    for uri in uris.lines() {
+        gnome.push_str(uri);
+        gnome.push('\n');
     }
 
-    pub(super) fn can_paste(&self) -> bool {
-        self.selection
-            .as_ref()
-            .is_some_and(|offer| events::has(offer, URI_LIST) || events::has(offer, GNOME_FILES))
-    }
+    let source = clipboard.manager.create_data_source(
+        queue,
+        Payload::Files {
+            uris: Arc::from(uris.into_bytes()),
+            gnome: Arc::from(gnome.into_bytes()),
+        },
+    );
+    source.offer(URI_LIST.into());
+    source.offer(GNOME_FILES.into());
 
-    fn source(&self, queue: &QueueHandle<App>, paths: &[PathBuf], cut: bool) -> WlDataSource {
-        let uris = encode_list(paths);
-        let mut gnome = String::from(if cut { "cut\n" } else { "copy\n" });
-
-        for uri in uris.lines() {
-            gnome.push_str(uri);
-            gnome.push('\n');
-        }
-
-        let source = self.manager.create_data_source(
-            queue,
-            Payload::Files {
-                uris: Arc::from(uris.into_bytes()),
-                gnome: Arc::from(gnome.into_bytes()),
-            },
-        );
-        source.offer(URI_LIST.into());
-        source.offer(GNOME_FILES.into());
-
-        source
-    }
+    source
 }
 
 impl App {
-    pub(in crate::app) fn clear_file_press(&mut self) {
-        if let Some(clipboard) = &mut self.wayland_clipboard {
-            clipboard.press = None;
-        }
-    }
-
     pub(in crate::app) fn watch_transfers(
         &self,
         runtime: &mut Runtime<'_, App>,
     ) -> std::io::Result<()> {
-        if let Some(clipboard) = &self.wayland_clipboard {
+        if let Some(clipboard) = &self.0.wayland_clipboard {
             runtime.on_readable(clipboard.transfers.readiness(), |app, _| {
-                app.clipboard_ready();
+                app.0.clipboard_ready();
                 Ok(true)
             })?;
         }
 
         Ok(())
     }
+}
 
-    pub(in crate::app) fn set_clipboard(&mut self, mut selection: Selection) {
+use self::text::TextClipboardImpl;
+use super::ClipboardImpl;
+
+pub(in crate::app) trait WaylandClipboardImpl {
+    fn set_clipboard(&mut self, selection: Selection);
+    fn clear_wayland_cut(&mut self);
+    fn receive_clipboard(&mut self, ticket: u64, folder: PathBuf) -> bool;
+    fn clipboard_ready(&mut self);
+}
+
+impl WaylandClipboardImpl for files_app_state::App<App> {
+    fn set_clipboard(&mut self, mut selection: Selection) {
         let cut = selection.cut;
         if cut {
             match self.clipboard.new_cut() {
@@ -137,10 +139,9 @@ impl App {
                 }
             }
         }
-        let source = self
-            .wayland_clipboard
-            .as_ref()
-            .map(|clipboard| clipboard.source(&self.window.shell.queue, &selection.paths, cut));
+        let source = self.wayland_clipboard.as_ref().map(|clipboard| {
+            make_source(clipboard, &self.window.shell.queue, &selection.paths, cut)
+        });
 
         if let Some((source, token)) = source.as_ref().zip(selection.token) {
             source.offer(token.mime());
@@ -160,7 +161,7 @@ impl App {
         }
     }
 
-    pub(super) fn clear_wayland_cut(&mut self) {
+    fn clear_wayland_cut(&mut self) {
         if let Some(clipboard) = &mut self.wayland_clipboard
             && clipboard.cut
             && self.input.keyboard_active
@@ -170,7 +171,7 @@ impl App {
         }
     }
 
-    pub(super) fn receive_clipboard(&mut self, ticket: u64, folder: PathBuf) -> bool {
+    fn receive_clipboard(&mut self, ticket: u64, folder: PathBuf) -> bool {
         let Some(clipboard) = &mut self.wayland_clipboard else {
             return false;
         };

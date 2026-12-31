@@ -1,0 +1,25 @@
+[package]
+name = "files-app-nav"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-app-state.workspace = true
+files-core.workspace = true
+files-dialogs.workspace = true
+files-menu.workspace = true
+files-navigation.workspace = true
+files-network-ui.workspace = true
+files-ops.workspace = true
+files-picker.workspace = true
+files-sidebar.workspace = true
+files-view.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+stilra-udisks.workspace = true
+
+[lints]
+workspace = true

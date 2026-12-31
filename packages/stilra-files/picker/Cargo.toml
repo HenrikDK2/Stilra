@@ -1,0 +1,17 @@
+[package]
+name = "files-picker"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-dialogs.workspace = true
+files-menu.workspace = true
+files-view.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-desktop-entries.workspace = true
+stilra-desktop-picker.workspace = true
+stilra-os-files.workspace = true
+
+[lints]
+workspace = true

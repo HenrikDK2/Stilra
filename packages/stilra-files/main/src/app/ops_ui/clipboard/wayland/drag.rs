@@ -6,7 +6,16 @@ use stilra_app::{
 
 use super::*;
 
-impl App {
+pub(in crate::app) trait DragImpl {
+    fn end_drag_on_pointer(&mut self, event: &PointerEvent);
+    fn file_drag_pointer(&mut self, event: PointerEvent) -> bool;
+    fn start_file_drag(&mut self, press: Press) -> bool;
+    fn cancel_file_drag(&mut self) -> bool;
+    fn drag_escaped(&self) -> bool;
+    fn paint_drag(&mut self) -> Result<(), Error>;
+}
+
+impl DragImpl for files_app_state::App<App> {
     /// Pointer motion or buttons reach the source window only once its drag is over.
     fn end_drag_on_pointer(&mut self, event: &PointerEvent) {
         if matches!(
@@ -21,7 +30,7 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn file_drag_pointer(&mut self, event: PointerEvent) -> bool {
+    fn file_drag_pointer(&mut self, event: PointerEvent) -> bool {
         self.end_drag_on_pointer(&event);
 
         let Some(clipboard) = &mut self.wayland_clipboard else {
@@ -111,11 +120,10 @@ impl App {
         let device = self.mounts.shared_device(&paths);
 
         let icon = DragIcon::from_preview(&self.window.shell, preview, paths.len());
-        let clipboard = self
-            .wayland_clipboard
-            .as_mut()
-            .expect("the press came from it");
-        let source = clipboard.source(&self.window.shell.queue, &paths, false);
+        let Some(clipboard) = self.wayland_clipboard.as_mut() else {
+            return false;
+        };
+        let source = make_source(clipboard, &self.window.shell.queue, &paths, false);
         source.set_actions(ACTIONS | DndAction::Ask);
         clipboard.device.start_drag(
             Some(&source),
@@ -143,7 +151,7 @@ impl App {
 
     /// Escape during a drag out of the list: every target stops accepting, so the
     /// gap closes and releasing drops nowhere; the compositor then cancels the drag.
-    pub(in crate::app) fn cancel_file_drag(&mut self) -> bool {
+    fn cancel_file_drag(&mut self) -> bool {
         let Some(drag) = self
             .wayland_clipboard
             .as_mut()
@@ -159,14 +167,14 @@ impl App {
         true
     }
 
-    pub(super) fn drag_escaped(&self) -> bool {
+    fn drag_escaped(&self) -> bool {
         self.wayland_clipboard
             .as_ref()
             .and_then(|clipboard| clipboard.drag.as_ref())
             .is_some_and(|drag| drag.escaped)
     }
 
-    pub(in crate::app) fn paint_drag(&mut self) -> Result<(), Error> {
+    fn paint_drag(&mut self) -> Result<(), Error> {
         let Some(drag) = self
             .wayland_clipboard
             .as_mut()

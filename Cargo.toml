@@ -76,6 +76,12 @@ files-dialogs = { path = "packages/stilra-files/dialogs" }
 files-ops-ui = { path = "packages/stilra-files/ops-ui" }
 files-menu = { path = "packages/stilra-files/menu" }
 files-navigation = { path = "packages/stilra-files/navigation" }
+files-view = { path = "packages/stilra-files/view" }
+files-picker = { path = "packages/stilra-files/picker" }
+files-app-state = { path = "packages/stilra-files/app-state" }
+files-app-nav = { path = "packages/stilra-files/app-nav" }
+files-app-ops = { path = "packages/stilra-files/app-ops" }
+files-app-input = { path = "packages/stilra-files/app-input" }
 stilra-samba-client = { path = "packages/stilra-files/samba-admin/client" }
 stilra-samba-admin-api = { path = "packages/stilra-files/samba-admin/api" }
 stilra-samba-admin = { path = "packages/stilra-files/samba-admin" }

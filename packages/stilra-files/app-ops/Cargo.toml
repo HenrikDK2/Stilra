@@ -1,0 +1,25 @@
+[package]
+name = "files-app-ops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-app-state.workspace = true
+files-core.workspace = true
+files-dialogs.workspace = true
+files-menu.workspace = true
+files-navigation.workspace = true
+files-ops.workspace = true
+files-properties.workspace = true
+files-sidebar.workspace = true
+files-view.workspace = true
+stilra-app = { workspace = true, features = ["image-view", "ui"] }
+stilra-desktop-entries.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-udisks.workspace = true
+
+[lints]
+workspace = true
