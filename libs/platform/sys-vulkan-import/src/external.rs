@@ -18,6 +18,7 @@ mod memory;
 
 mod planes;
 mod storage;
+use per_plane::PerPlane;
 use storage::Storage;
 
 #[cfg(any(test, feature = "flow-client"))]
@@ -26,6 +27,7 @@ pub mod producer;
 #[doc(hidden)]
 pub mod bench_api;
 
+mod per_plane;
 mod record;
 
 mod sampled;
@@ -152,7 +154,9 @@ struct Work {
     cmd: Handle,
     fence: Handle,
     /// One temporary semaphore per producer fence.
-    incoming: Vec<Handle>,
+    incoming: [Handle; MAX_MODIFIER_PLANES],
+    /// How many of `incoming` exist.
+    waiting: usize,
     /// Exported as the completion sync_file.
     outgoing: Handle,
     /// Set once `fence` belongs to a queue submission.
@@ -176,7 +180,8 @@ impl Work {
             host: None,
             cmd: null_mut(),
             fence: null_mut(),
-            incoming: Vec::new(),
+            incoming: [null_mut(); MAX_MODIFIER_PLANES],
+            waiting: 0,
             outgoing: null_mut(),
             pending: false,
         })
@@ -304,7 +309,10 @@ impl DmabufCopy for Device {
             planes,
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         )?;
-        let waits = storage.waits(wait_for_writes).collect::<Result<Vec<_>>>()?;
+        let mut waits = PerPlane::default();
+        for fence in storage.waits(wait_for_writes) {
+            waits.push(fence?)?;
+        }
         work.adopt_host_buffer(previous, len)?;
 
         work.begin()?;
@@ -356,7 +364,8 @@ mod tests {
             host: Some(host::Mapping::new(64, 4096, 4096).unwrap()),
             cmd: null_mut(),
             fence: null_mut(),
-            incoming: Vec::new(),
+            incoming: [null_mut(); MAX_MODIFIER_PLANES],
+            waiting: 0,
             outgoing: null_mut(),
             pending: false,
         };

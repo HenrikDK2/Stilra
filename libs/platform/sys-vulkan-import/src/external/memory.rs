@@ -102,7 +102,7 @@ impl Work {
             return Ok(storage);
         }
 
-        let len = files.metas[0].len();
+        let len = files.metas.iter().next().expect("one plane at least").len();
         let file = files.files.into_iter().next().expect("one plane at least");
 
         self.bind_dmabuf_memory(file, len)?;
@@ -132,7 +132,9 @@ impl Work {
             || size.height > max.height
             || planes.is_empty()
             || planes.len() > MAX_MODIFIER_PLANES
-            || !self.dev.modifier_properties(format).iter().any(advertised)
+            || !self
+                .dev
+                .with_modifier_properties(format, |list| list.iter().any(advertised))
             || features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT == 0
         {
             return Err(Error::other("unsupported copy modifier or plane count"));

@@ -1,7 +1,6 @@
 //! Command buffer recording, queue submission with sync_file fences, and teardown.
 use super::*;
 use crate::result::export_sync_file;
-use std::borrow::Cow;
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
@@ -59,10 +58,9 @@ impl Work {
             ..Default::default()
         };
 
-        let stages = wait_stages(self.incoming.len());
-        info.wait_semaphore_count = self.incoming.len() as u32;
+        info.wait_semaphore_count = self.waiting as u32;
         info.p_wait_semaphores = self.incoming.as_ptr();
-        info.p_wait_dst_stage_mask = stages.as_ptr();
+        info.p_wait_dst_stage_mask = WAIT_STAGES.as_ptr();
 
         let dev = &self.dev;
 
@@ -82,6 +80,10 @@ impl Work {
 
     /// Create `incoming` and move the sync_file payload into it as a temporary import.
     fn import_wait_semaphore(&mut self, fd: OwnedFd) -> Result<()> {
+        if self.waiting == self.incoming.len() {
+            return Err(Error::other("more producer fences than planes"));
+        }
+
         let mut semaphore = null_mut();
         let dev = &self.dev;
 
@@ -98,7 +100,8 @@ impl Work {
             )?;
         }
 
-        self.incoming.push(semaphore);
+        self.incoming[self.waiting] = semaphore;
+        self.waiting += 1;
         import_wait(dev, &self.functions, semaphore, fd)
     }
 
@@ -237,7 +240,9 @@ impl Drop for Work {
 
             (dev.functions.drop_fence)(dev.device, self.fence, null());
 
-            for semaphore in self.incoming.drain(..).chain([self.outgoing]) {
+            let incoming = self.incoming[..self.waiting].iter().copied();
+
+            for semaphore in incoming.chain([self.outgoing]) {
                 (dev.functions.drop_semaphore)(dev.device, semaphore, null());
             }
 
@@ -256,11 +261,4 @@ impl Drop for Work {
 }
 
 /// One wait stage per imported semaphore; a client has at most one per dma-buf plane.
-fn wait_stages(count: usize) -> Cow<'static, [u32]> {
-    const INLINE: &[u32] = &[PRODUCER_FENCE_WAIT_STAGE; 8];
-
-    match INLINE.get(..count) {
-        Some(stages) => Cow::Borrowed(stages),
-        None => Cow::Owned(vec![PRODUCER_FENCE_WAIT_STAGE; count]),
-    }
-}
+const WAIT_STAGES: [u32; MAX_MODIFIER_PLANES] = [PRODUCER_FENCE_WAIT_STAGE; MAX_MODIFIER_PLANES];

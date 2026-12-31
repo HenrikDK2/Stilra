@@ -1,5 +1,6 @@
 //! Entry points for this crate's allocation tests and microbenchmarks.
 
+use super::per_plane::PerPlane;
 use super::planes::PlaneFiles;
 use super::{Format, ImageSize, Plane, planes};
 use std::hint::black_box;
@@ -39,9 +40,10 @@ pub fn plane_setup_nv12(file: BorrowedFd<'_>) -> Result<usize> {
     let files = PlaneFiles::new(&planes)?;
     let layouts = files.layouts(&size, Format::NV12, &planes)?;
     let storage = files.storage_fds()?;
-    let waits = storage
-        .waits_with(true, |fd| fd.try_clone_to_owned())
-        .collect::<Result<Vec<_>>>()?;
+    let mut waits = PerPlane::default();
+    for fence in storage.waits_with(true, |fd| fd.try_clone_to_owned()) {
+        waits.push(fence?)?;
+    }
 
     black_box(&layouts);
     Ok(waits.len())
