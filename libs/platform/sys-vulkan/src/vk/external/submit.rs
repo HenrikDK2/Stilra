@@ -1,6 +1,7 @@
 //! Command buffer recording, queue submission with sync_file fences, and teardown.
 use super::*;
 use crate::vk::result::export_sync_file;
+use std::borrow::Cow;
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
@@ -58,7 +59,7 @@ impl Work {
             ..Default::default()
         };
 
-        let stages = vec![PRODUCER_FENCE_WAIT_STAGE; self.incoming.len()];
+        let stages = wait_stages(self.incoming.len());
         info.wait_semaphore_count = self.incoming.len() as u32;
         info.p_wait_semaphores = self.incoming.as_ptr();
         info.p_wait_dst_stage_mask = stages.as_ptr();
@@ -249,5 +250,15 @@ impl Drop for Work {
                 (self.functions.free)(dev.device, memory, null());
             }
         }
+    }
+}
+
+/// One wait stage per imported semaphore; a client has at most one per dma-buf plane.
+fn wait_stages(count: usize) -> Cow<'static, [u32]> {
+    const INLINE: &[u32] = &[PRODUCER_FENCE_WAIT_STAGE; 8];
+
+    match INLINE.get(..count) {
+        Some(stages) => Cow::Borrowed(stages),
+        None => Cow::Owned(vec![PRODUCER_FENCE_WAIT_STAGE; count]),
     }
 }

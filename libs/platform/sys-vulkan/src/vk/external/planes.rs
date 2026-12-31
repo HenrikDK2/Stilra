@@ -156,11 +156,31 @@ impl PlaneFiles {
     }
 }
 
+/// Most planes of a [`Format`].
+const MAX_PLANES: usize = 3;
+
+/// One copy region per plane, held inline: every dma-buf copy builds them.
+pub(super) struct Regions {
+    items: [BufferImageCopy; MAX_PLANES],
+    len: usize,
+}
+
+impl std::ops::Deref for Regions {
+    type Target = [BufferImageCopy];
+
+    fn deref(&self) -> &[BufferImageCopy] {
+        &self.items[..self.len]
+    }
+}
+
 /// Buffer regions of a tightly packed host copy of every plane, in order.
-pub(super) fn copy_regions(format: Format, size: &ImageSize) -> Vec<BufferImageCopy> {
+pub(super) fn copy_regions(format: Format, size: &ImageSize) -> Regions {
     let shapes = format.planes();
     let mut offset = 0;
-    let mut regions = Vec::with_capacity(shapes.len());
+    let mut regions = Regions {
+        items: [BufferImageCopy::default(); MAX_PLANES],
+        len: shapes.len(),
+    };
 
     for (index, shape) in shapes.iter().enumerate() {
         let aspect = if shapes.len() == 1 {
@@ -169,7 +189,7 @@ pub(super) fn copy_regions(format: Format, size: &ImageSize) -> Vec<BufferImageC
             VK_IMAGE_ASPECT_PLANE_0_BIT << index
         };
 
-        regions.push(BufferImageCopy {
+        regions.items[index] = BufferImageCopy {
             buffer_offset: offset,
             image_subresource: ImageSubresourceLayers {
                 aspect_mask: aspect,
@@ -182,7 +202,7 @@ pub(super) fn copy_regions(format: Format, size: &ImageSize) -> Vec<BufferImageC
                 depth: 1,
             },
             ..Default::default()
-        });
+        };
 
         offset += shape.row_bytes(size.width) * u64::from(shape.rows(size.height));
     }

@@ -320,6 +320,11 @@ impl DmabufCopy for Device {
     }
 }
 
+/// Number of copy regions of a `format` frame.
+pub(super) fn regions_len(format: Format, width: u32, height: u32) -> usize {
+    planes::copy_regions(format, &ImageSize { width, height }).len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
