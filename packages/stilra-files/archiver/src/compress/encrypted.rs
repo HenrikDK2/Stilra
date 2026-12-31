@@ -72,6 +72,7 @@ fn directory(file: &mut File) -> io::Result<(u64, u64)> {
     if &locator[..4] != b"PK\x06\x07" {
         return Err(invalid());
     }
+
     file.seek(SeekFrom::Start(u64::from_le_bytes([
         locator[8],
         locator[9],

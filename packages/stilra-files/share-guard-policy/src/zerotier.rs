@@ -53,6 +53,7 @@ pub fn config_bridged(bytes: &[u8]) -> bool {
     else {
         return false;
     };
+
     let mut chunk = [0u8; 8];
     let mut len = 0usize;
     let mut escaped = value.iter();
@@ -72,12 +73,14 @@ pub fn config_bridged(bytes: &[u8]) -> bool {
             (b'\\', None) => return true,
             (byte, _) => *byte,
         };
+
         chunk[len] = decoded;
         len += 1;
         if len == 8 {
             if u64::from_be_bytes(chunk) & ACTIVE_BRIDGE != 0 {
                 return true;
             }
+
             len = 0;
         }
     }

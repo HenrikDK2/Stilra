@@ -20,12 +20,14 @@ fn write_nft_set<T>(
     let Some(first) = items.next() else {
         return;
     };
+
     push_fmt(out, format_args!("add element {TABLE} {name} {{ "));
     write_item(out, first);
     for item in items {
         out.push_str(", ");
         write_item(out, item);
     }
+
     out.push_str(" }\n");
 }
 
@@ -106,6 +108,7 @@ fn write_ipset_set<T>(
         write_item(out, item);
         out.push_str(" -exist\n");
     }
+
     push_fmt(
         out,
         format_args!("swap {name}-next {name}\ndestroy {name}-next\n"),

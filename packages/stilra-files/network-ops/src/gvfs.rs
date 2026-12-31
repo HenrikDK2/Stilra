@@ -185,6 +185,7 @@ fn perform_with(gio: &Path, action: &GvfsAction) -> io::Result<String> {
             if let Err(err) = io::Read::take(&mut *out, 64 * 1024).read_to_end(&mut bytes) {
                 stilra_log::debug!("files-gvfs", error = err, "failed reading gio mount output");
             }
+
             if let Err(err) = io::copy(out, &mut io::sink()) {
                 stilra_log::debug!(
                     "files-gvfs",

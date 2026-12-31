@@ -187,6 +187,7 @@ impl MountService {
         if let Some(active) = &self.active {
             self.cancel(bus, active.request)?;
         }
+
         let nonce = stilra_os_api::random::hex(16)?;
         let serial = bus.send(Message::bus(
             "GetNameOwner",

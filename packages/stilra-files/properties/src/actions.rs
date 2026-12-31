@@ -59,6 +59,7 @@ impl Dialog {
                 if moved {
                     self.invalidate();
                 }
+
                 return PointerOutcome {
                     cursor: None,
                     action: None,

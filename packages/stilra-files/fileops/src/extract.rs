@@ -156,6 +156,7 @@ impl Extraction {
                     "Not enough free space to extract the archive",
                 ));
             }
+
             if !consent && needs_confirmation(&listing, stamp.size()) {
                 self.confirmation = Some(Box::new(archiver));
                 return Ok(None);

@@ -139,6 +139,7 @@ impl WaylandClipboardImpl for files_app_state::App<App> {
                 }
             }
         }
+
         let source = self.wayland_clipboard.as_ref().map(|clipboard| {
             make_source(clipboard, &self.window.shell.queue, &selection.paths, cut)
         });

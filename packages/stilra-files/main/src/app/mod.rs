@@ -70,12 +70,14 @@ impl App {
         } else {
             window::Visibility::Visible
         };
+
         let entering_suspend = app.window.visibility != window::Visibility::Suspended
             && visibility == window::Visibility::Suspended;
         app.window.visibility = visibility;
         if let Some(viewer) = &mut app.viewer {
             viewer.set_hidden(visibility == window::Visibility::Suspended);
         }
+
         app.window.first_frame = app.window.first_frame.max(window::FirstFrame::Configured);
 
         // PERF: P-files-suspended-reclaim

@@ -35,6 +35,7 @@ pub(super) fn verify(message: &Message, location: &Location) -> Result<(), &'sta
     if !backend_matches(actual, name) {
         return Err("backend_mismatch");
     }
+
     stilra_os_files::permissions::verified_tool(&executable)
         .map(|_| ())
         .map_err(|_| "executable_untrusted")
