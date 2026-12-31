@@ -15,11 +15,11 @@ pub enum PanelError {
 pub type Result<T> = std::result::Result<T, PanelError>;
 
 impl fmt::Display for PanelError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Config(msg) => f.write_str(msg),
-            Self::SurfaceTooLarge => f.write_str("panel surface too large"),
-            Self::Io(err) => err.fmt(f),
+            Self::Config(msg) => formatter.write_str(msg),
+            Self::SurfaceTooLarge => formatter.write_str("panel surface too large"),
+            Self::Io(err) => err.fmt(formatter),
         }
     }
 }

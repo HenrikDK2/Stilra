@@ -12,7 +12,7 @@ Leads immediately present reviewed comparisons inline. Require explicit owner ap
 
 ## Desktop consistency
 
-Reuse or extend shared UI first. New elements start in `libs/`, even for one app. Apps own screen composition, state, data and actions.
+Reuse or extend shared UI first. New elements start in `libs/`, even for one app. Apps own screen composition, state, data and actions. Reuse `StackBuf` (`stilra-os-api`).
 
 Group primary actions, actionable status and contextual guidance. Pair sidebar entries and destinations above footer metadata and capacity. Keep diagnostics/IDs in details.
 
