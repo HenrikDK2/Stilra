@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -19,11 +19,20 @@ packages/<component>/<crate>/
     session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
-    profile-memory/  smaps, allocator and surface-peak memory snapshot writers; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
+      memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
     bench/           bin: stress clients: key/pointer injection, surfaces, portal casts
-    profile/         bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names
+    profile/         bin stilra-profile: CLI, live capture, rolling dumps, workload, sandbox, evaluation tests
+    profile-base/    profiler events, evidence rows, capture files, host and progress helpers
+    profile-symbols/ perf runs and symbol resolution, tool diagnostics
+    profile-proc/    /proc, DRM and resource sampling, GPU state, metadata, capture session
+    profile-memory/  memory snapshots, mapping summaries and diagnostics
+    profile-frames/  frame analysis, episodes, profiler rules and the span source map
+    profile-gpu/     GPU clients and jobs, flows, attribution, repaint and surface reports
+    profile-stacks/  stack windows, idle motion/dispatch/budget, work accounting
+    profile-trace/   trace loading and merge, gauges, services, session segments and zips
+    profile-report-cli/ offline report build and scores
     portal/          bin stilra-portal: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, Settings, Inhibit); grants
     portal-core/     private wm connection, capture messages, bus reply steps, state-file format
     portal-capture/  PipeWire stream producer
@@ -83,7 +92,7 @@ libs/
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
     sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
                      api/ defines shared graphics types and device contracts
-    os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale
+    os/api/          xdg paths, AtomicWrite, private sockets, program names, random values, base64, sha256 and time::scale
     os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples
                      files/ owns file trees, archive handling, mount info, permissions and filename folding
     scale/           Scale (1/120), logical/physical rounding, orthogonal transforms, Rect/Region; UI/Wayland/capture edges

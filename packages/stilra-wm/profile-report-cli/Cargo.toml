@@ -1,0 +1,29 @@
+[package]
+name = "profile-report-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+profile-base = { workspace = true }
+profile-frames = { workspace = true }
+profile-gpu = { workspace = true }
+profile-memory = { workspace = true }
+profile-proc = { workspace = true }
+profile-stacks = { workspace = true }
+profile-symbols = { workspace = true }
+profile-trace = { workspace = true }
+stilra-json = { workspace = true }
+stilra-log = { workspace = true }
+stilra-os-api = { workspace = true }
+stilra-os-files = { workspace = true }
+stilra-score = { workspace = true }
+
+[dev-dependencies]
+profile-base = { workspace = true, features = ["test-support"] }
+profile-trace = { workspace = true, features = ["test-support"] }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

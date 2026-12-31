@@ -1,8 +1,8 @@
 //! The profiler's span table against the sources and the trace contract, without building it.
 //!
-//! The table (packages/stilra-wm/profile/src/spanmap/data) names the function behind each span, so
-//! moving or renaming one breaks it. `stilra-profile`'s own `span_map` test compares the same
-//! things, but only once its crate is built. The table is read as Rust tokens: as a data file it
+//! The table (packages/stilra-wm/profile-frames/src/spanmap/data) names the function behind each
+//! span, so moving or renaming one breaks it. `stilra-profile`'s `span_map` test compares the same
+//! things, but only once the profiler is built. The table is read as Rust tokens: as a data file it
 //! would have to be parsed by the profiler while it runs.
 
 use super::report::locate;
@@ -13,12 +13,24 @@ use std::path::Path;
 use std::process::ExitCode;
 
 const TABLES: [&str; 2] = [
-    "packages/stilra-wm/profile/src/spanmap/data/spans_head.rs",
-    "packages/stilra-wm/profile/src/spanmap/data/spans_tail.rs",
+    "packages/stilra-wm/profile-frames/src/spanmap/data/spans_head.rs",
+    "packages/stilra-wm/profile-frames/src/spanmap/data/spans_tail.rs",
 ];
 const CONTRACT: &str = "docs/reference/trace.md";
-/// Holds every name as a string of its own, so it cannot show that a span is emitted.
-const PROFILER: &str = "packages/stilra-wm/profile/";
+/// The profiler's crates hold span names as strings of their own, so they cannot show that a span
+/// is emitted.
+const PROFILER: [&str; 10] = [
+    "packages/stilra-wm/profile/",
+    "packages/stilra-wm/profile-base/",
+    "packages/stilra-wm/profile-symbols/",
+    "packages/stilra-wm/profile-proc/",
+    "packages/stilra-wm/profile-memory/",
+    "packages/stilra-wm/profile-frames/",
+    "packages/stilra-wm/profile-gpu/",
+    "packages/stilra-wm/profile-stacks/",
+    "packages/stilra-wm/profile-trace/",
+    "packages/stilra-wm/profile-report-cli/",
+];
 
 struct Span {
     name: String,
@@ -140,7 +152,7 @@ fn check() -> Result<()> {
     let sources: Vec<String> = git::working_files(&["packages", "libs"])?
         .iter()
         .filter(|file| Path::new(file).extension().is_some_and(|e| e == "rs"))
-        .filter(|file| !file.starts_with(PROFILER))
+        .filter(|file| !PROFILER.iter().any(|crate_| file.starts_with(crate_)))
         .filter_map(|file| read(file))
         .collect();
     let mut unclaimed = documented(&contract);

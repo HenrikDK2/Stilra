@@ -172,10 +172,10 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
         "missing_component_dumps",
         missing(session.finish_components(&endpoints, &directory)),
     );
-    crate::report::atomic(
+    crate::files::atomic(
         &directory,
         "capture.json",
-        &crate::report::pretty(&Value::Dict(metadata)),
+        &crate::files::pretty(&Value::Dict(metadata)),
     )?;
     crate::report::report(&directory, Some(&session.runtime))?;
     drop(signals);
