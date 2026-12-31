@@ -7,8 +7,8 @@
 
 use crate::analysis::{Key, key};
 use crate::events::Events;
+use crate::events::stamp;
 use crate::json::{Dict, Value};
-use crate::trace::stamp;
 use std::collections::HashMap;
 
 const LIMIT: usize = 4000;

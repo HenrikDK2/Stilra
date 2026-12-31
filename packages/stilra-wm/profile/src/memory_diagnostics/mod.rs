@@ -13,7 +13,7 @@ mod snapshot;
 mod tests;
 
 use crate::json::Value;
-use crate::{obj, report};
+use crate::{files, obj};
 use std::{io, path::Path};
 
 pub use markdown::markdown;
@@ -52,9 +52,9 @@ fn summarize(directory: &Path, samples: &[Value], capture: &Value) -> Value {
 /// Also produced for old and non-stress recordings, with explicit missing evidence.
 pub fn write(directory: &Path, samples: &[Value], capture: &Value) -> io::Result<Value> {
     let data = summarize(directory, samples, capture);
-    report::atomic(directory, "memory-diagnostics.json", &report::pretty(&data))?;
+    files::atomic(directory, "memory-diagnostics.json", &files::pretty(&data))?;
     let mut text = markdown(&data).join("\n");
     text.push('\n');
-    report::atomic(directory, "memory-diagnostics.md", text.as_bytes())?;
+    files::atomic(directory, "memory-diagnostics.md", text.as_bytes())?;
     Ok(data)
 }

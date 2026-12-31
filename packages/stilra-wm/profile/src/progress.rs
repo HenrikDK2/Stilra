@@ -151,10 +151,10 @@ impl Scope<'_> {
             "state" => transition,
         };
 
-        if super::atomic(
+        if crate::files::atomic(
             self.progress.directory,
             "report-stage.json",
-            &super::pretty(&snapshot),
+            &crate::files::pretty(&snapshot),
         )
         .is_err()
         {

@@ -1,8 +1,9 @@
 //! The data assembly over the merged trace and the collector manifest write.
 
-use super::{analyzers, atomic, jsonl, markdown, pretty};
+use super::{analyzers, markdown};
 use crate::diagnostics::{self, Stage};
 use crate::events::{Analyzer, Events};
+use crate::files::{atomic, jsonl, pretty};
 use crate::json::{self, Dict, Style, Value};
 use crate::{
     addr2line, analysis, diag_stats, evidence, extras, gauges, glance, gpu_clients, idle_budget,

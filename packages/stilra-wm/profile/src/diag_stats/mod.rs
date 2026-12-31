@@ -1,14 +1,13 @@
 //! Per-window cost statistics from compositor spans for the diagnosis layer.
 
 mod identity;
-pub mod ordered;
 mod stats;
 
 use crate::json::Value;
 use crate::spanmap;
 use std::collections::HashMap;
 
-pub use ordered::Ordered;
+pub use crate::ordered::Ordered;
 pub use stats::{Buffer, Commit, Stage, Stats, window_stats};
 
 const INSTANT_KINDS: &[&str] = &[

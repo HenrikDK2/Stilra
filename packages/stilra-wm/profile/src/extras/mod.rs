@@ -7,53 +7,14 @@ mod markdown;
 use crate::json::{self, Dict, Value};
 use crate::{num, obj, spanmap};
 use std::fs;
-use std::path::{Path, PathBuf};
-use stilra_os::programs::is_known;
+use std::path::Path;
 
 pub use markdown::markdown;
 
+use crate::files::glob;
+
 #[cfg(test)]
 mod tests;
-
-/// A Nix executable keeps its leading dot in recorder filenames. Accept only
-/// wrapped binaries known to the session report and a canonical nonzero PID.
-fn selected(name: &str, suffix: &str) -> bool {
-    let Some(stem) = name.strip_suffix(suffix) else {
-        return false;
-    };
-    let Some(hidden) = stem.strip_prefix('.') else {
-        return !stem.is_empty();
-    };
-    if !matches!(suffix, ".heap.json" | ".wakeups.json" | ".trace.json") {
-        return false;
-    }
-    let Some((binary, pid)) = hidden.rsplit_once("-wrapped-") else {
-        return false;
-    };
-    !pid.starts_with(['0', '+']) && pid.parse::<u32>().is_ok() && is_known(binary)
-}
-
-/// Regular sidecars in filename order.
-pub(crate) fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(directory) else {
-        return Vec::new();
-    };
-
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| selected(name, suffix))
-                && entry.file_type().is_ok_and(|kind| kind.is_file())
-        })
-        .map(|entry| entry.path())
-        .collect();
-    paths.sort_unstable();
-
-    paths
-}
 
 /// Parsed JSON, `None` when unreadable or invalid.
 pub(crate) fn read(path: &Path) -> Value {

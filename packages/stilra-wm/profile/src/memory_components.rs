@@ -5,7 +5,7 @@
 //! their heap.
 
 use crate::addr2line::{Answers, Requests};
-use crate::extras::glob;
+use crate::files::glob;
 use crate::json::{Dict, Value};
 use crate::memory_tree::{Located, heap_sites, locate_sites, mib};
 use crate::num;

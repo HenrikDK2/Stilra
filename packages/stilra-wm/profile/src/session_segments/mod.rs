@@ -217,7 +217,7 @@ impl Recording {
             if item["ph"].as_str() != Some("M") {
                 let name = crate::py::str_of(name);
                 let busy = scan::duration_ns(item).unwrap_or(0);
-                let stamp = crate::trace::stamp(item);
+                let stamp = crate::events::stamp(item);
                 let end = i128::from(stamp) + busy;
                 let oldest = self.held_from_ns.entry(item["tid"].i()).or_insert(stamp);
                 *oldest = stamp.min(*oldest);

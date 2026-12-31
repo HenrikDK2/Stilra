@@ -9,11 +9,11 @@ mod windows;
 
 use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::events::Analyzer;
+use crate::files::{atomic, read_json};
 use crate::json::{Dict, Style, Value, dumps};
 use crate::obj;
 use crate::perf::{self, EVENTS, SYNTHETIC_OFFCPU_TIME};
-use crate::report::progress::{Progress, Scope, Stage};
-use crate::report::{atomic, read_json};
+use crate::progress::{Progress, Scope, Stage};
 use crate::stack_windows::{exclusive_spans, graphs};
 use crate::tally::key_of;
 use std::collections::HashSet;

@@ -3,7 +3,6 @@
 
 mod build;
 mod markdown;
-pub(crate) mod progress;
 mod publication;
 
 use crate::events::Analyzer;
@@ -11,10 +10,10 @@ use crate::json::{self, Dict, Style, Value};
 use crate::session_segments::{self, Recording};
 use crate::{attribution, evidence, gpu_clients, obj, services, stacks, trace};
 use std::collections::HashSet;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::files::{atomic, jsonl, pretty, read_json};
 use build::{Parts, build};
 pub use markdown::markdown;
 
@@ -32,35 +31,6 @@ fn analyzers() -> [(&'static [&'static str], AnalyzerFn); 4] {
         ),
         (&[], services::write_service_evidence),
     ]
-}
-
-/// The JSON value on each non-blank line of a file.
-pub fn jsonl(path: &Path) -> io::Result<Vec<Value>> {
-    Ok(json::parse_lines(
-        &fs::read(path).map_err(|error| crate::host::os_error(error, path))?,
-    )?)
-}
-
-/// Read and parse one JSON file.
-pub fn read_json(path: &Path) -> io::Result<Value> {
-    Ok(json::parse(
-        &fs::read(path).map_err(|error| crate::host::os_error(error, path))?,
-    )?)
-}
-
-/// Write `name` in `directory` through an exclusive 0600 temporary file and rename
-/// (never follows a symlink at the temp path; report reruns can overlap).
-pub fn atomic(directory: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
-    crate::host::validate_name(name, "file name")?;
-    stilra_os::AtomicWrite::private(directory.join(name)).write(contents)
-}
-
-/// `json.dumps(value, indent=2) + "\n"`.
-pub fn pretty(value: &Value) -> Vec<u8> {
-    let mut text = json::dumps(value, Style::Indent);
-    text.push('\n');
-
-    text.into_bytes()
 }
 
 fn whole_session(capture: &mut Value, recording: &Recording) -> bool {
@@ -224,44 +194,6 @@ fn assemble(directory: &Path, runtime: Option<&Path>) -> io::Result<Value> {
             merged,
         },
     )
-}
-
-#[cfg(test)]
-mod security_tests {
-    use super::*;
-    use std::os::unix::fs::{PermissionsExt, symlink};
-
-    #[test]
-    fn atomic_uses_private_mode_rejects_traversal_and_never_clobbers_symlink_target() {
-        let root =
-            std::env::temp_dir().join(format!("stilra-profile-atomic-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        crate::host::create_private_dir(&root).unwrap();
-
-        for bad in ["", ".", "..", "../escape", "sub/file", "a..b"] {
-            assert!(
-                atomic(&root, bad, b"x").is_err(),
-                "file name {bad:?} must be rejected"
-            );
-        }
-
-        // Pre-plant symlinks at both the old predictable temp name and the target path:
-        // AtomicWrite::private must never follow either symlink into `victim`.
-        let victim = root.join("victim");
-        fs::write(&victim, b"untouched").unwrap();
-        symlink(&victim, root.join(format!(".tmp{}-0", std::process::id()))).unwrap();
-        symlink(&victim, root.join("report.json")).unwrap();
-
-        atomic(&root, "report.json", b"{}").unwrap();
-        assert_eq!(fs::read(&victim).unwrap(), b"untouched");
-        let target = root.join("report.json");
-        assert_eq!(fs::read(&target).unwrap(), b"{}");
-        assert_eq!(
-            fs::symlink_metadata(&target).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        let _ = fs::remove_dir_all(&root);
-    }
 }
 
 #[cfg(test)]

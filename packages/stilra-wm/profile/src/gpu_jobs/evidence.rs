@@ -108,5 +108,5 @@ pub fn write_evidence<'a>(
 
     let mut content = json::dumps(&document, Style::Spaced);
     content.push('\n');
-    crate::report::atomic(directory, "gpu.evidence.json", content.as_bytes())
+    crate::files::atomic(directory, "gpu.evidence.json", content.as_bytes())
 }

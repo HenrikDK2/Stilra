@@ -2,7 +2,7 @@ use super::{Costs, Value};
 
 impl Costs {
     pub(super) fn startup(&mut self, event: &Value, phase: i64) {
-        let now = crate::trace::stamp(event);
+        let now = crate::events::stamp(event);
         let path = match phase {
             1 => {
                 self.socket_ns = Some(now);

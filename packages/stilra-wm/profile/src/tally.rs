@@ -1,7 +1,7 @@
 //! Insertion-ordered maps and counters keyed by JSON values; ties keep insertion order.
 
-use crate::diag_stats;
 use crate::json::{Style, Value, write_into};
+use crate::ordered;
 
 /// Hash key of a value used as a map key: its compact JSON, with integral floats
 /// written as integers (`1` equals `1.0`).
@@ -37,13 +37,13 @@ fn push_key(out: &mut String, value: &Value) {
 /// A map keyed by JSON values, iterated in first-insertion order.
 #[derive(Clone, Debug)]
 pub struct Ordered<V> {
-    rows: diag_stats::Ordered<String, (Value, V)>,
+    rows: ordered::Ordered<String, (Value, V)>,
 }
 
 impl<V> Default for Ordered<V> {
     fn default() -> Self {
         Self {
-            rows: diag_stats::Ordered::default(),
+            rows: ordered::Ordered::default(),
         }
     }
 }

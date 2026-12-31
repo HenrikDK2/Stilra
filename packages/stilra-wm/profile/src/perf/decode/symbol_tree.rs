@@ -3,7 +3,7 @@
 use super::{build_ids, parse};
 use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::perf::{checked_debug, debug_roots, elf_id, splitlines};
-use crate::report::progress::{Scope, Stage};
+use crate::progress::{Scope, Stage};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 

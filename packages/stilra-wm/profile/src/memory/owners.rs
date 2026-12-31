@@ -97,7 +97,7 @@ impl Owners<'_> {
         let source = name.strip_prefix("memory:").unwrap_or(name);
 
         let stamp = if event.has("ts") {
-            Value::Int(crate::trace::stamp(event))
+            Value::Int(crate::events::stamp(event))
         } else {
             Value::Null
         };

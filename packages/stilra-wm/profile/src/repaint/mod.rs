@@ -1,9 +1,9 @@
 //! Reconstruct repaint evidence from the compositor's monotonic trace.
 
+use crate::events::stamp;
 use crate::json::Value;
 use crate::num::{self, cmp};
 use crate::py;
-use crate::trace::stamp;
 use std::cmp::Ordering;
 
 /// Trace name → work class.

@@ -2,7 +2,7 @@
 
 use crate::addr2line;
 use crate::perf::{Frame, Sample, command, splitlines, valid_module_path};
-use crate::report::progress::{Scope, Stage};
+use crate::progress::{Scope, Stage};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

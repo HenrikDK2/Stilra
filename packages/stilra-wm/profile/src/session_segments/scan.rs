@@ -47,7 +47,7 @@ pub(super) fn of_event(name: &str, event: &Value) -> u64 {
     print(
         name,
         event["tid"].i(),
-        crate::trace::stamp(event),
+        crate::events::stamp(event),
         duration_ns(event),
         event["args"].as_dict().map(|_| {
             let counter = event["ph"].s() == "C";

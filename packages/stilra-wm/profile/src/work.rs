@@ -5,7 +5,7 @@ mod services;
 mod shm;
 mod storage;
 use crate::json::{Dict, Value};
-use crate::{obj, trace};
+use crate::{events, obj};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -46,7 +46,7 @@ impl Costs {
                 totals.paired = Some((event["args"]["arg1"].i(), event["args"]["arg2"].i()));
             }
             totals.peak = Some(amount);
-            totals.peak_ns = event["ts"].truthy().then(|| trace::stamp(event));
+            totals.peak_ns = event["ts"].truthy().then(|| events::stamp(event));
         }
     }
 

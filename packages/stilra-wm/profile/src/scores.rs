@@ -1,8 +1,8 @@
 //! `## Scores` and `scores.json`: the gauges of a report mapped to the shared score areas
 //! (`stilra-score` owns the table, weights and ranking).
 
+use crate::files::atomic;
 use crate::json::Value;
-use crate::report::atomic;
 use std::io;
 use std::path::Path;
 use stilra_score::{Entry, Row, json, markdown, rank};

@@ -7,7 +7,7 @@ mod tests;
 
 use crate::events::Analyzer;
 use crate::evidence::validate_envelope;
-use crate::extras::glob;
+use crate::files::glob;
 use crate::json::{self, Dict, Style, Value};
 use crate::{num, obj};
 use std::fs;
@@ -206,5 +206,5 @@ pub fn write_service_evidence(
     envelope.insert("records", records);
     let mut text = json::dumps(&Value::Dict(envelope), Style::Spaced);
     text.push('\n');
-    crate::report::atomic(directory, "services.evidence.json", text.as_bytes())
+    crate::files::atomic(directory, "services.evidence.json", text.as_bytes())
 }

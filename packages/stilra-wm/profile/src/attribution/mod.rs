@@ -103,7 +103,7 @@ fn write_evidence(
 
     let mut text = json::dumps(&sidecar, Style::Spaced);
     text.push('\n');
-    crate::report::atomic(directory, "frames.evidence.json", text.as_bytes())
+    crate::files::atomic(directory, "frames.evidence.json", text.as_bytes())
 }
 
 /// frame_evidence.collect_frame_evidence: writes `frames.evidence.json`.

@@ -122,7 +122,7 @@ fn analyzer_error_and_missing_identity_returns_remain_unchanged() {
     let directory = Directory::new();
     let status = directory.path().join("perf-status.json");
     fs::write(&status, b"not-json").unwrap();
-    let expected = crate::report::read_json(&status).unwrap_err().to_string();
+    let expected = crate::files::read_json(&status).unwrap_err().to_string();
     let capture = obj! { "capture_id" => identity(), "boot_id" => "boot" };
     let events = crate::events::Analyzer::default();
     let analyze = |capture: &Value| {

@@ -3,7 +3,7 @@
 use crate::analysis::distribution;
 use crate::events::Events;
 use crate::json::Value;
-use crate::{obj, trace};
+use crate::{events, obj};
 use std::collections::HashMap;
 
 fn key(event: &Value, dispatch: i64) -> Option<(i64, i64, i64)> {
@@ -21,7 +21,7 @@ pub(super) fn summary(events: &Events) -> Value {
             continue;
         }
         eligible += 1;
-        if let Some(key) = key(event, trace::stamp(event)) {
+        if let Some(key) = key(event, events::stamp(event)) {
             starts
                 .entry(key)
                 .and_modify(|unique| *unique = false)
@@ -37,7 +37,7 @@ pub(super) fn summary(events: &Events) -> Value {
         let Some(key) = key(event, start) else {
             continue;
         };
-        let end = trace::stamp(event);
+        let end = events::stamp(event);
         if starts.get(&key) == Some(&true) && end >= start {
             let first = matched.entry(key).or_insert(end);
             *first = (*first).min(end);

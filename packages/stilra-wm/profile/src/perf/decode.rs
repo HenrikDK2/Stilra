@@ -11,7 +11,7 @@ use crate::diagnostics::{self, Stage as DiagnosticStage};
 use crate::json::{Dict, Value};
 use crate::obj;
 use crate::perf_symbols::resolve_split;
-use crate::report::progress::{Scope, Stage};
+use crate::progress::{Scope, Stage};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::Path;

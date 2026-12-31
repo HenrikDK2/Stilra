@@ -1,9 +1,9 @@
 //! Commit receipt, apply, readiness and presentation lookups keyed by surface.
 
 use crate::analysis::{Key, Source, key};
+use crate::events::stamp;
 use crate::json::Value;
 use crate::num::{self, cmp};
-use crate::trace::stamp;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 

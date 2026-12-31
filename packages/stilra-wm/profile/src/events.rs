@@ -73,3 +73,11 @@ impl Applied {
         self.order.iter().copied()
     }
 }
+
+/// An event's start in ns.
+pub fn stamp(event: &Value) -> i64 {
+    match event["ts"] {
+        Value::Int(ns) => ns.saturating_mul(1000),
+        _ => crate::py::round0(event["ts"].f() * 1000.0),
+    }
+}

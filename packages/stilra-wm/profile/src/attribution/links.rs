@@ -2,9 +2,9 @@
 
 use super::commits::{commit_index, presented_commits};
 use crate::analysis::{Key, Source, key};
+use crate::events::stamp;
 use crate::evidence::complete;
 use crate::json::{Dict, Value};
-use crate::trace::stamp;
 use std::collections::HashMap;
 
 pub const RESPONSE_NS: i64 = 250_000_000;

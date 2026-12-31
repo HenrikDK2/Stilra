@@ -137,6 +137,6 @@ fn service_events_survive_removing_trace_after_merge() {
         &[],
     )
     .unwrap();
-    let output = crate::report::read_json(&root.join("services.evidence.json")).unwrap();
+    let output = crate::files::read_json(&root.join("services.evidence.json")).unwrap();
     assert_eq!(output["records"][0]["args"]["component"].s(), "worker");
 }
