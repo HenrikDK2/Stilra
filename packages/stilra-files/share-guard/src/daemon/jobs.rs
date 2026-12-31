@@ -115,6 +115,8 @@ impl<T, R> AsFd for Jobs<T, R> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use stilra_sys::event::Poll;
 

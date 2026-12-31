@@ -35,6 +35,7 @@ impl Storage {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn secondary_producer_and_publication_are_independent() {
     use stilra_sys::eventfd::EventFd;
     use stilra_sys_dmabuf::dmabuf::sync_file_ready;

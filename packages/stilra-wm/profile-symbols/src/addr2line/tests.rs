@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 fn frame(function: &str, place: &str) -> Frame {

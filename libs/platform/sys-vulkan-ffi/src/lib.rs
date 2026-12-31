@@ -9,7 +9,7 @@
     unsafe_code,
     reason = "This crate owns the safe wrappers for the Vulkan API."
 )]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 #[doc(hidden)]
 pub mod bench_api;

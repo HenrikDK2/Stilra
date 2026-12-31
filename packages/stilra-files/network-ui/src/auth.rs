@@ -166,6 +166,8 @@ pub fn paint(brush: &mut Brush, geometry: &Geometry, dialog: &Dialog) {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::tests::{listing, prompt};
 

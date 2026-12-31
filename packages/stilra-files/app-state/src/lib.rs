@@ -3,14 +3,6 @@
 //! enabling zero-`dyn` static dispatch across all extracted UI controller crates.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 pub mod core_ops;
 pub mod host;

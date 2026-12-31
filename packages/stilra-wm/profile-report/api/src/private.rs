@@ -12,6 +12,12 @@ pub fn create_private_dir(directory: &std::path::Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )]
+
     use std::os::unix::fs::PermissionsExt;
 
     #[test]

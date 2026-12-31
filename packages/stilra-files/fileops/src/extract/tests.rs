@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::{Engine, Notice, Stamp};
 use std::path::Path;

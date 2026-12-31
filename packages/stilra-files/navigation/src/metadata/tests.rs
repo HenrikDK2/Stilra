@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 mod generation;
 use super::super::{Direction, Visit};
 use super::*;

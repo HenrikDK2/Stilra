@@ -182,6 +182,8 @@ pub fn prove(router: IpAddr, interface: &str, method: &Method) -> Option<Anchor>
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

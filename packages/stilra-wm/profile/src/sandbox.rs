@@ -185,6 +185,8 @@ pub fn run(argv: &[String]) -> io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

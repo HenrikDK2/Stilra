@@ -225,6 +225,7 @@ impl Desktop {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn dock_totals_include_aliases_and_previews_keep_opening_order() {
     use std::os::unix::net::UnixStream;
     use wayland_client::{Connection, Proxy, backend::ObjectId};

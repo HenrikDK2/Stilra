@@ -212,6 +212,35 @@ fn listed(
     })
 }
 
+/// The package whose directory holds the file, the innermost if they nest.
+fn holder<'a>(packages: &'a [cargo::Package], path: &Path) -> Option<&'a cargo::Package> {
+    packages
+        .iter()
+        .filter(|package| path.starts_with(package.directory()))
+        .max_by_key(|package| package.directory().components().count())
+}
+
+/// Whether the package that holds the file compiles the function, or another package takes it in
+/// with `#[path]`. `paths[0]` is the file's own place, which only its holder can compile.
+fn compiled(
+    packages: &[cargo::Package],
+    root: &Path,
+    names: &BTreeMap<(&str, &str, &str), BTreeSet<&str>>,
+    file: &str,
+    paths: &[Vec<String>],
+    function: &Function,
+) -> bool {
+    let Some(holder) = holder(packages, &root.join(file)) else {
+        return false;
+    };
+
+    listed(holder, root, names, file, paths, function)
+        || packages
+            .iter()
+            .filter(|package| package.name != holder.name)
+            .any(|package| listed(package, root, names, file, &paths[1..], function))
+}
+
 pub fn check(tests: &[Test]) -> Result<Vec<String>> {
     let packages = cargo::packages()?;
     let root = repo::root();
@@ -230,13 +259,9 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
     for file in git::working_files(&["packages", "libs", "tools"])? {
         // A file outside every package belongs to a workspace of its own.
         let path = root.join(&file);
-        let package = packages
-            .iter()
-            .filter(|package| path.starts_with(package.directory()))
-            .max_by_key(|package| package.directory().components().count());
-        let Some(package) = package.filter(|_| file.ends_with(".rs")) else {
+        if holder(&packages, &path).is_none() || !file.ends_with(".rs") {
             continue;
-        };
+        }
 
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
@@ -250,17 +275,17 @@ pub fn check(tests: &[Test]) -> Result<Vec<String>> {
         renamed.extend(source.renamed.into_iter().map(|r| Renamed::new(&file, r)));
 
         if !source.functions.is_empty() {
-            functions.push((file, package, source.functions));
+            functions.push((file, source.functions));
         }
     }
 
     let mut found = Vec::new();
 
-    for (file, package, functions) in functions {
+    for (file, functions) in functions {
         let paths = module_paths(modules(&file), &renamed);
 
         for function in functions {
-            if !listed(package, root, &names, &file, &paths, &function) {
+            if !compiled(&packages, root, &names, &file, &paths, &function) {
                 let function = function.path.join("::");
                 found.push(format!("{file}: `{function}` is in no test program"));
             }

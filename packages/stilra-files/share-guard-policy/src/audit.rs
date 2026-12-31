@@ -179,6 +179,8 @@ pub fn event(line: &[u8]) -> Option<Event> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

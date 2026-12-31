@@ -1,4 +1,7 @@
 //! Test-only lexer for direct trace calls. Skip comments, quoted examples and test items.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::collections::BTreeSet;
 
 fn tokens(mut remaining: &str) -> Vec<&str> {

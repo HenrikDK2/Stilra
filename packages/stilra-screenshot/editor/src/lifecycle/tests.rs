@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::path::{Path, PathBuf};
 
 use stilra_desktop_picker::file_picker::PickerOutcome;

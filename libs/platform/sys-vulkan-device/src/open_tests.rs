@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::Device;
 use stilra_sys_vulkan_ffi::llvm_trim::{release, release_radeon};
 use stilra_sys_vulkan_ffi::loader::Library;

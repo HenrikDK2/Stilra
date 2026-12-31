@@ -43,6 +43,7 @@ impl State {
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn desktop_change_is_consumed_before_second_sync() {
     use crate::tests::wayland::{OUTPUT, Panel};
     let mut panel = Panel::new();

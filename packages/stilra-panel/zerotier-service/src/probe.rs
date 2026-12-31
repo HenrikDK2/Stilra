@@ -73,6 +73,8 @@ pub(super) fn probe(targets: &[SocketAddr], timeout: Duration) -> Vec<Reach> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::net::{Ipv4Addr, TcpListener};
 

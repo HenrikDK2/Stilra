@@ -1,4 +1,7 @@
 //! Standard timing constants from CTA-861 and VESA DMT (edid-decode tables).
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::Timing;
 
 mod vic_table;

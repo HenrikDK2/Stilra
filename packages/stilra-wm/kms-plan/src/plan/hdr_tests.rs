@@ -1,4 +1,7 @@
 //! HDR request resolution and automatic enablement from EDID and connector properties.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{
     Options,
     hdr::{ConnectorPlan, Request},

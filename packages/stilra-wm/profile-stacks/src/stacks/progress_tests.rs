@@ -1,5 +1,7 @@
 //! The stage diagnostic as the perf decoder and the stacks analyzer report it.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::json::{self, Value};
 use crate::obj;
 use crate::progress::Progress;

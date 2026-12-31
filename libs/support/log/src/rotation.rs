@@ -174,6 +174,8 @@ fn append_file(path: &Path) -> io::Result<File> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     const LINE: &[u8] = b"0123456789abcde\n";

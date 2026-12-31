@@ -104,6 +104,8 @@ fn mix(from: f32, to: f32, weight: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

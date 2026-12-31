@@ -166,6 +166,8 @@ fn too_many_requests() -> MethodError {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
     use super::*;

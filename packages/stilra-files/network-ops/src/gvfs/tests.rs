@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use super::*;

@@ -24,6 +24,7 @@ impl Queue {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn busy_publisher_keeps_only_the_latest_pending_frame_per_output() {
     let mut queue = Queue::default();
     let (send, recv) = std::sync::mpsc::channel();

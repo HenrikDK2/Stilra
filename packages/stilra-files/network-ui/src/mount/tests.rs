@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use stilra_dbus::{
     Kind,
     testing::{ScriptedPeer, TestBus},

@@ -169,6 +169,8 @@ pub fn encode(names: &[&str], records: &[Record]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

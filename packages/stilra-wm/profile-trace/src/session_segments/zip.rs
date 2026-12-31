@@ -271,6 +271,7 @@ pub fn unpack(archive: &Path) -> io::Result<PathBuf> {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub fn write_stored(path: &Path, files: &[(&str, &[u8])]) {
     let mut out = Vec::new();
     let mut central = Vec::new();

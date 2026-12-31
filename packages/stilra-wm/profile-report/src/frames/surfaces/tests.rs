@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{BTreeMap, Commits, Device, Sample, Surfaces};
 
 fn response(intermediate: u64, source: u64, elapsed: u64) -> Commits {

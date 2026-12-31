@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::pairs::{Pair, Prefix};
 use stilra_samba_admin_api::attempt::Reason as Why;

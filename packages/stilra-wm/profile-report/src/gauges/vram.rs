@@ -133,6 +133,8 @@ pub fn write_with_sim(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     const ROWS: &str = concat!(

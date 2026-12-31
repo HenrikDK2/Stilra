@@ -42,6 +42,7 @@ impl Operations {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn creation_needs_matching_success_folder_and_visible_name() {
     use super::Creation;
     use files_ops::fileops::{Job, Kind};

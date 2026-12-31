@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use std::sync::mpsc;
 use stilra_sys::event::Poll;

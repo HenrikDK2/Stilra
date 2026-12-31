@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::decode::{NO_DURATION, Record, encode};
 use super::*;
 use crate::json::{Style, dumps};

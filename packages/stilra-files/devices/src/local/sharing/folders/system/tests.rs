@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::os::unix::fs::symlink;
 
 use stilra_os_files::file_tree::Stage;

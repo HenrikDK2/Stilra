@@ -1,14 +1,6 @@
 //! Local mounts, removable devices, virtual filesystem detection, and folder sharing.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 use std::{
     collections::{BTreeMap, BTreeSet},

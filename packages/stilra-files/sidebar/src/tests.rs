@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use files_ops::gvfs::{GvfsDeviceType, SmbLabel};
 use std::path::Path;

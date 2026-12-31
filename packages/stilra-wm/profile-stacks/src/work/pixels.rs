@@ -84,6 +84,7 @@ impl Costs {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn guarded_copy_costs_keep_kernel_fallback_and_residency_separate() {
     let mut costs = Costs::default();
     for flags in [4, 7, 7 | 256] {

@@ -36,6 +36,8 @@ pub fn write(out: &mut impl Write, stats: Option<&CpuStats>) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn text(stats: Option<&CpuStats>) -> String {

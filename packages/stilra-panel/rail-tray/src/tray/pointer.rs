@@ -164,6 +164,7 @@ pub fn gesture(
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn menu_gestures_share_the_context_menu_fallback() {
     for (button, menu_only) in [(BUTTON_LEFT, true), (BUTTON_RIGHT, false)] {
         assert_eq!(

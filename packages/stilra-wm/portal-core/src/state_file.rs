@@ -109,6 +109,8 @@ fn unescape(field: &str) -> Option<Cow<'_, str>> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

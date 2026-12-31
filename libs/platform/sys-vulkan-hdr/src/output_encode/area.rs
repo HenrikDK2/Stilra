@@ -78,6 +78,8 @@ pub fn damage_region(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     const SIZE: Extent2D = Extent2D {
         width: 3840,

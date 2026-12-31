@@ -1,5 +1,5 @@
 //! Memory attribution of `stilra-profile`: mappings, owners, allocation sites and diagnostics.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod memory;
 pub mod memory_components;

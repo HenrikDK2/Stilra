@@ -193,6 +193,7 @@ impl CanvasCommitDetach for Canvas {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn detached_short_write_initializes_the_entire_bucket() {
     use crate::prelude::*;
     use crate::vk::{Canvas, Device, QuadPipelines};

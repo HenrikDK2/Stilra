@@ -199,6 +199,7 @@ impl<'a> Sampler<'a> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn retry_membership_and_measure_empty_descriptors() {
     let stage =
         stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".member-").unwrap();

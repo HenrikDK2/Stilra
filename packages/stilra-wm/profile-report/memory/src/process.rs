@@ -207,6 +207,8 @@ pub fn write_windows(out: &mut impl Write, windows: &[(&str, Option<Window>)]) -
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     #[test]
     fn missing_rollup_fields_remain_unknown_beside_observed_zero() {
         let mut out = Vec::new();

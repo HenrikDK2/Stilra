@@ -224,6 +224,7 @@ fn panel(brush: &mut Brush, app: &App, dialog: &Dialog, opacity: f32) {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn layout_retargets_a_stationary_pointer_over_a_new_property() {
     use stilra_ui::{Shapes, Text, Theme, Widgets};
     let mut app = crate::tests::fixture();

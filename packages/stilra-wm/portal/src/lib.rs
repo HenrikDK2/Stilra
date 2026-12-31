@@ -5,7 +5,7 @@
 //! session environment push, app scopes and the `--ensure` activation helper.
 //! PipeWire production and the picker plug in behind `streams` and `picker`.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod bench_api;
 mod dbus;

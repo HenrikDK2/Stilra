@@ -3,6 +3,7 @@
 //! lives here.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use stilra_sys_runtime::syscall::{
@@ -16,12 +17,22 @@ static BYTES: AtomicU64 = AtomicU64::new(0);
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static PEAK: AtomicI64 = AtomicI64::new(0);
 
+thread_local! {
+    // `const` and without a destructor, so reading it inside the allocator never allocates.
+    static THREAD_ALLOCS: Cell<u64> = const { Cell::new(0) };
+}
+
+fn count(allocs: u64) {
+    ALLOCS.fetch_add(allocs, Relaxed);
+    THREAD_ALLOCS.set(THREAD_ALLOCS.get() + allocs);
+}
+
 /// The system allocator that also counts allocations while [`count_allocations`] is on; install
 /// it with `#[global_allocator]`. Off, it costs one relaxed load per call.
 pub struct CountingAlloc;
 
 fn grow(bytes: usize, allocs: u64) {
-    ALLOCS.fetch_add(allocs, Relaxed);
+    count(allocs);
     BYTES.fetch_add(bytes as u64, Relaxed);
     let live = LIVE.fetch_add(bytes as i64, Relaxed) + bytes as i64;
     PEAK.fetch_max(live, Relaxed);
@@ -57,7 +68,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         if COUNTING.load(Relaxed) {
             // One allocation of the new size; live bytes move by the difference.
-            ALLOCS.fetch_add(1, Relaxed);
+            count(1);
             BYTES.fetch_add(new_size as u64, Relaxed);
             let live = LIVE.fetch_add(new_size as i64 - layout.size() as i64, Relaxed)
                 + new_size as i64
@@ -77,6 +88,12 @@ pub fn count_allocations(on: bool) {
 /// Allocations and requested bytes counted so far (they only grow).
 pub fn allocation_totals() -> (u64, u64) {
     (ALLOCS.load(Relaxed), BYTES.load(Relaxed))
+}
+
+/// Allocations counted so far on the calling thread alone. Tests assert on this: the test harness
+/// allocates on its own thread while a test runs.
+pub fn thread_allocations() -> u64 {
+    THREAD_ALLOCS.get()
 }
 
 /// Start a new peak: live bytes count from zero again.

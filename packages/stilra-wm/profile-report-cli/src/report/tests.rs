@@ -1,4 +1,7 @@
 //! Reports of whole captures: what they claim about time the compositor trace leaves out.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::report;
 use crate::evidence::{CLOCK_DOMAIN, SCHEMA_VERSION};
 use crate::json::{Style, Value, dumps};

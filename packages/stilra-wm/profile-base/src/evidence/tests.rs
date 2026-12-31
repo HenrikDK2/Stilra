@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::testing::{directory, document, write};
 use super::*;
 use crate::list;

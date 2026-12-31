@@ -20,6 +20,7 @@ pub(crate) fn test_screen() -> crate::Screen {
 
 #[cfg(test)]
 mod slider_grab_tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::test_screen;
 
     #[test]

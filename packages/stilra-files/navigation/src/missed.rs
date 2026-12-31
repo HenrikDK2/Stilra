@@ -107,6 +107,8 @@ impl Navigation {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::{Direction, Visit};
     use super::*;
     use stilra_os_files::file_tree::Stage;

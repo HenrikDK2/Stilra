@@ -1,5 +1,7 @@
 //! Save flight recorder data.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::host::{self, TICKS};
 use crate::json::{self, Dict, Style, Value};
 use crate::session::Session;

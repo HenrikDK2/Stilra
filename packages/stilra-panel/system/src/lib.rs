@@ -1,6 +1,6 @@
 //! Panel system controls and state: network, Bluetooth and power through the service libraries.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 pub use stilra_time::{Date, LocalTime, MonthSelection, TimeZone};
 mod alerts;
 pub use alerts::NetworkAlert;

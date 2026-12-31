@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Export, Merged};
 use crate::obj;
 use std::collections::HashSet;

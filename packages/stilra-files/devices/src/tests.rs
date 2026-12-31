@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{virtual_fs::is_virtual_fs_in, *};
 use std::os::unix::fs::symlink;
 use stilra_os_files::file_tree::Stage;
@@ -199,4 +201,20 @@ fn either_virtual_matches_both_single_checks() {
             );
         }
     }
+}
+
+#[test]
+fn mounted_smb_share_uses_drive_kind_and_readable_name() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".stilra-smb-").unwrap();
+    let bridge = stage.path().join("gvfs");
+    fs::create_dir_all(bridge.join("smb-share:server=nas,share=family%20photos,user=alice"))
+        .unwrap();
+    let devices = gvfs::mounted_devices(&bridge);
+    let drive = Drive {
+        gvfs: Some(devices[0].device_type),
+        ..Default::default()
+    };
+
+    assert_eq!(devices[0].name, "family photos on nas");
+    assert_eq!(drive.kind(), DeviceKind::Drive);
 }

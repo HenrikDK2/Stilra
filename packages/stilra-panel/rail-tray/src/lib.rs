@@ -1,7 +1,7 @@
 //! Panel rail widgets, layout, adaptive tray, app context menus, tooltips, dock pinning,
 //! and rail click actions.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod app_menu;
 pub mod app_tip;

@@ -1,4 +1,7 @@
 //! Exercise the real system → session bus bridge with a private manager and daemon.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{MEDIA, Services};
 use panel_media::Media;
 use panel_system::System;

@@ -106,6 +106,8 @@ pub fn upload_region_valid(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     const fn area(x: i32, y: i32, width: u32, height: u32) -> Area {

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},

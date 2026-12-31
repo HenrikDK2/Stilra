@@ -179,6 +179,8 @@ impl CanvasMirrorRecord for Canvas {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::vk::{Device, QuadPipelines};
     use std::rc::Rc;

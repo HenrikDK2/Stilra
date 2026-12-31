@@ -1,5 +1,5 @@
 //! Frame and commit diagnosis of `stilra-profile`: span map, window statistics and rules.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod analysis;
 pub mod diag_stats;

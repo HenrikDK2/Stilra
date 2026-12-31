@@ -25,6 +25,8 @@ impl Operations {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::DestinationEdit;
     use super::*;
     use std::path::Path;

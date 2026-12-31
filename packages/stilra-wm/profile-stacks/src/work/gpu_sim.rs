@@ -50,6 +50,7 @@ impl Costs {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn a_frame_adds_every_counter_with_its_busiest_frame() {
     let mut costs = Costs::default();
     for draws in [3, 9] {

@@ -40,6 +40,7 @@ pub fn sync_peek(panel: Option<&WmPanelV1>, wanted: u32, peek_sent: &mut u32) {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn stationary_pointer_follows_scrolling_cards_but_not_keyboard_reveal() {
     use super::{Previews, WindowHandle, WindowInfo};
     use std::os::unix::net::UnixStream;

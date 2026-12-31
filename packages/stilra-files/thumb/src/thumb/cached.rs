@@ -51,6 +51,8 @@ fn load(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::sync::{
         Arc,
@@ -195,6 +197,7 @@ mod tests {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn insert_and_index_failures_reach_flush_and_allow_recovery() {
     use stilra_image_thumbnail::thumbnail::DiskCache;
     let stage =

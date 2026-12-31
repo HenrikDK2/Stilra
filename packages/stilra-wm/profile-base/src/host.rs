@@ -292,6 +292,12 @@ pub fn deadline_ns(after: Duration) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )]
+
     use super::*;
 
     #[test]

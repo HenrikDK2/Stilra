@@ -1,5 +1,5 @@
 //! Process, session and resource sampling of `stilra-profile` from `/proc` and `/sys`.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod drm;
 pub mod gpu_state;

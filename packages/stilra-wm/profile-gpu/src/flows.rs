@@ -132,6 +132,7 @@ pub fn commit_flows(events: &Events) -> Vec<Value> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn flow_requires_matching_surface_generation_and_output() {
     let mut events = Events::default();
     events.push(

@@ -146,6 +146,8 @@ pub fn cleanup(touches: &mut Vec<Touch>) {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::{os::unix::net::UnixStream, sync::Arc};
     use wayland_server::{

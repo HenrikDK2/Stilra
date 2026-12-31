@@ -83,6 +83,8 @@ pub fn write(out: &mut impl Write, peaks: &[Peak]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn reading(sample: u64, surface: u64, bytes: u64) -> Reading {

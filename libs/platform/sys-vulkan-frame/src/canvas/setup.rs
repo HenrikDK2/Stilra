@@ -11,6 +11,8 @@ impl Canvas {
 
 #[cfg(test)]
 mod instrumentation_tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     #[test]
     fn lavapipe_canvas_activates_sim_counters() {
         let Ok(device) = super::super::super::Device::open(0) else {

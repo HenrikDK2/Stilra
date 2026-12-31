@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::prelude::*;
 use crate::vk::{Area, CapturePlanes, Device, test_hooks};
 use crate::vk::{Canvas, QuadPipelines};

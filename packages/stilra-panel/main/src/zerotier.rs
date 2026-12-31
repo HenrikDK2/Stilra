@@ -56,6 +56,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::*;
     use crate::{
         Screen,

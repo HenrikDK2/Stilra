@@ -101,6 +101,8 @@ impl SlotPixels {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     const THUMB_MAX: usize = 4 * 1024 * 1024;

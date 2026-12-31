@@ -26,6 +26,7 @@ impl Navigation {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn shared_watch_survives_either_reader_finishing_first() {
     use stilra_os_files::file_tree::Stage;
     let stage = Stage::with_prefix(&std::env::temp_dir(), ".files-watch-").unwrap();

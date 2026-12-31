@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::list_or_chrome_drop_hit;
 use files_core::{Entries, Kind, Sort};
 use files_dialogs::{grid::Grid, layout::Layout};

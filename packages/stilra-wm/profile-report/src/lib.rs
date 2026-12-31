@@ -1,7 +1,7 @@
 //! Profile bundle writers that need no `State`: the frame timeline, process memory snapshot,
 //! the off-loop file writer, the `opt!` switch counter table, allocator trim and the profiler thread retention rule.
 
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod frames;
 pub mod gauges;

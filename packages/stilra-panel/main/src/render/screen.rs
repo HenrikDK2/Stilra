@@ -1,6 +1,7 @@
 pub use panel_render::screen::Screen;
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub(crate) fn dock() -> Screen {
     let mut screen = Screen::default();
     let plan = crate::rail::widgets::Plan {

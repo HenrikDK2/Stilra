@@ -306,6 +306,8 @@ mod tests;
 
 #[cfg(test)]
 mod security_tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

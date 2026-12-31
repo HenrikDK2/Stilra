@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Alerts, Connectivity::*, Link, LinkEvent, NetworkAlert::*, RETRY_NS, SETTLE_NS};
 use stilra_dbus::{
     Kind, Message, Value,

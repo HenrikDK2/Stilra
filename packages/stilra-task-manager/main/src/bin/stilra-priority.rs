@@ -1,6 +1,6 @@
 //! pkexec entry point. No passwords, paths, or shell commands.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 use std::{
     env,
     io::{self, Write},
@@ -71,6 +71,8 @@ fn request(mut args: impl Iterator<Item = std::ffi::OsString>) -> Option<(Action
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     #[test]
     fn stale_identity_or_different_owner_cannot_be_reniced_by_the_helper() {

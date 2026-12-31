@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::{App, Size, paint};
 use stilra_app::ui::{Scale, Shapes, Text, Theme, Widgets};

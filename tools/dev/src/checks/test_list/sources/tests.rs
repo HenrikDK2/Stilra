@@ -161,3 +161,37 @@ fn only_registered_wm_library_tests_use_the_unit_executable() {
     assert!(!has("p/src/state.rs", false));
     assert!(!has("p/src/other.rs", true));
 }
+
+#[test]
+fn another_package_compiles_only_what_it_takes_in_with_path() {
+    let package = |name: &str| cargo::Package {
+        name: name.into(),
+        edition: "2024".into(),
+        manifest: format!("/r/{name}/Cargo.toml").into(),
+        dependencies: Vec::new(),
+        targets: vec![cargo::Target {
+            name: name.into(),
+            kinds: owned(&["lib"]),
+            doctest: false,
+            source: format!("/r/{name}/src/lib.rs").into(),
+        }],
+    };
+    let packages = [package("home"), package("user")];
+    let names = BTreeMap::from([(
+        ("user", "lib", "user"),
+        BTreeSet::from(["shaders::scene::tests::layout"]),
+    )]);
+    let renamed = [Renamed::new(
+        "user/src/lib.rs",
+        ("../../home/shaders/mod.rs".into(), "shaders".into()),
+    )];
+    let has = |file: &str, path: &[&str]| {
+        let paths = module_paths(modules(file), &renamed);
+        let function = function(path, false);
+
+        compiled(&packages, Path::new("/r"), &names, file, &paths, &function)
+    };
+    assert!(has("home/shaders/scene/tests.rs", &["layout"]));
+    assert!(!has("home/shaders/scene/tests.rs", &["orphan"]));
+    assert!(!has("home/loose/scene/tests.rs", &["layout"]));
+}

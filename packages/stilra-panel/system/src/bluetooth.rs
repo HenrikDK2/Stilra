@@ -46,6 +46,7 @@ impl System {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn disconnected_commands_fail_but_a_late_pairing_answer_is_harmless() {
     let mut system = System::with_bus(None, std::path::Path::new("/nonexistent")).unwrap();
     for result in [
@@ -59,6 +60,7 @@ fn disconnected_commands_fail_but_a_late_pairing_answer_is_harmless() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn attached_commands_reach_the_service_until_the_bus_is_removed() {
     let bus = stilra_dbus::testing::TestBus::start()
         .expect("service test requires a private D-Bus daemon");
@@ -76,6 +78,11 @@ fn attached_commands_reach_the_service_until_the_bus_is_removed() {
 
 /// Closing the popup right after starting a scan must still end the scan.
 #[test]
+#[expect(
+    clippy::unwrap_used,
+    clippy::let_underscore_must_use,
+    reason = "tests assert via unwrap and clean up fixtures"
+)]
 fn a_stop_during_the_start_of_discovery_follows_its_reply() {
     use stilra_dbus::{Kind, Value, testing};
 

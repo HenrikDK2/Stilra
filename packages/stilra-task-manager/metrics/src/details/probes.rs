@@ -81,6 +81,7 @@ impl Sampler {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn pending_probe_does_not_block_rates_or_invent_telemetry() {
     use std::sync::mpsc;
     let (release, wait) = mpsc::channel();

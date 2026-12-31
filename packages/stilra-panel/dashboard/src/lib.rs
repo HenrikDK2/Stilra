@@ -1,6 +1,6 @@
 //! Dashboard drawer state, layout, detail models, controls, and typed panel errors.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod control;
 pub mod details;

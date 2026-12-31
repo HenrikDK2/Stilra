@@ -233,6 +233,7 @@ fn matches_pci_domains_and_handles_missing_fields_without_losing_other_cards() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn command_is_reaped_without_another_poll() {
     let mut command = Command::new("sh");
     command.args(["-c", "printf ready"]);
@@ -241,6 +242,7 @@ fn command_is_reaped_without_another_poll() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn closing_the_window_cancels_the_helper_and_blocks_late_requests() {
     let query = Query::default();
     let guard = query.shutdown_guard();

@@ -266,6 +266,8 @@ impl CommitCopies {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::rc::Rc;
 

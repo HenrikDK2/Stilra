@@ -112,6 +112,7 @@ fn matches(png: &[u8], uri: &str, mtime: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 
     use super::*;
 

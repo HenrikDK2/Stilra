@@ -166,6 +166,8 @@ impl Saver {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::{fs, path::Path};
     use stilra_os::file_tree::Stage;

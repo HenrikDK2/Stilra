@@ -106,6 +106,8 @@ impl Drop for TemporaryDirectory {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::TemporaryDirectory;
     use std::os::unix::fs::PermissionsExt;
 

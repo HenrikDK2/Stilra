@@ -2,6 +2,12 @@
 //! map, token constants, gate bits, documented thresholds, commit summaries and the
 //! defect corpus. Each test collects every failure of its group and lists them as `FAIL` lines.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::let_underscore_must_use,
+    reason = "tests assert via unwrap and clean up fixtures"
+)]
+
 mod case_table;
 mod cases;
 mod corpus;

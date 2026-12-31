@@ -132,6 +132,8 @@ pub fn place(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::super::upload_region::region_copy;
     use super::*;
 

@@ -24,6 +24,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use stilra_dbus::{Kind, Message, Service};
     const TRACKER: &str = "org.gtk.vfs.MountTracker";

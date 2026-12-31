@@ -75,6 +75,7 @@ fn file_name(app_id: &str) -> String {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn launch_leaves_unrelated_rotation_for_idle() {
     let root = std::env::temp_dir().join(format!("log-launch-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();

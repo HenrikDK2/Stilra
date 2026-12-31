@@ -1,4 +1,6 @@
 //! Cross-module behavior using a private client and compositor socket.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub(crate) mod wayland;
 
 #[test]

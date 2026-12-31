@@ -33,6 +33,7 @@ pub fn finish_picker<E: std::fmt::Display>(
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn accepted_paths_survive_width_failure() {
     let mut output = Vec::new();
     let mut attempted = false;
@@ -46,6 +47,7 @@ fn accepted_paths_survive_width_failure() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn picker_poll_wakes_and_drains_stop_alongside_window_events() {
     use std::{
         io::{ErrorKind, Read, Write},

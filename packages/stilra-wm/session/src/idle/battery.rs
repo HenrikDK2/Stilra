@@ -56,6 +56,7 @@ fn on_battery_in(supplies: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::*;
 
     #[test]

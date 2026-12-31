@@ -52,6 +52,7 @@ fn record_in(path: &str, device: Device, address: IpAddr) -> Option<bool> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn corrupt_sightings_are_never_overwritten() {
     let stage =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".sighting-").unwrap();

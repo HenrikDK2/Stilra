@@ -1,6 +1,6 @@
 //! Native ZeroTier popover UI, navigation, rename editor, painting, and service client state.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod input;
 mod paint;

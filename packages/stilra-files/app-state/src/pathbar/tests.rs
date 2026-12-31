@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{EditTarget, PathBar, active_edit};
 use files_dialogs::Operations;
 use files_picker::Picker;

@@ -80,6 +80,12 @@ fn set_dock(path: &Path, ids: &[String]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )]
+
     use super::{set_dock, valid_dock_key};
     use std::fs;
 

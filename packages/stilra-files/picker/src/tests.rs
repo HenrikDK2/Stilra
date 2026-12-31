@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Focus, Mode, Picker, PickerRequest, PointerTarget, Rect, save::Save};
 
 mod text;

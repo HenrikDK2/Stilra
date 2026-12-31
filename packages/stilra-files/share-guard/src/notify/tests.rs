@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use std::net::{IpAddr, Ipv4Addr};
 use stilra_dbus::{own_name, testing::TestBus};

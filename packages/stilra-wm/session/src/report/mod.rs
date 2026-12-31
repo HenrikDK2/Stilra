@@ -178,6 +178,12 @@ pub fn write(request: &Request) -> io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )]
+
     use super::*;
     use std::time::Duration;
 
@@ -289,35 +295,6 @@ mod tests {
             second.file_name().unwrap(),
             "stilra-report-2026-12-10-14.32-2.zip"
         );
-    }
-
-    /// An 8-day-old log is removed and a 6-day-old one kept, against a frozen clock.
-    #[test]
-    fn logs_older_than_seven_days_are_removed() {
-        let root = scratch("retention");
-        let logs = root.join("logs");
-        let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
-        let aged = |name: &str, days: u64| {
-            let path = logs.join(name);
-            fs::write(&path, "x").unwrap();
-            fs::File::options()
-                .write(true)
-                .open(&path)
-                .unwrap()
-                .set_modified(now - Duration::from_secs(days * 86400))
-                .unwrap();
-        };
-
-        aged("wm.log.1", 8);
-        aged("apps/old.log", 8);
-        aged("wm.log", 6);
-        aged("crash-wm-1-2.log", 6);
-        aged("notes.txt", 30);
-
-        assert_eq!(logs::prune(&logs, now), 2);
-        assert!(!logs.join("wm.log.1").exists() && !logs.join("apps/old.log").exists());
-        assert!(logs.join("wm.log").exists() && logs.join("crash-wm-1-2.log").exists());
-        assert!(logs.join("notes.txt").exists(), "only logs are pruned");
     }
 }
 

@@ -31,6 +31,7 @@ pub(super) fn existing_file(path: &Path) -> io::Result<bool> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn save_distinguishes_new_files_from_invalid_destinations() {
     use std::{fs, os::unix::fs::symlink};
     let dir =

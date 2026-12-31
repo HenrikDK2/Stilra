@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::io::Result;
 use std::os::fd::AsFd;
 use std::rc::Rc;

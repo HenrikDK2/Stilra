@@ -1,5 +1,5 @@
 //! Merged trace, recorded segments, sidecars and gauges of `stilra-profile`.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod extras;
 pub mod gauges;

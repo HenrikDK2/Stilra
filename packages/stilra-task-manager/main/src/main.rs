@@ -1,6 +1,6 @@
 //! Task manager binary: resource views and process control.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 fn main() {
     // PERF: cap glibc malloc arenas before worker threads allocate.

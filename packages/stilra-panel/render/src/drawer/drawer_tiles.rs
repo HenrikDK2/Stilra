@@ -149,6 +149,7 @@ impl crate::Screen {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn header_focus_survives_tile_and_media_changes() {
     let mut screen = crate::Screen::default();
     screen.dirty.push(false);

@@ -91,6 +91,8 @@ impl Navigation {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     fn visit() -> Visit {
         Visit {

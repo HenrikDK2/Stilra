@@ -1,14 +1,6 @@
 //! Properties dialog UI, tabs, permission editor, checksums, and recursive watch.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 mod actions;
 mod copy;

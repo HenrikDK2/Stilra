@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Companion, STABLE_UPTIME};
 use std::{
     process::{Child, Command, Stdio},

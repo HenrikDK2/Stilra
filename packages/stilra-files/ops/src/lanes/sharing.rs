@@ -62,6 +62,7 @@ impl Lanes {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn sharing_allows_one_prompt_until_the_matching_reply_is_processed() {
     use std::{os::fd::AsFd, sync::Arc, time::Duration};
     use stilra_sys::inotify::DirectoryWatch;

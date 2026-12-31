@@ -52,6 +52,8 @@ pub fn place_new(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use files_core::Kind;
 

@@ -1,4 +1,6 @@
 //! Private attachment failure must leave only a retry, never a degraded child.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 use super::*;
 use std::{
     io::Write,

@@ -3,23 +3,22 @@
 mod support;
 
 use stilra_microbench::CountingAlloc;
-use stilra_sys::bench_host::{allocation_totals, count_allocations};
+use stilra_sys::bench_host::{count_allocations, thread_allocations};
 use support::{ColorTables, Pacing, Planning, Request, Targets};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
 fn count_allocs(mut work: impl FnMut()) -> u64 {
-    let (before, _) = allocation_totals();
+    let before = thread_allocations();
     count_allocations(true);
     work();
     count_allocations(false);
-    let (after, _) = allocation_totals();
 
-    after - before
+    thread_allocations() - before
 }
 
-/// One test: the counter is process wide, so parallel tests would count each other.
+/// One test: counting is switched on and off for the whole process.
 #[test]
 fn frame_paths_allocate_nothing_and_color_blobs_are_sized_once() {
     let mut planning = Planning::new();

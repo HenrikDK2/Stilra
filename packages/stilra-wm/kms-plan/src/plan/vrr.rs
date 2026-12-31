@@ -115,6 +115,7 @@ impl Plan {
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn monitor_description_precedes_connector_vrr_and_cli_mode_still_wins() {
     use wm_settings::config::{Config, NamedOutput};
 

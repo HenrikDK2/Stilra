@@ -2,7 +2,7 @@
 //! sample windows. Needs no `State`; the dump worker queueing lives in `wm-profile-report`.
 
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod clients;
 mod kernel;

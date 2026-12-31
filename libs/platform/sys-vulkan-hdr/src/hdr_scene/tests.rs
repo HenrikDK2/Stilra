@@ -1,5 +1,8 @@
 //! Pure-CPU unit tests for unified HDR scene parameter validation, dither flag
 //! selection, opacity sanitization, and active SDR capture transform checks.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::HdrSceneParams;
 use crate::shaders::{Color, HDR_FLAG_DITHER, HDR_FLAG_PASSTHROUGH};
 use crate::vk::canvas::Area;

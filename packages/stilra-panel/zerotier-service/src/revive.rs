@@ -90,6 +90,8 @@ impl<T> Revive<T> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn broken() -> io::Result<u8> {

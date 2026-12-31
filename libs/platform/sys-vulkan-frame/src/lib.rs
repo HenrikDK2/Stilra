@@ -5,7 +5,7 @@
     unsafe_code,
     reason = "This crate owns the safe wrappers for the Vulkan API."
 )]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 use stilra_sys_vulkan_api::vk::{Area, Category, HdrSceneParams};
 use stilra_sys_vulkan_device::{Device, Format, alloc_tag, host_import};

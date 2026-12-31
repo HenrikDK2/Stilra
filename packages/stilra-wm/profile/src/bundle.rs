@@ -88,6 +88,8 @@ fn signal_name(signal: i32) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     #[test]
     fn exception_text() {
         let missing = super::run(&["/nonexistent/stilra".into(), "report".into()]).unwrap_err();

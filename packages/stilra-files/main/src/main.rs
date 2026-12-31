@@ -1,13 +1,5 @@
 //! Files binaries: the file manager, native selection and the stilra-files-portal FileChooser.
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 mod app;
 

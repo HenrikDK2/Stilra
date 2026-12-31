@@ -1,6 +1,6 @@
 //! Screenshot editor toolbar layout, hit-testing, controls, and painting.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 use screenshot_annotations::{Point, Tool};
 use stilra_ui::{

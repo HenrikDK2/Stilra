@@ -66,6 +66,8 @@ pub(super) fn write(out: &mut impl Write, vmas: &[Vma]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::smaps::parse;
     use super::*;
 

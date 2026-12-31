@@ -1,14 +1,6 @@
 //! High-level file operations engine, job queue, undo/redo, trash, extraction, clipboard, and terminal launch.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 mod batch_move;
 pub mod clipboard;
