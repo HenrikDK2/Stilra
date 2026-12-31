@@ -40,6 +40,7 @@ members = [
     "packages/stilra-wm/core/api",
     "packages/stilra-wm/kms/api",
     "packages/stilra-wm/profile-report/api",
+    "packages/stilra-wm/profile-memory",
     "packages/stilra-wm/session/api",
     "tools/bench",
     "tools/common",
@@ -215,6 +216,7 @@ wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-input = { path = "packages/stilra-wm/input" }
 wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
+wm-profile-memory = { path = "packages/stilra-wm/profile-memory" }
 wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }

@@ -3,11 +3,6 @@
 //! 4 ms apiece for the Vulkan wm); the rollup is summed from smaps instead of read, and the reads
 //! run as the dump worker's first job ahead of the copy, so the loop thread takes only the gauges.
 use super::{BeforeCopy, ProcessMaps};
-use crate::offload::Writer;
-use std::sync::{Arc, OnceLock};
-
-/// Kernel observations, set by the dump worker's first job.
-pub type Kernel = Arc<OnceLock<(BeforeCopy, ProcessMaps)>>;
 
 /// Run `gauges`, then return the kernel observations.
 pub fn observe<T>(gauges: impl FnOnce() -> T) -> (T, BeforeCopy, ProcessMaps) {
@@ -17,19 +12,6 @@ pub fn observe<T>(gauges: impl FnOnce() -> T) -> (T, BeforeCopy, ProcessMaps) {
     let (text, window) = maps.text();
     before.rollup_from_smaps(text, window);
     (gauges, before, maps)
-}
-
-/// Run `gauges` here and queue the kernel reads first on `writer`.
-pub fn observe_queued<T>(writer: &Writer, gauges: impl FnOnce() -> T) -> (T, Kernel) {
-    let kernel = Kernel::default();
-    let gauges = gauges();
-    let set = Arc::clone(&kernel);
-    writer.job(move || {
-        let ((), before, maps) = observe(|| ());
-        let _ = set.set((before, maps));
-        Ok(())
-    });
-    (gauges, kernel)
 }
 
 #[cfg(test)]

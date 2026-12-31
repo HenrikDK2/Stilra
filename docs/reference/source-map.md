@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-report, wm-input, wm-xwayland; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -19,7 +19,8 @@ packages/<component>/<crate>/
     session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
-    profile-report/  profile bundle writers: frames.jsonl timeline, memory snapshot, off-loop writer, trim; no State
+    profile-memory/  smaps, allocator and surface-peak memory snapshot writers; no State
+    profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost
     bench/           bin: stress clients: key/pointer injection, surfaces, portal casts
     profile/         bin: desktop capture/analysis/offline reports; sandbox, rolling dumps, token names

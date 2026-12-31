@@ -41,8 +41,14 @@ pub(super) fn parse(text: &str) -> Vec<Vma> {
     for line in text.lines() {
         let mut words = line.split_ascii_whitespace();
         let first = words.next().unwrap_or("");
+        // Counter lines (most of each mapping's lines) start upper case; skip the '-' scan there.
+        let range = if first.starts_with(|c: char| c.is_ascii_uppercase()) {
+            None
+        } else {
+            first.split_once('-')
+        };
 
-        if let Some((start, end)) = first.split_once('-')
+        if let Some((start, end)) = range
             && let (Ok(start), Ok(end)) =
                 (u64::from_str_radix(start, 16), u64::from_str_radix(end, 16))
         {
@@ -53,7 +59,12 @@ pub(super) fn parse(text: &str) -> Vec<Vma> {
                 .unwrap_or(0);
             let _device = words.next();
             let inode = words.next().and_then(|word| word.parse().ok()).unwrap_or(0);
-            let path = words.collect::<Vec<_>>().join(" ");
+            // Joined in place: a `Vec` of words would be a second allocation per mapping.
+            let mut path = words.next().map(str::to_owned).unwrap_or_default();
+            for word in words {
+                path.push(' ');
+                path.push_str(word);
+            }
             let mut vma = Vma {
                 start,
                 end,

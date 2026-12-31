@@ -3107,6 +3107,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-profile-memory"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-microbench",
+ "stilra-score",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-trace",
+ "wm-profile-probe",
+]
+
+[[package]]
 name = "wm-profile-probe"
 version = "0.1.0"
 dependencies = [
@@ -3120,13 +3133,12 @@ dependencies = [
 name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
- "stilra-microbench",
+ "stilra-log",
  "stilra-os-api",
  "stilra-score",
  "stilra-sys",
- "stilra-sys-profiling",
  "stilra-trace",
- "wm-profile-probe",
+ "wm-profile-memory",
  "wm-profile-report-api",
 ]
 

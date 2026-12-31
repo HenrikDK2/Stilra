@@ -129,10 +129,10 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 → **1,394** | `alerts/` 0.4k, `lib.rs` 0.3k, `brightness/` 0.2k, `events`/`vpn`/`bluetooth` | Extracted `panel-zerotier-model` (**1,859**) and `panel-zerotier-service` (**3,909**), leaving `panel-system` (**1,394**); removed from `crate-size-caps` | 3 | `[x]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
-| 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
+| 14 | `packages/stilra-wm/profile-report` | 5,205 → **4,036** | `frames/` 2.9k, `gauges/` 0.5k | Extracted `wm-profile-memory` (**1,213**), leaving `wm-profile-report` (**4,036**); removed from `crate-size-caps` | 5 | `[x]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **5,000** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed to the `5,000` ceiling; removed from `crate-size-caps`; audited and hardened in Wave 5 | 1A/5 | `[x]` |
 
-**Progress:** **11 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`, `wm-portal-picker`, `wm-kms`); **4 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `stilra-wm/profile`, `stilra-wm/main`).
+**Progress:** **12 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`, `wm-portal-picker`, `wm-kms`, `wm-profile-report`); **3 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `stilra-wm/profile`, `stilra-wm/main`).
 
 ### Wave 5 benches: portal and session
 
@@ -235,7 +235,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
   - `packages/stilra-wm/session` (`5,024 -> 5,000` — `[x]` `<= 5,000`, audited and hardened in Wave 5; no line headroom left)
-  - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
+  - `packages/stilra-wm/profile-report` (`5,205 -> 4,036` + `wm-profile-memory` `1,213` — `[x]`; `kernel_json` allocations `6,226 -> 128` (dev-profile bench). Release figures from independent review vs `23f3176`: before the `smaps` header-test fix `kernel_json` +10%, `snapshot_json` +9.5%; after it `kernel_json` -3%, `snapshot_json` `8.85 -> 8.60 ms`, `observe` `15.82 -> 12.81 ms`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> 4,346` + `wm-portal-picker-ui` `4,565` — `[x]` split, audited, `CountingAlloc`; `tty-check` pending)
   - `packages/stilra-wm/kms` (`10,707 -> 1,304`; `kms-plan` 4,662, `kms-scanout` 1,911, `kms-heads` 1,599, `kms-timing` 1,496 — `[x]` audited and split. **KMS and pacing behaviour not verified on real hardware:** no `tty-check`, journeys or VM tests ran; owner `tty-check` + staging CI required. Benches: independent review measured `planes/frame_12` in release at ~155 ns before the last split commit and ~176 ns after it; the two `#[inline]` hints that commit added on this path are removed, **not re-measured** (optimized builds were refused in the worker harness).)
   - `packages/stilra-wm/portal` (`11,826 -> 4,623` — `[x]` split into `wm-portal-core`, `wm-portal-capture`, `wm-portal-shortcuts`; *(staging CI journeys and owner `tty-check` pending)*)

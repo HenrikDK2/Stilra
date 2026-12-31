@@ -1,10 +1,12 @@
 //! Kernel truth for `memory.snapshot.json`: `/proc/self/smaps` by mapping class, allocator
 //! totals, sampled heap call sites and the module map that symbolises their addresses.
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     io::{self, Write},
 };
 
+use stilra_log::StallGuard;
 use stilra_sys_profiling::heap_profile;
 use stilra_trace::profile::json_string;
 
@@ -15,22 +17,27 @@ use super::smaps::{Vma, parse};
 /// reservation follows as a `---p` mapping.
 const ARENA_ALIGN: u64 = 64 << 20;
 
+/// One page-table walk takes about 4 ms in the Vulkan wm; far past that is worth a warning.
+const SMAPS_STALL_MS: u64 = 50;
+
 fn class(
     vmas: &[Vma],
     index: usize,
     named: &[(usize, usize, &str)],
     owners: &HashMap<u64, u32>,
     comms: &mut HashMap<u32, String>,
-) -> String {
+) -> Cow<'static, str> {
     let vma = &vmas[index];
     let path = vma.path.as_str();
     let previous = index.checked_sub(1).map(|before| &vmas[before]);
     let next = vmas.get(index + 1);
 
     match path {
-        "[heap]" => return "heap:brk".into(),
-        "[stack]" => return "stack:main".into(),
-        "[vdso]" | "[vvar]" | "[vvar_vclock]" | "[vsyscall]" => return format!("kernel:{path}"),
+        "[heap]" => return Cow::Borrowed("heap:brk"),
+        "[stack]" => return Cow::Borrowed("stack:main"),
+        "[vdso]" | "[vvar]" | "[vvar_vclock]" | "[vsyscall]" => {
+            return format!("kernel:{path}").into();
+        }
         _ => {}
     }
 
@@ -38,39 +45,39 @@ fn class(
         let name = name.trim_end_matches(']');
 
         return match name.strip_prefix("stilra:") {
-            Some(owner) => format!("named:{owner}"),
-            None if name.starts_with("glibc: malloc") => "heap:glibc-arena".into(),
-            None => format!("named-other:{name}"),
+            Some(owner) => format!("named:{owner}").into(),
+            None if name.starts_with("glibc: malloc") => Cow::Borrowed("heap:glibc-arena"),
+            None => format!("named-other:{name}").into(),
         };
     }
 
     if vma.inode != 0
         && let Some(pid) = owners.get(&vma.inode)
     {
-        let comm = comms.entry(*pid).or_insert_with(|| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default()
-        });
+        let comm = comms
+            .entry(*pid)
+            .or_insert_with(|| super::read_proc(&format!("/proc/{pid}/comm")));
 
-        return format!("shm:client pid {pid} {}", comm.trim());
+        return format!("shm:client pid {pid} {}", comm.trim()).into();
     }
 
     if let Some(name) = path.strip_prefix("/memfd:") {
         let name = name.trim_end_matches(" (deleted)");
 
-        return format!("memfd:{name}");
+        return format!("memfd:{name}").into();
     }
 
     if path.starts_with("/dev/dri/") || path.starts_with("/dev/kfd") || path.contains("dmabuf") {
-        return format!("gpu:{path}");
+        return format!("gpu:{path}").into();
     }
 
     if path.starts_with("/dev/shm/") || path.starts_with("/SYSV") || path.starts_with("[anon_shmem")
     {
-        return format!("shm:{path}");
+        return format!("shm:{path}").into();
     }
 
     if path.starts_with("anon_inode:") || path.starts_with("/anon_inode:") {
-        return format!("gpu:{path}");
+        return format!("gpu:{path}").into();
     }
 
     if !vma.anonymous() && !path.starts_with('[') {
@@ -82,11 +89,11 @@ fn class(
             _ => "rodata",
         };
 
-        return format!("file:{file} {kind}");
+        return format!("file:{file} {kind}").into();
     }
 
     if !vma.anonymous() {
-        return format!("kernel:{path}");
+        return format!("kernel:{path}").into();
     }
 
     // Regions this process named itself; the kernel label may be unsupported.
@@ -94,17 +101,17 @@ fn class(
         .iter()
         .find(|(start, len, _)| *start < vma.end as usize && (vma.start as usize) < start + len)
     {
-        return format!("named:{}", label.strip_prefix("stilra:").unwrap_or(label));
+        return format!("named:{}", label.strip_prefix("stilra:").unwrap_or(label)).into();
     }
 
     if !vma.private_rw() {
-        return "anon:reserved".into();
+        return Cow::Borrowed("anon:reserved");
     }
 
     let followed_by_reserve = next.is_some_and(|next| next.guard() && next.start == vma.end);
 
     if vma.start.is_multiple_of(ARENA_ALIGN) && (followed_by_reserve || vma.size() == ARENA_ALIGN) {
-        return "heap:glibc-arena".into();
+        return Cow::Borrowed("heap:glibc-arena");
     }
 
     // Thread stacks: a small `---p` guard directly below a 64 KiB-multiple read-write span.
@@ -113,10 +120,10 @@ fn class(
         && (vma.size() + previous.map_or(0, Vma::size)).is_multiple_of(65536)
         && vma.size() >= 128 << 10
     {
-        return "stack:thread".into();
+        return Cow::Borrowed("stack:thread");
     }
 
-    "anon:plain".into()
+    Cow::Borrowed("anon:plain")
 }
 
 #[derive(Default)]
@@ -144,7 +151,8 @@ pub struct ProcessMaps {
 impl ProcessMaps {
     pub fn read() -> Self {
         let start = stilra_sys::time::monotonic_ns();
-        let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
+        let _stall = StallGuard::start("profile", "smaps-read", SMAPS_STALL_MS);
+        let smaps = super::read_proc("/proc/self/smaps");
         let named = stilra_sys::vma::regions();
         let owners = stilra_sys::vma::pool_owners();
         Self {
@@ -177,7 +185,7 @@ fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
     }
 
     let mut comms: HashMap<u32, String> = HashMap::new();
-    let mut classes: BTreeMap<String, Totals> = BTreeMap::new();
+    let mut classes: BTreeMap<Cow<'static, str>, Totals> = BTreeMap::new();
     let mut plain: Vec<&Vma> = Vec::new();
 
     for (index, vma) in vmas.iter().enumerate() {

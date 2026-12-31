@@ -1,10 +1,10 @@
 //! Loop-side wall time of a profile dump's kernel reads beside a gauge walk, in a process with
-//! a compositor-like mapping count. Run with `just bench wm-profile-report dump --head-only`.
+//! a compositor-like mapping count. Run with `just bench wm-profile-memory dump --head-only`.
 
 use std::hint::black_box;
 
 use stilra_microbench::Bench;
-use wm_profile_report::memory::observe;
+use wm_profile_memory::observe;
 
 /// Pages named in alternation, so every other page is its own mapping (about 2x VMAs).
 const NAMED_PAGES: usize = 1500;

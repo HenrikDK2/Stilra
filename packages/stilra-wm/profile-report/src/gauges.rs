@@ -2,7 +2,7 @@
 //! counts, shm-route failures, the CPU sampler and peak memory per client type. Live sources
 //! only count; the formatting and the fixture tests live here.
 
-pub mod clients;
+pub use wm_profile_memory::clients;
 pub mod cpu_sampler;
 pub mod scanout;
 pub mod shm_routes;
