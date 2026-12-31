@@ -1,9 +1,13 @@
 //! Host controls of the microbenchmark harness: an opt-in counting allocator, process context
-//! switches and CPU affinity. The only unsafe code `stilra-microbench` needs lives here.
+//! switches, CPU affinity and fixture mappings. The only unsafe code `stilra-microbench` needs
+//! lives here.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
+use stilra_sys_runtime::syscall::{
+    MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, mmap, munmap,
+};
 
 static COUNTING: AtomicBool = AtomicBool::new(false);
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
@@ -204,6 +208,62 @@ pub fn pin_to_cpus(cpus: &[usize]) -> io::Result<()> {
 
     // SAFETY: the mask is `MASK_WORDS * 8` readable bytes; PID zero is the calling thread.
     crate::syscall::check(unsafe { sched_setaffinity(0, MASK_WORDS * 8, mask.as_ptr()) }).map(drop)
+}
+
+/// `MAP_FIXED` from `<asm-generic/mman-common.h>`.
+const MAP_FIXED: i32 = 0x10;
+const PAGE: usize = 4096;
+
+/// A reservation whose pages alternate protections, so no two neighbors merge and each page
+/// is its own mapping whatever the C library does with its memory. Unmapped on drop.
+///
+/// ```
+/// let pages = stilra_sys::bench_host::SplitPages::new(4).unwrap();
+/// drop(pages);
+/// ```
+pub struct SplitPages {
+    base: *mut std::ffi::c_void,
+    bytes: usize,
+}
+
+impl SplitPages {
+    /// Reserve `count` pages that cost the process `count` anonymous mappings.
+    pub fn new(count: usize) -> io::Result<Self> {
+        let bytes = count * PAGE;
+        let base = map_pages(std::ptr::null_mut(), bytes, 0, 0)?;
+        let pages = Self { base, bytes };
+
+        for page in (1..count).step_by(2) {
+            let address = base.wrapping_byte_add(page * PAGE);
+            map_pages(address, PAGE, PROT_READ, MAP_FIXED)?;
+        }
+
+        Ok(pages)
+    }
+}
+
+impl Drop for SplitPages {
+    fn drop(&mut self) {
+        // SAFETY: the whole reservation `new` made; nothing borrows its pages.
+        unsafe { munmap(self.base, self.bytes) };
+    }
+}
+
+fn map_pages(
+    address: *mut std::ffi::c_void,
+    bytes: usize,
+    protection: i32,
+    flags: i32,
+) -> io::Result<*mut std::ffi::c_void> {
+    let flags = MAP_PRIVATE | MAP_ANONYMOUS | flags;
+    // SAFETY: a fresh mapping, or a fixed one inside the caller's own reservation.
+    let mapped = unsafe { mmap(address, bytes, protection, flags, -1, 0) };
+
+    if mapped.addr() == MAP_FAILED {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(mapped)
+    }
 }
 
 #[cfg(test)]
