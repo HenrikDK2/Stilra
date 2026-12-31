@@ -28,8 +28,17 @@ impl Analyzer {
         self.buckets.get(name).map_or(&[], Vec::as_slice)
     }
 
+    #[inline]
     pub fn push(&mut self, name: &str, event: Event) {
-        self.buckets.entry(name.to_owned()).or_default().push(event);
+        push_bucket(&mut self.buckets, name, event);
+    }
+}
+
+/// Append to the bucket of `name`; the name is copied only when the bucket is new.
+fn push_bucket(buckets: &mut HashMap<String, Vec<Event>>, name: &str, event: Event) {
+    match buckets.get_mut(name) {
+        Some(list) => list.push(event),
+        None => buckets.entry(name.to_owned()).or_default().push(event),
     }
 }
 
@@ -39,8 +48,9 @@ impl Events {
         self.buckets.get(name).map_or(&[], Vec::as_slice)
     }
 
+    #[inline]
     pub fn push(&mut self, name: &str, event: Event) {
-        self.buckets.entry(name.to_owned()).or_default().push(event);
+        push_bucket(&mut self.buckets, name, event);
     }
 }
 
