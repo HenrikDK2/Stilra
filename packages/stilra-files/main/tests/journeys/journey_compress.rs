@@ -179,8 +179,10 @@ const COMPRESS_ENCRYPTED: Meta = Meta {
     risk: "Compress publishes a plain ZIP when passwords differ or sends the password to a configured wrapper",
     doc: "docs/usage/files.md#archives",
     paths: &[
-        "packages/stilra-files/main/src/app/ops_ui/compress",
-        "packages/stilra-files/ops/src/compress",
+        "packages/stilra-files/dialogs/src/compress",
+        "packages/stilra-files/app-ops/src/ops_ui/compress.rs",
+        "packages/stilra-files/app-ops/src/ops_ui/compress",
+        "packages/stilra-files/archiver/src/compress",
         "libs/platform/sys-proc/src/process_output.rs",
     ],
     replaces: "new coverage for encrypted ZIP creation",

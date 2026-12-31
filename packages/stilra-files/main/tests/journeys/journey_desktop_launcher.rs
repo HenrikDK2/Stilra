@@ -10,9 +10,11 @@ const LAUNCHER_ENTRIES: Meta = Meta {
            with an execute bit runs it without asking",
     doc: "docs/usage/files.md#opening-files",
     paths: &[
-        "packages/stilra-files/ops/src/launcher.rs",
-        "packages/stilra-files/main/src/app/grid",
-        "packages/stilra-files/main/src/app/ops_ui/dialog/confirm.rs",
+        "packages/stilra-files/thumb/src/launcher.rs",
+        "packages/stilra-files/app-nav/src/grid",
+        "packages/stilra-files/view/src/grid",
+        "packages/stilra-files/app-ops/src/ops_ui/dialog/confirm.rs",
+        "packages/stilra-files/dialogs/src/dialog/confirm.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

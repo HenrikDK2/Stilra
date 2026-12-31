@@ -12,7 +12,7 @@ const FIRST_ROWS: Meta = Meta {
            installed icon theme a moment later",
     doc: "docs/usage/apps.md#task-manager",
     paths: &[
-        "packages/stilra-task-manager/main/src/table",
+        "packages/stilra-task-manager/views/src/table",
         "libs/toolkit/icons",
     ],
     replaces: "",

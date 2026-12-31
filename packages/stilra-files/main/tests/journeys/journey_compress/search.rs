@@ -5,7 +5,11 @@ pub(super) const COMPRESS_SEARCH: Meta = Meta {
     name: "compress_search",
     risk: "Compress uses the wrong search result or misses existing archive names in the destination",
     doc: "docs/usage/files.md#archives",
-    paths: &["packages/stilra-files/main/src/app/ops_ui/compress"],
+    paths: &[
+        "packages/stilra-files/dialogs/src/compress",
+        "packages/stilra-files/app-ops/src/ops_ui/compress.rs",
+        "packages/stilra-files/app-ops/src/ops_ui/compress",
+    ],
     ..Meta::DEFAULT
 };
 
