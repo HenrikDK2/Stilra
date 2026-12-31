@@ -109,11 +109,15 @@ impl Canvas {
     }
 
     /// Frees the last swapchain image when the caller knows KMS no longer shows it and
-    /// at least `keep` images remain. Returns whether one was freed.
+    /// at least `keep` images remain. Waits for the frame in flight, which may still
+    /// use it. Returns whether one was freed.
     pub fn shrink_scanout(&mut self, keep: usize) -> bool {
         let last = self.targets().saturating_sub(1);
 
-        if self.targets() <= keep.max(1) || last == self.current {
+        if self.targets() <= keep.max(1)
+            || last == self.current
+            || self.slot.confirm_completion().is_err()
+        {
             return false;
         }
 

@@ -1,7 +1,7 @@
 //! Per-canvas pool of effect images and the blur caches kept across frames.
 use super::QuadPipelines;
 use super::blur_kernel::{GridKernel, Kernels};
-use super::layers::{EffectImage, Kind};
+use super::layers::{EffectImage, Kind, Shown};
 use std::collections::HashMap;
 use std::io::Result;
 use std::rc::Rc;
@@ -165,31 +165,43 @@ impl EffectImages {
         self.images[index].as_mut().expect("live image").reusable = true;
     }
 
+    /// Whether `index` still names an image of this frame, at least `width` x `height`.
+    #[inline]
+    pub fn live(&self, index: usize, width: u32, height: u32) -> bool {
+        let image = self.images.get(index).and_then(Option::as_ref);
+
+        image.is_some_and(|image| {
+            image.used == self.frame && image.width >= width && image.height >= height
+        })
+    }
+
     /// Keeps the contents of an image for later frames as `id`. It is still freed with the
     /// other pooled images, when idle or out of use.
     #[inline]
-    pub fn hold(&mut self, id: u32, index: usize) {
+    pub fn hold(&mut self, id: u32, index: usize, shown: Shown) {
         self.release_held(|held| held != id);
-        self.images[index].as_mut().expect("live image").held = Some(id);
+        self.images[index].as_mut().expect("live image").held = Some((id, shown));
     }
 
     /// Whether the next frame can still use the image held as `id`.
     #[inline]
     pub fn holds(&self, id: u32) -> bool {
         let kept = |image: &EffectImage| image.used + IDLE_FRAMES > self.frame + 1;
+        let named = |image: &EffectImage| image.held.is_some_and(|(held, _)| held == id);
 
         self.images
             .iter()
             .flatten()
-            .any(|image| image.held == Some(id) && kept(image))
+            .any(|image| named(image) && kept(image))
     }
 
-    /// The image held as `id`, for this frame.
-    pub fn held(&mut self, id: u32) -> Option<usize> {
-        let index = self
-            .images
-            .iter()
-            .position(|slot| slot.as_ref().is_some_and(|image| image.held == Some(id)))?;
+    /// The image held as `id` showing `shown`, for this frame.
+    pub fn held(&mut self, id: u32, shown: Shown) -> Option<usize> {
+        let index = self.images.iter().position(|slot| {
+            let held = slot.as_ref().and_then(|image| image.held);
+
+            held.is_some_and(|held| held.0 == id && held.1 == shown)
+        })?;
         self.images[index].as_mut().expect("live image").used = self.frame;
 
         Some(index)
@@ -199,7 +211,7 @@ impl EffectImages {
     #[inline]
     pub fn release_held(&mut self, keep: impl Fn(u32) -> bool) {
         for image in self.images.iter_mut().flatten() {
-            image.held = image.held.filter(|id| keep(*id));
+            image.held = image.held.filter(|(id, _)| keep(*id));
         }
     }
 

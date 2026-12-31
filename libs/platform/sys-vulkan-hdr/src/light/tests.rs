@@ -97,7 +97,11 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
 
     // Dropping a non-current cached target removes its descriptor set cleanly.
     canvas.select(0);
+    // A submitted frame may still use the image: shrinking waits for it.
+    drop(canvas.uploads().unwrap().paint().unwrap().submit().unwrap());
+    assert!(!canvas.slot.confirmed());
     assert!(canvas.shrink_scanout(1));
+    assert!(canvas.slot.confirmed());
     assert_eq!(canvas.hdr.as_ref().unwrap().frame_sets.len(), 1);
 }
 

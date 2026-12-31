@@ -14,6 +14,7 @@ use super::constants::{
 use super::device_image::{DeviceImage, ImageSpec};
 use super::ffi::*;
 use super::pipelines::VK_FORMAT_R16G16B16A16_SFLOAT;
+use stilra_sys_vulkan_api::vk::Area;
 
 use super::texture::{color_range, record_image_barrier_stages};
 
@@ -91,6 +92,33 @@ impl Kind {
     }
 }
 
+/// What a held image shows: it is handed back only for the same.
+#[derive(Clone, Copy)]
+pub enum Shown {
+    /// A finished layer over this output area.
+    Layer(Area),
+    /// Blurred grid cells: the first cell and how many.
+    Blur { first: [i32; 2], size: [i32; 2] },
+}
+
+impl PartialEq for Shown {
+    fn eq(&self, other: &Self) -> bool {
+        let area = |area: &Area| (area.x, area.y, area.width, area.height);
+
+        match (self, other) {
+            (Self::Layer(one), Self::Layer(two)) => area(one) == area(two),
+            (
+                Self::Blur { first, size },
+                Self::Blur {
+                    first: from,
+                    size: cells,
+                },
+            ) => first == from && size == cells,
+            _ => false,
+        }
+    }
+}
+
 /// One sampled color attachment.
 pub struct EffectImage {
     pub storage: DeviceImage,
@@ -104,7 +132,7 @@ pub struct EffectImage {
     /// Its last reader was recorded, so another pass may overwrite this image.
     pub reusable: bool,
     /// Kept for a later frame under this id (`EffectImages::hold`).
-    pub held: Option<u32>,
+    pub held: Option<(u32, Shown)>,
 }
 
 impl EffectImage {

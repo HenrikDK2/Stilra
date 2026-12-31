@@ -21,6 +21,7 @@ use super::hdr_pipelines::OutputPipeline;
 use super::layers::{Kind, Stage};
 use super::pipelines::{BLUR_PIPELINE, QUAD_VERTEX_COUNT};
 pub use frosted::FrostedClient;
+use stilra_sys_vulkan_resources::layers::Shown;
 
 use super::upload::Uploads;
 use crate::shaders;
@@ -138,12 +139,16 @@ impl UploadsBlur for Uploads<'_> {
 
     #[inline]
     fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
-        self.canvas.effects.hold(id, layer.image());
+        let (image, area) = (layer.image(), layer.area());
+
+        if self.canvas.effects.live(image, area.width, area.height) {
+            self.canvas.effects.hold(id, image, Shown::Layer(area));
+        }
     }
 
     #[inline]
     fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
-        let image = self.canvas.effects.held(id)?;
+        let image = self.canvas.effects.held(id, Shown::Layer(area))?;
 
         // SAFETY: the pool holds this image for `id` over `area`.
         Some(unsafe { LayerImage::new(image, area) })
@@ -151,19 +156,29 @@ impl UploadsBlur for Uploads<'_> {
 
     #[inline]
     fn keep_blur(&mut self, id: u32, blurred: &Blurred) {
-        if let Cells::Pool(image) = blurred.source {
-            self.canvas.effects.hold(id, image);
+        let [width, height] = blurred.size.map(|cells| cells as u32);
+
+        if let Cells::Pool(image) = blurred.source
+            && self.canvas.effects.live(image, width, height)
+        {
+            let shown = Shown::Blur {
+                first: blurred.cells,
+                size: blurred.size,
+            };
+            self.canvas.effects.hold(id, image, shown);
         }
     }
 
     fn kept_blur(&mut self, id: u32, area: Area, spec: BlurSpec) -> Option<Blurred> {
-        let image = self.canvas.effects.held(id)?;
         let (first, last) = spec.cells(area);
+        let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
+        let shown = Shown::Blur { first, size };
+        let image = self.canvas.effects.held(id, shown)?;
 
         Some(Blurred {
             source: Cells::Pool(image),
             cells: first,
-            size: [last[0] - first[0] + 1, last[1] - first[1] + 1],
+            size,
             spec,
         })
     }

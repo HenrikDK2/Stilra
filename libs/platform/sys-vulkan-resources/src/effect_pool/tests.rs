@@ -1,5 +1,10 @@
 use super::*;
 
+const SHOWN: Shown = Shown::Blur {
+    first: [0, 0],
+    size: [1, 1],
+};
+
 #[test]
 fn recycled_images_keep_indices_and_do_not_allocate_again_within_a_frame() {
     let Ok(device) = stilra_sys_vulkan_device::Device::open(0) else {
@@ -153,14 +158,14 @@ fn held_images_serve_no_other_request_and_are_freed_like_the_rest() {
     effects.rewind();
     let kept = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
     let handle = effects.get(kept).storage.image();
-    effects.hold(5, kept);
+    effects.hold(5, kept, SHOWN);
 
     for _ in 0..IDLE_FRAMES * 2 {
         assert!(effects.holds(5));
         effects.rewind();
         let other = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
         assert_ne!(effects.get(other).storage.image(), handle);
-        let held = effects.held(5).unwrap();
+        let held = effects.held(5, SHOWN).unwrap();
         assert_eq!(effects.get(held).storage.image(), handle);
         assert_eq!(effects.images.len(), 2);
     }
@@ -172,12 +177,12 @@ fn held_images_serve_no_other_request_and_are_freed_like_the_rest() {
     }
     assert!(!effects.holds(5));
     effects.rewind();
-    assert!(effects.held(5).is_none());
+    assert!(effects.held(5, SHOWN).is_none());
     assert_eq!(effects.images.len(), 0);
 
     // Released, it serves the next request without another allocation.
     let kept = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
-    effects.hold(5, kept);
+    effects.hold(5, kept, SHOWN);
     effects.rewind();
     effects.release_held(|_| false);
     effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
@@ -198,12 +203,12 @@ fn idle_predecessor_cannot_change_a_live_index() {
 
     let live = effects.acquire(&graphics, Kind::Layer, 128, 128).unwrap();
     let handle = effects.get(live).storage.image();
-    effects.hold(7, live);
+    effects.hold(7, live, SHOWN);
     effects.release_idle();
     assert_eq!(effects.get(live).storage.image(), handle);
-    assert_eq!(effects.held(7), Some(live));
+    assert_eq!(effects.held(7, SHOWN), Some(live));
     assert_eq!(effects.bytes(), effects.get(live).bytes());
     let replacement = effects.acquire(&graphics, Kind::Layer, 64, 64).unwrap();
-    effects.hold(7, replacement);
-    assert_eq!(effects.held(7), Some(replacement));
+    effects.hold(7, replacement, SHOWN);
+    assert_eq!(effects.held(7, SHOWN), Some(replacement));
 }
