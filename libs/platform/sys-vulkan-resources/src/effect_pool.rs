@@ -165,14 +165,26 @@ impl EffectImages {
         self.images[index].as_mut().expect("live image").reusable = true;
     }
 
-    /// Whether `index` still names an image of this frame, at least `width` x `height`.
+    /// The frame being recorded. Tokens naming a pool image carry it.
     #[inline]
-    pub fn live(&self, index: usize, width: u32, height: u32) -> bool {
-        let image = self.images.get(index).and_then(Option::as_ref);
+    pub fn stamp(&self) -> u64 {
+        self.frame
+    }
 
-        image.is_some_and(|image| {
-            image.used == self.frame && image.width >= width && image.height >= height
-        })
+    /// Image `index`, if a token of frame `stamp` still names it: this frame made it
+    /// and it is at least `width` x `height`.
+    #[inline]
+    pub fn current(
+        &self,
+        index: usize,
+        stamp: u64,
+        width: u32,
+        height: u32,
+    ) -> Option<&EffectImage> {
+        let image = self.images.get(index).and_then(Option::as_ref)?;
+        let fits = image.width >= width && image.height >= height;
+
+        (stamp == self.frame && image.used == stamp && fits).then_some(image)
     }
 
     /// Keeps the contents of an image for later frames as `id`. It is still freed with the

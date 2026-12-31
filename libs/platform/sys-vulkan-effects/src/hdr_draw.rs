@@ -212,7 +212,7 @@ impl PaintHdrDraw for Paint<'_> {
                 (id, binding)
             }
             Texture::Layer(layer) => {
-                let image = canvas.effects.get(layer.image());
+                let image = layer.source(&canvas.effects)?;
                 passthrough = image.kind == Kind::HdrLayer;
                 let mut binding = rgba(image.storage.set());
                 if image.width != layer.area().width || image.height != layer.area().height {

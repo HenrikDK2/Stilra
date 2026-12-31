@@ -6,6 +6,8 @@ mod frosted;
 mod pool;
 #[path = "vk_blur/texture.rs"]
 mod texture;
+#[path = "vk_blur/tokens.rs"]
+mod tokens;
 
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, BlurSpec, Canvas, CapturePlanes, Device, QuadPipelines};
@@ -275,44 +277,4 @@ fn smooth_reconstruction_requires_averaged_cells_at_scale_four() {
         };
         assert_eq!(uploads.cached(id, request).is_some(), scale != 4 || smooth);
     }
-}
-
-#[test]
-fn a_kept_image_is_handed_back_only_for_what_it_was_kept_for() {
-    let Some(mut canvas) = canvas() else {
-        eprintln!("skipped: no Vulkan device");
-        return;
-    };
-    let small = Area {
-        width: 8,
-        height: 8,
-        ..FULL
-    };
-    let huge = Area {
-        width: 4096,
-        height: 4096,
-        ..FULL
-    };
-    let spec = spec(4);
-    let mut uploads = canvas.uploads().unwrap();
-    let mut layer = uploads.layer(small).unwrap();
-    layer.overwrite(small, RED).unwrap();
-    let image = layer.finish();
-    let frost = uploads.blur(&image, small, spec).unwrap();
-    uploads.keep_layer(1, &image);
-    uploads.keep_blur(2, &frost);
-
-    assert!(uploads.kept_layer(1, huge).is_none());
-    assert!(uploads.kept_blur(2, huge, spec).is_none());
-    assert!(uploads.kept_layer(1, small).is_some());
-    assert!(uploads.kept_blur(2, small, spec).is_some());
-
-    // A layer of an earlier frame no longer names an image of this one.
-    drop(uploads.paint().unwrap().submit().unwrap());
-    canvas.completed().unwrap();
-    let mut uploads = canvas.uploads().unwrap();
-    uploads
-        .capture_output(CapturePlanes::Scene, Some(FULL), [FULL].into_iter())
-        .unwrap();
-    assert!(uploads.patch_capture(image).is_err());
 }

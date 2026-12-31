@@ -111,6 +111,7 @@ impl UploadsBlurPasses for Uploads<'_> {
             cells: first,
             size,
             spec,
+            frame: canvas.effects.stamp(),
         })
     }
 
@@ -214,6 +215,7 @@ impl UploadsBlurPasses for Uploads<'_> {
                 cells: cache.cells,
                 size: cache.size,
                 spec,
+                frame: self.canvas.effects.stamp(),
             })
     }
 
@@ -276,6 +278,7 @@ impl UploadsBlurPasses for Uploads<'_> {
         let (source, area, src_offset) = match layer {
             Input::Layer(layer) => {
                 let area = layer.area();
+                let source = layer.source(&canvas.effects)?;
                 if spec.scale == 1 {
                     return Ok((
                         layer.image(),
@@ -283,11 +286,7 @@ impl UploadsBlurPasses for Uploads<'_> {
                         [area.width as i32, area.height as i32],
                     ));
                 }
-                (
-                    canvas.effects.get(layer.image()).storage.set(),
-                    area,
-                    [0; 2],
-                )
+                (source.storage.set(), area, [0; 2])
             }
             Input::Texture { set, area, offset } => (set, area, offset),
         };

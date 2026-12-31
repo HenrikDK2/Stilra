@@ -42,6 +42,7 @@ impl UploadsInput for Uploads<'_> {
         target: Area,
         spec: BlurSpec,
     ) -> Result<()> {
+        layer.source(&self.canvas.effects)?;
         self.write_cache(id, Input::Layer(&layer), target, spec)?;
         self.canvas.effects.recycle(layer.image());
         Ok(())

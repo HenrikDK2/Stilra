@@ -73,7 +73,7 @@ impl Layer<'_> {
         };
 
         // SAFETY: this pass just painted `image` over `area`.
-        unsafe { LayerImage::new(self.image, self.area) }
+        unsafe { LayerImage::new(self.image, self.area, canvas.effects.stamp()) }
     }
 }
 
@@ -134,15 +134,16 @@ impl UploadsBlur for Uploads<'_> {
 
     #[inline]
     fn recycle_layer(&mut self, layer: LayerImage) {
-        self.canvas.effects.recycle(layer.image());
+        if layer.source(&self.canvas.effects).is_ok() {
+            self.canvas.effects.recycle(layer.image());
+        }
     }
 
     #[inline]
     fn keep_layer(&mut self, id: u32, layer: &LayerImage) {
-        let (image, area) = (layer.image(), layer.area());
-
-        if self.canvas.effects.live(image, area.width, area.height) {
-            self.canvas.effects.hold(id, image, Shown::Layer(area));
+        if layer.source(&self.canvas.effects).is_ok() {
+            let shown = Shown::Layer(layer.area());
+            self.canvas.effects.hold(id, layer.image(), shown);
         }
     }
 
@@ -151,15 +152,13 @@ impl UploadsBlur for Uploads<'_> {
         let image = self.canvas.effects.held(id, Shown::Layer(area))?;
 
         // SAFETY: the pool holds this image for `id` over `area`.
-        Some(unsafe { LayerImage::new(image, area) })
+        Some(unsafe { LayerImage::new(image, area, self.canvas.effects.stamp()) })
     }
 
     #[inline]
     fn keep_blur(&mut self, id: u32, blurred: &Blurred) {
-        let [width, height] = blurred.size.map(|cells| cells as u32);
-
         if let Cells::Pool(image) = blurred.source
-            && self.canvas.effects.live(image, width, height)
+            && blurred.pool(&self.canvas.effects, image).is_ok()
         {
             let shown = Shown::Blur {
                 first: blurred.cells,
@@ -180,6 +179,7 @@ impl UploadsBlur for Uploads<'_> {
             cells: first,
             size,
             spec,
+            frame: self.canvas.effects.stamp(),
         })
     }
 
@@ -268,7 +268,7 @@ impl PaintBlur for Paint<'_> {
         };
 
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).storage.set(),
+            Cells::Pool(index) => blurred.pool(&self.canvas.effects, index)?.storage.set(),
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id).filter(|cache| {
                     cache.complete() && cache.cells == blurred.cells && cache.size == blurred.size

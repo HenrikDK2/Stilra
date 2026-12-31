@@ -34,13 +34,8 @@ impl UploadsCapturePatch for Uploads<'_> {
             return Err(Error::other("capture patch outside the readback"));
         }
 
-        // The copy reads `area` texels of the image, which a layer of an earlier frame
-        // no longer names.
-        let area = layer.area();
-
-        if !canvas.effects.live(layer.image(), area.width, area.height) {
-            return Err(Error::other("capture patch of a layer of another frame"));
-        }
+        // The copy reads the layer's area of its image, so the image must still be it.
+        layer.source(&canvas.effects)?;
 
         // Patch offsets use the stride of the bounding rectangle, including gaps.
         if canvas.capture.copies.len() > 1 {

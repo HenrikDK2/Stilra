@@ -27,7 +27,7 @@ impl PaintHdrBlur for Paint<'_> {
         client: Option<(Handle, f32, f32)>,
     ) -> Result<()> {
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).storage.set(),
+            Cells::Pool(index) => blurred.pool(&self.canvas.effects, index)?.storage.set(),
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id).filter(|cache| {
                     cache.complete() && cache.cells == blurred.cells && cache.size == blurred.size

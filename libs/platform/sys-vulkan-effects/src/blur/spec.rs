@@ -1,7 +1,10 @@
 //! The grid of one blur and a blurred backdrop on it.
 
 use crate::blur_kernel::GridKernel;
+use std::io::{Error, Result};
 use stilra_sys_vulkan_frame::canvas::Area;
+use stilra_sys_vulkan_resources::effect_pool::EffectImages;
+use stilra_sys_vulkan_resources::layers::EffectImage;
 
 /// Blur grid and frost of one effect; the grid follows the wm's effects/blur.rs.
 #[derive(Clone, Copy)]
@@ -65,6 +68,24 @@ pub struct Blurred {
     pub(crate) cells: [i32; 2],
     pub(crate) size: [i32; 2],
     pub(crate) spec: BlurSpec,
+    /// The pool's stamp of the frame that made a `Cells::Pool` image.
+    pub(crate) frame: u64,
+}
+
+impl Blurred {
+    /// The pool image `index` of this blur. Fails for a blur of another frame.
+    #[inline]
+    pub(crate) fn pool<'a>(
+        &self,
+        effects: &'a EffectImages,
+        index: usize,
+    ) -> Result<&'a EffectImage> {
+        let [width, height] = self.size.map(|cells| cells as u32);
+
+        effects
+            .current(index, self.frame, width, height)
+            .ok_or_else(|| Error::other("blur of another frame"))
+    }
 }
 
 impl Blurred {

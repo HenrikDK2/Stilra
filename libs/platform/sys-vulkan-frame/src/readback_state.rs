@@ -1,6 +1,8 @@
 //! Persistent capture readback state and region packing.
 use super::Area;
+use super::effect_pool::EffectImages;
 use super::ffi::BufferImageCopy;
+use super::layers::EffectImage;
 use super::staging::Staging;
 use super::upload_region::region_copy;
 use std::io::{Error, Result};
@@ -15,14 +17,26 @@ pub const BYTES_PER_CODE: usize = 4;
 pub struct LayerImage {
     pub(crate) image: usize,
     pub(crate) area: Area,
+    pub(crate) frame: u64,
 }
 
 impl LayerImage {
     /// # Safety
-    /// `image` is the pool image of this frame holding the finished layer over `area`.
+    /// `image` is the pool image of this frame holding the finished layer over `area`,
+    /// and `frame` is the pool's stamp.
     #[inline]
-    pub unsafe fn new(image: usize, area: Area) -> Self {
-        Self { image, area }
+    pub unsafe fn new(image: usize, area: Area, frame: u64) -> Self {
+        Self { image, area, frame }
+    }
+
+    /// The pool image of this layer. Fails for a layer of another frame.
+    #[inline]
+    pub fn source<'a>(&self, effects: &'a EffectImages) -> Result<&'a EffectImage> {
+        let Area { width, height, .. } = self.area;
+
+        effects
+            .current(self.image, self.frame, width, height)
+            .ok_or_else(|| Error::other("layer of another frame"))
     }
 
     #[inline]
