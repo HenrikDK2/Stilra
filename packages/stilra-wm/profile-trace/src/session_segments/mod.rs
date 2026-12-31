@@ -4,7 +4,7 @@
 //! Segments are named `seg-NNNNNNNN.seg`; the sequence number is the order of writing.
 //! `pruned.json` / `session.recording.json` say what the disk cap already deleted.
 
-pub mod decode;
+mod decode;
 mod scan;
 mod summary;
 mod zip;

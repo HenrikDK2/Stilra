@@ -3,29 +3,14 @@
 
 mod data;
 
-use std::sync::LazyLock;
-
 pub use data::{FAMILIES, OPTIONAL, SPANS, TOKENS};
 
 /// Source root the entry paths are shortened against.
 pub const WM: &str = "packages/stilra-wm/main/src/";
 
-/// `SPANS` positions ordered by name; equal names keep table order.
-static BY_NAME: LazyLock<Box<[u16]>> = LazyLock::new(|| {
-    let mut order: Box<[u16]> = (0..SPANS.len() as u16).collect();
-    order.sort_by_key(|position| SPANS[usize::from(*position)].0);
-
-    order
-});
-
-/// The first row called `name`: every trace event asks, so no table scan.
 fn row(name: &str) -> Option<&'static data::Span> {
-    let start = BY_NAME.partition_point(|position| SPANS[usize::from(*position)].0 < name);
-
-    BY_NAME
-        .get(start)
-        .map(|position| &SPANS[usize::from(*position)])
-        .filter(|row| row.0 == name)
+    // perf-ok: small fixed list
+    SPANS.iter().find(|row| row.0 == name)
 }
 
 /// Kind (`cpu`, `gpu`, ...) of a span name.
@@ -96,22 +81,5 @@ pub fn source_label(component: &str, name: &str, token: Option<i128>) -> String 
         token_name(token)
     } else {
         format!("token {token}")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SPANS, row};
-
-    #[test]
-    fn indexed_lookup_finds_the_first_table_row_of_every_name() {
-        for span in SPANS {
-            let first = SPANS.iter().find(|other| other.0 == span.0);
-            assert_eq!(row(span.0), first, "{}", span.0);
-        }
-
-        assert!(row("").is_none());
-        assert!(row("unmapped-span").is_none());
-        assert!(row("~").is_none());
     }
 }

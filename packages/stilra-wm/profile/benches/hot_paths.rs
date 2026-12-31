@@ -36,6 +36,7 @@ fn main() {
             events = profile_base::events::Events::default();
             pushed = 0;
         }
+
         events.push(black_box("surface-commit"), Rc::clone(&event));
     });
 

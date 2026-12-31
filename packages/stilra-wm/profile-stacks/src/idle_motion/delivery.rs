@@ -37,6 +37,7 @@ pub(super) fn summary(events: &Events) -> Value {
         let Some(key) = key(event, start) else {
             continue;
         };
+
         let end = events::stamp(event);
         if starts.get(&key) == Some(&true) && end >= start {
             let first = matched.entry(key).or_insert(end);

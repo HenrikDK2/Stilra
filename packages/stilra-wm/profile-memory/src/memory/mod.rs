@@ -107,6 +107,7 @@ impl State {
         let Some(series) = sources.get_mut(identity) else {
             return;
         };
+
         // Which rows of `series` this sample maps, by position.
         let mut seen = vec![false; series.rows.len()];
         let mut slot = String::new();
