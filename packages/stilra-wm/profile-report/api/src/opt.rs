@@ -20,11 +20,13 @@ pub fn table(process: &str, rows: &[Row<'_>]) -> String {
         format!("opt switches ({process}): name state hits active startup-hits startup-active\n");
     for row in rows {
         let state = if row.on { "on" } else { "off" };
-        let _ = writeln!(
+        let written = writeln!(
             out,
             "{}\t{state}\t{}\t{}\t{}\t{}",
             row.name, row.hits, row.active, row.startup, row.active_startup
         );
+        // Writing into a `String` cannot fail.
+        debug_assert!(written.is_ok());
     }
     out
 }

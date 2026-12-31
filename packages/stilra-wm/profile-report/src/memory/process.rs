@@ -59,7 +59,7 @@ impl BeforeCopy {
     pub fn read() -> Self {
         let start = monotonic_ns();
         let mut before = Self::read_without_rollup();
-        let text = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+        let text = super::read_proc("/proc/self/smaps_rollup");
         before.rollup = ROLLUP.map(|(_, key)| kib(&text, key));
         before.window = Window::since(start);
         before
@@ -93,10 +93,12 @@ impl BeforeCopy {
         let mut seen = [false; ROLLUP.len()];
         let mut started = false;
         for line in smaps.lines() {
-            if line
-                .split_whitespace()
-                .next()
-                .is_some_and(|range| range.contains('-') && !range.contains(':'))
+            // Counter lines start upper case, mapping headers with a hex address.
+            if !line.starts_with(|first: char| first.is_ascii_uppercase())
+                && line
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|range| range.contains('-') && !range.contains(':'))
             {
                 if started {
                     finish(&mut sums, seen);

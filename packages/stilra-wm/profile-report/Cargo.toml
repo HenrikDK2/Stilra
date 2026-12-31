@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 wm-profile-report-api.workspace = true
+stilra-log.workspace = true
 stilra-os-api = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-profiling = { workspace = true }
@@ -24,3 +25,7 @@ harness = false
 
 [lib]
 doctest = false
+
+[[bench]]
+name = "memory"
+harness = false

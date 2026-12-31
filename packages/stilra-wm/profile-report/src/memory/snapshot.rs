@@ -4,6 +4,7 @@ use std::{
     collections::BTreeMap,
     io::{self, Write},
 };
+use stilra_log::StallGuard;
 use stilra_trace::profile::{Snapshot, json_string};
 
 use crate::gauges::clients::{self, Reading};
@@ -103,6 +104,7 @@ pub fn write(
     before_copy: &BeforeCopy,
     client_types: &BTreeMap<u64, String>,
 ) -> io::Result<()> {
+    let _stall = StallGuard::start("profile", "memory-snapshot", 250);
     let latest = latest(recording);
     write!(
         out,
@@ -112,7 +114,7 @@ pub fn write(
     )?;
     let holders = categories(out, &latest)?;
     let heap_start = stilra_sys::time::monotonic_ns();
-    let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
+    let rollup = super::read_proc("/proc/self/smaps_rollup");
     let heap_window = Window::since(heap_start);
     write!(
         out,

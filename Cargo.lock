@@ -3005,6 +3005,7 @@ dependencies = [
 name = "wm-profile-report"
 version = "0.1.0"
 dependencies = [
+ "stilra-log",
  "stilra-microbench",
  "stilra-os-api",
  "stilra-score",

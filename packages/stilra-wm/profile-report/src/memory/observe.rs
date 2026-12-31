@@ -26,7 +26,9 @@ pub fn observe_queued<T>(writer: &Writer, gauges: impl FnOnce() -> T) -> (T, Ker
     let set = Arc::clone(&kernel);
     writer.job(move || {
         let ((), before, maps) = observe(|| ());
-        let _ = set.set((before, maps));
+        if set.set((before, maps)).is_err() {
+            stilra_log::warn!("profile", "kernel observations were already set");
+        }
         Ok(())
     });
     (gauges, kernel)
