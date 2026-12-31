@@ -76,13 +76,13 @@ requests!(wl_shm::WlShm, Data<()>, |s, obj, req, _ud, init| {
                 s.shm.warm.track(&map);
                 init.init(
                     id,
-                    Mutex::new(Pool {
+                    Data(Mutex::new(Pool {
                         fd,
                         map,
                         len: size as usize,
                         fd_lease,
                         map_lease: Some(map_lease),
-                    }),
+                    })),
                 );
             }
             Err(error) => {
@@ -94,7 +94,7 @@ requests!(wl_shm::WlShm, Data<()>, |s, obj, req, _ud, init| {
 });
 requests!(
     wl_shm_pool::WlShmPool,
-    Mutex<Pool>,
+    Data<Mutex<Pool>>,
     |s, obj, req, ud, init| {
         let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 

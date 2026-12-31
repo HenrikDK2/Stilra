@@ -147,7 +147,7 @@ macro_rules! surface_extension {
             $crate::handlers::user_data::Data<()>,
             |state, object, request, _data, init| {
                 if let $module::Request::$get { id, surface } = request {
-                    init.init(id, surface.clone());
+                    init.init(id, $crate::handlers::user_data::Data(surface.clone()));
 
                     if let Some($surface) = state.surface_mut(&surface)
                         && !$claim

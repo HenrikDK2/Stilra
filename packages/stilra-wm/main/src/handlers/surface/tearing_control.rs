@@ -20,7 +20,7 @@ surface_extension!(
 
 requests!(
     control::WpTearingControlV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, _object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource) else {
             return;

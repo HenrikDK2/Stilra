@@ -1,5 +1,6 @@
 use super::*;
 use crate::commit::dmabuf::commit::Commit;
+use crate::handlers::user_data::Data;
 use crate::testing::scene::Scene;
 use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
 use wm_buffer::staged::Update;
@@ -40,10 +41,10 @@ fn answers_match_dma_holds_or_sub_caches() {
     );
     let role = scene.clients[0]
         .0
-        .create_resource::<WlSubsurface, WlSurface, crate::state::State>(
+        .create_resource::<WlSubsurface, Data<WlSurface>, crate::state::State>(
             &scene.display.handle(),
             6,
-            scene.state.surfaces[second].obj.clone(),
+            Data(scene.state.surfaces[second].obj.clone()),
         )
         .unwrap();
     let parent = scene.state.surfaces[first].obj.clone();

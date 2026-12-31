@@ -25,7 +25,7 @@ requests!(
             return;
         };
 
-        let object = init.init(id, surface.clone());
+        let object = init.init(id, Data(surface.clone()));
 
         let Some(surface) = state.surface_mut(&surface) else {
             return;
@@ -50,7 +50,7 @@ requests!(
 
 requests!(
     wp_viewport::WpViewport,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, viewport, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if !matches!(req, wp_viewport::Request::Destroy) {
@@ -106,7 +106,7 @@ requests!(
             return;
         };
 
-        let object = init.init(id, surface.clone());
+        let object = init.init(id, Data(surface.clone()));
 
         let Some(surface) = state.surface_mut(&surface) else {
             return;
@@ -127,7 +127,7 @@ requests!(
 
 requests!(
     fractional::WpFractionalScaleV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, _object, req, resource, _init| {
         if let fractional::Request::Destroy = req
             && let Some(surface) = state.surface_mut(resource)

@@ -43,7 +43,7 @@ requests!(
     Data<()>,
     |s, obj, req, _data, init| {
         if let manager::Request::GetSurface { id, surface } = req {
-            let representation = init.init(id, surface.clone());
+            let representation = init.init(id, Data(surface.clone()));
 
             if let Some(w) = s.surface_mut(&surface) {
                 let state = w.hints.representation.get_or_insert_with(Default::default);
@@ -63,7 +63,7 @@ requests!(
 
 requests!(
     repr::WpColorRepresentationSurfaceV1,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, wl, _init| {
         use repr::Request::*;
 

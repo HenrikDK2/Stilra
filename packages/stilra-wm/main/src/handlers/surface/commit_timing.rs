@@ -25,7 +25,7 @@ requests!(
     Data<()>,
     |state, object, message, _data, init| {
         if let fifo_manager::Request::GetFifo { id, surface } = message {
-            let fifo = init.init(id, surface.clone());
+            let fifo = init.init(id, Data(surface.clone()));
             let Some(target) = state.surface_mut(&surface) else {
                 return;
             };
@@ -53,7 +53,7 @@ requests!(
     Data<()>,
     |state, object, message, _data, init| {
         if let timing::Request::GetTimer { id, surface } = message {
-            let timer = init.init(id, surface.clone());
+            let timer = init.init(id, Data(surface.clone()));
             let Some(target) = state.surface_mut(&surface) else {
                 return;
             };
@@ -78,7 +78,7 @@ requests!(
 
 requests!(
     fifo::WpFifoV1,
-    WlSurface,
+    Data<WlSurface>,
     |state, object, message, surface, _init| {
         if matches!(message, fifo::Request::Destroy) {
             return;
@@ -99,7 +99,7 @@ requests!(
 
 requests!(
     timer::WpCommitTimerV1,
-    WlSurface,
+    Data<WlSurface>,
     |state, object, message, surface, _init| {
         if let timer::Request::SetTimestamp {
             tv_sec_hi,

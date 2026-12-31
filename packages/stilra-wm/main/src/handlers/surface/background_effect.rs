@@ -32,7 +32,7 @@ surface_extension!(
 
 requests!(
     effect::ExtBackgroundEffectSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if matches!(req, effect::Request::SetBlurRegion { .. }) {
@@ -58,7 +58,7 @@ requests!(
 fn snapshot(region: Option<wl_region::WlRegion>) -> Option<Region> {
     region.and_then(|region| {
         region
-            .data::<RegionData>()
+            .data::<Data<RegionData>>()
             .map(|data| data.lock().unwrap().clone())
     })
 }
@@ -83,7 +83,7 @@ requests!(
     |state, _object, request, _data, init| {
         match request {
             kde_manager::Request::Create { id, surface } => {
-                let blur = init.init(id, surface.clone());
+                let blur = init.init(id, Data(surface.clone()));
 
                 if let Some(surface) = state.surface_mut(&surface) {
                     // Some clients send both protocols for the same surface.
@@ -108,7 +108,7 @@ requests!(
 
 requests!(
     kde_effect::OrgKdeKwinBlur,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, request, data, _init| {
         let Some(surface) = state.surface_mut(data).filter(|_| data.is_alive()) else {
             return;

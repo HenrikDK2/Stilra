@@ -23,12 +23,12 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
     let mut color = OutputColor::default();
     for _ in 0..MAX_OUTPUTS_PER_CLIENT {
         let out = client
-            .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, 0u32)
+            .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, Data(0u32))
             .unwrap();
         assert!(color.track_output(out));
     }
     let extra = client
-        .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, 0u32)
+        .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, Data(0u32))
         .unwrap();
     assert!(!color.track_output(extra));
     assert_eq!(color.outputs.len(), MAX_OUTPUTS_PER_CLIENT);
@@ -40,7 +40,7 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
         .destroy_object::<State>(&dead_id)
         .unwrap();
     let replacement = client
-        .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, 0u32)
+        .create_resource::<output::WpColorManagementOutputV1, _, State>(&handle, 1, Data(0u32))
         .unwrap();
     assert!(color.track_output(replacement));
     assert_eq!(color.outputs.len(), MAX_OUTPUTS_PER_CLIENT);
@@ -53,13 +53,17 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
             .create_resource::<feedback::WpColorManagementSurfaceFeedbackV1, _, State>(
                 &handle,
                 1,
-                surf.clone(),
+                Data(surf.clone()),
             )
             .unwrap();
         assert!(color.track_feedback(fb));
     }
     let extra_fb = client
-        .create_resource::<feedback::WpColorManagementSurfaceFeedbackV1, _, State>(&handle, 1, surf)
+        .create_resource::<feedback::WpColorManagementSurfaceFeedbackV1, _, State>(
+            &handle,
+            1,
+            Data(surf),
+        )
         .unwrap();
     assert!(!color.track_feedback(extra_fb));
     assert_eq!(color.feedback.len(), MAX_FEEDBACK_PER_CLIENT);

@@ -6,6 +6,7 @@
 //! buffer is no longer used (`State::signal_release_points`).
 
 use super::{State, Surface, dmabuf::fence::gate_passed};
+use crate::handlers::user_data::Data;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys_display::drm::syncobj::Timeline;
@@ -35,7 +36,7 @@ impl Point {
         low: u32,
     ) -> Option<Self> {
         Some(Self {
-            timeline: timeline.data::<Option<Arc<Timeline>>>()?.clone()?,
+            timeline: timeline.data::<Data<Option<Arc<Timeline>>>>()?.0.clone()?,
             value: (u64::from(high) << 32) | u64::from(low),
         })
     }

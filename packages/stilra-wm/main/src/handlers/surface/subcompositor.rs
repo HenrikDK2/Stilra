@@ -24,7 +24,7 @@ requests!(
         {
             // Request-created objects use Resource::post_error on the sender.
             // DataInit::post_error only handles global binds.
-            let role = init.init(id, surface.clone());
+            let role = init.init(id, Data(surface.clone()));
 
             let nesting = check_nesting(
                 &s.surfaces,
@@ -90,12 +90,12 @@ requests!(
 );
 tracked_requests!(
     wl_subsurface::WlSubsurface,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, surface, _init| {
         let Some(parent) = s
             .surfaces
             .iter()
-            .find(|w| w.obj == *surface)
+            .find(|w| w.obj == surface.0)
             .and_then(|w| w.sub.as_ref())
             .filter(|sub| sub.role == *obj)
             .map(|sub| sub.parent.clone())

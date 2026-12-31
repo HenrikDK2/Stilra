@@ -136,7 +136,7 @@ impl Params {
 }
 requests!(
     params::WpImageDescriptionCreatorParamsV1,
-    Mutex<Params>,
+    Data<Mutex<Params>>,
     |s, obj, req, data, init| {
         let mut p = data.lock().unwrap();
 

@@ -24,7 +24,7 @@ surface_extension!(
 
 requests!(
     modifier::WpAlphaModifierSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if matches!(req, modifier::Request::SetMultiplier { .. }) {

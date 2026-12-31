@@ -60,7 +60,10 @@ requests!(
                 s.new_surface(obj);
             }
             wl_compositor::Request::CreateRegion { id } => {
-                init.init(id, std::sync::Mutex::new(crate::effects::Region::default()));
+                init.init(
+                    id,
+                    Data(std::sync::Mutex::new(crate::effects::Region::default())),
+                );
             }
             _ => {}
         }
@@ -69,7 +72,7 @@ requests!(
 pub(super) type RegionData = std::sync::Mutex<crate::effects::Region>;
 requests!(
     wl_region::WlRegion,
-    RegionData,
+    Data<RegionData>,
     |_s, _obj, req, data, _init| {
         match req {
             wl_region::Request::Add {
@@ -122,12 +125,18 @@ tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
     match req {
         SetInputRegion { region } => {
             surf.regions.pending_input = region
-                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .and_then(|r| {
+                    r.data::<Data<RegionData>>()
+                        .map(|v| v.lock().unwrap().clone())
+                })
                 .map_or(InputRegionUpdate::Clear, InputRegionUpdate::Set);
         }
         SetOpaqueRegion { region } => {
             let mut region = region
-                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .and_then(|r| {
+                    r.data::<Data<RegionData>>()
+                        .map(|v| v.lock().unwrap().clone())
+                })
                 .unwrap_or_default();
             region.cache_coverage(bounds);
             surf.regions.pending_opaque = Some(region);
