@@ -1,20 +1,21 @@
 //! Visible parts of a staged commit after newer commits have overwritten it.
-use super::super::ffi::BufferImageCopy;
-use super::super::upload_region::region_copy;
-use super::{Area, BYTES_PER_PIXEL};
+use super::Area;
+use super::texture::BYTES_PER_PIXEL;
+use super::upload_region::region_copy;
+use stilra_sys_vulkan_ffi::ffi::BufferImageCopy;
 
 /// Keep recording work bounded when commits form a fragmented grid.
 const MAX_REGIONS: usize = 16;
 /// Bound the total pair comparisons in a burst.
 const MAX_LOOKAHEAD: usize = 16;
 
-pub(super) enum Regions<'a> {
+pub enum Regions<'a> {
     Whole,
     Visible(&'a [Area]),
     Fragmented,
 }
 
-pub(super) fn visible(
+pub fn visible(
     area: Area,
     newer: impl ExactSizeIterator<Item = Area>,
     parts: &mut Vec<Area>,
@@ -96,7 +97,7 @@ fn subtract(area: Area, cover: Area) -> impl Iterator<Item = Area> {
 }
 
 /// Reads the remaining rectangle from the original packed staging rows.
-pub(super) fn copy(packed: Area, area: Area) -> BufferImageCopy {
+pub fn copy(packed: Area, area: Area) -> BufferImageCopy {
     let row = (area.y - packed.y) as u64;
     let column = (area.x - packed.x) as u64;
     let offset = (row * u64::from(packed.width) + column) * BYTES_PER_PIXEL as u64;

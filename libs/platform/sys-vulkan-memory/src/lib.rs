@@ -10,6 +10,7 @@
 #[doc(hidden)]
 pub mod bench_api;
 pub mod commit_pool;
+pub mod commit_regions;
 pub mod commit_stats;
 pub mod device_image;
 pub mod staging;

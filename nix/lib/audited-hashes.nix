@@ -3,7 +3,7 @@
 # change to the file, then re-pin its hash here. Keep one `"path" = "sha256";` per line.
 {
   # Registry procedural macros can read arbitrary caller resources.
-  "Cargo.lock" = "098595b4cbca36a96b8a09e780da1cc53a102022e5195c9cdd10ce40773b17f7";
+  "Cargo.lock" = "4c60b7bbae20dd9f9329c7420c944a43487e8f4d4adefeec0334114c702e8856";
   # The log script uses the explicit Nix revision.
   "libs/support/log/build.rs" = "a60e6ef73738bfcf434003f2de22ba84cc295f0f9d7f5e440dfd8047f3569722";
   # The private shader macro embeds only files in its own directory.

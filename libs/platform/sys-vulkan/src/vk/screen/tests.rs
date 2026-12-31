@@ -20,7 +20,7 @@ const fn area(x: i32, y: i32, width: u32, height: u32) -> Area {
 
 fn open(width: u32, height: u32) -> Option<Canvas> {
     let mut graphics = QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap();
-    test_hooks::hook_pipelines(&mut graphics.functions);
+    test_hooks::hook_pipelines(&mut graphics);
     let graphics = Rc::new(graphics);
     Some(Canvas::new(graphics, width, height).unwrap())
 }

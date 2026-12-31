@@ -11,8 +11,8 @@ use super::staging::Staging;
 
 mod bounds;
 mod download;
-mod regions;
 pub use download::TextureReadTiming;
+use stilra_sys_vulkan_memory::commit_regions as regions;
 
 use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;

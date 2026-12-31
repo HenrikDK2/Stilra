@@ -35,9 +35,9 @@ fn open_with(
     pipelines: impl FnOnce(Rc<Device>) -> Result<QuadPipelines>,
 ) -> Option<Canvas> {
     let mut device = Device::open(0).ok()?;
-    test_hooks::hook_device(&mut device.functions);
+    test_hooks::hook_device(&mut device);
     let mut graphics = pipelines(Rc::new(device)).unwrap();
-    test_hooks::hook_pipelines(&mut graphics.functions);
+    test_hooks::hook_pipelines(&mut graphics);
     let graphics = Rc::new(graphics);
     Some(Canvas::new(graphics, width, height).unwrap())
 }

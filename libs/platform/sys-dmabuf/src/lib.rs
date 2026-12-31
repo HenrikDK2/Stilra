@@ -5,6 +5,7 @@
 )]
 
 pub mod dmabuf;
+pub mod fence_info;
 pub mod pool;
 pub mod shm_dmabuf;
 pub mod shm_route;

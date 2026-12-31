@@ -127,7 +127,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/platform/sys-vulkan", RENDERING),
     ("libs/platform/sys-vulkan-device", RENDERING),
     ("libs/platform/sys-vulkan-ffi", RENDERING),
-    ("libs/platform/sys-vulkan-testing", RENDERING),
     ("libs/platform/sys-vulkan-import", RENDERING),
     ("libs/platform/sys-vulkan-memory", RENDERING),
     ("libs/platform/sys-vulkan-pipelines", RENDERING),

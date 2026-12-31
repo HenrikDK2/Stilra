@@ -15,6 +15,7 @@ use std::rc::Rc;
 pub use stilra_sys_vulkan_ffi::ffi::color_range;
 
 mod commit;
+pub(crate) use commit::BYTES_PER_PIXEL;
 mod target;
 mod window;
 

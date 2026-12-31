@@ -75,7 +75,7 @@ pub use screen::Screen;
 pub use shadow::SteppedColor;
 mod target;
 #[cfg(test)]
-use stilra_sys_vulkan_testing as test_hooks;
+mod test_hooks;
 mod timestamps;
 
 use std::io::Result;
@@ -83,7 +83,7 @@ pub use stilra_sys_vulkan_pipelines::QuadPipelines;
 pub use target::OutputTarget;
 pub use timestamps::{GpuSubmitTiming, GpuTiming};
 mod profile_fences;
-pub use profile_fences::fence_signal_ns;
+pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
 mod profile_wait;
 pub use pipeline_timing::{PipelineTiming, profile_pipelines};
 pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};

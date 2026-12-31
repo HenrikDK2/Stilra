@@ -5,7 +5,7 @@ use super::Texture;
 use std::io::{Error, ErrorKind, Result};
 
 /// Bytes of one BGRA texel, the only format commits copy.
-const BYTES_PER_PIXEL: usize = 4;
+pub(crate) const BYTES_PER_PIXEL: usize = 4;
 
 impl Texture {
     /// The texture at this ID may have changed since staging was reserved.
