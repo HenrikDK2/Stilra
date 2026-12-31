@@ -119,6 +119,7 @@ jobs:
           cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
+            -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \

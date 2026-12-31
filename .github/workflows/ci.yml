@@ -202,6 +202,7 @@ jobs:
             -p stilra-lock -p stilra-panel -p stilra-notifications-daemon -p stilra-polkit-agent \
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
+            -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
             -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
@@ -295,6 +296,7 @@ jobs:
           cargo clippy --locked --no-deps \
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
+            -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
@@ -640,10 +642,11 @@ jobs:
             cargo nextest run --locked -p stilra-wm --test unit --run-ignored all --no-capture -E \
               "test(commit::shm_copy::recovery_tests)"
             cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
-            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p wm-gpu -p wm-buffer \
+            cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p stilra-sys-vulkan-memory -p wm-gpu -p wm-buffer \
               --success-output immediate -E "
               (binary_id(stilra-sys-vulkan) & (test(vk::effect_pool::tests::) | test(vk::commit_pool::tests::)
                 | test(vk::dmabuf_frame::tests)))
+              | (binary_id(stilra-sys-vulkan-memory) & test(commit_pool::tests::))
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
               | (binary_id(wm-buffer) & (test(shm::copies::orphans)
                 | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
@@ -724,7 +727,7 @@ jobs:
             test -r "${icds[0]}"
             sudo mkdir -p /run/opengl-driver/share/vulkan
             sudo ln -sfn "$WM_APPS_MESA/share/vulkan/icd.d" /run/opengl-driver/share/vulkan/icd.d
-            cargo nextest run --locked -p stilra-sys-vulkan --lib --success-output immediate
+            cargo nextest run --locked -p stilra-sys-vulkan -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines --lib --success-output immediate
           ' 2>&1 | tee -a "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
         shell: bash tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
@@ -732,6 +735,7 @@ jobs:
           # stilra-wm's unit tests are its `unit` binary; `--lib` would build an empty copy of it.
           cargo nextest run --locked --no-fail-fast \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
+            -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
             -p wm-testkit -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
