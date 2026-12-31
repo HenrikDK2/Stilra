@@ -1,0 +1,25 @@
+[package]
+name = "wm-testkit"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Optional globals and hooks the compositor's unit cases use.
+unit-tests = []
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys = { workspace = true, features = ["virtual-time-control"] }
+stilra-wlclient.workspace = true
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[dev-dependencies]
+wayland-server = "0.31"
+
+[lib]
+doctest = false

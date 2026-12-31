@@ -17,7 +17,7 @@ const PAGE_SIZE: usize = 8192;
 
 /// Makes sure this process runs under its own virtual clock page with Vulkan layers
 /// off (as `gpu::Selection::prepare` does for the product), re-executing it otherwise.
-pub(super) fn ensure_process_env() -> io::Result<()> {
+pub fn ensure_process_env() -> io::Result<()> {
     let ready = std::env::var_os(VARIABLE).is_some()
         && std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() == Some("*".as_ref());
 
@@ -53,13 +53,13 @@ fn page_path() -> PathBuf {
     std::env::temp_dir().join(format!("wm-fixture-vclock-{}", std::process::id()))
 }
 
-pub(super) struct Clock {
+pub struct Clock {
     path: PathBuf,
 }
 
 impl Clock {
     /// Freezes this process's virtual clock; call before anything arms a timer.
-    pub(super) fn open() -> io::Result<Self> {
+    pub fn open() -> io::Result<Self> {
         let path: PathBuf = std::env::var_os(VARIABLE)
             .ok_or_else(|| io::Error::other("STILRA_VCLOCK unset"))?
             .into();
@@ -69,12 +69,12 @@ impl Clock {
     }
 
     /// Skips `dt` of virtual time; timers are re-armed when this returns.
-    pub(super) fn advance(&self, dt: Duration) -> io::Result<()> {
+    pub fn advance(&self, dt: Duration) -> io::Result<()> {
         vclock_control::advance(dt)
     }
 
     /// Whether a timer of this process is due and its expiry not yet consumed.
-    pub(super) fn timers_due(&self) -> io::Result<bool> {
+    pub fn timers_due(&self) -> io::Result<bool> {
         vclock_control::timers_due()
     }
 }

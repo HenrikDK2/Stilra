@@ -17,14 +17,14 @@ use wayland_client::{
     },
 };
 
-use super::client::{Client, Handlers};
+use crate::client::{Client, Handlers};
 
 const TEXT: &str = "text/plain;charset=utf-8";
 
 #[derive(Default)]
 pub struct Clipboard {
-    pub(super) manager: Option<WlDataDeviceManager>,
-    pub(super) seat: Option<WlSeat>,
+    pub manager: Option<WlDataDeviceManager>,
+    pub seat: Option<WlSeat>,
     device: Option<WlDataDevice>,
     source: Option<WlDataSource>,
     text: Vec<u8>,
@@ -33,7 +33,7 @@ pub struct Clipboard {
 
 impl Clipboard {
     /// Creates the data device once the manager and the seat are bound.
-    pub(super) fn bound(&mut self, qh: &QueueHandle<Handlers>) {
+    pub fn bound(&mut self, qh: &QueueHandle<Handlers>) {
         if self.device.is_none()
             && let (Some(manager), Some(seat)) = (&self.manager, &self.seat)
         {

@@ -5,7 +5,7 @@ use wayland_client::{DispatchError, EventQueue, backend::WaylandError};
 
 /// Reads available events and dispatches them, including events already queued.
 /// The caller owns request flushing and advancement of the compositor.
-pub(crate) fn dispatch_available<State>(
+pub fn dispatch_available<State>(
     queue: &mut EventQueue<State>,
     state: &mut State,
 ) -> Result<(), DispatchError> {
@@ -20,5 +20,5 @@ pub(crate) fn dispatch_available<State>(
     queue.dispatch_pending(state).map(|_| ())
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;
