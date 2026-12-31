@@ -18,7 +18,12 @@ pub(super) fn scanout_format(fourcc: [u8; 4], hdr: bool) -> vk::Format {
 impl Composed {
     /// Every image is busy: allocates and imports one more, up to `SWAPCHAIN`. A failure
     /// keeps the chain as is (the frame falls back to the dumb buffer).
-    pub(super) fn grow(&mut self, device: &mut dyn Device, canvas: &mut Canvas, hdr: bool) {
+    pub(super) fn grow(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        canvas: &mut Canvas,
+        hdr: bool,
+    ) {
         let Some(targets) = self.targets.as_mut() else {
             return;
         };

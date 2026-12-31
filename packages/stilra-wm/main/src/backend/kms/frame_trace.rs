@@ -226,7 +226,7 @@ pub(super) fn atomic(
 }
 
 pub(super) fn test_planes(
-    device: &mut dyn super::scanout::Device,
+    device: &mut (impl super::scanout::Device + ?Sized),
     request: &[super::scanout::request::Assignment],
     current: u64,
 ) -> io::Result<()> {
