@@ -34,6 +34,20 @@ impl CardView {
     }
 }
 
+/// A list row's position among the rows and on screen.
+#[derive(Clone, Copy)]
+struct RowSlot {
+    index: usize,
+    rect: Rect,
+}
+
+/// Pointer and keyboard feedback of one list row.
+#[derive(Clone, Copy)]
+struct RowFeedback {
+    tint: f32,
+    focused: bool,
+}
+
 /// Card title and the header glyph while the service is on.
 fn heading(control: Control) -> (&'static str, IconKind) {
     match control {
@@ -179,6 +193,11 @@ fn card_rows<I: crate::AppIconPainter>(
         let tint = view
             .tint(CardHit::Row(index))
             .max(if selected { 1. } else { 0. });
+        let slot = RowSlot { index, rect };
+        let feedback = RowFeedback {
+            tint,
+            focused: selected,
+        };
         if row.kind == Kind::Property {
             let mut brush = painter.widgets(content.text, content.theme);
             options.paint_property(&mut brush, index, rect, view.hit);
@@ -193,30 +212,24 @@ fn card_rows<I: crate::AppIconPainter>(
             } else {
                 0.
             };
-            audio::level_row(
-                painter,
-                content,
-                (index, rect),
-                row,
-                (percent, muted),
-                (selected, mute, track),
-            );
+
+            let level = audio::LevelReading { percent, muted };
+            let feedback = audio::LevelFeedback {
+                focused: selected,
+                mute,
+                track,
+            };
+            audio::level_row(painter, content, slot, row, level, feedback);
         } else if view.control == Control::Notifications {
-            notice::notice_row(painter, content, (index, rect), row, (tint, selected));
+            notice::notice_row(painter, content, slot, row, feedback);
         } else if view.control == Control::Volume {
-            audio::audio_row(painter, content, (index, rect), row, (tint, selected));
+            audio::audio_row(painter, content, slot, row, feedback);
         } else {
             let trust = options
                 .rows
                 .get(index + 1)
                 .is_some_and(panel_dashboard::drawer::trust);
-            card_row(
-                painter,
-                content,
-                (index, rect),
-                row,
-                (tint, selected, trust),
-            );
+            card_row(painter, content, slot, row, feedback, trust);
         }
     }
 
@@ -242,10 +255,13 @@ fn card_rows<I: crate::AppIconPainter>(
 fn card_row<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
+    slot: RowSlot,
     row: &Row,
-    (tint, focused, trust): (f32, bool, bool),
+    feedback: RowFeedback,
+    trust: bool,
 ) {
+    let RowSlot { index, rect } = slot;
+    let RowFeedback { tint, focused } = feedback;
     let theme = content.theme;
 
     if panel_dashboard::drawer::trust(row) {

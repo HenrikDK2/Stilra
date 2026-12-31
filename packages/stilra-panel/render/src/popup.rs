@@ -22,6 +22,8 @@ use panel_dashboard_ui::popup::{PanelClip, Shown};
 mod paint;
 mod state;
 
+pub use state::PopupSources;
+
 /// One child role and its independently released pixel buffer.
 pub struct Popup {
     anchor: Rect,
@@ -47,15 +49,35 @@ pub struct Popup {
     clip: Option<PanelClip>,
 }
 
+/// The compositor globals and motion setting a popup surface is opened with.
+pub struct PopupShell<'a> {
+    pub wm_base: &'a Option<xdg_wm_base::XdgWmBase>,
+    pub compositor: &'a WlCompositor,
+    pub scaling: &'a Scaling,
+    pub motion: panel_session::config::DockMotion,
+}
+
+/// The retained shapes and frost a popup frame is painted with.
+pub(crate) struct PopupFrost<'a> {
+    pub shapes: &'a mut Shapes,
+    pub frost: &'a stilra_app::Frost,
+}
+
 impl Screen {
     pub fn update_popup<S: crate::PanelQueue>(
         &mut self,
         output: &Output,
-        shell: &Option<xdg_wm_base::XdgWmBase>,
-        (compositor, scaling, motion): (&WlCompositor, &Scaling, panel_session::config::DockMotion),
+        globals: PopupShell<'_>,
         queue: &QueueHandle<S>,
-        (live, text): (&mut panel_dashboard_ui::live::Capture, &mut stilra_ui::Text),
+        live: &mut panel_dashboard_ui::live::Capture,
+        text: &mut stilra_ui::Text,
     ) {
+        let PopupShell {
+            wm_base: shell,
+            compositor,
+            scaling,
+            motion,
+        } = globals;
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
         }
@@ -217,14 +239,15 @@ impl Popup {
         fit
     }
 
-    pub fn paint<S: crate::PanelQueue>(
+    pub(crate) fn paint<S: crate::PanelQueue>(
         &mut self,
         shm: &WlShm,
         queue: &QueueHandle<S>,
         content: &mut Content,
         mut data: crate::details::DetailData<'_>,
-        (shapes, frost): (&mut Shapes, &stilra_app::Frost),
+        glass: PopupFrost<'_>,
     ) -> Result<()> {
+        let PopupFrost { shapes, frost } = glass;
         if !self.repaint_due() {
             return Ok(());
         }
@@ -240,13 +263,13 @@ impl Popup {
             return Ok(());
         };
 
-        Self::fit_body(
-            &mut body,
-            &mut self.clip,
-            (&self.surface, self.size),
-            (self.fit.height, self.detail),
-            &data,
-        );
+        let fitted = paint::FitTarget {
+            surface: &self.surface,
+            size: self.size,
+            fit: self.fit.height,
+            detail: self.detail,
+        };
+        Self::fit_body(&mut body, &mut self.clip, fitted, &data);
         let moving = self.detail.reveals()
             && self.motion.reveal_step(
                 !self.closing,
@@ -277,7 +300,7 @@ impl Popup {
                     &mut painter,
                     content,
                     &mut data,
-                    (visible, body),
+                    paint::PopupArea { visible, body },
                     sample,
                 );
             },

@@ -148,6 +148,7 @@ fn properties(dict: &Value) -> Option<String> {
     let load = text("LoadState")?;
     let file = text("UnitFileState").unwrap_or("");
     let active = text("ActiveState")?;
+
     let mut out = String::with_capacity(64 + load.len() + file.len() + active.len());
     out.push_str("LoadState=");
     out.push_str(load);

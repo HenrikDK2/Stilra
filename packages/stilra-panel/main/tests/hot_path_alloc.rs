@@ -72,17 +72,19 @@ fn panel_hot_paths_allocate_zero() {
     let height = 1080;
     let mut pixels = vec![0u32; (width * height) as usize];
 
+    let view = panel_rail::paint::RailView {
+        rail: &rail,
+        height,
+        drawer: None,
+        calendar_open: false,
+        launching: None,
+        preview: &preview,
+    };
+
     // Warm glyph and shape caches before steady-state rail paint verification.
     {
         let mut painter = stilra_ui::Painter::new(&mut pixels, (width, height), 1, &mut shapes);
-        panel_rail::paint::rail(
-            &mut painter,
-            (&rail, height),
-            &mut content,
-            None,
-            false,
-            (None, &preview),
-        );
+        panel_rail::paint::rail(&mut painter, &mut content, view);
     }
 
     let rail_allocs = count_allocs(|| {
@@ -101,14 +103,7 @@ fn panel_hot_paths_allocate_zero() {
 
             assert!(hits > 0);
             let mut painter = stilra_ui::Painter::new(&mut pixels, (width, height), 1, &mut shapes);
-            panel_rail::paint::rail(
-                &mut painter,
-                (&rail, height),
-                &mut content,
-                None,
-                false,
-                (None, &preview),
-            );
+            panel_rail::paint::rail(&mut painter, &mut content, view);
         }
     });
     assert_eq!(

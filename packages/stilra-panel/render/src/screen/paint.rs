@@ -8,6 +8,20 @@ use stilra_app::ViewFrame;
 use stilra_wlclient::{BufferedFrame, SurfaceDamage};
 use wayland_client::QueueHandle;
 
+/// The shared state outside the screen that its surface is painted from.
+pub struct ScreenScene<'a> {
+    pub desktop: &'a Desktop,
+    pub frost: &'a stilra_app::Frost,
+    pub output: stilra_wlclient::OutputId,
+}
+
+/// Launch glow and glass changes that the next rail and drawer draw must cover.
+struct DrawMarks<'a> {
+    launching: Option<(&'a Launches, std::time::Instant)>,
+    glow_damage: &'a [stilra_ui::Rect],
+    glass_damage: Option<stilra_ui::Rect>,
+}
+
 impl Screen {
     /// Repaints the rail clock when the calendar popup opens or closes.
     fn sync_clock_tint(&mut self) {
@@ -80,14 +94,14 @@ impl Screen {
         mut frame: ViewFrame<'_, S, Option<stilra_ui::Damage>>,
         queue: &QueueHandle<S>,
         content: &mut Content,
-        (desktop, frost, output): (&Desktop, &stilra_app::Frost, stilra_wlclient::OutputId),
+        scene: ScreenScene<'_>,
     ) -> Result<()> {
         let size = frame.size();
         let len = (size.width as usize)
             .checked_mul(size.height as usize)
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or_else(|| std::io::Error::other("panel too large"))?;
-        self.prepare_rail(content, (desktop, output), len);
+        self.prepare_rail(content, (scene.desktop, scene.output), len);
         self.sync_clock_tint();
         let card_moving = self.sync_card(content.config.dock_motion);
         let section_moving = self.drawer.is_some()
@@ -112,8 +126,8 @@ impl Screen {
             .drawer
             .map(|_| self.drawer_layout().glass)
             .unwrap_or_default();
-        let launching = (!desktop.launches.is_empty())
-            .then(|| (&desktop.launches, stilra_sys::time::instant()));
+        let launching = (!scene.desktop.launches.is_empty())
+            .then(|| (&scene.desktop.launches, stilra_sys::time::instant()));
         let next_glow = self.launch_glow(launching.map(|(launches, _)| launches));
         let mut glow_damage = self.launch_damage;
 
@@ -142,7 +156,7 @@ impl Screen {
         let painted = frame.paint_frame(
             |slot| {
                 let glass_damage = self.sync_glass(glass);
-                measurement = frost.paint(
+                measurement = scene.frost.paint(
                     (&mut region, &surface, queue),
                     &mut shapes,
                     self.dirty[0],
@@ -152,7 +166,11 @@ impl Screen {
                             queue,
                             content,
                             shapes,
-                            (launching, glow_damage.rects(), glass_damage),
+                            DrawMarks {
+                                launching,
+                                glow_damage: glow_damage.rects(),
+                                glass_damage,
+                            },
                         )
                     },
                 );
@@ -195,11 +213,7 @@ impl Screen {
         queue: &QueueHandle<S>,
         content: &mut Content,
         shapes: &mut Shapes,
-        (launching, glow_damage, glass_damage): (
-            Option<(&Launches, std::time::Instant)>,
-            &[stilra_ui::Rect],
-            Option<stilra_ui::Rect>,
-        ),
+        damaged: DrawMarks<'_>,
     ) -> Option<(std::time::Instant, usize)> {
         let start = content.measure.then(std::time::Instant::now);
         let (w, h) = self.logical;
@@ -227,11 +241,11 @@ impl Screen {
         let full = self.dirty[0];
         let clips = damage::widget_clips(dirty_rects)
             .chain(self.reflow.clips())
-            .chain(glow_damage.iter().copied());
+            .chain(damaged.glow_damage.iter().copied());
         damage::repaint(
             &mut changed,
             full.then(|| bounds(0)),
-            glass_damage,
+            damaged.glass_damage,
             clips,
             |rect| {
                 for row in rows(rect) {
@@ -242,14 +256,15 @@ impl Screen {
                     Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
                         .with_clip(rect);
                 content.timed("rail", |content| {
-                    panel_rail::paint::rail(
-                        &mut painter,
-                        (rail, h as i32),
-                        content,
-                        self.drawer,
-                        self.clock_open,
-                        (launching, &self.dock_preview),
-                    )
+                    let view = panel_rail::paint::RailView {
+                        rail,
+                        height: h as i32,
+                        drawer: self.drawer,
+                        calendar_open: self.clock_open,
+                        launching: damaged.launching,
+                        preview: &self.dock_preview,
+                    };
+                    panel_rail::paint::rail(&mut painter, content, view)
                 });
 
                 if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
