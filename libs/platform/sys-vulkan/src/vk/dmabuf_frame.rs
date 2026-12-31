@@ -215,7 +215,7 @@ unsafe fn record(
 ) {
     // SAFETY: upheld by the caller; no memory or buffer barriers are passed.
     unsafe {
-        (graphics.functions.barrier)(
+        (graphics.functions().barrier)(
             command,
             stages.0,
             stages.1,
@@ -237,7 +237,7 @@ impl Uploads<'_> {
     pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, draw: DmabufDraw<'_>) -> Result<()> {
         let canvas = &mut self.canvas;
 
-        if !Rc::ptr_eq(canvas.device(), &texture.0.graphics.device) {
+        if !Rc::ptr_eq(canvas.device(), texture.0.graphics.device()) {
             return Err(std::io::Error::other(
                 "dma-buf belongs to another Vulkan device",
             ));
@@ -288,7 +288,7 @@ impl Uploads<'_> {
             unsafe {
                 record(
                     &graphics,
-                    canvas.slot.command,
+                    canvas.slot.command(),
                     (super::external::PRODUCER_FENCE_WAIT_STAGE, FRAGMENT_SHADER),
                     &barrier,
                 )
@@ -326,13 +326,13 @@ impl Uploads<'_> {
 
 impl Drop for Sync {
     fn drop(&mut self) {
-        let device = &self.graphics.device;
+        let device = &self.graphics.device();
 
         // SAFETY: the canvas drops its command slot first, which drains every
         // submission that waited on these semaphores.
         unsafe {
             for semaphore in &self.semaphores {
-                (device.functions.drop_semaphore)(device.device, *semaphore, null());
+                (device.functions().drop_semaphore)(device.device(), *semaphore, null());
             }
         }
     }

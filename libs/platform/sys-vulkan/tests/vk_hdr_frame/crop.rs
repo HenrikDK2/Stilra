@@ -1,5 +1,6 @@
 //! A converted buffer of which only a part is shown, or which is shown at another size.
 use super::*;
+use stilra_sys_vulkan::vk::SteppedColor as _;
 
 /// A cropped image is its whole buffer, moved so that the crop starts at the frame's corner.
 /// It writes the codes and the shadow of a buffer holding only the crop, bit for bit.

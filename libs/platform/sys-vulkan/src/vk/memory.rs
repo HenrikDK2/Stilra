@@ -1,10 +1,6 @@
 use super::ffi::{PhysicalDeviceMemoryProperties2 as MemoryProperties, *};
 use super::{Canvas, OutputTarget, layers::EffectImage, staging::Staging};
-use std::ffi::CStr;
 use std::ptr::from_mut;
-
-pub(super) const BUDGET_EXTENSION: &CStr = c"VK_EXT_memory_budget";
-pub(super) type BudgetQuery = unsafe extern "system" fn(Handle, *mut MemoryProperties);
 
 pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
 
@@ -59,7 +55,7 @@ impl Canvas {
     /// List cached textures and their device allocation sizes.
     pub fn texture_memory(&self) -> impl Iterator<Item = TextureMemory> + '_ {
         self.textures.iter().map(|(&id, texture)| {
-            let (width, height, _) = texture.dimensions;
+            let [width, height] = texture.size();
             TextureMemory {
                 id,
                 size: (width, height),
@@ -70,17 +66,17 @@ impl Canvas {
 
     /// Query the driver's current usage and budget estimates for supported heaps.
     pub fn heap_memory(&self) -> impl Iterator<Item = HeapMemory> {
-        let device = &self.graphics.device;
+        let device = &self.graphics.device();
         let mut budget = PhysicalDeviceMemoryBudgetProperties::default();
         let mut properties = MemoryProperties {
             p_next: from_mut(&mut budget).cast(),
             ..Default::default()
         };
 
-        if let Some(query) = device.memory_budget {
+        if let Some(query) = device.memory_budget() {
             // SAFETY: the live device advertised budget support. Both chained
             // output structures are writable and correctly initialized.
-            unsafe { query(device.physical, &mut properties) };
+            unsafe { query(device.physical(), &mut properties) };
         }
 
         (0..(properties.properties.memory_heap_count as usize).min(budget.usage.len())).map(

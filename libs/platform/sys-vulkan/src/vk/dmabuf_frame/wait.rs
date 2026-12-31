@@ -59,8 +59,10 @@ impl DmabufFrame {
             });
 
         if self.sync.is_none() {
-            let device = &graphics.device;
-            let functions = CopyFns::load(device.instance.functions.device_proc, device.device)?;
+            let device = &graphics.device();
+            let proc = device.instance().functions().device_proc;
+            // SAFETY: the instance's own lookup and the live device.
+            let functions = unsafe { CopyFns::load(proc, device.device()) }?;
 
             self.sync = Some(Sync {
                 graphics: graphics.clone(),
@@ -70,7 +72,7 @@ impl DmabufFrame {
         }
 
         let sync = self.sync.as_mut().expect("created above");
-        let device = &sync.graphics.device;
+        let device = &sync.graphics.device();
 
         if self.waiting == sync.semaphores.len() {
             let mut semaphore = std::ptr::null_mut();
@@ -79,8 +81,8 @@ impl DmabufFrame {
             // destroys the semaphore after the canvas drained its submissions.
             unsafe {
                 check(
-                    (device.functions.semaphore)(
-                        device.device,
+                    (device.functions().semaphore)(
+                        device.device(),
                         &SemaphoreCreateInfo::default(),
                         null(),
                         &mut semaphore,
@@ -92,12 +94,9 @@ impl DmabufFrame {
             sync.semaphores.push(semaphore);
         }
 
-        import_wait(
-            device,
-            &sync.functions,
-            sync.semaphores[self.waiting],
-            fence,
-        )?;
+        let semaphore = sync.semaphores[self.waiting];
+        // SAFETY: our semaphore, idle since the canvas drained the frame that waited on it.
+        unsafe { import_wait(device, &sync.functions, semaphore, fence) }?;
         self.waiting += 1;
         self.stages
             .push(crate::vk::external::PRODUCER_FENCE_WAIT_STAGE);

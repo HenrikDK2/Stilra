@@ -1,6 +1,7 @@
+use super::super::SteppedColor;
 use super::*;
 use crate::shaders::{self, Color};
-use crate::vk::{CapturePlanes, Device, QuadPipelines};
+use crate::vk::{CapturePlanes, Device, QuadPipelines, test_hooks};
 use std::rc::Rc;
 
 const TEXTURE: u32 = 7;
@@ -18,7 +19,9 @@ const fn area(x: i32, y: i32, width: u32, height: u32) -> Area {
 }
 
 fn open(width: u32, height: u32) -> Option<Canvas> {
-    let graphics = Rc::new(QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap());
+    let mut graphics = QuadPipelines::new(Rc::new(Device::open(0).ok()?)).unwrap();
+    test_hooks::hook_pipelines(&mut graphics);
+    let graphics = Rc::new(graphics);
     Some(Canvas::new(graphics, width, height).unwrap())
 }
 
@@ -269,7 +272,7 @@ fn timed_out_screen_is_retained_until_completion() {
     drop(canvas.begin().unwrap().submit().unwrap());
     canvas.swap_screen(&mut screen);
     let before = Rc::strong_count(&graphics);
-    canvas.slot.fail_next_wait.set(true);
+    test_hooks::fail_next_wait();
     assert!(canvas.drop_screen(screen).is_err());
     assert_eq!(Rc::strong_count(&graphics), before);
     canvas.reap_completed().unwrap();

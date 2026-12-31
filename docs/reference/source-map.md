@@ -90,7 +90,12 @@ libs/
     sys-pixels/      SIMD color rows (SDR/HDR/PQ/3D LUT), bilinear resampling, capture ARGB blend
     sys-proc/        child-process output capture, named anonymous maps, map cleaning
     sys-profiling/   perf CPU sampler, heap sampler/allocation probe (largest allocation, live peak)
-    sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
+    sys-vulkan-ffi/  raw Vulkan layouts, loader, instance, result codes
+    sys-vulkan-device/ device selection, queue, formats, timestamps, allocation ledger
+    sys-vulkan-import/ dma-buf copies and sampled imports with implicit fences, test buffer producer
+    sys-vulkan-memory/ staging buffers and their reuse, device images, textures, copy regions
+    sys-vulkan-pipelines/ pipelines and their cache, command submission, simulation counters
+    sys-vulkan/      renderer facade: canvas, uploads, effects, HDR, scanout, capture; SPIR-V shaders
                      api/ defines shared graphics types and device contracts
     os/api/          xdg paths, AtomicWrite, private sockets, program names, random values, base64, sha256 and time::scale
     os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples

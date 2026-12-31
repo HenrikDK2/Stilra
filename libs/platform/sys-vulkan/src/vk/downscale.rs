@@ -132,7 +132,8 @@ impl Uploads<'_> {
                     false,
                 )?;
                 source.set_window(window, spec.buffer);
-                source.initialize(canvas.slot.command, canvas.recording);
+                // SAFETY: the slot's command buffer is recording and no render pass is open.
+                unsafe { source.initialize(canvas.slot.command(), canvas.recording) };
                 Rc::new(source)
             }
         };
@@ -157,7 +158,8 @@ impl Uploads<'_> {
                 let graphics = canvas.graphics.clone();
                 let target = Texture::target(graphics, width, height)?;
                 target.set_downscaled(spec.buffer);
-                target.initialize(canvas.slot.command, canvas.recording);
+                // SAFETY: the slot's command buffer is recording and no render pass is open.
+                unsafe { target.initialize(canvas.slot.command(), canvas.recording) };
                 canvas.created.push(id);
                 Rc::new(target)
             }
@@ -191,7 +193,7 @@ fn draw(
 ) -> Result<()> {
     let recording = canvas.recording;
     let graphics = canvas.graphics.clone();
-    let command = canvas.slot.command;
+    let command = canvas.slot.command();
     let (width, height) = spec.physical;
     let extent = Extent2D { width, height };
     let set = source.set(recording);
@@ -208,10 +210,11 @@ fn draw(
         ],
     };
 
-    target.attachment_barrier(command, recording, true);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { target.attachment_barrier(command, recording, true) };
     begin(
         canvas,
-        graphics.layer_pass,
+        graphics.layer_pass(),
         target.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
@@ -219,7 +222,7 @@ fn draw(
         },
     );
 
-    let functions = &graphics.functions;
+    let functions = &graphics.functions();
     // SAFETY: the pass on the target's framebuffer is active; the set samples
     // an image in GENERAL layout the canvas keeps alive through completion, and
     // the push matches BLIT's layout.
@@ -227,10 +230,10 @@ fn draw(
         (functions.bind_pipeline)(
             command,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.opaque[BLIT_PIPELINE],
+            graphics.opaque()[BLIT_PIPELINE],
         );
-        graphics.bind_sets(command, graphics.layout, &[set]);
-        graphics.push_fragment(command, graphics.layout, &blit);
+        graphics.bind_sets(command, graphics.layout(), &[set]);
+        graphics.push_fragment(command, graphics.layout(), &blit);
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);
@@ -238,7 +241,8 @@ fn draw(
     let drawn = unsafe { paint.draw_clips(area(spec.physical), scissors.iter().copied()) };
     // SAFETY: `begin` began exactly one inline subpass.
     unsafe { (functions.end_pass)(command) };
-    target.attachment_barrier(command, recording, false);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { target.attachment_barrier(command, recording, false) };
     drawn.map_err(|_| Error::other("invalid downscale scissor"))
 }
 
@@ -246,8 +250,9 @@ fn draw(
 fn native(texture: &Texture, spec: &Downscale) -> bool {
     texture.framebuffer().is_null()
         && !texture.windowed()
-        && texture.dimensions == (spec.buffer.0, spec.buffer.1, spec.alpha)
-        && texture.format == Format::AR24.raw()
+        && texture.size() == [spec.buffer.0, spec.buffer.1]
+        && texture.has_alpha() == spec.alpha
+        && texture.format() == Format::AR24.raw()
 }
 
 fn union(first: Option<Area>, second: Option<Area>) -> Option<Area> {

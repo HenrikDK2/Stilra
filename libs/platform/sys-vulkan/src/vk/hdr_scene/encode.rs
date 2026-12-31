@@ -35,10 +35,10 @@ impl Paint<'_> {
 
         let Paint { canvas, extent, .. } = self;
         let graphics = canvas.graphics.clone();
-        let command = canvas.slot.command;
+        let command = canvas.slot.command();
 
         // SAFETY: `begin_hdr_scene` entered exactly one inline subpass.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-hdr-scene");
         canvas
             .hdr
@@ -67,7 +67,7 @@ impl Paint<'_> {
         let (region, count) = area::damage_region(
             canvas,
             extent,
-            graphics.hdr.granularity,
+            graphics.hdr().granularity(),
             preserved,
             &mut damage,
             &mut clips,
@@ -81,7 +81,7 @@ impl Paint<'_> {
             submit.dither,
         )?;
         // SAFETY: `begin_codes` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-hdr-code");
 
         canvas.direct_codes = Some(true);
@@ -100,7 +100,7 @@ impl Canvas {
         dither: bool,
     ) -> Result<()> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let scene_set = self
             .hdr
             .as_ref()
@@ -110,7 +110,7 @@ impl Canvas {
             .as_ref()
             .expect("HDR scene exists")
             .storage
-            .set;
+            .set();
         let cube = icc
             .map(|id| {
                 self.textures
@@ -123,13 +123,13 @@ impl Canvas {
         let (pipeline, layout, sets, count) = match cube {
             Some(cube) => (
                 graphics.hdr_scene_pipeline(HdrScenePipeline::Icc)?,
-                graphics.hdr.two_set_layout,
+                graphics.hdr().two_set_layout(),
                 [scene_set, cube],
                 2,
             ),
             None => (
                 graphics.hdr_scene_pipeline(HdrScenePipeline::Encode)?,
-                graphics.layout,
+                graphics.layout(),
                 [scene_set, null_mut()],
                 1,
             ),
@@ -143,7 +143,11 @@ impl Canvas {
         // SAFETY: the active code pass matches `pipeline`; sets sample `hdr_scene`
         // (and optional ICC cube) in `GENERAL` through submission.
         unsafe {
-            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            (graphics.functions().bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline,
+            );
             graphics.bind_sets(command, layout, &sets[..count]);
             graphics.push_fragment(command, layout, &push);
         }
@@ -168,7 +172,7 @@ impl Canvas {
         }
 
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let render_area = Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -187,7 +191,7 @@ impl Canvas {
                     .as_ref()
                     .expect("HDR scene");
                 scene.barrier(command, Stage::Preserve);
-                scene.storage.framebuffer
+                scene.storage.framebuffer()
             };
             begin(self, pass, scene_fb, render_area);
             let origin = self.origin;
@@ -203,7 +207,7 @@ impl Canvas {
             }
 
             // SAFETY: `begin` entered one inline subpass above.
-            unsafe { (graphics.functions.end_pass)(command) };
+            unsafe { (graphics.functions().end_pass)(command) };
             self.hdr
                 .as_ref()
                 .expect("HDR stage")
@@ -216,7 +220,7 @@ impl Canvas {
 
         let code_image = self.code_image().expect("encoded output");
         self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
-        begin(self, graphics.hdr.pass, framebuffer, render_area);
+        begin(self, graphics.hdr().pass(), framebuffer, render_area);
 
         if !reencode.is_empty() {
             self.encode_hdr_scene(params, reencode, submit.icc, submit.dither)?;
@@ -231,7 +235,7 @@ impl Canvas {
         }
 
         // SAFETY: `begin` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         self.slot.gpu_boundary("gpu-display-overlay");
         Ok(())
     }

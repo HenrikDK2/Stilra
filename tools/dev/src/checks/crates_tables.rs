@@ -196,8 +196,49 @@ pub const SYS_EDGES: &[(&str, &[&str])] = &[
     ("stilra-sys-pixels", &[]),
     ("stilra-sys-proc", &["stilra-sys"]),
     ("stilra-sys-profiling", &["stilra-sys"]),
+    ("stilra-sys-vulkan-ffi", &["stilra-sys", "stilra-sys-proc"]),
+    (
+        "stilra-sys-vulkan-device",
+        &["stilra-sys", "stilra-sys-vulkan-ffi"],
+    ),
+    (
+        "stilra-sys-vulkan-import",
+        &[
+            "stilra-sys",
+            "stilra-sys-dmabuf",
+            "stilra-sys-vulkan-device",
+            "stilra-sys-vulkan-ffi",
+        ],
+    ),
+    (
+        "stilra-sys-vulkan-pipelines",
+        &[
+            "stilra-sys",
+            "stilra-sys-proc",
+            "stilra-sys-vulkan-device",
+            "stilra-sys-vulkan-ffi",
+        ],
+    ),
+    (
+        "stilra-sys-vulkan-memory",
+        &[
+            "stilra-sys",
+            "stilra-sys-vulkan-device",
+            "stilra-sys-vulkan-ffi",
+            "stilra-sys-vulkan-pipelines",
+        ],
+    ),
     (
         "stilra-sys-vulkan",
-        &["stilra-sys", "stilra-sys-dmabuf", "stilra-sys-proc"],
+        &[
+            "stilra-sys",
+            "stilra-sys-dmabuf",
+            "stilra-sys-proc",
+            "stilra-sys-vulkan-device",
+            "stilra-sys-vulkan-ffi",
+            "stilra-sys-vulkan-import",
+            "stilra-sys-vulkan-memory",
+            "stilra-sys-vulkan-pipelines",
+        ],
     ),
 ];

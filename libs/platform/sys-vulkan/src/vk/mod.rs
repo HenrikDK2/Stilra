@@ -2,36 +2,28 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
-mod alloc_tag;
-pub use alloc_tag::{
-    Category, SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies,
-    register_bench_probe, reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
+pub use stilra_sys_vulkan_api::vk::Category;
+pub use stilra_sys_vulkan_device::alloc_tag::{
+    SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
+    reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
 mod blur;
 mod blur_kernel;
 mod blur_passes;
 mod canvas;
 mod capture_patch;
-mod command;
 mod commit_copy;
-mod constants;
 pub use commit_copy::TextureReadTiming;
 mod commit_detach;
-mod commit_pool;
 pub use commit_detach::{DetachedRows, RowsTarget};
-mod commit_stats;
-mod device_image;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};
 mod dmabuf_texture;
 pub use dmabuf_texture::DmabufTexture;
 mod effect_pool;
 mod hdr_capture;
-mod hdr_pipelines;
 mod hdr_scene;
-mod hdr_scene_pipelines;
 pub use hdr_scene::{ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit};
-mod host_import;
 mod host_pixels;
 mod layers;
 mod shm_probe;
@@ -44,46 +36,31 @@ pub use display_codes::Shown;
 mod output_encode;
 mod output_stage;
 pub use output_stage::Light;
-mod staging;
-mod texture;
-pub use texture::MAX_TEXTURE_EDGE;
+pub use stilra_sys_vulkan_memory::texture::MAX_TEXTURE_EDGE;
 mod upload;
-mod upload_region;
-pub use upload::Uploads;
-mod submission;
 pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
-pub use commit_stats::CommitStats;
+pub use stilra_sys_vulkan_memory::commit_stats::CommitStats;
+pub use upload::Uploads;
 mod display_overlay;
-pub mod external;
-mod fence_budget;
-mod ffi;
-use fence_budget::FenceBudget;
-mod device;
-pub use device::Device;
-use device::leak;
-mod device_extensions;
-mod device_selection;
-mod format;
-mod global_priority;
-pub use global_priority::Outcome as GlobalPriority;
-mod instance;
-mod instance_icd;
-mod llvm_trim;
-mod loader;
-mod loader_env;
-mod loader_select;
-pub use loader_env::privileged_env_blocker;
+pub use stilra_sys_vulkan_device::{Device, Format, Modifier};
+use stilra_sys_vulkan_device::{alloc_tag, host_import};
+pub use stilra_sys_vulkan_ffi::global_priority::Outcome as GlobalPriority;
+pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
+use stilra_sys_vulkan_ffi::{constants, ffi};
+pub use stilra_sys_vulkan_import::external;
+use stilra_sys_vulkan_memory::{
+    commit_pool, commit_stats, device_image, staging, texture, upload_region,
+};
+pub use stilra_sys_vulkan_pipelines::sim_counters;
+use stilra_sys_vulkan_pipelines::{hdr_pipelines, hdr_scene_pipelines, pipeline_timing};
+use stilra_sys_vulkan_pipelines::{pipelines, submission, ycbcr};
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
-mod pipeline_build;
-mod pipeline_cache;
-mod pipelines;
 mod pq_read;
 mod quad;
-mod result;
-use result::{FENCE_TIMEOUT_NS, VK_SUCCESS, VK_TIMEOUT, check, check_wait};
+use stilra_sys_vulkan_ffi::result::check;
 mod readback;
 mod renderer;
 pub use readback::CapturePlanes;
@@ -92,29 +69,21 @@ mod scanout;
 mod screen;
 mod sdr;
 mod shadow;
-pub mod sim_counters;
 pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
 pub use scanout::ScanoutImage;
 pub use screen::Screen;
+pub use shadow::SteppedColor;
 mod target;
+#[cfg(test)]
+mod test_hooks;
 mod timestamps;
-mod ycbcr;
-use ffi::*;
-pub use format::{Format, Modifier};
-use instance::Instance;
-pub use pipelines::QuadPipelines;
+
 use std::io::Result;
+pub use stilra_sys_vulkan_pipelines::QuadPipelines;
 pub use target::OutputTarget;
 pub use timestamps::{GpuSubmitTiming, GpuTiming};
 mod profile_fences;
-pub use profile_fences::fence_signal_ns;
-mod pipeline_timing;
+pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
 mod profile_wait;
 pub use pipeline_timing::{PipelineTiming, profile_pipelines};
 pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
-
-/// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
-pub type DevT = u64;
-
-/// `VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT`.
-const SEMAPHORE_HANDLE_SYNC_FD: u32 = 0x10;

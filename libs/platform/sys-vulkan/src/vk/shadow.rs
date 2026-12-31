@@ -21,10 +21,15 @@ const _: () = {
     assert!(size_of::<Color>() == 128);
 };
 
-impl shaders::Color {
+/// Samples a ten-bit source the way CPU resampling does.
+pub trait SteppedColor: Sized {
     /// Shows the whole source scaled to `area` of the frame, each pixel taking the texel
     /// that CPU resampling picks for ten-bit images (`texel.glsl`), without filtering.
-    pub fn stepped(mut self, area: Area) -> Self {
+    fn stepped(self, area: Area) -> Self;
+}
+
+impl SteppedColor for shaders::Color {
+    fn stepped(mut self, area: Area) -> Self {
         // Whole numbers of this size are exact in f32. DISPLAY, the only shader that gives
         // these lanes another meaning, never takes a scaled source.
         self.rows[0][3] = area.width as f32;
@@ -33,16 +38,16 @@ impl shaders::Color {
         self.dst[3] = area.y as f32;
         self
     }
+}
 
-    /// The same for an attachment whose top-left pixel is at `origin` of the frame.
-    pub(super) fn seen_from(mut self, origin: (i32, i32)) -> Self {
-        if self.rows[0][3] > 0. {
-            self.rows[2][3] -= origin.0 as f32;
-            self.dst[3] -= origin.1 as f32;
-        }
-
-        self
+/// The same for an attachment whose top-left pixel is at `origin` of the frame.
+pub(super) fn seen_from(mut color: shaders::Color, origin: (i32, i32)) -> shaders::Color {
+    if color.rows[0][3] > 0. {
+        color.rows[2][3] -= origin.0 as f32;
+        color.dst[3] -= origin.1 as f32;
     }
+
+    color
 }
 
 impl Uploads<'_> {
@@ -60,7 +65,8 @@ impl Uploads<'_> {
         canvas.remove_texture(id);
 
         let texture = Texture::target(canvas.graphics.clone(), width, height)?;
-        texture.initialize(canvas.slot.command, canvas.recording);
+        // SAFETY: the slot's command buffer is recording and no render pass is open.
+        unsafe { texture.initialize(canvas.slot.command(), canvas.recording) };
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -160,17 +166,18 @@ pub(super) fn draw(
     }
     let set = source_set(canvas, source)?;
     let recording = canvas.recording;
-    let (width, height, _) = texture.dimensions;
+    let [width, height] = texture.size();
     let graphics = canvas.graphics.clone();
     let pipeline = graphics.output_pipeline(kind)?;
     let pass = match kind {
-        OutputPipeline::ShadowPq => graphics.hdr.pass,
-        _ => graphics.layer_pass,
+        OutputPipeline::ShadowPq => graphics.hdr().pass(),
+        _ => graphics.layer_pass(),
     };
-    let command = canvas.slot.command;
+    let command = canvas.slot.command();
     let extent = Extent2D { width, height };
 
-    texture.attachment_barrier(command, recording, true);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { texture.attachment_barrier(command, recording, true) };
     begin(
         canvas,
         pass,
@@ -189,7 +196,7 @@ pub(super) fn draw(
     };
     let mut paint = Paint::new(canvas, (0, 0), extent);
     let drawn = paint.set_area(area.unwrap_or(whole), whole);
-    let functions = &graphics.functions;
+    let functions = &graphics.functions();
 
     // SAFETY: the pass on the target's framebuffer is active; the set samples
     // an image in GENERAL layout kept alive by the canvas through completion,
@@ -197,13 +204,14 @@ pub(super) fn draw(
     unsafe {
         if drawn.is_ok() {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            graphics.bind_sets(command, graphics.layout, &[set]);
-            graphics.push_fragment(command, graphics.layout, transform);
+            graphics.bind_sets(command, graphics.layout(), &[set]);
+            graphics.push_fragment(command, graphics.layout(), transform);
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         (functions.end_pass)(command);
     }
 
-    texture.attachment_barrier(command, recording, false);
+    // SAFETY: `command` is recording outside a render pass; the target is initialized.
+    unsafe { texture.attachment_barrier(command, recording, false) };
     drawn
 }

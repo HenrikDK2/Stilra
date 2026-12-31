@@ -116,11 +116,11 @@ impl Canvas {
         // SAFETY: image is transfer-readable. Each checked region fits within
         // the image, and its packed destination ends within staging.
         unsafe {
-            (self.graphics.functions.download)(
-                self.slot.command,
+            (self.graphics.functions().download)(
+                self.slot.command(),
                 image,
                 layout,
-                staging.buffer,
+                staging.buffer(),
                 copies.len() as u32,
                 copies.as_ptr(),
             )
@@ -131,7 +131,7 @@ impl Canvas {
         if let (Some(staging), Some(area)) = (&self.capture.staging, self.capture.area) {
             if let Some(scene) = &self.sdr {
                 let copies = self.local_copies(&self.capture.copies);
-                self.record_codes(scene.storage.image, staging, &copies);
+                self.record_codes(scene.storage.image(), staging, &copies);
                 self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
                 self.slot.gpu_boundary("gpu-capture-readback");
@@ -169,7 +169,10 @@ impl Canvas {
             && let Some(staging) = &self.capture.staging
         {
             self.completed()?;
-            (self.capture.copies.as_slice(), staging.dump_bytes())
+            // SAFETY: `completed` waited for the capture copies.
+            (self.capture.copies.as_slice(), unsafe {
+                staging.dump_bytes()
+            })
         } else {
             (&[][..], &[][..])
         };
@@ -251,7 +254,7 @@ impl Canvas {
 
         // SAFETY: recording outside any pass; the code image stays in GENERAL.
         unsafe {
-            record_image_barrier(graphics, self.slot.command, &barrier);
+            record_image_barrier(graphics, self.slot.command(), &barrier);
         }
 
         self.record_download(image, VK_IMAGE_LAYOUT_GENERAL, staging, copies);
@@ -268,8 +271,8 @@ impl Canvas {
         // SAFETY: transfer writes become visible to host reads after fence
         // completion. One memory barrier, no buffer or image barriers.
         unsafe {
-            (self.graphics.functions.barrier)(
-                self.slot.command,
+            (self.graphics.functions().barrier)(
+                self.slot.command(),
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_HOST_BIT,
                 0,
@@ -289,7 +292,8 @@ fn captured_rows(staging: Option<&Staging>, area: Option<Area>) -> Option<(Area,
     let area = area?;
     let len = area.width as usize * area.height as usize * BYTES_PER_CODE;
 
-    Some((area, &staging.dump_bytes()[..len]))
+    // SAFETY: callers read after the capture fence signalled.
+    Some((area, &unsafe { staging.dump_bytes() }[..len]))
 }
 
 pub(super) fn inside(area: Area, bounds: Area) -> bool {

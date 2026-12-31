@@ -12,6 +12,7 @@ use super::readback::Readback;
 use super::staging::UploadRing;
 use super::submission::Submission;
 use super::texture::{Texture, color_range, record_image_barrier};
+use stilra_sys_vulkan_device::lease::Lease;
 
 use super::upload::Uploads;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
@@ -25,6 +26,7 @@ mod bind;
 mod fill;
 mod resize;
 mod retention;
+mod setup;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
 type YcbcrKey = (Format, u64, (Ycbcr, bool));
@@ -36,6 +38,7 @@ pub use stilra_sys_vulkan_api::vk::Area;
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub(super) slot: Submission,
+    pub(super) lease: Lease,
     pub(super) graphics: Rc<QuadPipelines>,
     /// Output pixel dimensions of the current screen.
     pub(super) extent: Extent2D,
@@ -103,12 +106,12 @@ pub(super) use resize::validate_extent;
 impl Canvas {
     /// The device this canvas renders on, for sharing with other users of the GPU.
     pub fn device(&self) -> &Rc<super::Device> {
-        &self.graphics.device
+        self.graphics.device()
     }
 
     /// Whether `sim_counters` instrumentation is active on this canvas.
     pub fn sim_counters_active(&self) -> bool {
-        self.graphics.instrumented
+        self.graphics.instrumented()
     }
 
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
@@ -116,6 +119,7 @@ impl Canvas {
 
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
+            lease: Lease::new(graphics.device()),
             uploads: UploadRing::new(&graphics)?,
             graphics,
             extent,
@@ -183,7 +187,8 @@ impl Canvas {
         self.retired_sources.clear();
         self.dmabufs.complete();
         self.pq_reads.reap();
-        self.commits.complete();
+        // SAFETY: the slot reaped the frame above.
+        unsafe { self.commits.complete() };
         self.effects.reap_completed();
         if self.slot.confirmed() {
             self.evict_idle_hdr();
@@ -206,7 +211,8 @@ impl Canvas {
         self.recording = self.recording.wrapping_add(1);
         self.pending_layout = None;
         self.pending_pq_layout = None;
-        self.commits.complete();
+        // SAFETY: `slot.begin` waited for the previous frame.
+        unsafe { self.commits.complete() };
         self.capture.rewind();
         self.mirror.rewind();
         self.direct_codes = None;
@@ -230,7 +236,8 @@ impl Canvas {
         self.retired_sources.clear();
         self.dmabufs.rewind();
         self.pq_reads.reap();
-        self.uploads.rewind();
+        // SAFETY: as above.
+        unsafe { self.uploads.rewind() };
         self.commits.stats.end_frame();
         self.effects.rewind();
         self.evict_idle_hdr();
@@ -257,7 +264,7 @@ impl Canvas {
 
         let framebuffer = self.target.as_ref().expect("allocated above").framebuffer;
         let pass = RenderPassBeginInfo {
-            render_pass: self.graphics.pass,
+            render_pass: self.graphics.pass(),
             framebuffer,
             render_area: Rect2D {
                 offset: Offset2D::default(),
@@ -268,8 +275,8 @@ impl Canvas {
 
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
         unsafe {
-            (self.graphics.functions.begin_pass)(
-                self.slot.command,
+            (self.graphics.functions().begin_pass)(
+                self.slot.command(),
                 &pass,
                 VK_SUBPASS_CONTENTS_INLINE,
             )
@@ -308,7 +315,7 @@ impl Canvas {
 
         // SAFETY: barriers occur outside render passes on the owning graphics
         // queue, and callers pass the attachment's current layout.
-        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command(), &barrier) };
     }
 }
 
@@ -333,7 +340,7 @@ impl Paint<'_> {
         let canvas = self.canvas;
 
         // SAFETY: begin entered exactly one inline subpass.
-        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions().end_pass)(canvas.slot.command()) };
         canvas.slot.gpu_boundary("gpu-scene");
 
         canvas.submit_frame()
@@ -357,10 +364,11 @@ impl Canvas {
             self.leave_attachment();
         }
 
-        self.dmabufs.release(&self.graphics, self.slot.command);
+        self.dmabufs.release(&self.graphics, self.slot.command());
 
         let (waits, stages) = self.dmabufs.waits();
-        let result = self.slot.submit_waiting(waits, stages);
+        // SAFETY: the producer-fence semaphores imported for this frame only.
+        let result = unsafe { self.slot.submit_waiting(waits, stages) };
         if !self.slot.queued() {
             return result;
         }

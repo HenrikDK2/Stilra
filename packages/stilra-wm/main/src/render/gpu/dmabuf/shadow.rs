@@ -8,6 +8,7 @@ use crate::{commit::scaled::sampling, state::Surface};
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};
+use stilra_sys_vulkan::vk::SteppedColor as _;
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wm_buffer::dmabuf::Image;
 
