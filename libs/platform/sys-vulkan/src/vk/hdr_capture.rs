@@ -9,7 +9,7 @@ use super::hdr_scene_pipelines::HdrScenePipeline;
 use super::layers::{EffectImage, Kind};
 use super::output_stage::before;
 use super::pipelines::VK_PIPELINE_BIND_POINT_GRAPHICS;
-use super::readback::CapturePlanes;
+use super::readback::{CapturePlanes, copy_area};
 use crate::shaders;
 use std::io::{Error, ErrorKind, Result};
 
@@ -145,15 +145,6 @@ impl Canvas {
             .expect("created above")
             .storage
             .framebuffer;
-        let hdr_patches: Vec<(Handle, Area)> = self
-            .capture
-            .patches
-            .iter()
-            .filter_map(|patch| {
-                let image = self.effects.get(patch.image);
-                (image.kind == Kind::HdrLayer).then_some((image.storage.set, patch.area))
-            })
-            .collect();
         let render_area = Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -175,26 +166,24 @@ impl Canvas {
 
         let full = self.visible();
         let origin = self.origin;
-        let regions: Vec<Area> = if first_capture {
-            vec![full]
-        } else {
-            self.capture
-                .copies
-                .iter()
-                .map(|copy| Area {
-                    x: copy.image_offset.x,
-                    y: copy.image_offset.y,
-                    width: copy.image_extent.width,
-                    height: copy.image_extent.height,
-                })
-                .collect()
-        };
+        // Taken while `paint` borrows the canvas, and put back with their storage.
+        let copies = std::mem::take(&mut self.capture.copies);
+        let patches = std::mem::take(&mut self.capture.patches);
+        let whole = first_capture.then_some(full);
+        let damaged: &[BufferImageCopy] = if first_capture { &[] } else { &copies };
 
         let mut paint = Paint::new(self, origin, extent);
         // SAFETY: pipeline and descriptor set remain bound for all clip quads.
-        let mut drawn = unsafe { paint.draw_clips(full, regions) };
+        let mut drawn = unsafe {
+            paint.draw_clips(full, whole.into_iter().chain(damaged.iter().map(copy_area)))
+        };
         if drawn.is_ok() {
-            for (patch_set, patch_area) in hdr_patches {
+            for patch in &patches {
+                let image = paint.canvas.effects.get(patch.image);
+                if image.kind != Kind::HdrLayer {
+                    continue;
+                }
+                let (patch_set, patch_area) = (image.storage.set, patch.area);
                 let mut patch_color = *color;
                 patch_color.rows[2][3] = (patch_area.x - origin.0) as f32;
                 patch_color.dst[3] = (patch_area.y - origin.1) as f32;
@@ -214,6 +203,8 @@ impl Canvas {
 
         // SAFETY: `begin` entered one inline subpass above.
         unsafe { (graphics.functions.end_pass)(command) };
+        self.capture.copies = copies;
+        self.capture.patches = patches;
         drawn
     }
 }

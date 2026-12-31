@@ -1,4 +1,5 @@
-//! Superseding a commit and listing downscale scissors allocate nothing.
+//! Superseding a commit and listing downscale scissors or post-capture clips
+//! allocate nothing.
 
 use stilra_microbench::CountingAlloc;
 use stilra_sys::bench_host::{allocation_totals, count_allocations};
@@ -17,6 +18,7 @@ fn frame_hot_paths_allocate_nothing() {
     for _ in 0..64 {
         assert_eq!(bench_api::supersede_commits(&mut scratch), 56);
         assert!(bench_api::downscale_scissors() > 0);
+        assert!(bench_api::post_capture_clips() > 0);
     }
 
     count_allocations(false);

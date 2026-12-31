@@ -175,12 +175,7 @@ impl Canvas {
         };
 
         Ok(copies.iter().map(move |copy| {
-            let area = Area {
-                x: copy.image_offset.x,
-                y: copy.image_offset.y,
-                width: copy.image_extent.width,
-                height: copy.image_extent.height,
-            };
+            let area = copy_area(copy);
             let start = copy.buffer_offset as usize;
             (area, &data[start..start + bytes(area)])
         }))
@@ -281,6 +276,16 @@ impl Canvas {
                 null(),
             )
         };
+    }
+}
+
+/// The image rectangle a transfer region reads.
+pub(super) fn copy_area(copy: &BufferImageCopy) -> Area {
+    Area {
+        x: copy.image_offset.x,
+        y: copy.image_offset.y,
+        width: copy.image_extent.width,
+        height: copy.image_extent.height,
     }
 }
 

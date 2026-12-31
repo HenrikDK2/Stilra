@@ -174,8 +174,8 @@ impl Canvas {
             extent,
         };
 
-        let mut reencode = Vec::new();
-        if !post.shade.is_empty() || !post.sprites.is_empty() {
+        let reencode = !post.shade.is_empty() || !post.sprites.is_empty();
+        if reencode {
             let pass = graphics.hdr_scene_pass()?;
             let scene_fb = {
                 let scene = self
@@ -194,12 +194,10 @@ impl Canvas {
             let mut paint = Paint::new_hdr(self, origin, extent, params);
             for &(clip, rgba) in post.shade {
                 paint.fill(clip, rgba)?;
-                reencode.push(clip);
             }
 
             for &(texture, viewport, clip) in post.sprites {
                 paint.blit(texture, viewport, clip, 1.0)?;
-                reencode.push(clip);
             }
 
             // SAFETY: `begin` entered one inline subpass above.
@@ -218,8 +216,8 @@ impl Canvas {
         self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
         begin(self, graphics.hdr.pass, framebuffer, render_area);
 
-        if !reencode.is_empty() {
-            self.encode_hdr_scene(params, reencode, submit.icc, submit.dither)?;
+        if reencode {
+            self.encode_hdr_scene(params, post.reencoded(), submit.icc, submit.dither)?;
         }
 
         if !post.overlay.is_empty() {
