@@ -28,7 +28,7 @@ pub enum ProtocolEvent {
     /// A commit changed the content type of `surface`.
     ContentType {
         surface: u32,
-        kind: crate::commit::hints::ContentKind,
+        kind: crate::ContentKind,
     },
     /// Toplevel `surface` set an icon (`None` name and no sizes: icon removed).
     ToplevelIcon {

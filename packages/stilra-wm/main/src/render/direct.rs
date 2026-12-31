@@ -9,14 +9,7 @@ use std::sync::atomic::Ordering;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::shm::Buffer;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PresentPath {
-    Compose,
-    Direct,
-    /// A shm frame copied into a KMS dumb buffer.
-    DirectCopy,
-}
+pub(crate) use wm_trace_model::PresentPath;
 
 pub(crate) struct DirectPresent {
     resource: WlBuffer,

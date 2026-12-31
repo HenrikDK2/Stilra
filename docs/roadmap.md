@@ -170,7 +170,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 | Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[x]` DONE | Cloud VM | `6118ada`, `2a7873b`, `b3a439e`, `8c42f37`, `119b427` |
 | Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[x]` DONE (HW `tty-check` pending) | Cloud VM + HW `tty-check` | `ad32907`, this branch |
 | Wave 5 | `stilra-wm` peripheral crates (`profile-report`, `portal-picker`, `kms`, `portal`, `profile`) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
-| Wave 6+ | `stilra-wm/main` (`131.4k -> <= 5k` in slices 6A–6F) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
+| Wave 6+ | `stilra-wm/main` (`130.5k -> <= 5k` per crate, steps 6.0–6.6) | `[~]` 6.0 done | Cloud VM + HW `tty-check` | — |
 | Merge & CI | Fast-forward `dev`, merge `dev` → `staging`, fix all CI failures, PR `staging` → `main` (`promote-staging`) | `[ ]` PENDING | GitHub Actions CI | — |
 
 ---
@@ -255,16 +255,187 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 
 ---
 
-### Wave 6+ — `stilra-wm/main` (`131,437 -> <= 5,000` in Ordered Slices, `[ ]` PENDING)
+### Wave 6+ — `stilra-wm/main` (`130,542 -> <= 5,000` per crate, `[~]` IN PROGRESS)
 
-Each slice follows the two-step audit/optimize -> extract rule with zero `dyn` on hot paths, narrow `&mut` sub-contexts, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, and checkpoint push:
+Each step keeps the two-step audit/optimize -> extract rule: zero `dyn` on hot paths, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, checkpoint push. **Compare a split under `--profile release`:** `bench-fast` has LTO off, so it shows call costs the shipped binary does not have. A release link of `stilra-wm` can exceed the cloud VM's memory; use `cargo bench -j1`.
 
-- `[~]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k). Done: state-free test client and clock → `wm-testkit` (`wm/main` `131,469 -> 130,814`). Remaining: mostly `impl State` over types of 6B–6F, so take it after `state/` types move to lower crates; a few small state-free files (e.g. `capture/share/shortcuts/policy.rs`) could move now.
-- `[ ]` **Slice 6B:** `commit/` (14.3k) — SHM, DMA-BUF, syncobj, scaled
-- `[ ]` **Slice 6C:** `backend/` (18.7k) — KMS, headless, scanout, flip timing *(hardware `tty-check` confirmation)*
-- `[ ]` **Slice 6D:** `handlers/` (24.7k) — shell, surface, seat, selection, output, panel, IME
-- `[ ]` **Slice 6E:** `render/` (36.6k) — GPU scene, HDR/PQ, effects/blur, `shm_holds`, views, animations *(hardware `tty-check` confirmation)*
-- `[ ]` **Slice 6F:** `state/` (4.2k), `input/` (3.4k), `session/` (2.5k), `profile/` (2.6k), thin wiring root (`<= 5,000` lines) + **empty `tools/scripts/checks/baselines/crate-size-caps` ledger!**
+- `[~]` **6A (partial, done):** state-free test client and clock → `wm-testkit`.
+- `[x]` **6.0:** trace payload types → `wm-trace-model` (`packages/stilra-wm/trace-model`, 303 `src/` lines; `wm/main` `130,817 -> 130,542`). It depends on `wm-kms-scanout`, not `wm-kms`: `check-crates` refuses the latter. Release pushes of five events, before -> after, median/p95/worst: tracing off `18.3/20.1/21.3 -> 18.6/20.9/21.8 ns`, on `166.5/186.6/205.5 -> 160.3/177.2/188.0 ns`; no allocations. Independent review pending.
+- The old slice order 6B commit → 6C backend → 6D handlers → 6E render → 6F state is **withdrawn**: it is not buildable.
+
+#### What the code says
+
+- `src/` is 130,542 lines: 89,502 product, 5,479 in `testing/`, 35,561 unit tests and test support.
+- About 70k product lines name `State`, across roughly 300 `impl State` blocks (measured at `c97a6d0`). Inherent impls cannot leave the type's crate, so no directory can move while `State` stays on top.
+- The modules call each other in both directions (`render` ↔ `commit` ↔ `backend` ↔ `handlers` ↔ `input` ↔ `state`).
+- **Dispatch impls.** Macros expand to about 170 `Dispatch` and 64 `GlobalDispatch` impls for `State`. Far more than 140 use foreign user data (`()` alone is about 150; also `WlSurface`, `u32`, `String`, `Mutex<..>`, `Option<..>`, tuples, `wm_buffer` types). Once `State` is foreign, each is `E0117`.
+- **`State` owns far more than `state/`.** The types reachable from the fields of `State` and `Surface` are at least 313 local types, 2,534 lines of definitions, spread over 167 files that hold 32,029 lines (text-based lower bound). All of them, with any inherent impl that stays inherent, must be in `wm-state` or below. This includes `Capture`, `Consent`, `ShellState`, `Panel`, `Selection`, `InputMethod`, `Views`, `FrameCallbacks`, `Feedback`, `Backdrop`, `hdr_surface::Image`, `Drag`, `LayerLayout`, `Diagnostics`, `SurfaceLog`, `SurfaceColor`, `SurfaceScale`, `CursorPixels` and KMS scanout, buffer and cursor types. `Trace`, `Output`, `Damage` and `Programs` already live in lower crates. Regenerate the closure before 6.2; do not work from this list.
+
+So the order is: cut in place → move the data down → move `State` down → peel behaviour off bottom-up.
+
+#### Rules that break the cycles
+
+1. **`State` sits below behaviour.** `wm-state` holds `State`, `Surface`, `SurfaceImage` and the renderer slice (`render/renderer.rs`). Fields and helpers become `pub`. Its field types live in the model crates under it.
+2. **Behaviour leaves as free functions or extension traits** (`pub trait CommitState`, `impl CommitState for State`). Both are orphan-legal and statically dispatched; mark hot ones `#[inline]`. The same applies to the `impl Surface`, `impl Renderer`, `impl Head` and `impl Session` blocks outside the owning crate.
+3. **Wayland user data needs local wrapper types.** `impl Dispatch<I, D> for State` above `wm-state` is legal only when `D` is a type of that crate. A generic wrapper from a lower crate is still foreign, so each crate declares its own (a macro may generate them). Every `data_init.init` and every `.data::<D>()` lookup (about 200 lines in `main`) must be in the crate that declares `D` or above it. Data read from below, such as `wl_buffer`'s, takes its impl down to the lowest reader.
+4. **Pending-state marking must not look types up.** `handlers/pending.rs:56-65` finds the surface with `object.data::<WlSurface>()` and siblings. After wrapping, a stale lookup returns `None` and the callback-only fast path silently drops client state. A low crate cannot name wrappers declared above it either. Replace the lookups with a trait (`BoundSurface`) that `note` requires of the request's user data, so an unclassified type fails to compile. Change `pending.rs`, `pending/tests.rs` and the wrappers **in the same commit**.
+5. **`pending.rs`, the request and global macros and `security_context::unrestricted` go in a low crate** (`wm-dispatch-base`, above `wm-state`, below every handler crate). The macros then use `$crate` paths.
+6. **Cut an upward call** with the first of these that fits: (a) move the callee down when it only touches `State` fields; (b) return an outcome, or set a flag the caller above drains; (c) a generic hook, `fn apply<H: CommitHooks>(state: &mut State)`. (c) only works when a crate that can name `H` calls the entry point. A `Dispatch` impl in a middle crate is not generic and cannot name a hook type above it: use (a) or (b), or move the impl up. No `dyn`, no function-pointer tables on hot paths.
+7. **The hard upward call is a recursion.** `commit/dmabuf/fence/ready.rs:258` (`apply_queued_commit`) calls `apply_commit`, which reaches back into dma-buf code. Move the drain loop (`drain_commits`, `apply_ready_tree`, `apply_queued_commit`) up into `wm-commit` and check its callers, or have it return the commit to apply.
+8. **Existing dynamic calls on the frame path become generic or an enum first**, so the split does not put them across a crate boundary: `&mut dyn Device` in `render/gpu/kms.rs` and `backend/kms/scanout.rs`, `fn(&Buffer)` in `render/direct/scanout.rs`.
+9. **Product code must not call the harness.** `xwayland/host.rs` (`testing::glamor_stub`), `render/gpu/cursor.rs` (`testing::frames_cursor`) and `render/gpu/dumb.rs` (`testing::emulated`) call into `testing/`, which leaves last. Move those switches down.
+10. **Other foreign traits:** `impl XwmHost for State` (`xwayland/host.rs`) becomes a local newtype `XwmState<'a>(&'a mut State)`.
+
+#### Ordered steps
+
+Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch different source files and may run in parallel. Every step also edits the shared files (root `Cargo.toml`, `Cargo.lock`, `COMPONENT_TIERS`, `audited-hashes.nix`, `crate-size-caps`, the workflow package lists, `stilra-wm`'s `Cargo.toml`, `lib.rs` and `mod.rs` lines): one integrator merges a group and re-pins once.
+
+- `[ ]` **6.1 Cut in place (still one crate, so every commit compiles).**
+  - 6.1a (serial, first): move the hubs down: the recorder half of `profile/` (`storage`, `surfaces`, `pixels`, `motion`) joins the `wm-ops-base` set with `show_notice` and `args::time_scale`; rules 8 and 9.
+  - 6.1b (serial, a large step of its own): user-data wrappers and `pending` (rules 3–5), one handler area per commit, each with its lookups.
+  - 6.1c (parallel): remaining orphan fixes (inherent impls), one worker each for `handlers/`, `commit/`, `render/`, `xwayland/`.
+  - 6.1d: remove the upward calls, lowest crate first (rules 6 and 7). Workers may run in parallel when neither the source nor the destination files overlap.
+- `[ ]` **6.2 Model crates**, in this order; each takes the pure files and the type definitions of the `State` closure.
+  - 6.2a: `wm-commit-model` (`ShmState`, `BufferSync`, `WarmPools`, `Release`, `ReadbackRetry`, `DirectPresent`, timing, hints, representation and subsurface types, `syncobj::SurfaceSync`, fence `Pending`) and `wm-gpu-model` (GPU `Renderer` and its caches, imports and holds).
+  - 6.2b: `wm-scanout-model` (the closure's KMS types), `wm-view-model`, `wm-capture-model`, `wm-surface-model`, `wm-seat-model`. Their order among themselves is set by the closure, not assumed.
+  - 6.2c: the renderer slice. `render/renderer.rs` holds the GPU `Renderer` and the dma-buf `Copier`, so it follows 6.2a and 6.2b.
+- `[ ]` **6.3 `wm-state` (serial; all other Wave 6 work waits).** `State`, `Surface`, `state/surface/`, id index, parents and geometry. Then `wm-dispatch-base`.
+- `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group do not call each other.
+  - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
+  - O3 `wm-scene-color` + `wm-scanout`
+  - O4 `wm-commit-dmabuf` · O5 `wm-commit-shm`
+  - O6 `wm-gpu-effects` + `wm-commit` + `wm-profile-glue`
+  - O7 `wm-gpu-imports` + `wm-capture-ops`
+  - O8 `wm-gpu-frame` + `wm-capture-window` + `wm-focus`
+  - O9 `wm-window` + `wm-seat`
+  - O10 `wm-selection` · O11 `wm-shell-proto`
+  - O12 `wm-lifecycle` + `wm-input-route`
+  - O13 `wm-desktop-proto`
+  - O14 `wm-lock` + `wm-capture-proto`
+  - Backend, serial: `wm-backend-core` (`Head`, `Session` and their files) → `wm-backend-kms` → `wm-backend-display` → `wm-backend-loop`. `Head` and `Session` cannot be a bottom crate: their fields name types from across the compositor and about 30 files add inherent impls, which become traits or free functions. (Not named `wm-kms-head`: `wm-kms-heads` exists.)
+  - *(Hardware `tty-check` after O3, O8 and the backend.)*
+- `[ ]` **6.5 Harness.** `testing/` → `wm-harness` + `wm-harness-client`. It reaches into most behaviour crates, so it goes after the backend.
+- `[ ]` **6.6 Root and ledger.** `stilra-wm` keeps the entry, `run/`, `ctl/`, config application, `bin/` and the test-control handlers. Remove its `crate-size-caps` entry.
+
+**Tests move with every step.** A test needing only its crate goes to that crate's `tests/`; one needing the whole compositor goes to `packages/stilra-wm/main/tests/unit/`. Neither counts toward `src/`, and both need `pub` seams. Each new crate forwards the `testing` and `unit-tests` features, and its test binaries are added to the workflow lists.
+
+#### Unsure — check before relying on these
+
+- **The upward-call list below is incomplete**, about a third by the independent review's estimate (~550 pairs against 195 listed; not reproduced). It came from text matching on `self.`, `state.` and `compositor.` receivers. Generate the real list from compiler output: for each crate, move its files out on a scratch branch and collect the unresolved names from `cargo check --message-format=json`.
+- The **file table is pre-closure**: it assigns whole files. Moving the 2,534 definition lines and their impls down will change most rows. Re-measure after 6.1; any crate over 5,000 lines splits again.
+- `wm-state`'s 936 lines are only today's `state/` files plus the renderer slice, not the size of the finished crate.
+- The effect of a deep crate chain on build time is unmeasured. `wm-state` changes rebuild everything above it.
+- `wm-harness` may need root items (config application); if so it sits above `stilra-wm` as a dev-only dependency.
+
+#### Crates, files and sizes
+
+Lines are `wc -l` of product files under `packages/stilra-wm/main/src`. `{a,b}` lists `a.rs` and `b.rs`. Model crates take only files that name neither `State` nor `Surface`, plus the type definitions of step 6.2.
+
+| Crate | Lines | Files |
+| --- | ---: | --- |
+| `wm-backend-core` | 2,955 | `backend/kms/{blobs,connectors,damage_clips,diagnostics,dumb_gauge,hdr_metadata,head,key_state,restore,seat,startup,target}`, `backend/kms/buffer/neutral`, `backend/kms/cursor/flip`, `backend/kms/dispatch/{chord,noop}`, `backend/kms/draw/reuse`, `backend/kms/fake_clock/sim_gpu`, `backend/kms/handoff/neutral`, `backend/kms/hotplug/nodes`, `backend/kms/monitors/{lid,rest,stop}`, `backend/kms/resume/{left,wait}`, `backend/kms/scanout/{dumb_idle,import,refusal}`, `backend/kms/scanout/composed/adapt` |
+| `wm-view-model` | 1,867 | `output`, `config/{overlay,overlays,source,style}`, `output/{displays,hdr,scale}`, `render/{animation,hdr_icc,hdr_white,output_icc,output_kernel,parallel,planes}`, `render/animation/path`, `render/animation/login/report/note`, `render/animation/session/presentation`, `render/direct/scanout`, `render/hdr_surface/{coverage,mirror}` |
+| `wm-commit-model` | 917 | `commit/{shm_state,sync}`, `commit/dmabuf/{copier,readback}`, `commit/dmabuf/copier/selection`, `commit/dmabuf/fence/{coalesce,fallback}`, `commit/lazy/gate`, `commit/scaled/{error,sampling}`, `commit/subsurfaces/{caching,role}` |
+| `wm-gpu-model` | 1,865 | `render/gpu/{shm_holds,sim,view}`, `render/gpu/scene/draw/panel`, `render/gpu/shm_holds/{failure,imports,miss,recording}`, `render/gpu/shm_holds/imports/{candidate,expect,failed,pool_cache,seen,source}` |
+| `wm-capture-model` | 1,633 | `capture/{handoff,main_copy,mod,session,stream,trace}`, `capture/consent/pending`, `capture/pace/copy/{complete,picture}`, `capture/share/shortcuts/policy`, `capture/stream/negotiate`, `handlers/capture/mod`, `handlers/desktop/mod`, `handlers/output/mod` |
+| `wm-surface-model` | 2,116 | `handlers/shell/{decoration,mod,positioner,toplevel_tag,xdg_shell}`, `handlers/shell/toplevel_icon/pixels`, `handlers/shell/xdg_foreign/registry`, `handlers/surface/{alpha_modifier,background_effect,color_representation,commit_timing,content_type,mod,single_pixel_buffer,subcompositor,tearing_control,viewporter}`, `handlers/surface/color_management/{creator,description,surface}`, `handlers/surface/shm/pool` |
+| `wm-seat-model` | 1,548 | `xwayland`, `handlers/seat/{core,mod,virtual_keyboard,virtual_pointer}`, `handlers/seat/input_lock/{constraints,inhibit}`, `handlers/seat/tablet/{pad,tool}`, `handlers/selection/{ext_data_control,mimes,mod,wlr_data_control}`, `handlers/session/{idle_inhibit,idle_notify,mod}`, `handlers/session/session_lock/key_privacy`, `input/{input_devices,seat}`, `input/pointer/state`, `session/{idle,state}`, `xwayland/peer` |
+| `wm-state` | 936 | `state`, `render/renderer`, `state/{clock,geometry,id_index,parents,pixel_storage,size_sync,surface}`, `state/parents/nesting`, `state/surface/{frames,image,look,roles}` |
+| `wm-ops-base` | 3,505 | `{diagnostics,session,trace}`, `diagnostics/{frames,mapping}`, `output/{output_scale,output_size,outputs}`, `profile/{motion,pixels,storage,surfaces}`, `session/{autostart,socket,spawn}`, `session/idle/{blank,evaluate,logind,screensaver,stages,supply,veil}`, `session/spawn/screenshot`, `state/{access,init,surface_outputs,surface_scale,time_scale}` |
+| `wm-anim` | 3,918 | `render/{brightness_white,overview,tile_preview,white_ease}`, `render/animation/{advance,ghost,hooks,indicator,login,peek,preview,session,workspace_swipe}`, `render/animation/hooks/close`, `render/animation/login/report`, `render/overview/{chrome,input,scene}` |
+| `wm-scene` | 2,910 | `render/{animated,damage,entry,fill,frame_callbacks,pad,presentation,sprite,views,visibility}`, `render/effects/{animated,mod}`, `render/frame_callbacks/{occlusion,overdue}`, `render/planes/scene`, `render/views/frame` |
+| `wm-scene-color` | 3,266 | `render/{color_control,corner_key,hdr_surface,night_light,outline,output_color,sdr_hardware,sdr_output}`, `render/hdr_surface/{foreground,gpu,paths,pixels}`, `render/hdr_surface/paths/shadows`, `render/night_light/fade` |
+| `wm-scanout` | 1,985 | `backend/kms/scanout`, `backend/kms/scanout/{composed,fake_cursor,retirement,session,show}`, `backend/kms/scanout/composed/fake`, `render/{direct,direct_source,plane_lease}` |
+| `wm-commit-dmabuf` | 3,219 | `commit/{dmabuf,syncobj}`, `commit/dmabuf/{commit,fence,half,held,import,lease,release,scanout,yuv}`, `commit/dmabuf/fence/{acquire,ready}`, `commit/dmabuf/lease/recovery`, `commit/syncobj/{acquire,release}` |
+| `wm-commit-shm` | 3,290 | `commit/{fast,lazy,lazy_leave,scaled,shm,shm_copy,shm_gpu,shm_restore,shm_warm}`, `commit/fast/digest`, `commit/scaled/{crop,downscale,gpu,rescale,snapshot,texture}`, `commit/shm_copy/pixel_copy` |
+| `wm-gpu-effects` | 3,326 | `render/gpu/{capture,effects,ghost,hdr,hdr_direct,hdr_scene,occlusion,overview,propagation,retention,underlay}`, `render/gpu/effects/caches`, `render/gpu/hdr/mixed`, `render/gpu/overview/cards`, `render/gpu/propagation/reference`, `render/gpu/retention/snapshot` |
+| `wm-gpu-imports` | 2,706 | `render/gpu/{audit,banner,color,cursor,display,dmabuf,dump,fallback,lazy,lost,offscreen,options}`, `render/gpu/dmabuf/{color,placement,pq_read,retention,shadow,stale}`, `render/gpu/shm_holds/hooks` |
+| `wm-gpu-frame` | 2,547 | `render/gpu/{callbacks,compose,damage,dumb,kms,mod,pinned,scene}`, `render/gpu/compose/{downscale,surface}`, `render/gpu/scene/{backdrop,draw,primitives}`, `render/gpu/scene/draw/overlays` |
+| `wm-commit` | 2,363 | `commit`, `commit/{apply,color,cursor_surface,damage,hints,representation,subsurfaces,timing,viewport}`, `commit/apply/{attach,finish,steps}`, `commit/cursor_surface/pixels`, `commit/subsurfaces/{cache,layout}` |
+| `wm-capture-ops` | 3,508 | `capture/{consent,cursor,flush,hdr,hdr_stream,indicator,jobs,lifecycle,pace,policy,share,underlay}`, `capture/handoff/idle_pages`, `capture/pace/copy`, `capture/share/{actions,picker,shortcuts}`, `capture/share/picker/output`, `capture/share/shortcuts/owner` |
+| `wm-capture-window` | 1,800 | `capture/{exclude,source,window}`, `capture/window/{composite,direct,hidden,intake,tree}` |
+| `wm-focus` | 1,757 | `input/{caps,ownership,pointer}`, `input/pointer/{coalesce,follow,frame_motion,grab,hit,recorder,space}` |
+| `wm-window` | 2,536 | `drag`, `drag/{float,tile}`, `output/{hotplug,relayout,settings}`, `state/{arrange,layers,pass,window}`, `state/arrange/configure` |
+| `wm-seat` | 2,270 | `handlers/seat/{cursor_shape,input_lock,input_method,pointer_gestures,tablet}`, `handlers/seat/input_lock/relative`, `handlers/seat/input_method/{grab,method,popup,text_input}`, `handlers/seat/pointer_gestures/protocol` |
+| `wm-selection` | 3,412 | `handlers/selection/{data_control,data_device,dnd,dnd_grab,dnd_offer,primary_selection,toplevel_drag}`, `handlers/selection/data_control/types`, `handlers/selection/dnd_grab/icon`, `xwayland/{buttons,host,interactive,keys,reconcile,visibility}` |
+| `wm-shell-proto` | 4,109 | `handlers/{mod,pending}`, `handlers/shell/{activation,foreign_toplevel,foreign_toplevel_list,layer_shell,toplevel,toplevel_icon,xdg_dialog,xdg_foreign,xwayland_shell}`, `handlers/shell/foreign_toplevel/{events,requests}`, `handlers/shell/xdg_shell/popup`, `handlers/surface/{color_management,compositor,linux_dmabuf,linux_drm_syncobj,presentation,shm}`, `handlers/surface/linux_dmabuf/parameters`, `handlers/surface/linux_drm_syncobj/surface_requests`, `handlers/surface/subcompositor/place` |
+| `wm-lifecycle` | 667 | `state/lifecycle`, `state/lifecycle/{cleanup,quiet}` |
+| `wm-input-route` | 1,458 | `input`, `input/{commands,key_delivery,key_event,keymap,layouts,pass,virtual_input}`, `input/input_devices/{apply,lifecycle,source,touch}` |
+| `wm-desktop-proto` | 2,301 | `handlers/desktop/{panel,workspace}`, `handlers/desktop/panel/{capture,color,hold,icons,keyboard,launch,peek,primary,sketch}`, `handlers/output/{drm_lease,globals,output_power}` |
+| `wm-lock` | 1,224 | `handlers/session/{security_context,session_lock,system_bell}`, `handlers/session/session_lock/{presented,recovery,surface}` |
+| `wm-capture-proto` | 2,096 | `handlers/capture/{image_capture_source,image_copy_capture,share,share_launcher,wlr_screencopy}`, `handlers/capture/image_copy_capture/{cursor,frame_dispatch}`, `handlers/capture/share/{consent,pool,preview,session,sources}`, `handlers/capture/share/session/retarget` |
+| `wm-backend-kms` | 3,427 | `backend/kms`, `backend/kms/{buffer,crtc_color,cursor,draw,flip,frame_trace,pacing,prepared,timing,vblank}`, `backend/kms/cursor/{color,plane}`, `backend/kms/draw/{cursor,dumb,steps}` |
+| `wm-backend-display` | 3,311 | `backend/kms/{handoff,hdr_auto,hdr_switch,hotplug,monitors,pause,power,resume}`, `backend/kms/monitors/{find,light,link,look,settings}` |
+| `wm-backend-loop` | 2,918 | `backend/{headless,mod}`, `backend/headless/{events,rotated,stress}`, `backend/kms/{devices,dispatch,fake_clock,routed,start}`, `backend/kms/dispatch/{release,steps}`, `backend/kms/dispatch/steps/{drm,vt}`, `backend/kms/fake_clock/{compose,controls,pause,power,refresh,seat}` |
+| `wm-profile-glue` | 2,117 | `profile`, `profile/{bisect,capture,dump,evidence,evidence_scored,issue,memory,session,timed}`, `profile/memory/{gauges,stats,surfaces}` |
+| `stilra-wm` | 3,719 | `{args,config,ctl,dumps,lib,main,privilege,render,run}`, `bin/stilra/{main,report,shortcuts}`, `config/{notice,startup}`, `ctl/{live,live_facts,live_hdr,live_output}`, `handlers/test_control`, `handlers/test_control/windows`, `run/{boot,live,wake}`, `run/live/frame` |
+| `wm-harness` | 2,672 | `testing/pass`, `testing/pass/` |
+| `wm-harness-client` | 2,802 | the rest of `testing/` |
+
+`wm-scanout-model` and `wm-dispatch-base` are not sized yet. The KMS types of the `State` closure leave the files of `wm-backend-core`, `wm-backend-kms` and `wm-scanout` for `wm-scanout-model`.
+
+#### Upward calls to cut
+
+`State` methods that a lower crate calls on a higher one in the order above. Cut each before extracting the lower crate (rule 6).
+
+- `wm-ops-base` → scene: `place_views`; scene-color: `update_outline_corners`; commit-shm: `rescale_image`; capture-ops: `capture_canvas_changed`, `share_scope_request`, `stop_direct_captures`; window: `arrange`, `flush_client_events`, `keep_pointer`, `pointer_spot`, `take_output`; shell-proto: `announce_output_color`, `pass_activation_token`, `set_output_color`; lifecycle: `dispatch_clients`; input-route: `open_fake_input`; desktop-proto: `announce_primary_output`, `announce_scale`, `output_by_id`; lock: `lock_outputs_changed`; stilra-wm: `companion_error`, `show_notice`
+- `wm-anim` → scene: `every_view`; scene-color: `retune`, `set_brightness`, `set_reference_white`; commit-shm: `materialize_pixels`; commit: `damage_committed_surface`; focus: `layer_pointer_mapped`, `pointer_leave`; window: `arrange`, `cancel_tile_preview`, `holding_window_move`, `switch_workspace`; seat: `set_cursor_shape`, `shortcuts_inhibited`; desktop-proto: `output_by_id`; capture-proto: `retarget`
+- `wm-scene` → scanout: `color_reaches_output`, `overlay_shows`, `present_path`, `scan_out_fake`; commit-dmabuf: `finish_dma_release`, `update_surface_feedback`; gpu-effects: `gpu_capture_fresh`, `gpu_capture_ready`, `spread_damage`; shell-proto: `announce_output_color`, `set_output_color`; lock: `bell_flash_rect`, `lock_frame_shown`; stilra-wm: `trace_frame`
+- `wm-scene-color` → scanout: `hdr_output_copy`, `overlay_shows`; commit-shm: `materialize_pixels`; commit: `surface_color`; capture-ops: `refresh_indicator_colors`; shell-proto: `position_popups`, `set_output_color`; desktop-proto: `send_color_state`; lock: `bell_flash_rect`
+- `wm-scanout` → commit-dmabuf: `import_lease`; gpu-imports: `show_renderer_notice`; gpu-frame: `kms_compose`; commit: `surface_color`; lock: `bell_flash_rect`, `lock_composing`
+- `wm-commit-dmabuf` → commit-shm: `finish_scaled_import`, `import_size`, `start_shm_copy`, `trace_shm_copies`; commit: `apply_commit`, `apply_tree_layout`; capture-window: `capture_commit`; shell-proto: `position_children`
+- `wm-commit-shm` → commit: `apply_commit`, `subsurfaces_settled`; capture-ops: `capture_idle_pages_ready`; capture-window: `preview_reader`; window: `flush_configures`; lifecycle: `note_callback_request`
+- `wm-gpu-effects` → gpu-imports: `gpu_lost`; capture-ops: `has_pq_pixels`; lifecycle: `unmap_surface`
+- `wm-gpu-imports` → gpu-frame: `gpu_complete`, `headless_compose_inner`; window: `flush_configures`; stilra-wm: `show_notice`
+- `wm-gpu-frame` → lock: `lock_frame_shown`; profile-glue: `note_compose_damage`, `note_headless_cursor`; stilra-wm: `trace_frame`
+- `wm-commit` → capture-window: `capture_commit`; window: `arrange_after_commit`, `arrange_after_hint`; seat: `pointer_focused`, `position_input_popups`; selection: `commit_drag_icon`; shell-proto: `popup_rect`, `position_children`; lifecycle: `unmap_surface`
+- `wm-capture-ops` → capture-window: `flush_window_capture`, `mark_captured`, `present_hidden`; seat: `shortcuts_inhibited`; desktop-proto: `notification_hold`, `panel_capture_changed`, `panel_capture_ended`; lock: `session_changed`; capture-proto: `pool_allocated`, `stop_client_streams`, `stop_stream`
+- `wm-focus` → window: `arrange`, `arrange_focus_only`, `cancel_window_drag`, `drag_button`, `drag_motion`, `focus_clicked_layer`; seat: `constrain_motion`, `ime_forwarding`, `input_lock_pointer_left`, `set_cursor_shape`, `shortcuts_inhibited`; selection: `check_clicked_xfocus`, `dnd_button`, `pass_xbutton`, `record_grab`, `release_xbutton`, `update_pointer_dnd`; shell-proto: `dismiss_popup`, `inside_popup_grab`, `modal_blocks`; input-route: `commit_modifiers`, `dispatch_key`, `finish_key_modifiers`, `modifiers`, `update_modifiers`
+- `wm-window` → seat: `cancel_workspace_swipe`, `input_lock_geometry`, `position_input_popups`, `set_cursor_shape`; shell-proto: `flush_foreign`, `position_children`, `position_popups`, `release_popup_grabs`; lifecycle: `unmap_surface`; input-route: `change_focus`; desktop-proto: `announce_focused_output`, `announce_scale`, `flush_panel`, `focused_output_unannounced`, `forget_output_power`, `notification_hold`, `output_by_id`, `register_output`, `sync_workspace_groups`; lock: `lock_outputs_changed`, `lock_presented`, `lock_surface_id`, `recover_lock`; profile-glue: `set_drag`, `take_drag`
+- `wm-seat` → lifecycle: `reset_for_role`, `role_taken`; input-route: `active_keymap`, `execute`
+- `wm-selection` → shell-proto: `activate_toplevel`, `position_children`; lifecycle: `new_surface`; input-route: `cancel_touches`, `change_focus`, `change_xfocus`, `release_delivered_keys`, `replay_xkey`; profile-glue: `take_drag`
+- `wm-shell-proto` → lifecycle: `prepare`; input-route: `change_focus`; desktop-proto: `flush_panel_icons`, `launch_started`, `output_by_id`
+- `wm-lifecycle` → input-route: `cleanup_touch`, `refresh_virtual_input`
+- `wm-input-route` → desktop-proto: `broadcast_keyboard_layout`, `show_panel`; profile-glue: `profile_focus_change`; stilra-wm: `launch_program`, `spawn_command`
+- `wm-desktop-proto` → lock: `lock_frame_shown`; capture-proto: `preview_window`, `stop_stream`
+- `wm-lock` → stilra-wm: `expire_notice`
+- `wm-backend-kms` → stilra-wm: `trace_frame`
+- `wm-backend-display` → stilra-wm: `show_notice`
+- `wm-backend-loop` → stilra-wm: `trace_frame`
+- `wm-profile-glue` → stilra-wm: `reload`
+
+#### State fields per behaviour crate
+
+Fields reached as `state.x` / `self.x`, most used first. Where one function needs only a few of them, pass those as a narrow `&mut` context instead of `&mut State`.
+
+- `wm-ops-base` (28): session, outputs, surfaces, model, dirty, trace, pointer, displays …
+- `wm-anim` (20): render, surfaces, dirty, session, model, trace, seat, outputs …
+- `wm-scene` (19): surfaces, views, callbacks, dirty, render, direct, model, pointer …
+- `wm-scene-color` (18): render, surfaces, dirty, hdr, trace, capture, views, outputs …
+- `wm-scanout` (13): direct, surfaces, trace, dirty, pointer, render, model, capture …
+- `wm-commit-dmabuf` (14): sync, surfaces, render, trace, dirty, shm, views, direct …
+- `wm-commit-shm` (16): surfaces, shm, render, dirty, sync, model, session, trace …
+- `wm-gpu-effects` (16): render, surfaces, capture, dirty, views, scratch, pointer, model …
+- `wm-gpu-imports` (12): render, surfaces, dirty, pointer, clock, trace, w, h …
+- `wm-gpu-frame` (17): render, clock, dirty, sync, surfaces, trace, capture, direct …
+- `wm-commit` (20): surfaces, model, sync, trace, dirty, pointer, style, serial …
+- `wm-capture-ops` (25): capture, consent, surfaces, session, trace, outputs, sync, pointer …
+- `wm-capture-window` (9): surfaces, capture, trace, pointer, clock, displays, session, shm …
+- `wm-focus` (16): pointer, seat, surfaces, model, serial, outputs, drag, session …
+- `wm-window` (25): model, outputs, pointer, surfaces, session, displays, drag, dirty …
+- `wm-seat` (11): seat, ime, serial, pointer, session, focused, surfaces, dirty …
+- `wm-selection` (19): selection, surfaces, session, x, seat, focused, model, serial …
+- `wm-shell-proto` (21): surfaces, shell, model, displays, session, outputs, dirty, focused …
+- `wm-lifecycle` (22): surfaces, seat, cleanup, trace, session, displays, shell, shm …
+- `wm-input-route` (16): seat, serial, model, x, session, focused, pointer, trace …
+- `wm-desktop-proto` (15): panel, displays, session, outputs, model, surfaces, shell, capture …
+- `wm-lock` (17): session, overlays, outputs, trace, sync, shell, focused, clock …
+- `wm-capture-proto` (11): capture, consent, sync, dirty, session, outputs, trace, w …
+- `wm-backend-kms` (16): pointer, render, clock, direct, dirty, trace, capture, diagnostics …
+- `wm-backend-display` (12): hdr, outputs, seat, render, trace, direct, dirty, clock …
+- `wm-backend-loop` (18): clock, seat, render, trace, direct, dirty, pointer, sync …
+- `wm-profile-glue` (13): diagnostics, surfaces, render, dirty, session, w, h, sync …
+- `stilra-wm` (27): overlays, render, style, session, dirty, seat, outputs, w …
 
 ---
 

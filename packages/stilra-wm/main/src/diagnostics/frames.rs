@@ -2,6 +2,7 @@ use std::cell::Cell;
 
 use crate::State;
 use stilra_sys::time::monotonic_ns;
+pub(crate) use wm_trace_model::VulkanStages;
 
 const WINDOW_NS: u64 = 10_000_000_000;
 
@@ -13,16 +14,6 @@ pub(crate) struct Frames {
     worst_vulkan: Option<VulkanStages>,
     surface_cost: Cell<Option<SurfaceCost>>,
     sampled: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct VulkanStages {
-    pub upload: u64,
-    pub blur: u64,
-    pub draw: u64,
-    pub submit: u64,
-    pub fence_export: u64,
-    pub wait: u64,
 }
 
 #[derive(Clone, Copy)]

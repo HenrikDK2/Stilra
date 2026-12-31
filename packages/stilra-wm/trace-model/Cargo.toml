@@ -1,0 +1,28 @@
+[package]
+name = "wm-trace-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color = { workspace = true }
+wm-buffer = { workspace = true }
+wm-capture = { workspace = true }
+wm-core-api.workspace = true
+wm-input = { workspace = true }
+wm-kms-scanout.workspace = true
+# Colour primaries and content types are staging protocol enums.
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+stilra-microbench.workspace = true
+stilra-sys = { workspace = true }
+
+[[bench]]
+name = "trace_push"
+harness = false
