@@ -45,24 +45,21 @@ impl PinFiles {
         let mut check = PinCheck::default();
 
         for (key, target) in targets {
-            let path = is_pin(key)
-                .then(|| pin_record::restore(key, target))
-                .flatten()
-                .unwrap_or_else(|| target.clone());
+            let found = if is_pin(key) {
+                pin_record::locate(key, target)
+            } else {
+                Identity::of(target).map(|_| target.clone())
+            };
 
             // The nearest existing folder reports the next step of a return.
+            let path = found.as_deref().unwrap_or(target);
             if let Some(folder) = path.ancestors().skip(1).find(|folder| folder.is_dir()) {
                 check.watch.push(folder.to_owned());
             }
 
-            let found = if let Some(identity) = Identity::of(&path) {
-                self.remember(key, &path, identity);
-                Some(path)
-            } else {
-                is_pin(key)
-                    .then(|| pin_record::follow(key, &path))
-                    .flatten()
-            };
+            if let Some((path, identity)) = found.as_ref().zip(Identity::of(path)) {
+                self.remember(key, path, identity);
+            }
 
             match found {
                 Some(path) if looks_like_app_image(&path) => {

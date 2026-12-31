@@ -82,6 +82,18 @@ impl Pins {
     }
 }
 
+/// Shows why nothing could start, from a thread: delivering the notice waits for
+/// the notification server, which may be the panel itself.
+pub fn report_off_loop(app: String, reason: &'static str) {
+    let spawned = std::thread::Builder::new()
+        .name("launch-notice".into())
+        .spawn(move || report_launch_failure(&app, reason));
+
+    if let Err(error) = spawned {
+        stilra_log::warn!("launch", "Cannot show the failure: {error}");
+    }
+}
+
 /// Opens `entry` on its own thread, because reading its file can block, and calls
 /// `started` with its app ID once it runs. A failure is shown to the user.
 pub fn start_app(

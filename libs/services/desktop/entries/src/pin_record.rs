@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use stilra_desktop_launch::is_executable;
 use stilra_os_api::{AtomicWrite, xdg};
 
 use crate::pin::exec_line;
@@ -114,6 +115,29 @@ fn runs(text: &str, path: &Path) -> bool {
         .is_some_and(|exec| text.lines().any(|line| line == exec))
 }
 
+fn pinned_path(text: &str) -> Option<PathBuf> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(PINNED_KEY))
+        .map(PathBuf::from)
+}
+
+/// The entry `text` keeping `path` as the one the user pinned, unless it has one.
+fn with_pinned(mut text: String, path: &Path) -> String {
+    let Some(path) = path.to_str().filter(|path| !path.contains(['\n', '\r'])) else {
+        return text;
+    };
+
+    if pinned_path(&text).is_none() {
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+
+        text = format!("{text}{PINNED_KEY}{path}\n");
+    }
+
+    text
+}
+
 /// Stores what the pin `id` currently runs. Does nothing for an entry that is not a
 /// generated pin of `path`.
 pub(crate) fn remember(id: &str, path: &Path) -> io::Result<()> {
@@ -124,36 +148,61 @@ pub(crate) fn remember(id: &str, path: &Path) -> io::Result<()> {
         return Ok(());
     };
 
-    if !runs(&text, path) {
+    if !runs(&text, path) || recorded(&text) == Some(file) && pinned_path(&text).is_some() {
         return Ok(());
     }
 
-    if recorded(&text) == Some(file) {
-        return Ok(());
+    let text = with_pinned(with_record(&text, file), path);
+    AtomicWrite::new(entry_path(id)?).write(text.as_bytes())
+}
+
+/// The file the pin `id`, running `from`, should run now, with the pin pointed at
+/// it. `None` when there is none. The ID stays, so the dock keeps the pin.
+///
+/// The user's file is followed through a rename, also when another file has taken
+/// its old name. The exception is an update: an executable file at a path whose old
+/// file was set aside under a name that contains its own, as `.backup` or `.zs-old`.
+pub(crate) fn locate(id: &str, from: &Path) -> Option<PathBuf> {
+    let present = || from.is_file().then(|| from.to_owned());
+    let Ok(text) = read_entry(id) else {
+        return present();
+    };
+
+    let record = recorded(&text);
+
+    let to = match pinned_path(&text) {
+        Some(pinned) if pinned != from && updates(&pinned, from) => Some(pinned),
+        pinned => {
+            let here = Identity::of(from);
+            let moved = record
+                .filter(|record| here != Some(*record))
+                .and_then(|record| renamed_in(from.parent()?, record))
+                .filter(|moved| !updates(from, moved));
+
+            moved
+                .or_else(present)
+                .or_else(|| pinned.filter(|pinned| pinned.is_file()))
+        }
+    }?;
+
+    if to != from && !retarget(id, &with_pinned(text, from), from, &to) {
+        return present();
     }
 
-    AtomicWrite::new(entry_path(id)?).write(with_record(&text, file).as_bytes())
+    Some(to)
 }
 
-/// Finds the file the pin `id` ran as `from` under its new name in the same folder,
-/// and points the pin at it. The ID stays, so the dock keeps the pin.
-pub(crate) fn follow(id: &str, from: &Path) -> Option<PathBuf> {
-    let text = read_entry(id).ok()?;
-    let to = renamed_in(from.parent()?, recorded(&text)?)?;
+/// Whether the executable at `path` replaces the file set aside as `old`.
+fn updates(path: &Path, old: &Path) -> bool {
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    };
 
-    retarget(id, &text, from, &to).then_some(to)
-}
-
-/// Points a followed pin back at the path the user pinned once a file is there again,
-/// as after an updater that set the old one aside.
-pub(crate) fn restore(id: &str, from: &Path) -> Option<PathBuf> {
-    let text = read_entry(id).ok()?;
-    let pinned = PathBuf::from(
-        text.lines()
-            .find_map(|line| line.strip_prefix(PINNED_KEY))?,
-    );
-
-    (pinned != from && pinned.is_file() && retarget(id, &text, from, &pinned)).then_some(pinned)
+    is_executable(path)
+        && name(old)
+            .zip(name(path))
+            .is_some_and(|(old, new)| old != new && old.contains(&new))
 }
 
 fn retarget(id: &str, text: &str, from: &Path, to: &Path) -> bool {

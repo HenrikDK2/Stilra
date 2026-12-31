@@ -94,6 +94,14 @@ fn dock_pin_file() {
             .expect("prepare the pin")
             .install()
             .expect("install the pin");
+        // A pin made before the pinned path was recorded gets it at the first check.
+        let made = xdg("XDG_DATA_HOME").join(format!("applications/{key}.desktop"));
+        let text = std::fs::read_to_string(&made).expect("read the pin");
+        let older: String = text
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("X-Stilra-Pinned="))
+            .collect();
+        std::fs::write(&made, older).expect("write the older pin");
         std::fs::write(
             settings.join("config"),
             format!("panel {{\n dock = {key}\n}}\n"),
@@ -204,8 +212,10 @@ fn dock_pin_restart() {
                 "the archive manager does not capture the app"
             );
 
-            // The panel is not running while the file is renamed.
+            // The panel is not running while the file is renamed, and another
+            // download then takes the old name.
             std::fs::rename(&original, &renamed).expect("rename the app");
+            std::fs::write(&original, "#!/bin/sh\nexit 1\n").expect("download it again");
 
             let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
             journey.until("the panel", |j| j.layer("panel").is_some());
@@ -221,6 +231,7 @@ fn dock_pin_restart() {
         let viewer = apps.join("Viewer");
         let impostor = apps.join("Impostor");
         std::fs::remove_file(&viewer).expect("remove the pinned app");
+        std::fs::remove_file(apps.join("Viewer.AppImage")).expect("remove the download");
         std::fs::write(&impostor, "#!/bin/sh\n").expect("write another file");
         let config = std::fs::read_to_string(settings.join("config")).expect("read the dock");
         let key = config.split_whitespace().nth(4).expect("the pinned ID");

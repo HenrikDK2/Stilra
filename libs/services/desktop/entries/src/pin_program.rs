@@ -4,7 +4,10 @@ use std::{fs::File, os::unix::fs::FileExt, path::Path};
 
 const ET_EXEC: u16 = 2;
 const ET_DYN: u16 = 3;
+const PT_DYNAMIC: u32 = 2;
 const PT_INTERP: u32 = 3;
+const DT_SONAME: u64 = 14;
+const MAX_DYNAMIC: u64 = 4096;
 
 /// A script with `#!`, an AppImage, or an ELF program: linked at a fixed address,
 /// or position independent with an interpreter. Never a shared library or object.
@@ -38,27 +41,61 @@ pub(crate) fn is_program(path: &Path, file: &File) -> bool {
 
     match number(&header[16..18], big) as u16 {
         ET_EXEC => true,
-        ET_DYN => count == header.len() && has_interpreter(file, &header, big),
+        ET_DYN => count == header.len() && is_position_independent_program(file, &header, big),
         _ => false,
     }
 }
 
-fn has_interpreter(file: &File, header: &[u8; 64], big: bool) -> bool {
-    let (offset, size, count) = if header[4] == 2 {
+/// An interpreter and no shared object name: libraries such as the C library have
+/// both.
+fn is_position_independent_program(file: &File, header: &[u8; 64], big: bool) -> bool {
+    let wide = header[4] == 2;
+    let (offset, size, count) = if wide {
         (&header[32..40], &header[54..56], &header[56..58])
     } else {
         (&header[28..32], &header[42..44], &header[44..46])
     };
 
     let (offset, size) = (number(offset, big), number(size, big));
+    let read = |at: Option<u64>, width: usize| {
+        let mut bytes = [0; 8];
+        let field = &mut bytes[..width];
+        file.read_exact_at(field, at?).ok()?;
+        Some(number(field, big))
+    };
+    let word = if wide { 8 } else { 4 };
+    let mut interpreter = false;
 
-    (0..number(count, big)).any(|index| {
-        let mut kind = [0; 4];
-        let at = offset.checked_add(index * size);
+    for index in 0..number(count, big) {
+        let Some(at) = offset.checked_add(index * size) else {
+            return false;
+        };
 
-        at.is_some_and(|at| file.read_exact_at(&mut kind, at).is_ok())
-            && number(&kind, big) as u32 == PT_INTERP
-    })
+        match read(Some(at), 4).map(|kind| kind as u32) {
+            Some(PT_INTERP) => interpreter = true,
+            Some(PT_DYNAMIC) => {
+                let start = read(at.checked_add(if wide { 8 } else { 4 }), word);
+                let length = read(at.checked_add(if wide { 32 } else { 16 }), word);
+                let (Some(start), Some(length)) = (start, length) else {
+                    return false;
+                };
+
+                let entry = 2 * word as u64;
+
+                for tag in 0..(length / entry).min(MAX_DYNAMIC) {
+                    match read(start.checked_add(tag * entry), word) {
+                        Some(DT_SONAME) => return false,
+                        Some(0) | None => break,
+                        Some(_) => {}
+                    }
+                }
+            }
+            Some(_) => {}
+            None => return false,
+        }
+    }
+
+    interpreter
 }
 
 fn number(bytes: &[u8], big: bool) -> u64 {
@@ -93,6 +130,14 @@ mod tests {
         assert!(!check("libtool.so", &program));
         assert!(!check("libtool.so.6", &program));
         assert!(!check("notes", b"plain text"));
+
+        // The C library names an interpreter too, under any file name.
+        let maps = fs::read_to_string("/proc/self/maps").unwrap();
+        let libc = maps
+            .split_whitespace()
+            .find(|word| word.starts_with('/') && word.contains("/libc.so"))
+            .expect("the test binary loads the C library");
+        assert!(!check("helper", &fs::read(libc).unwrap()));
 
         let mut other = program;
         other[16] = 1; // A relocatable object.

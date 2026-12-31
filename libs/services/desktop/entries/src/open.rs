@@ -77,16 +77,12 @@ impl DesktopEntry {
         if let Some(mut path) = self.program_file() {
             let pin = is_pin(&self.id);
 
-            if pin && let Some(pinned) = pin_record::restore(&self.id, &path) {
-                path = pinned;
+            if pin && let Some(found) = pin_record::locate(&self.id, &path) {
+                path = found;
             }
 
             if !Path::exists(&path) {
-                // Renamed before anything could follow it.
-                path = pin
-                    .then(|| pin_record::follow(&self.id, &path))
-                    .flatten()
-                    .ok_or(OpenError::Missing(path))?;
+                return Err(OpenError::Missing(path));
             }
 
             if pin && !is_executable(&path) {

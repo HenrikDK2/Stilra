@@ -1,7 +1,7 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
 use crate::{Content, State, rail::app_menu::MenuAction, rail::pin::Edit};
-use panel_rail_tray::pin_watch::start_app;
+use panel_rail_tray::pin_watch::{report_off_loop, start_app};
 pub use panel_rail_tray::rail_actions::{RailAction, primary};
 use std::path::{Path, PathBuf};
 use stilra_desktop::AppGroups;
@@ -113,7 +113,7 @@ impl State {
         }
 
         let Some(entry) = dock.entry(key) else {
-            stilra_desktop::report_launch_failure(key, "it is not installed");
+            report_off_loop(key.to_owned(), "it is not installed");
             return;
         };
 
