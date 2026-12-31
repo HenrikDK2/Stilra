@@ -8,7 +8,7 @@ impl Storage {
         self.waits_with(implicit, |fd| export_sync_file(fd, Access::Read))
     }
 
-    fn waits_with<'a>(
+    pub(super) fn waits_with<'a>(
         &'a self,
         implicit: bool,
         export: impl Fn(BorrowedFd<'_>) -> Result<OwnedFd> + 'a,
