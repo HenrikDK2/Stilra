@@ -6,6 +6,8 @@
 //! On cloud hosts the driver is lavapipe, so every figure is [`SIMULATED`] until confirmed on
 //! owner hardware.
 use super::ffi::MemoryRequirements;
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -68,11 +70,44 @@ impl Slot {
     }
 }
 
+/// Handles are pointers or small counters that the driver chose, not attacker input: one
+/// multiplication spreads them over the table.
+#[derive(Default)]
+struct HandleHasher(u64);
+
+impl Hasher for HandleHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_usize(self.0 as usize ^ usize::from(*byte));
+        }
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.0 = (value as u64)
+            .wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            .rotate_left(26);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// Live allocations by handle, so a free is one lookup however many are live.
+struct Live {
+    by_handle: HashMap<usize, (Category, usize), BuildHasherDefault<HandleHasher>>,
+    /// Earlier allocations whose handle was handed out again while they lived. Vulkan allows
+    /// equal non-dispatchable handles, so keep their bytes until their own free.
+    shadowed: Vec<(usize, Category, usize)>,
+}
+
 /// Counters per category plus the handle table that lets frees find their category.
 pub(super) struct Ledger {
     slots: [Slot; COUNT + 1],
-    /// `(handle, category, size)` of live allocations.
-    live: Mutex<Vec<(usize, Category, usize)>>,
+    /// Category and size of live allocations.
+    live: Mutex<Live>,
     /// Total live bytes at the last [`Ledger::reset_peak`].
     base: AtomicUsize,
 }
@@ -89,7 +124,10 @@ impl Ledger {
                     alignment: AtomicUsize::new(0),
                 }
             }; COUNT + 1],
-            live: Mutex::new(Vec::new()),
+            live: Mutex::new(Live {
+                by_handle: HashMap::with_hasher(BuildHasherDefault::new()),
+                shadowed: Vec::new(),
+            }),
             base: AtomicUsize::new(0),
         }
     }
@@ -99,15 +137,24 @@ impl Ledger {
             return;
         }
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        live.push((handle, category, size));
+        if let Some((category, size)) = live.by_handle.insert(handle, (category, size)) {
+            live.shadowed.push((handle, category, size));
+        }
         self.slots[category as usize].add(size, alignment);
         self.slots[TOTAL].add(size, alignment);
     }
 
     pub(super) fn release(&self, handle: usize) {
         let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(at) = live.iter().position(|entry| entry.0 == handle) {
-            let (_, category, size) = live.swap_remove(at);
+        let shadowed = live.shadowed.iter().position(|entry| entry.0 == handle);
+        let freed = match shadowed {
+            Some(at) => {
+                let (_, category, size) = live.shadowed.swap_remove(at);
+                Some((category, size))
+            }
+            None => live.by_handle.remove(&handle),
+        };
+        if let Some((category, size)) = freed {
             self.slots[category as usize].sub(size);
             self.slots[TOTAL].sub(size);
         }

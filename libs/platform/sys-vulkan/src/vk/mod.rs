@@ -3,6 +3,8 @@
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
 mod alloc_tag;
+#[doc(hidden)]
+pub mod bench_api;
 pub use alloc_tag::{
     Category, SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies,
     register_bench_probe, reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
