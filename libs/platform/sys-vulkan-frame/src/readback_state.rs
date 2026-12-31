@@ -17,26 +17,30 @@ pub const BYTES_PER_CODE: usize = 4;
 pub struct LayerImage {
     pub(crate) image: usize,
     pub(crate) area: Area,
-    pub(crate) frame: u64,
+    pub(crate) generation: u64,
 }
 
 impl LayerImage {
     /// # Safety
     /// `image` is the pool image of this frame holding the finished layer over `area`,
-    /// and `frame` is the pool's stamp.
+    /// and `generation` is that image's.
     #[inline]
-    pub unsafe fn new(image: usize, area: Area, frame: u64) -> Self {
-        Self { image, area, frame }
+    pub unsafe fn new(image: usize, area: Area, generation: u64) -> Self {
+        Self {
+            image,
+            area,
+            generation,
+        }
     }
 
-    /// The pool image of this layer. Fails for a layer of another frame.
+    /// The pool image of this layer. Fails once the image is no longer it.
     #[inline]
     pub fn source<'a>(&self, effects: &'a EffectImages) -> Result<&'a EffectImage> {
         let Area { width, height, .. } = self.area;
 
         effects
-            .current(self.image, self.frame, width, height)
-            .ok_or_else(|| Error::other("layer of another frame"))
+            .current(self.image, self.generation, width, height)
+            .ok_or_else(|| Error::other("stale layer"))
     }
 
     #[inline]

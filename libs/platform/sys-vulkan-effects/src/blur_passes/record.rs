@@ -54,6 +54,7 @@ pub unsafe fn record(
     unsafe {
         image.barrier(command, stage);
     };
+
     // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
     unsafe {
         begin(

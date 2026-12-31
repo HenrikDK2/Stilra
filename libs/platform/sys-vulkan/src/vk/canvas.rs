@@ -49,7 +49,7 @@ impl Canvas {
 
     #[inline]
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
-        // SAFETY: the canvas is private to this function or test.
+        // SAFETY: the inner canvas is a private field, so safe code never reaches it.
         unsafe { inner::Canvas::new(graphics, width, height) }.map(Self)
     }
 

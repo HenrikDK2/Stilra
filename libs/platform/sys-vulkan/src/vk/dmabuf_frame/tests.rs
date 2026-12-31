@@ -108,6 +108,7 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
             return;
         }
     };
+
     let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads
@@ -171,6 +172,7 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
             return;
         }
     };
+
     let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads

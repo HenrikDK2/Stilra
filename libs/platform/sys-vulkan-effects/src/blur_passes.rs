@@ -111,7 +111,7 @@ impl UploadsBlurPasses for Uploads<'_> {
             cells: first,
             size,
             spec,
-            frame: canvas.effects.stamp(),
+            generation: canvas.effects.get(image).generation,
         })
     }
 
@@ -215,7 +215,7 @@ impl UploadsBlurPasses for Uploads<'_> {
                 cells: cache.cells,
                 size: cache.size,
                 spec,
-                frame: self.canvas.effects.stamp(),
+                generation: 0,
             })
     }
 

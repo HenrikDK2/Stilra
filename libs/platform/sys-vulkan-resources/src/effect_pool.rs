@@ -5,6 +5,7 @@ use super::layers::{EffectImage, Kind, Shown};
 use std::collections::HashMap;
 use std::io::Result;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Image edges round up to this many pixels, so nearby sizes share images.
 const SIZE_STEP: u32 = 64;
@@ -19,6 +20,13 @@ const CACHE_STEP: u32 = 16;
 
 /// Frames an unused image survives before it is freed.
 const IDLE_FRAMES: u64 = 32;
+
+/// The next generation: unique in the process, so a token never matches another canvas.
+fn next_generation() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 
 /// A float image kept across frames, holding blurred grid cells.
 pub struct CacheImage {
@@ -151,7 +159,9 @@ impl EffectImages {
             }
         };
 
-        self.images[index].as_mut().expect("live image").used = frame;
+        let image = self.images[index].as_mut().expect("live image");
+        image.used = frame;
+        image.generation = next_generation();
         self.images[index].as_mut().expect("live image").reusable = false;
 
         Ok(index)
@@ -165,26 +175,20 @@ impl EffectImages {
         self.images[index].as_mut().expect("live image").reusable = true;
     }
 
-    /// The frame being recorded. Tokens naming a pool image carry it.
-    #[inline]
-    pub fn stamp(&self) -> u64 {
-        self.frame
-    }
-
-    /// Image `index`, if a token of frame `stamp` still names it: this frame made it
-    /// and it is at least `width` x `height`.
+    /// Image `index`, if a token of `generation` still names it: no later owner took
+    /// it, this frame made it and it is at least `width` x `height`.
     #[inline]
     pub fn current(
         &self,
         index: usize,
-        stamp: u64,
+        generation: u64,
         width: u32,
         height: u32,
     ) -> Option<&EffectImage> {
         let image = self.images.get(index).and_then(Option::as_ref)?;
         let fits = image.width >= width && image.height >= height;
 
-        (stamp == self.frame && image.used == stamp && fits).then_some(image)
+        (image.generation == generation && image.used == self.frame && fits).then_some(image)
     }
 
     /// Keeps the contents of an image for later frames as `id`. It is still freed with the
@@ -214,7 +218,13 @@ impl EffectImages {
 
             held.is_some_and(|held| held.0 == id && held.1 == shown)
         })?;
-        self.images[index].as_mut().expect("live image").used = self.frame;
+        let image = self.images[index].as_mut().expect("live image");
+
+        // Tokens of earlier frames stay stale; those of this frame stay valid.
+        if image.used != self.frame {
+            image.used = self.frame;
+            image.generation = next_generation();
+        }
 
         Some(index)
     }

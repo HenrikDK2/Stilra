@@ -264,6 +264,7 @@ impl CanvasEncode for Canvas {
         unsafe {
             self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL)
         };
+
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
         unsafe { begin(self, graphics.hdr().pass(), framebuffer, render_area) };
 

@@ -127,6 +127,8 @@ pub struct EffectImage {
     pub height: u32,
     /// Frame number of the last request served by this image.
     pub used: u64,
+    /// Which `EffectImages::acquire` owns it; tokens carry the number.
+    pub generation: u64,
     /// A submitted pass populated the persistent SDR scene.
     pub initialized: bool,
     /// Its last reader was recorded, so another pass may overwrite this image.
@@ -157,6 +159,7 @@ impl EffectImage {
             width,
             height,
             used: 0,
+            generation: 0,
             initialized: false,
             reusable: false,
             held: None,

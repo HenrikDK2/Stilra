@@ -68,12 +68,12 @@ pub struct Blurred {
     pub(crate) cells: [i32; 2],
     pub(crate) size: [i32; 2],
     pub(crate) spec: BlurSpec,
-    /// The pool's stamp of the frame that made a `Cells::Pool` image.
-    pub(crate) frame: u64,
+    /// The generation of a `Cells::Pool` image; zero for a cache.
+    pub(crate) generation: u64,
 }
 
 impl Blurred {
-    /// The pool image `index` of this blur. Fails for a blur of another frame.
+    /// The pool image `index` of this blur. Fails once the image is no longer it.
     #[inline]
     pub(crate) fn pool<'a>(
         &self,
@@ -83,8 +83,8 @@ impl Blurred {
         let [width, height] = self.size.map(|cells| cells as u32);
 
         effects
-            .current(index, self.frame, width, height)
-            .ok_or_else(|| Error::other("blur of another frame"))
+            .current(index, self.generation, width, height)
+            .ok_or_else(|| Error::other("stale blur"))
     }
 }
 

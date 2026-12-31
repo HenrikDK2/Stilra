@@ -73,7 +73,10 @@ impl Layer<'_> {
         };
 
         // SAFETY: this pass just painted `image` over `area`.
-        unsafe { LayerImage::new(self.image, self.area, canvas.effects.stamp()) }
+        unsafe {
+            let generation = canvas.effects.get(self.image).generation;
+            LayerImage::new(self.image, self.area, generation)
+        }
     }
 }
 
@@ -151,8 +154,10 @@ impl UploadsBlur for Uploads<'_> {
     fn kept_layer(&mut self, id: u32, area: Area) -> Option<LayerImage> {
         let image = self.canvas.effects.held(id, Shown::Layer(area))?;
 
+        let generation = self.canvas.effects.get(image).generation;
+
         // SAFETY: the pool holds this image for `id` over `area`.
-        Some(unsafe { LayerImage::new(image, area, self.canvas.effects.stamp()) })
+        Some(unsafe { LayerImage::new(image, area, generation) })
     }
 
     #[inline]
@@ -179,7 +184,7 @@ impl UploadsBlur for Uploads<'_> {
             cells: first,
             size,
             spec,
-            frame: self.canvas.effects.stamp(),
+            generation: self.canvas.effects.get(image).generation,
         })
     }
 
@@ -227,6 +232,7 @@ impl UploadsBlur for Uploads<'_> {
         unsafe {
             effect.barrier(canvas.slot.command(), Stage::Discard);
         };
+
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
         unsafe { begin(canvas, pass, effect.storage.framebuffer(), render_area) };
 

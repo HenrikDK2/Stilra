@@ -12,6 +12,7 @@ fn orphaned_imports_retire_before_completion_and_release_after() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
+
     // SAFETY: the canvas is private to this function or test.
     let mut canvas = unsafe {
         Canvas::new(
@@ -78,6 +79,7 @@ fn moving_row_crop_rebinds_pages_and_keeps_inflight_uploads() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
+
     // SAFETY: the canvas is private to this function or test.
     let mut canvas = unsafe {
         Canvas::new(
@@ -144,6 +146,7 @@ fn cpu_writes_never_land_in_pages_an_upload_still_reads() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
+
     // SAFETY: the canvas is private to this function or test.
     let mut canvas = unsafe {
         Canvas::new(
