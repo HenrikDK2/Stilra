@@ -30,19 +30,55 @@ fn dock(dir: &Path, target: &Path) -> AppGroups {
     AppGroups::with_applications(Applications::scan(&[dir.to_owned()]))
 }
 
+fn mode_of(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
 #[test]
-fn a_pinned_appimage_that_lost_its_executable_bit_still_starts() {
+fn starting_a_pin_never_makes_its_file_executable() {
     let dir = scratch("mode");
     let target = dir.join("Editor.AppImage");
     file(&target, b"#!/bin/sh\nexit 0\n", 0o644);
 
-    let mut launch = dock(&dir, &target)
+    let opened = dock(&dir, &target)
         .entry("stilra-pin-0000000000000001")
         .expect("the pin resolves")
-        .open()
-        .expect("the pinned file is there");
+        .open();
 
-    launch.spawn().expect("the pinned AppImage starts");
+    assert_eq!(opened.err(), Some(OpenError::NotExecutable(target.clone())));
+    assert_eq!(mode_of(&target), 0o644);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_link_named_appimage_starts_and_its_target_keeps_its_mode() {
+    let dir = scratch("link");
+    let real = dir.join("editor-1.2");
+    file(&real, b"#!/bin/sh\nexit 0\n", 0o755);
+    let link = dir.join("Editor.AppImage");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let text = format!(
+        "[Desktop Entry]\nType=Application\nName=Editor\nExec=\"{}\"\n",
+        link.display()
+    );
+    fs::write(dir.join("org.example.Editor.desktop"), &text).unwrap();
+    fs::write(dir.join("stilra-pin-0000000000000001.desktop"), &text).unwrap();
+    let applications = Applications::scan(std::slice::from_ref(&dir));
+
+    for id in ["org.example.Editor", "stilra-pin-0000000000000001"] {
+        let mut launch = applications.find(id).unwrap().open().unwrap();
+        launch.spawn().expect("the linked app starts");
+    }
+
+    // An installed entry gets no permission either.
+    fs::set_permissions(&real, fs::Permissions::from_mode(0o644)).unwrap();
+    let mut launch = applications
+        .find("org.example.Editor")
+        .unwrap()
+        .open()
+        .unwrap();
+    assert!(launch.spawn().is_err());
+    assert_eq!(mode_of(&real), 0o644);
     fs::remove_dir_all(dir).unwrap();
 }
 

@@ -12,7 +12,7 @@ use stilra_desktop_api::ini;
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
-    os::unix::fs::{FileExt, PermissionsExt},
+    os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
 use stilra_sys::fs::find_executable;
@@ -38,27 +38,25 @@ pub fn is_app_image(path: &Path) -> bool {
 /// ```
 pub fn is_app_image_file(path: &Path) -> bool {
     if is_app_image(path) {
-        return path.is_file();
+        path.is_file()
+    } else {
+        is_executable(path) && has_app_image_header(path)
     }
-
-    stilra_sys::fs::open_regular(path).is_ok_and(|file| {
-        file.metadata()
-            .is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
-            && has_app_image_header(&file)
-    })
 }
 
-/// Tests an open file for the type 1 or 2 AppImage header.
+/// Tests the content for the type 1 or 2 AppImage header, executable or not.
+/// Follows links. Reads the file, so call it where blocking is acceptable.
 ///
 /// ```no_run
-/// let file = std::fs::File::open("/home/me/Editor")?;
-/// stilra_desktop_launch::has_app_image_header(&file);
-/// # Ok::<(), std::io::Error>(())
+/// use std::path::Path;
+/// stilra_desktop_launch::has_app_image_header(Path::new("/home/me/Editor"));
 /// ```
-pub fn has_app_image_header(file: &std::fs::File) -> bool {
+pub fn has_app_image_header(path: &Path) -> bool {
     let mut header = [0; 11];
 
-    file.read_exact_at(&mut header, 0).is_ok()
+    path.canonicalize()
+        .and_then(|path| stilra_sys::fs::open_regular(&path))
+        .is_ok_and(|file| file.read_exact_at(&mut header, 0).is_ok())
         && header.starts_with(b"\x7fELF")
         && matches!(&header[8..], b"AI\x01" | b"AI\x02")
 }

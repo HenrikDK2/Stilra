@@ -10,7 +10,7 @@ use std::{
 };
 
 use panel_rail_tray::pin_watch::Pins;
-use stilra_desktop::DroppedApp;
+use stilra_desktop::{DroppedApp, report_pin_failure};
 use stilra_icons::PixelIcon;
 use stilra_wlclient::{Globals, data_transfer::Transfers, monotonic_ns};
 
@@ -168,9 +168,7 @@ impl State {
 
                 match result {
                     Ok(key) => drop.ready = Some((placement, key)),
-                    Err(error) => {
-                        stilra_log::warn!("app", "dock pin: {error}");
-
+                    Err(_) => {
                         if let Some(screen) = self.screens.get_mut(placement.output) {
                             screen.close_dock_gap(monotonic_ns());
                         }
@@ -242,10 +240,15 @@ fn process(job: Job) -> Reply {
             };
             Reply::Preview(serial, item)
         }
-        Job::Install(placement, app) => Reply::Installed(placement, app.install()),
+        Job::Install(placement, app) => Reply::Installed(
+            placement,
+            app.install().inspect_err(|error| report_pin_failure(error)),
+        ),
         Job::InstallImage(placement, path, app_id) => Reply::Installed(
             placement,
-            DroppedApp::prepare_app_image(&path, &app_id).and_then(DroppedApp::install),
+            DroppedApp::prepare_app_image(&path, &app_id)
+                .and_then(DroppedApp::install)
+                .inspect_err(|error| report_pin_failure(error)),
         ),
     }
 }

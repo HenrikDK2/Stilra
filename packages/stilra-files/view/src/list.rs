@@ -305,7 +305,8 @@ impl List {
         }
 
         let program = thumbnail.is_some_and(|thumbs| thumbs.program(id));
-        let label = kind_label(kind, &name.to_string_lossy(), program);
+        let app_image = thumbnail.is_some_and(|thumbs| thumbs.app_images.contains(&id));
+        let label = kind_label(kind, &name.to_string_lossy(), program, app_image);
 
         brush.label_left(label, DETAILS_TEXT, type_area, brush.theme.text2);
     }

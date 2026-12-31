@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_desktop_launch::is_app_image_file;
+use stilra_desktop_launch::{is_app_image_file, is_executable};
 
 use crate::{DesktopEntry, Launch, pin_record};
 
@@ -14,6 +14,8 @@ use crate::{DesktopEntry, Launch, pin_record};
 pub enum OpenError {
     /// The file the entry runs is not there.
     Missing(PathBuf),
+    /// The pinned file lacks the execute permission that pinning gave it.
+    NotExecutable(PathBuf),
     /// The entry has no usable `Exec`.
     NoCommand,
 }
@@ -22,6 +24,11 @@ impl fmt::Display for OpenError {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Missing(path) => write!(out, "{} is missing", path.display()),
+            Self::NotExecutable(path) => write!(
+                out,
+                "{} is not executable. Unpin it and pin it again to allow it",
+                path.display()
+            ),
             Self::NoCommand => out.write_str("it has no command to run"),
         }
     }
@@ -71,12 +78,8 @@ impl DesktopEntry {
                     .ok_or(OpenError::Missing(path))?;
             }
 
-            if pin && let Err(error) = pin_record::allow_start(&self.id, &path) {
-                stilra_log::warn!(
-                    "launch",
-                    app = self.id,
-                    "Cannot make it executable: {error}"
-                );
+            if pin && !is_executable(&path) {
+                return Err(OpenError::NotExecutable(path));
             }
 
             if pin || is_app_image_file(&path) {

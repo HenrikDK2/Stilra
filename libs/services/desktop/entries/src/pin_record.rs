@@ -1,21 +1,19 @@
 //! What a generated pin remembers about its file, so that a rename is still followed
-//! after a restart: the inode, size and modification time, and whether it was an
-//! AppImage. Only the same file, in the same folder, is ever followed.
+//! after a restart: the inode, size and modification time. Only the same file, in
+//! the same folder, is ever followed. Following never changes a permission.
 
 use std::{
     fs,
     io::{self, Read},
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
-use stilra_desktop_launch::{has_app_image_header, is_app_image};
 use stilra_os_api::{AtomicWrite, xdg};
 
 use crate::pin::exec_line;
 
 const FILE_KEY: &str = "X-Stilra-File=";
-const APP_IMAGE_KEY: &str = "X-Stilra-AppImage=true";
 
 /// Survives a rename and tells the renamed file from a new one.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -32,7 +30,7 @@ impl Identity {
         info.is_file().then(|| Self::from_metadata(&info))
     }
 
-    fn from_metadata(info: &fs::Metadata) -> Self {
+    pub(crate) fn from_metadata(info: &fs::Metadata) -> Self {
         Self {
             inode: info.ino(),
             bytes: info.len(),
@@ -52,59 +50,34 @@ impl Identity {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Record {
-    file: Identity,
-    app_image: bool,
+fn recorded(text: &str) -> Option<Identity> {
+    Identity::parse(text.lines().find_map(|line| line.strip_prefix(FILE_KEY))?)
 }
 
-impl Record {
-    fn read(text: &str) -> Option<Self> {
-        let file = text.lines().find_map(|line| line.strip_prefix(FILE_KEY))?;
-
-        Some(Self {
-            file: Identity::parse(file)?,
-            app_image: text.lines().any(|line| line == APP_IMAGE_KEY),
-        })
-    }
-
-    /// The entry `text` with this record in place of any older one.
-    fn written(self, text: &str) -> String {
-        let mut out: String = text
-            .split_inclusive('\n')
-            .filter(|line| !line.starts_with(FILE_KEY) && line.trim_end() != APP_IMAGE_KEY)
-            .collect();
-
-        if !out.ends_with('\n') {
-            out.push('\n');
-        }
-
-        out.push_str(&lines(self.file, self.app_image));
-        out
-    }
-}
-
-/// The record lines a new pin entry ends with.
-pub(crate) fn lines(file: Identity, app_image: bool) -> String {
+/// The record line a new pin entry ends with.
+pub(crate) fn line(file: Identity) -> String {
     let Identity {
         inode,
         bytes,
         modified: (seconds, nanos),
     } = file;
-    let mut lines = format!("{FILE_KEY}{inode}:{bytes}:{seconds}:{nanos}\n");
 
-    if app_image {
-        lines.push_str(APP_IMAGE_KEY);
-        lines.push('\n');
-    }
-
-    lines
+    format!("{FILE_KEY}{inode}:{bytes}:{seconds}:{nanos}\n")
 }
 
-/// Whether the file is an AppImage by name or content, executable or not.
-pub(crate) fn looks_like_app_image(path: &Path) -> bool {
-    is_app_image(path)
-        || stilra_sys::fs::open_regular(path).is_ok_and(|file| has_app_image_header(&file))
+/// The entry `text` with this record in place of any older one.
+fn with_record(text: &str, file: Identity) -> String {
+    let mut out: String = text
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with(FILE_KEY))
+        .collect();
+
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+
+    out.push_str(&line(file));
+    out
 }
 
 fn entry_path(id: &str) -> io::Result<PathBuf> {
@@ -142,25 +115,18 @@ pub(crate) fn remember(id: &str, path: &Path) -> io::Result<()> {
         return Ok(());
     }
 
-    let old = Record::read(&text);
-    // A renamed AppImage may carry neither the name nor the header any more.
-    let app_image =
-        looks_like_app_image(path) || old.is_some_and(|old| old.app_image && old.file == file);
-    let record = Record { file, app_image };
-
-    if old == Some(record) {
+    if recorded(&text) == Some(file) {
         return Ok(());
     }
 
-    AtomicWrite::new(entry_path(id)?).write(record.written(&text).as_bytes())
+    AtomicWrite::new(entry_path(id)?).write(with_record(&text, file).as_bytes())
 }
 
 /// Finds the file the pin `id` ran as `from` under its new name in the same folder,
 /// and points the pin at it. The ID stays, so the dock keeps the pin.
 pub(crate) fn follow(id: &str, from: &Path) -> Option<PathBuf> {
     let text = read_entry(id).ok()?;
-    let record = Record::read(&text)?;
-    let to = renamed_in(from.parent()?, record.file)?;
+    let to = renamed_in(from.parent()?, recorded(&text)?)?;
 
     // Another thread may have followed it already.
     if runs(&text, &to) {
@@ -180,32 +146,6 @@ pub(crate) fn follow(id: &str, from: &Path) -> Option<PathBuf> {
     }
 
     Some(to)
-}
-
-/// Pinning an AppImage is the wish to run it: before the pinned one starts, gives it
-/// the owner's execute bit. Any other file, or a changed one, is left alone.
-pub(crate) fn allow_start(id: &str, path: &Path) -> io::Result<()> {
-    let Ok(text) = read_entry(id) else {
-        return Ok(());
-    };
-    let Some(record) = Record::read(&text).filter(|record| record.app_image) else {
-        return Ok(());
-    };
-
-    if !runs(&text, path) {
-        return Ok(());
-    }
-
-    let file = stilra_sys::fs::open_regular(path)?;
-    let info = file.metadata()?;
-    let mut permissions = info.permissions();
-
-    if Identity::from_metadata(&info) == record.file && permissions.mode() & 0o111 == 0 {
-        permissions.set_mode(permissions.mode() | 0o100);
-        file.set_permissions(permissions)?;
-    }
-
-    Ok(())
 }
 
 fn renamed_in(folder: &Path, identity: Identity) -> Option<PathBuf> {
@@ -229,17 +169,14 @@ mod tests {
 
     #[test]
     fn a_record_replaces_the_older_one_and_reads_back() {
-        let record = |inode| Record {
-            file: Identity {
-                inode,
-                bytes: 2,
-                modified: (3, 4),
-            },
-            app_image: true,
+        let file = |inode| Identity {
+            inode,
+            bytes: 2,
+            modified: (3, 4),
         };
-        let text = record(2).written(&record(1).written("[Desktop Entry]\nExec=a"));
+        let text = with_record(&with_record("[Desktop Entry]\nExec=a", file(1)), file(2));
 
         assert_eq!(text.matches(FILE_KEY).count(), 1);
-        assert!(Record::read(&text) == Some(record(2)));
+        assert!(recorded(&text) == Some(file(2)));
     }
 }

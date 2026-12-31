@@ -69,7 +69,7 @@ impl Launch {
 
     /// Starts an app the user picked by its file, the same way from the dock and
     /// from search: an AppImage through the app registered for AppImages, if any,
-    /// else the file itself. Reads files and the app catalog.
+    /// else the file itself, as it is. Reads files and the app catalog.
     ///
     /// ```no_run
     /// use std::path::Path;
@@ -84,7 +84,10 @@ impl Launch {
             return launch;
         }
 
-        Self::file(path)
+        // Starting never changes a file's permissions. Pinning is what grants them.
+        let mut launch = Self::file(path);
+        launch.grant_app_image_execute = false;
+        launch
     }
 }
 

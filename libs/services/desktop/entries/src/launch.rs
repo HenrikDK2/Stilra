@@ -12,7 +12,7 @@ use std::{
 use stilra_sys::inherit::new_session;
 
 use super::{AppChild, DesktopEntry};
-pub use report::report_launch_failure;
+pub use report::{report_launch_failure, report_pin_failure};
 
 mod document;
 mod independent;

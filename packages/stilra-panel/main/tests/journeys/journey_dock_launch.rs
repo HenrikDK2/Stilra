@@ -239,10 +239,18 @@ fn dock_pin_restart() {
             std::fs::write(&original, script).expect("write the app");
             std::fs::set_permissions(&original, std::fs::Permissions::from_mode(mode))
                 .expect("set the mode");
-            let key = stilra_desktop::DroppedApp::prepare(&original)
-                .expect("prepare the pin")
-                .install()
-                .expect("install the pin");
+            let mode_of = |path: &std::path::Path| {
+                let info = std::fs::metadata(path).expect("the app");
+                info.permissions().mode() & 0o777
+            };
+            let dropped = stilra_desktop::DroppedApp::prepare(&original).expect("prepare the pin");
+            assert_eq!(mode_of(&original), mode, "hovering grants nothing");
+            let key = dropped.install().expect("install the pin");
+            assert_eq!(
+                mode_of(&original),
+                mode | 0o100,
+                "pinning makes it executable"
+            );
             std::fs::write(
                 settings.join("config"),
                 format!("panel {{\n dock = {key}\n}}\n"),
@@ -263,21 +271,53 @@ fn dock_pin_restart() {
         }
 
         // Another file in the folder is not the pinned one, however alike.
+        let viewer = apps.join("Viewer");
         let impostor = apps.join("Impostor");
-        std::fs::remove_file(apps.join("Viewer")).expect("remove the pinned app");
+        std::fs::remove_file(&viewer).expect("remove the pinned app");
         std::fs::write(&impostor, "#!/bin/sh\n").expect("write another file");
-        let pins = stilra_desktop::Applications::installed();
         let config = std::fs::read_to_string(settings.join("config")).expect("read the dock");
         let key = config.split_whitespace().nth(4).expect("the pinned ID");
-        let opened = pins.find(key).expect("the pin is installed").open();
+        let open = || {
+            let pins = stilra_desktop::Applications::installed();
+            let pin = pins.find(key).expect("the pin is installed");
+            pin.open().err()
+        };
         assert_eq!(
-            opened.err(),
-            Some(stilra_desktop::OpenError::Missing(apps.join("Viewer")))
+            open(),
+            Some(stilra_desktop::OpenError::Missing(viewer.clone()))
         );
-        let mode = std::fs::metadata(&impostor)
-            .expect("the other file")
+
+        // A file put at the pinned path never becomes executable, clicked or not.
+        std::fs::rename(&impostor, &viewer).expect("replace the app");
+        let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
+        journey.until("the panel", |j| j.layer("panel").is_some());
+        journey.until_frame("the dock tile", |f| f.rgb(30, 102) != f.rgb(3, 102));
+        click(journey, TILE, BUTTON_LEFT);
+        journey.until("the refusal", |j| {
+            j.app(panel).log().contains("is not executable")
+        });
+        assert_eq!(
+            open(),
+            Some(stilra_desktop::OpenError::NotExecutable(viewer.clone()))
+        );
+        let mode = std::fs::metadata(&viewer)
+            .expect("the replacement")
             .permissions();
-        assert_eq!(mode.mode() & 0o111, 0, "no other file is made executable");
+        assert_eq!(mode.mode() & 0o111, 0, "no launch makes a file executable");
+
+        // A document is not pinned, and a file swapped mid-pin gets nothing.
+        let notes = apps.join("notes");
+        std::fs::write(&notes, "plain text").expect("write a document");
+        assert!(stilra_desktop::DroppedApp::prepare(&notes).is_err());
+        let swapped = apps.join("Swapped");
+        std::fs::write(&swapped, "#!/bin/sh\n").expect("write an app");
+        let dropped = stilra_desktop::DroppedApp::prepare(&swapped).expect("prepare the pin");
+        std::fs::write(&swapped, "#!/bin/sh\nexit 1\n").expect("swap the content");
+        assert!(dropped.install().is_err());
+        let mode = std::fs::metadata(&swapped)
+            .expect("the swapped file")
+            .permissions();
+        assert_eq!(mode.mode() & 0o111, 0, "a changed file is left alone");
     });
 }
 

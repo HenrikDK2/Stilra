@@ -39,6 +39,8 @@ pub enum FileAction {
     },
     Extract(crate::fileops::Stamp),
     OpenWith,
+    /// An AppImage without its name suffix or execute bit: opened as search opens it.
+    Document(Box<stilra_desktop_entries::Launch>),
     ArchiveOnly(Option<crate::fileops::Stamp>),
 }
 
@@ -177,6 +179,10 @@ fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
         FileAction::Run {
             terminal: crate::fileops::terminal::stamp(path),
         }
+    } else if stilra_desktop_entries::has_app_image_header(path) {
+        FileAction::Document(Box::new(stilra_desktop_entries::Launch::open_document(
+            path,
+        )))
     } else if let Some((_, stamp)) = crate::archiver::probe(path) {
         FileAction::Extract(stamp)
     } else {
@@ -307,3 +313,6 @@ impl Task {
         }
     }
 }
+
+#[cfg(test)]
+mod open_tests;

@@ -25,7 +25,7 @@ pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use exec::exec_words;
 pub use groups::{AppDetails, AppGroup, AppGroups};
-pub use launch::{Children, Launch, report_launch_failure};
+pub use launch::{Children, Launch, report_launch_failure, report_pin_failure};
 pub use stilra_desktop_launch::*;
 
 mod icon_lookup;
