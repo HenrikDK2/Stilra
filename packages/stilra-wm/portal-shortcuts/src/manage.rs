@@ -262,6 +262,7 @@ impl GlobalShortcuts {
         let Some(owner) = self.sessions.get(session) else {
             return Ok(());
         };
+
         let body = vec![
             Value::Path(session.into()),
             shortcut_array(shortcuts.iter().copied()),

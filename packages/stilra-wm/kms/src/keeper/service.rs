@@ -115,6 +115,7 @@ pub(super) fn run() -> io::Result<()> {
         if let Err(e) = handle(stream, greeter) {
             eprintln!("display keeper refused handoff: {e}")
         }
+
         if let Err(e) = fs::remove_file(ORIGINAL)
             && e.kind() != io::ErrorKind::NotFound
         {

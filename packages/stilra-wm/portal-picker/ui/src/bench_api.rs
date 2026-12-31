@@ -129,6 +129,7 @@ fn catalog() -> Catalog {
         };
         catalog.outputs.set(Output::new(name, mode));
     }
+
     for handle in 1..=24 {
         catalog.set_toplevel(Toplevel {
             handle,

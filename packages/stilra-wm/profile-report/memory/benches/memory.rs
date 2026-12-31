@@ -35,9 +35,11 @@ fn main() {
             stilra_trace::profile::memory("memory:Surface buffers", 4096, surface, (32, 32));
             stilra_trace::profile::memory("memory:Surface textures", 4096, surface, (32, 32));
         }
+
         black_box(window);
         stilra_trace::profile::finish_memory_sample();
     }
+
     let recording = stilra_trace::profile::stop();
     let types = (1..32_u32)
         .map(|id| (u64::from(id), format!("app{}", id % 4)))

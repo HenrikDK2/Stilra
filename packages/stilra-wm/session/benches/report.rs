@@ -21,6 +21,7 @@ fn main() {
         )
         .expect("row");
     }
+
     fs::write(dir.join("wm.log"), rows).expect("log");
 
     let request = Request {

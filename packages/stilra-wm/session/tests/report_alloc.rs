@@ -18,6 +18,7 @@ fn report_allocs(dir: &Path, rows: u32) -> u64 {
         )
         .unwrap();
     }
+
     fs::write(dir.join("wm.log"), log).unwrap();
     let request = Request {
         kind: Kind::Manual,

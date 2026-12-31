@@ -210,6 +210,7 @@ pub(super) fn session_logs(dir: &Path, window: &Range<Duration>) -> Vec<(String,
         {
             continue;
         }
+
         let Ok(raw) = tail(&path) else {
             continue;
         };

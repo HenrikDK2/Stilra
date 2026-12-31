@@ -69,6 +69,7 @@ pub(super) fn disconnect(head: &str, out: &mut String) -> Option<()> {
     if let Some(name) = interface {
         _ = write!(out, " interface={name}");
     }
+
     _ = write!(out, " object={object} code={code}");
     Some(())
 }

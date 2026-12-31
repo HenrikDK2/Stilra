@@ -1,6 +1,5 @@
-//! The desktop's sign-in outcomes, as fixed log messages without data. Issue
-//! reports keep these messages and redact their fields. The greeter's own lines
-//! never reach a report.
+//! The desktop's sign-in outcomes, as fixed log messages without data. Issue reports keep these
+//! messages and redact their fields. The greeter's own lines never reach a report.
 
 pub const FIRST_WALLPAPER: &str = "login first frame with wallpaper";
 pub const FIRST_PLAIN: &str = "login first frame on plain background";
