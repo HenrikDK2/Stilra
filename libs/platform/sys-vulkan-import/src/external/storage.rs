@@ -1,13 +1,10 @@
 //! Implicit synchronization covers every distinct backing dma-buf.
 use super::*;
 
-pub(in crate::vk) struct Storage(pub(super) Vec<OwnedFd>);
+pub struct Storage(pub(super) Vec<OwnedFd>);
 
 impl Storage {
-    pub(in crate::vk) fn waits(
-        &self,
-        implicit: bool,
-    ) -> impl Iterator<Item = Result<OwnedFd>> + '_ {
+    pub fn waits(&self, implicit: bool) -> impl Iterator<Item = Result<OwnedFd>> + '_ {
         self.waits_with(implicit, |fd| export_sync_file(fd, Access::Read))
     }
 
@@ -22,7 +19,7 @@ impl Storage {
             .map(move |fd| export(fd.as_fd()))
     }
 
-    pub(in crate::vk) fn publish(&self, completion: BorrowedFd<'_>) -> Result<()> {
+    pub fn publish(&self, completion: BorrowedFd<'_>) -> Result<()> {
         self.publish_each(|fd| import_sync_file(fd, Access::Read, completion))
     }
 

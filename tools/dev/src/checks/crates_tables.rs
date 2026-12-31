@@ -183,6 +183,15 @@ pub const SYS_EDGES: &[(&str, &[&str])] = &[
         &["stilra-sys", "stilra-sys-vulkan-ffi"],
     ),
     (
+        "stilra-sys-vulkan-import",
+        &[
+            "stilra-sys",
+            "stilra-sys-dmabuf",
+            "stilra-sys-vulkan-device",
+            "stilra-sys-vulkan-ffi",
+        ],
+    ),
+    (
         "stilra-sys-vulkan",
         &[
             "stilra-sys",
@@ -190,6 +199,7 @@ pub const SYS_EDGES: &[(&str, &[&str])] = &[
             "stilra-sys-proc",
             "stilra-sys-vulkan-device",
             "stilra-sys-vulkan-ffi",
+            "stilra-sys-vulkan-import",
         ],
     ),
 ];

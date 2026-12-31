@@ -165,6 +165,7 @@ stilra-sys-profiling = { path = "libs/platform/sys-profiling" }
 stilra-sys-vulkan-api = { path = "libs/platform/sys-vulkan/api" }
 stilra-sys-vulkan-device = { path = "libs/platform/sys-vulkan-device" }
 stilra-sys-vulkan-ffi = { path = "libs/platform/sys-vulkan-ffi" }
+stilra-sys-vulkan-import = { path = "libs/platform/sys-vulkan-import" }
 stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
@@ -380,6 +381,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.stilra-sys-vulkan-device]
+opt-level = 1
+
+[profile.dev.package.stilra-sys-vulkan-import]
 opt-level = 1
 
 [profile.dev.package.stilra-sys-vulkan-api]

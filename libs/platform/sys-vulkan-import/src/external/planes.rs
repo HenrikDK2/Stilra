@@ -296,7 +296,7 @@ impl Work {
 
         // Disjoint images take no dedicated allocation.
         let memory = self.allocate(req, 0, from_ref(&import).cast())?;
-        let _ = file.into_raw_fd();
+        let _driver_owned = file.into_raw_fd();
 
         Ok(memory)
     }

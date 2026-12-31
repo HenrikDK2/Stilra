@@ -2251,13 +2251,13 @@ version = "0.1.0"
 name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
- "stilra-microbench",
  "stilra-sys",
  "stilra-sys-dmabuf",
  "stilra-sys-proc",
  "stilra-sys-vulkan-api",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-import",
 ]
 
 [[package]]
@@ -2285,6 +2285,18 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-proc",
  "stilra-sys-vulkan-api",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-import"
+version = "0.1.0"
+dependencies = [
+ "stilra-microbench",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
 ]
 
 [[package]]

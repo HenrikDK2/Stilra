@@ -23,13 +23,16 @@ use storage::Storage;
 #[cfg(any(test, feature = "flow-client"))]
 pub mod producer;
 
+#[doc(hidden)]
+pub mod bench_api;
+
 mod record;
 
 mod sampled;
-pub(super) use sampled::{FOREIGN_FAMILY, SampledImage};
+pub use sampled::{FOREIGN_FAMILY, SampledImage};
 
 mod submit;
-pub(super) use submit::{PRODUCER_FENCE_WAIT_STAGE, import_wait};
+pub use submit::{PRODUCER_FENCE_WAIT_STAGE, import_wait};
 
 /// Dimensions of an image in pixels.
 pub struct ImageSize {
@@ -318,11 +321,6 @@ impl DmabufCopy for Device {
             len,
         })
     }
-}
-
-/// Number of copy regions of a `format` frame.
-pub(super) fn regions_len(format: Format, width: u32, height: u32) -> usize {
-    planes::copy_regions(format, &ImageSize { width, height }).len()
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use super::constants::{
-    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-    VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-    VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_USAGE_SAMPLED_BIT,
+    VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
     VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
 };
@@ -12,6 +12,7 @@ use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::null;
 use std::rc::Rc;
+pub(super) use stilra_sys_vulkan_ffi::ffi::color_range;
 
 mod target;
 mod window;
@@ -152,16 +153,6 @@ impl Texture {
                 &barrier,
             )
         };
-    }
-}
-
-/// Subresource range of a single-level, single-layer color image.
-pub(super) fn color_range() -> ImageSubresourceRange {
-    ImageSubresourceRange {
-        aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-        level_count: 1,
-        layer_count: 1,
-        ..Default::default()
     }
 }
 

@@ -2,7 +2,7 @@
 
 use stilra_microbench::CountingAlloc;
 use stilra_sys::bench_host::{allocation_totals, count_allocations};
-use stilra_sys_vulkan::vk::bench_api;
+use stilra_sys_vulkan_import::external::bench_api;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;

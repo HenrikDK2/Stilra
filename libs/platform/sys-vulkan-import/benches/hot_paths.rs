@@ -1,8 +1,8 @@
 //! Microbenchmarks for the CPU side of the Vulkan import paths.
-//! Run with `cargo bench -p stilra-sys-vulkan --bench hot_paths -- --counters`.
+//! Run with `cargo bench -p stilra-sys-vulkan-import --bench hot_paths -- --counters`.
 
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use stilra_sys_vulkan::vk::bench_api;
+use stilra_sys_vulkan_import::external::bench_api;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;

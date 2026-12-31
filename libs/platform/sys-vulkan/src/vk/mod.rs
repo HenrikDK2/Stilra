@@ -7,8 +7,6 @@ pub use stilra_sys_vulkan_device::alloc_tag::{
     SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
     reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
-#[doc(hidden)]
-pub mod bench_api;
 mod blur;
 mod blur_kernel;
 mod blur_passes;
@@ -54,7 +52,6 @@ pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
 pub use commit_stats::CommitStats;
 mod display_overlay;
-pub mod external;
 use ffi::*;
 #[cfg(test)]
 use stilra_sys_vulkan_device::device_selection;
@@ -64,6 +61,7 @@ use stilra_sys_vulkan_device::{alloc_tag, host_import};
 pub use stilra_sys_vulkan_ffi::global_priority::Outcome as GlobalPriority;
 pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
 use stilra_sys_vulkan_ffi::{SEMAPHORE_HANDLE_SYNC_FD, constants, ffi, llvm_trim, result};
+pub use stilra_sys_vulkan_import::external;
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod mirror;
@@ -72,7 +70,9 @@ mod pipeline_cache;
 mod pipelines;
 mod pq_read;
 mod quad;
-use stilra_sys_vulkan_ffi::result::{VK_SUCCESS, VK_TIMEOUT, check};
+#[cfg(test)]
+use stilra_sys_vulkan_ffi::result::VK_TIMEOUT;
+use stilra_sys_vulkan_ffi::result::check;
 mod readback;
 mod renderer;
 pub use readback::CapturePlanes;

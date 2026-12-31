@@ -173,7 +173,7 @@ impl Work {
 
         req.memory_type_bits &= props.memory_type_bits;
         self.image_memory(req, from_ref(&import).cast())?;
-        let _ = file.into_raw_fd();
+        let _driver_owned = file.into_raw_fd();
 
         // SAFETY: dedicated compatible memory at offset zero, owned until image destruction.
         unsafe {
@@ -238,7 +238,11 @@ impl Work {
             )?;
         }
 
-        crate::vk::alloc_tag::record(memory, crate::vk::Category::ClientImport, &req);
+        crate::alloc_tag::record(
+            memory,
+            stilra_sys_vulkan_api::vk::Category::ClientImport,
+            &req,
+        );
         Ok(memory)
     }
 }

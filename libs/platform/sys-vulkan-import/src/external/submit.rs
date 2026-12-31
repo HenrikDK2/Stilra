@@ -1,11 +1,11 @@
 //! Command buffer recording, queue submission with sync_file fences, and teardown.
 use super::*;
-use crate::vk::result::export_sync_file;
+use crate::result::export_sync_file;
 use std::borrow::Cow;
 
 /// Wait stage for the producer fence. ALL_COMMANDS includes the queue family
 /// ownership acquire barrier.
-pub(in crate::vk) const PRODUCER_FENCE_WAIT_STAGE: u32 = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+pub const PRODUCER_FENCE_WAIT_STAGE: u32 = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 
 impl Work {
     /// Allocate a primary command buffer from the device pool and begin recording.
@@ -151,7 +151,7 @@ impl Work {
 
 /// Move `fd`, a sync_file, into `semaphore` as a temporary payload, so the next
 /// queue submission waiting on `semaphore` waits for it.
-pub(in crate::vk) fn import_wait(
+pub fn import_wait(
     dev: &Device,
     functions: &CopyFns,
     semaphore: Handle,
@@ -175,7 +175,7 @@ pub(in crate::vk) fn import_wait(
         )?;
     }
 
-    let _ = fd.into_raw_fd();
+    let _driver_owned = fd.into_raw_fd();
 
     Ok(())
 }
@@ -222,7 +222,9 @@ impl Drop for Work {
                     // Still in flight (or device lost): leak the objects, the host
                     // pages the GPU may touch and the device itself rather than
                     // free them or block forever.
-                    let _ = dev.check_fence(code, "vkWaitForFences");
+                    if let Err(error) = dev.check_fence(code, "vkWaitForFences") {
+                        eprintln!("stilra: leaking an in-flight dma-buf copy: {error}");
+                    }
                     std::mem::forget(self.host.take());
                     leak(&self.dev);
                     return;
@@ -246,7 +248,7 @@ impl Drop for Work {
                 .into_iter()
                 .chain(self.plane_mem)
             {
-                crate::vk::alloc_tag::release(memory);
+                crate::alloc_tag::release(memory);
                 (self.functions.free)(dev.device, memory, null());
             }
         }

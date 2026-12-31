@@ -110,3 +110,14 @@ pub use instance::*;
 pub use pass::*;
 pub use pipeline::*;
 pub use ycbcr::*;
+
+/// The whole single-level, single-layer color image.
+#[inline]
+pub fn color_range() -> ImageSubresourceRange {
+    ImageSubresourceRange {
+        aspect_mask: crate::constants::VK_IMAGE_ASPECT_COLOR_BIT,
+        level_count: 1,
+        layer_count: 1,
+        ..Default::default()
+    }
+}
