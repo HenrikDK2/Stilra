@@ -90,6 +90,7 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
         canvas.select(index);
         run_hdr_frame(&mut canvas, true);
     }
+
     let stats = test_hooks::take();
     assert_eq!(stats.descriptor_updates, 0);
 
