@@ -11,10 +11,7 @@ use crate::tools;
 
 /// Interface names reach the tools as arguments: letters, digits, `-_.`.
 fn safe(interface: &str) -> bool {
-    (1..16).contains(&interface.len())
-        && interface
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    stilra_share_guard::pairs::valid_interface(interface)
 }
 
 /// The router as a host name: link-local IPv6 needs the interface as scope.
@@ -240,8 +237,8 @@ mod tests {
         let _ready = lines.find(|line| line.as_ref().is_ok_and(|text| text == "ACCEPT"))?;
         let args = curl_args(&format!("https://127.0.0.1:{port}/"), "lo", Some(pinned));
         let status = Command::new("curl").args(&args).status();
-        let _ = server.kill();
-        let _ = server.wait();
+        let _killed = server.kill().is_ok();
+        let _waited = server.wait().is_ok();
         status.ok()?.code()
     }
 

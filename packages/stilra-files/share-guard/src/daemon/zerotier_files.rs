@@ -77,8 +77,14 @@ impl ZeroTierFiles {
 
     /// Watch the deepest directory of the chain that exists.
     fn arm(&mut self) {
-        if let Some((_, id)) = self.level.take() {
-            let _ = self.watch.remove(id);
+        if let Some((_, id)) = self.level.take()
+            && let Err(error) = self.watch.remove(id)
+        {
+            stilra_log::debug!(
+                "zerotier",
+                error = error,
+                "could not remove stale inotify watch"
+            );
         }
         self.level = self
             .chain

@@ -13,6 +13,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "stilra-samba-admin-api",
             "stilra-samba-client",
             "stilra-samba-admin",
+            "stilra-share-guard-policy",
             "stilra-share-guard",
             "files-ops",
         ],

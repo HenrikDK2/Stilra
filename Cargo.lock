@@ -1539,13 +1539,26 @@ dependencies = [
  "stilra-announce",
  "stilra-dbus",
  "stilra-json",
+ "stilra-log",
  "stilra-network-api",
  "stilra-network-client",
  "stilra-os",
  "stilra-samba-admin",
+ "stilra-share-guard-policy",
  "stilra-sys",
  "stilra-sys-net",
  "stilra-sys-proc",
+]
+
+[[package]]
+name = "stilra-share-guard-policy"
+version = "0.1.0"
+dependencies = [
+ "stilra-json",
+ "stilra-network-api",
+ "stilra-os-api",
+ "stilra-samba-admin-api",
+ "stilra-sys",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@
 //! or SSH handshake, which the router can only complete with its private key;
 //! no request carries credentials. The daemon runs the handshakes; this
 //! module reads their output and decides.
-use stilra_samba_admin::{
+use stilra_samba_admin_api::{
     fingerprint::{Anchor, Compared, Fingerprint, Strength},
     trust::Trusted,
 };
@@ -58,6 +58,7 @@ impl Method {
 /// answered, `Some(None)` when the attempt failed (refused, timed out, no
 /// slot to run in). A failure proves nothing either way: shares stay closed
 /// and the attempt is repeated; only a key that differs means another network.
+#[inline]
 pub fn verdict(
     entry: &Trusted,
     seen: &Fingerprint,
@@ -88,6 +89,7 @@ pub fn verdict(
 
 /// A fingerprint is complete enough to record once the connection settled
 /// and the identifying router's hardware address is known.
+#[inline]
 pub fn recordable(seen: &Fingerprint, settled: bool) -> bool {
     settled && seen.routers.first().is_some_and(|r| r.mac.is_some())
 }
@@ -129,6 +131,7 @@ fn sequence(bytes: &[u8]) -> Option<&[u8]> {
 }
 
 /// The DER `SubjectPublicKeyInfo` of an X.509 certificate.
+#[inline]
 pub fn public_key(certificate: &[u8]) -> Option<&[u8]> {
     let mut fields = sequence(sequence(certificate)?)?;
     if fields.first() == Some(&0xa0) {
@@ -146,8 +149,8 @@ pub fn public_key(certificate: &[u8]) -> Option<&[u8]> {
 /// ends the handshake unless the server holds that key (exit 90): nothing is
 /// parsed from text a server could shape.
 pub fn tls_pin(key: &[u8]) -> String {
-    let digest = stilra_os::sha256::digest(key);
-    format!("sha256//{}", stilra_os::base64::encode(&digest))
+    let digest = stilra_os_api::sha256::digest(key);
+    format!("sha256//{}", stilra_os_api::base64::encode(&digest))
 }
 
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
@@ -185,7 +188,7 @@ pub fn tls_candidates(output: &[u8]) -> Vec<Vec<u8>> {
         } else if line == END {
             let key = body
                 .take()
-                .and_then(|b| stilra_os::base64::decode(&b))
+                .and_then(|b| stilra_os_api::base64::decode(&b))
                 .and_then(|der| Some(public_key(&der)?.to_vec()));
             // perf-ok: small bounded `keys`; linear scan beats building an index
             if let Some(key) = key.filter(|k| !keys.contains(k)) {

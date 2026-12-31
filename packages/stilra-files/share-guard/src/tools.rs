@@ -93,7 +93,9 @@ pub fn journal(identifier: &str, message: &str, fields: &[(&str, &str)]) {
     if let Some(text) = record(identifier, message, fields)
         && let Ok(socket) = UnixDatagram::unbound()
     {
-        let _ = socket.send_to(text.as_bytes(), "/run/systemd/journal/socket");
+        let _sent = socket
+            .send_to(text.as_bytes(), "/run/systemd/journal/socket")
+            .is_ok();
     }
 }
 
@@ -105,7 +107,7 @@ fn record(identifier: &str, message: &str, fields: &[(&str, &str)]) -> Option<St
     let mut text = format!("SYSLOG_IDENTIFIER={identifier}\nPRIORITY=5\nMESSAGE={message}\n");
     for (key, value) in fields {
         if !value.contains('\n') {
-            _ = writeln!(text, "{key}={value}");
+            let _ok = writeln!(text, "{key}={value}").is_ok();
         }
     }
     Some(text)
@@ -119,16 +121,16 @@ pub fn ready() {
     let Ok(socket) = UnixDatagram::unbound() else {
         return;
     };
-    match path.to_str().and_then(|p| p.strip_prefix('@')) {
+    let sent = match path.to_str().and_then(|p| p.strip_prefix('@')) {
         Some(name) => {
             use std::os::linux::net::SocketAddrExt;
-            if let Ok(address) = std::os::unix::net::SocketAddr::from_abstract_name(name) {
-                let _ = socket.send_to_addr(b"READY=1", &address);
-            }
+            std::os::unix::net::SocketAddr::from_abstract_name(name)
+                .and_then(|address| socket.send_to_addr(b"READY=1", &address))
         }
-        None => {
-            let _ = socket.send_to(b"READY=1", path);
-        }
+        None => socket.send_to(b"READY=1", path),
+    };
+    if let Err(error) = sent {
+        stilra_log::warn!("daemon", error = error, "systemd READY notification failed");
     }
 }
 

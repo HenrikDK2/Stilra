@@ -57,8 +57,12 @@ pub(super) fn sighted(source: Source) {
     }
     let changed = crate::sighting::record(source.device, source.ip) == Some(true);
     drop(lock);
-    if changed {
-        let _ = view::publish();
+    if changed && let Err(error) = view::publish() {
+        stilra_log::warn!(
+            "naming",
+            error = error,
+            "owner view publish failed after sighting"
+        );
     }
 }
 

@@ -73,7 +73,13 @@ pub struct Guard {
 impl Guard {
     pub fn start(backend: Backend) -> io::Result<Self> {
         // Owners' views catch up with anything written while the guard was away.
-        let _ = stilra_samba_admin::view::publish();
+        if let Err(error) = stilra_samba_admin::view::publish() {
+            stilra_log::warn!(
+                "state",
+                error = error,
+                "owner view publish failed on startup"
+            );
+        }
         let mut bus = Connection::system()?;
         let manager = Manager::attach(&mut bus)?;
         Ok(Self {
@@ -228,7 +234,13 @@ impl Guard {
         if self.reach.as_ref() != Some(&reach) {
             if let Some(text) = stilra_samba_admin::reach::encode(&reach) {
                 AtomicWrite::private(stilra_samba_admin::reach::REACH).write(text.as_bytes())?;
-                let _ = stilra_samba_admin::view::publish();
+                if let Err(error) = stilra_samba_admin::view::publish() {
+                    stilra_log::warn!(
+                        "state",
+                        error = error,
+                        "owner view publish failed after reach update"
+                    );
+                }
             }
             self.reach = Some(reach);
         }

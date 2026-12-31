@@ -64,6 +64,7 @@ files-ops = { path = "packages/stilra-files/ops" }
 stilra-samba-client = { path = "packages/stilra-files/samba-admin/client" }
 stilra-samba-admin-api = { path = "packages/stilra-files/samba-admin/api" }
 stilra-samba-admin = { path = "packages/stilra-files/samba-admin" }
+stilra-share-guard-policy = { path = "packages/stilra-files/share-guard-policy" }
 stilra-app-surfaces = { path = "libs/facade/app/surfaces" }
 stilra-app-runtime = { path = "libs/facade/app/runtime" }
 stilra-app-artwork = { path = "libs/facade/app/artwork" }

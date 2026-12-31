@@ -1,5 +1,6 @@
 use super::*;
 use crate::pairs::Prefix;
+use stilra_samba_admin_api::network::format_mac;
 
 fn pair(interface: &str, ip: &str, length: u8) -> Pair {
     Pair {
@@ -249,7 +250,7 @@ fn loads(scripts: &[String]) -> Option<Vec<bool>> {
         .args(&paths)
         .output()
         .ok()?;
-    let _ = std::fs::remove_dir_all(&dir);
+    let _removed = std::fs::remove_dir_all(&dir).is_ok();
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     (out.status.code() != Some(99) && text.len() == scripts.len())
         .then(|| text.chars().map(|c| c == '0').collect())

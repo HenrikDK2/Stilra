@@ -2,7 +2,7 @@
 //! file per notice into a directory only the owner can read; a user path
 //! unit starts the notifier, which shows them and removes the files.
 use stilra_json::{Dict, Style, Value, dumps, parse};
-use stilra_samba_admin::devices::Device;
+use stilra_samba_admin_api::devices::Device;
 
 pub const DIRECTORY: &str = "/run/stilra-share-guard/notify";
 /// Unread notices kept per owner; more are dropped until some are read.
@@ -112,7 +112,10 @@ pub fn device_name(device: Device, announced: Option<&str>) -> String {
     }
     match device {
         Device::ZeroTier(node) => format!("ZeroTier device {node:010x}"),
-        Device::Mac(mac) => format!("Device {}", stilra_samba_admin::network::format_mac(&mac)),
+        Device::Mac(mac) => format!(
+            "Device {}",
+            stilra_samba_admin_api::network::format_mac(&mac)
+        ),
         Device::Ip(ip) => ip.to_string(),
     }
 }

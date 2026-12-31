@@ -173,8 +173,12 @@ impl Guard {
         for owner in owners {
             changed |= crate::attempts::note_locked(owner, "", ip, reason);
         }
-        if changed {
-            let _ = view::publish();
+        if changed && let Err(error) = view::publish() {
+            stilra_log::warn!(
+                "react",
+                error = error,
+                "owner view publish failed after attempt"
+            );
         }
     }
 
@@ -187,24 +191,34 @@ impl Guard {
                 let text = bans.encode().ok_or(io::ErrorKind::InvalidData)?;
                 AtomicWrite::private(stilra_samba_admin::devices::BANS).write(text.as_bytes())
             })?;
-            let _ = view::publish();
+            if let Err(error) = view::publish() {
+                stilra_log::warn!(
+                    "react",
+                    error = error,
+                    "owner view publish failed after ban save"
+                );
+            }
             Ok(())
         });
-        if saved.is_err() {
+        if let Err(error) = saved {
+            stilra_log::error!("react", error = error, "could not persist ban state");
             tools::journal("stilra-share-guard", "could not persist ban state", &[]);
         }
     }
 
     fn disable(&mut self, account: &str) {
-        if tools::output(
+        if let Err(error) = tools::output(
             option_env!("STILRA_PDBEDIT"),
             &["-s", SAMBA_CONFIG, "-c", people::DISABLE, "-u", account],
-        )
-        .is_err()
-        {
-            eprintln!("stilra-share-guard: pdbedit could not disable {account}");
+        ) {
+            stilra_log::error!(
+                "react",
+                account = account,
+                error = error,
+                "pdbedit could not disable account"
+            );
         }
-        let _ = with_lock(|| {
+        if let Err(error) = with_lock(|| {
             let mut list = stilra_samba_admin::people()?;
             for person in list.iter_mut().filter(|p| p.account == account) {
                 person.disabled = true;
@@ -212,7 +226,14 @@ impl Guard {
             let text = people::encode(&list).ok_or(io::ErrorKind::InvalidData)?;
             AtomicWrite::private(people::PEOPLE).write(text.as_bytes())?;
             view::publish()
-        });
+        }) {
+            stilra_log::error!(
+                "react",
+                account = account,
+                error = error,
+                "could not persist disabled account state"
+            );
+        }
     }
 
     pub(super) fn notify(&mut self, uid: u32, notice: &Notice) {

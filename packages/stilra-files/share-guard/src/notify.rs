@@ -133,11 +133,19 @@ impl Questions {
 }
 
 fn answer(account: &str, device: Device, key: &str) {
-    let _ = match key {
+    let result = match key {
         "allow" => client::allow_device(account, device),
         "block" => client::ban_device(device),
         _ => Ok(()),
     };
+    if let Err(error) = result {
+        stilra_log::warn!(
+            "notify",
+            action = key,
+            error = error,
+            "device action failed"
+        );
+    }
 }
 
 /// Shows and removes every waiting notice; questions go to `sent` by reply serial.
@@ -148,7 +156,11 @@ fn show(
 ) -> io::Result<()> {
     for path in pending(directory) {
         let notice = fs::read(&path).ok().and_then(|b| Notice::decode(&b));
-        let _ = fs::remove_file(&path);
+        if let Err(error) = fs::remove_file(&path)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            stilra_log::warn!("notify", error = error, "could not remove notice file");
+        }
         let Some(notice) = notice else { continue };
         let serial = bus.send(call(&notice))?;
         if let Some(question) = notice.device {

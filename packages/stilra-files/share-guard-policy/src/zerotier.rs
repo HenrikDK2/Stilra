@@ -6,7 +6,16 @@
 
 pub use stilra_network_api::zerotier::{mac, node};
 
+/// ZeroTier names its taps `zt` plus up to 13 letters and digits.
+#[inline]
+pub fn tap(name: &str) -> bool {
+    name.strip_prefix("zt").is_some_and(|rest| {
+        (1..=13).contains(&rest.len()) && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
 /// The network a `networks.d` entry configures; not `<id>.local.conf`.
+#[inline]
 pub fn config_network(name: &str) -> Option<u64> {
     let id = name.strip_suffix(".conf")?;
     (id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -17,6 +26,7 @@ pub fn config_network(name: &str) -> Option<u64> {
 /// The file is a ZeroTier dictionary: one `key=value` per line, with line
 /// breaks inside values escaped, and integers in hex. `None` when the type
 /// is missing, as in the placeholder written on join.
+#[inline]
 pub fn config_private(bytes: &[u8]) -> Option<bool> {
     let line = bytes
         .split(|b| *b == b'\n')
@@ -35,6 +45,7 @@ const ACTIVE_BRIDGE: u64 = 0x0000_0200_0000_0000;
 /// Whether a saved configuration names any active bridge: the `S` value is
 /// big-endian 64-bit specialists, escaped with `\0 \r \n \\ \e`. An
 /// unreadable value counts as bridged, so it never identifies devices.
+#[inline]
 pub fn config_bridged(bytes: &[u8]) -> bool {
     let Some(value) = bytes
         .split(|b| *b == b'\n')
@@ -42,10 +53,11 @@ pub fn config_bridged(bytes: &[u8]) -> bool {
     else {
         return false;
     };
-    let mut raw = Vec::with_capacity(value.len());
+    let mut chunk = [0u8; 8];
+    let mut len = 0usize;
     let mut escaped = value.iter();
     while let Some(byte) = escaped.next() {
-        raw.push(match (byte, escaped.as_slice().first()) {
+        let decoded = match (byte, escaped.as_slice().first()) {
             (b'\\', Some(next)) => {
                 escaped.next();
                 match next {
@@ -59,14 +71,17 @@ pub fn config_bridged(bytes: &[u8]) -> bool {
             }
             (b'\\', None) => return true,
             (byte, _) => *byte,
-        });
+        };
+        chunk[len] = decoded;
+        len += 1;
+        if len == 8 {
+            if u64::from_be_bytes(chunk) & ACTIVE_BRIDGE != 0 {
+                return true;
+            }
+            len = 0;
+        }
     }
-    raw.len() % 8 != 0
-        || raw
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .any(|c| u64::from_be_bytes(*c) & ACTIVE_BRIDGE != 0)
+    len != 0
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use super::*;
 use crate::pairs::{Pair, Prefix};
-use stilra_samba_admin::attempt::Reason as Why;
-use stilra_samba_admin::devices::{Entry, Reason};
+use stilra_samba_admin_api::attempt::Reason as Why;
+use stilra_samba_admin_api::devices::{Entry, Reason};
 
 const NETWORK: u64 = 0x8056_c2e2_1c00_0001;
 

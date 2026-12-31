@@ -5,7 +5,7 @@
 //! own fields through the native journal protocol.
 use std::net::IpAddr;
 use stilra_json::{Value, parse};
-use stilra_samba_admin::{attempt::Reason, devices::Device};
+use stilra_samba_admin_api::{attempt::Reason, devices::Device};
 
 pub const CHECK_IDENTIFIER: &str = "stilra-share-check";
 const AUTHENTICATION_PREFIX: &str = "JSON Authentication: ";
@@ -56,6 +56,7 @@ pub enum CheckKind {
 }
 
 impl CheckKind {
+    #[inline]
     pub fn text(self) -> &'static str {
         match self {
             Self::Opened => "opened",
@@ -65,14 +66,20 @@ impl CheckKind {
         }
     }
 
+    #[inline]
     fn parse(text: &str) -> Option<Self> {
-        [Self::Opened, Self::Pinned, Self::NewDevice, Self::Refused]
-            .into_iter()
-            .find(|k| k.text() == text)
+        match text {
+            "opened" => Some(Self::Opened),
+            "pinned" => Some(Self::Pinned),
+            "new-device" => Some(Self::NewDevice),
+            "refused" => Some(Self::Refused),
+            _ => None,
+        }
     }
 }
 
 impl Event {
+    #[inline]
     pub fn ip(&self) -> IpAddr {
         match self {
             Self::SignIn { ip, .. } | Self::Check { ip, .. } => *ip,
@@ -82,6 +89,7 @@ impl Event {
     /// A wrong password or other failed authentication. A device waiting
     /// for Allow or a share's own refusal is not one: the owner decides,
     /// and honest devices retry.
+    #[inline]
     pub fn failed(&self) -> bool {
         match self {
             Self::SignIn { status, .. } => status != "NT_STATUS_OK",
@@ -92,6 +100,7 @@ impl Event {
 
 /// What a failed Samba sign-in means for the person trying. `login` is
 /// whether the typed name is a real login rather than a share account.
+#[inline]
 pub fn sign_in_reason(status: &str, known: bool, login: bool) -> Option<Reason> {
     Some(match status {
         "NT_STATUS_OK" => return None,
@@ -105,6 +114,7 @@ pub fn sign_in_reason(status: &str, known: bool, login: bool) -> Option<Reason> 
 }
 
 /// `ipv4:192.0.2.1:445` or `ipv6:fd00::1:445`.
+#[inline]
 pub fn remote(text: &str) -> Option<IpAddr> {
     let (family, rest) = text.split_once(':')?;
     let (address, port) = rest.rsplit_once(':')?;

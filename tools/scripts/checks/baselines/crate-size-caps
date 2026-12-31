@@ -4,7 +4,6 @@
 libs/platform/sys-vulkan 25100 500 Vulkan wrapper pending domain split into sub-crates; cap shrinks with each extraction
 packages/stilra-files/main 41300 500 file manager root pending view and dialog extraction; cap shrinks with each extraction
 packages/stilra-files/ops 23500 500 file operations crate pending domain split; cap shrinks with each extraction
-packages/stilra-files/share-guard 7800 300 SMB share guard pending helper extraction below 5,000 lines
 packages/stilra-panel/main 27700 500 panel composition root pending applet/status extraction; cap shrinks with each extraction
 packages/stilra-panel/system 6800 300 panel system service pending sub-crate split below 5,000 lines
 packages/stilra-screenshot/editor 5500 200 screenshot editor pending canvas/annotation split below 5,000 lines

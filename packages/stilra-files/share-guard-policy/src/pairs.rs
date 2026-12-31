@@ -5,7 +5,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     net::IpAddr,
 };
-use stilra_samba_admin::{Availability, Network};
+use stilra_samba_admin_api::{Availability, Network};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Prefix {
@@ -17,6 +17,7 @@ pub struct Prefix {
 impl Prefix {
     /// Only prefixes narrow enough to be one link. Link-local, loopback and
     /// default-route sized prefixes never qualify.
+    #[inline]
     pub fn new(address: IpAddr, length: u8) -> Option<Self> {
         let (bits, minimum, maximum) = match address {
             IpAddr::V4(v4) if !v4.is_loopback() && !v4.is_link_local() => {
@@ -42,10 +43,12 @@ impl Prefix {
     }
 
     /// Every address of `other` lies in `self`.
+    #[inline]
     pub fn covers(&self, other: &Self) -> bool {
         self.length <= other.length && self.contains(other.address)
     }
 
+    #[inline]
     pub fn contains(&self, ip: IpAddr) -> bool {
         Self::new(ip, self.length).is_some_and(|p| p.address == self.address)
             && ip.is_ipv4() == self.address.is_ipv4()
@@ -97,7 +100,9 @@ fn reaches(share: &Share<'_>, link: &Link, trust: &BTreeMap<u32, Vec<Network>>) 
     }
 }
 
-fn interface(name: &str) -> bool {
+/// Whether `name` is a safe Linux interface name (1..16 bytes, ASCII alnum/`-`/`_`/`.`).
+#[inline]
+pub fn valid_interface(name: &str) -> bool {
     (1..16).contains(&name.len())
         && name
             .bytes()
@@ -117,7 +122,7 @@ pub fn allowed(
     for share in shares {
         let pairs: BTreeSet<_> = links
             .iter()
-            .filter(|link| interface(&link.interface) && reaches(share, link, trust))
+            .filter(|link| valid_interface(&link.interface) && reaches(share, link, trust))
             .flat_map(|link| {
                 link.prefixes.iter().map(|prefix| Pair {
                     interface: link.interface.clone(),

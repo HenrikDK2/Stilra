@@ -27,8 +27,14 @@ pub(super) fn probe_gateways(
             } else {
                 "[::]:0"
             };
-            if let Ok(socket) = std::net::UdpSocket::bind(bind) {
-                let _ = socket.send_to(&[], target);
+            if let Ok(socket) = std::net::UdpSocket::bind(bind)
+                && let Err(error) = socket.send_to(&[], target)
+            {
+                stilra_log::debug!(
+                    "gateway",
+                    error = error,
+                    "gateway neighbour probe send failed"
+                );
             }
         }
     }

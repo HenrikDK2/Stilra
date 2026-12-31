@@ -2,7 +2,7 @@
 //! feeds events with their time and carries out the returned actions. Windows
 //! slide on each event, so nothing needs a timer; the kernel expires blocks.
 use std::{collections::BTreeMap, io, net::IpAddr};
-use stilra_samba_admin::devices::{Bans, Device, Entry, Reason};
+use stilra_samba_admin_api::devices::{Bans, Device, Entry, Reason};
 
 use super::limits::{
     LOCKOUT_MINUTES, SOURCE_BLOCK_SECS, SOURCE_FAILURES, SOURCE_WINDOW_SECS, STRIKE_WINDOW_SECS,
@@ -170,9 +170,13 @@ impl Defense {
             return Vec::new();
         }
         if let Some(account) = account {
-            let list = self.contributors.entry(account.into()).or_default();
-            list.retain(|(s, _)| s.device != source.device);
-            list.push((source, now));
+            if let Some(list) = self.contributors.get_mut(account) {
+                list.retain(|(s, _)| s.device != source.device);
+                list.push((source, now));
+            } else {
+                self.contributors
+                    .insert(account.into(), vec![(source, now)]);
+            }
         }
         if self.failures.len() >= TRACKED_SOURCES && !self.failures.contains_key(&source.device) {
             // Under a flood, forget the quietest source rather than grow.

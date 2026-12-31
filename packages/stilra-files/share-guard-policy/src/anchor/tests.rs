@@ -1,5 +1,5 @@
 use super::*;
-use stilra_samba_admin::{
+use stilra_samba_admin_api::{
     Network,
     fingerprint::{Router, Strength},
 };
@@ -21,7 +21,7 @@ debug1: SSH2_MSG_NEWKEYS received\n\
 debug1: Authentications that can continue: publickey,password\n";
 
 fn tls() -> Anchor {
-    Anchor::Tls(stilra_os::base64::decode(SPKI).unwrap())
+    Anchor::Tls(stilra_os_api::base64::decode(SPKI).unwrap())
 }
 
 fn fingerprint(mac: u8) -> Fingerprint {
@@ -49,7 +49,7 @@ fn entry(anchor: Option<Anchor>) -> Trusted {
 fn a_finished_tls_handshake_yields_the_certificate_key() {
     assert_eq!(
         tls_key(CERTS),
-        Some(stilra_os::base64::decode(SPKI).unwrap())
+        Some(stilra_os_api::base64::decode(SPKI).unwrap())
     );
     // A refused or unfinished handshake prints no certificate.
     assert_eq!(tls_key(b""), None);
@@ -89,7 +89,7 @@ fn a_certificate_quoting_another_pem_never_yields_the_quoted_key() {
 
 #[test]
 fn every_block_of_a_chain_is_a_candidate_but_only_a_pin_makes_one_proof() {
-    let router = stilra_os::base64::decode(SPKI).unwrap();
+    let router = stilra_os_api::base64::decode(SPKI).unwrap();
     // The evil output quotes the router's PEM inline (never a block) and
     // carries its own certificate; a chain adds more blocks.
     assert_eq!(tls_candidates(EVIL).len(), 1);
@@ -106,7 +106,7 @@ fn every_block_of_a_chain_is_a_candidate_but_only_a_pin_makes_one_proof() {
 
 #[test]
 fn the_pin_is_the_base64_sha256_of_the_key() {
-    let key = stilra_os::base64::decode(SPKI).unwrap();
+    let key = stilra_os_api::base64::decode(SPKI).unwrap();
     assert_eq!(
         tls_pin(&key),
         "sha256//9lNBabuzE+D7cKrf8zoq2RO35nSHNcdxwo9biP6S9O4="
@@ -119,7 +119,7 @@ fn certificate_parsing_survives_every_truncation() {
     let start = text.find("-----BEGIN CERTIFICATE-----").unwrap() + 27;
     let end = text.find("-----END CERTIFICATE-----").unwrap();
     let body: String = text[start..end].split_whitespace().collect();
-    let der = stilra_os::base64::decode(&body).unwrap();
+    let der = stilra_os_api::base64::decode(&body).unwrap();
     assert!(public_key(&der).is_some());
     for end in 0..der.len() {
         assert_eq!(public_key(&der[..end]), None);
@@ -154,7 +154,7 @@ fn a_router_that_proves_its_key_is_verified() {
     assert_eq!(verdict(&entry, &seen, true, None), Verdict::Wait);
     assert_eq!(
         Method::for_anchor(&tls()),
-        Some(Method::Tls(stilra_os::base64::decode(SPKI).unwrap()))
+        Some(Method::Tls(stilra_os_api::base64::decode(SPKI).unwrap()))
     );
 }
 

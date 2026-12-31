@@ -124,7 +124,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 8 | `packages/stilra-wm/portal` | 11,826 | `shortcuts/` 2.8k, `capture/` 2.6k, `dbus/` 1.6k, `compositor/` 1.1k, `screenshot/` 0.8k | `wm-portal-shortcuts`, `wm-portal-capture`, thin `wm-portal` daemon (`<= 5k`) | 5 | `[ ]` |
 | 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
 | 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
-| 11 | `packages/stilra-files/share-guard` | 7,678 | `daemon/` 2.9k, top-level 3.3k | `share-guard-policy` + `share-guard` daemon (`<= 5k`) | 2 | `[ ]` |
+| 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 | `zerotier/` 5.2k, rest 1.5k | Extract `panel-zerotier-service` (`<= 5k`), leaving `panel-system` (~1.5k) | 3 | `[ ]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 | editor canvas / annotations | Extract `screenshot-annotations` or trim into `<= 5k` | 3 | `[ ]` |
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
@@ -178,7 +178,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each), deduplication, error/logging audit, and `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
   - `packages/stilra-files/ops` (`23,417 -> <= 5,000`)
   - `packages/stilra-files/main` (`41,238 -> <= 5,000`)
-  - `packages/stilra-files/share-guard` (`7,678 -> <= 5,000`)
+  - `[x]` `packages/stilra-files/share-guard` (`7,678 -> 4,544` + `stilra-share-guard-policy` `3,569`; removed from `crate-size-caps`, `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, `PolicyError`, `stilra-log`, and `CountingAlloc` zero-alloc hot-path tests)
 - `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
 - `[ ]` **Wave 2 Checkpoint:** Before/after microbenches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push.
 

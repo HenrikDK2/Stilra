@@ -1,0 +1,19 @@
+[package]
+name = "stilra-share-guard-policy"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-json.workspace = true
+stilra-network-api.workspace = true
+stilra-os-api.workspace = true
+stilra-samba-admin-api.workspace = true
+
+[dev-dependencies]
+stilra-sys.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

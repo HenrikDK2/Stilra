@@ -39,7 +39,14 @@ impl Retry {
         let due = monotonic_ns().saturating_add(pause);
 
         if self.due.is_none_or(|pending| due < pending) {
-            let _ = self.timer.set(pause);
+            if let Err(error) = self.timer.set(pause) {
+                stilra_log::warn!(
+                    "retry",
+                    secs = secs,
+                    error = error,
+                    "could not arm retry timer"
+                );
+            }
             self.due = Some(due);
         }
     }

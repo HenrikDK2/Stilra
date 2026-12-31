@@ -73,40 +73,66 @@ impl Allowed {
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        let root = parse(bytes).ok()?;
+        Self::decode_checked(bytes).ok()
+    }
+
+    pub fn decode_checked(bytes: &[u8]) -> Result<Self, crate::PolicyError> {
+        use crate::PolicyError;
+
+        let root = parse(bytes).map_err(|_| PolicyError::MalformedJson)?;
         let mut allowed = Self::default();
-        for (name, rows) in root.get("shares").as_dict()?.iter() {
-            let Value::List(rows) = rows else { return None };
-            let pairs = rows
-                .iter()
-                .map(|row| {
-                    let [interface, address, length] = row.items() else {
-                        return None;
-                    };
-                    Some(Pair {
-                        interface: interface.as_str()?.into(),
-                        prefix: Prefix::new(
-                            address.as_str()?.parse().ok()?,
-                            u8::try_from(length.as_i64()?).ok()?,
-                        )?,
-                    })
-                })
-                .collect::<Option<_>>()?;
+        let shares = root
+            .get("shares")
+            .as_dict()
+            .ok_or(PolicyError::MissingField("shares"))?;
+        for (name, rows) in shares.iter() {
+            let Value::List(rows) = rows else {
+                return Err(PolicyError::MissingField("shares"));
+            };
+            let mut pairs = BTreeSet::new();
+            for row in rows {
+                let [interface, address, length] = row.items() else {
+                    return Err(PolicyError::MissingField("shares.pair"));
+                };
+                let iface = interface.as_str().ok_or(PolicyError::InvalidInterface)?;
+                let ip = address
+                    .as_str()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or(PolicyError::InvalidAddress)?;
+                let bits = length
+                    .as_i64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or(PolicyError::InvalidAddress)?;
+                let prefix = Prefix::new(ip, bits).ok_or(PolicyError::InvalidAddress)?;
+                pairs.insert(Pair {
+                    interface: iface.into(),
+                    prefix,
+                });
+            }
             allowed.shares.insert(name.as_str().into(), pairs);
         }
-        for (interface, network) in root.get("zerotier").as_dict()?.iter() {
-            let id = u64::from_str_radix(network.as_str()?, 16).ok()?;
+        let zerotier = root
+            .get("zerotier")
+            .as_dict()
+            .ok_or(PolicyError::MissingField("zerotier"))?;
+        for (interface, network) in zerotier.iter() {
+            let id = network
+                .as_str()
+                .and_then(|s| u64::from_str_radix(s, 16).ok())
+                .ok_or(PolicyError::InvalidNetworkId)?;
             allowed.zerotier.insert(interface.as_str().into(), id);
         }
         let Value::List(bridged) = root.get("bridged") else {
-            return None;
+            return Err(PolicyError::MissingField("bridged"));
         };
         for network in bridged {
-            allowed
-                .bridged
-                .insert(u64::from_str_radix(network.as_str()?, 16).ok()?);
+            let id = network
+                .as_str()
+                .and_then(|s| u64::from_str_radix(s, 16).ok())
+                .ok_or(PolicyError::InvalidNetworkId)?;
+            allowed.bridged.insert(id);
         }
-        Some(allowed)
+        Ok(allowed)
     }
 }
 

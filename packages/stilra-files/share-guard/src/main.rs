@@ -3,6 +3,8 @@
 //! session shows notices and offers Allow and Block. `dial HOST PORT IF`:
 //! ssh's proxy command, connecting through one interface.
 #![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(test, allow(clippy::unwrap_used, reason = "tests assert via unwrap"))]
 
 mod attempts;
 mod check_notice;
@@ -25,14 +27,39 @@ fn backend(name: Option<&str>) -> Option<Backend> {
 }
 
 fn main() -> ExitCode {
+    let _logs = stilra_log::init_stderr("share-guard");
     let args: Vec<String> = std::env::args().skip(1).take(5).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let ok = match words.as_slice() {
-        ["run", name] => backend(Some(name)).is_some_and(|b| daemon::run(b).is_ok()),
-        ["close", name] => backend(Some(name)).is_some_and(|b| daemon::close(b).is_ok()),
+        ["run", name] => match backend(Some(name)) {
+            Some(b) => match daemon::run(b) {
+                Ok(()) => true,
+                Err(error) => {
+                    stilra_log::error!("daemon", error = error, "share-guard exited with error");
+                    false
+                }
+            },
+            None => false,
+        },
+        ["close", name] => match backend(Some(name)) {
+            Some(b) => match daemon::close(b) {
+                Ok(()) => true,
+                Err(error) => {
+                    stilra_log::error!("daemon", error = error, "share-guard close failed");
+                    false
+                }
+            },
+            None => false,
+        },
         ["check", user, ip, share] => connection::check(user, ip, share),
         ["dial", host, port, interface] => dial::run(host, port, interface),
-        ["notify"] => notify::run().is_ok(),
+        ["notify"] => match notify::run() {
+            Ok(()) => true,
+            Err(error) => {
+                stilra_log::error!("notify", error = error, "share-guard notify failed");
+                false
+            }
+        },
         _ => false,
     };
     if ok {

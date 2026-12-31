@@ -49,7 +49,9 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
     ) -> io::Result<()> {
         if self.running.fetch_add(1, Ordering::AcqRel) >= self.limit {
             self.running.fetch_sub(1, Ordering::AcqRel);
-            let _ = self.sender.send((then, fallback()));
+            if self.sender.send((then, fallback())).is_err() {
+                stilra_log::warn!("jobs", name = self.name, "job fallback channel closed");
+            }
             return self.wake.signal(1);
         }
         let wake = match self.wake.try_clone() {
@@ -59,7 +61,7 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
                 return Err(error);
             }
         };
-        let (sender, running) = (self.sender.clone(), self.running.clone());
+        let (sender, running, job_name) = (self.sender.clone(), self.running.clone(), self.name);
         // The thread owns `then` only once it started; a failed start hands it back.
         let (handoff, start) = mpsc::sync_channel::<T>(1);
         let spawned = thread::Builder::new()
@@ -72,15 +74,27 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
                 };
                 let answer = job();
                 running.fetch_sub(1, Ordering::AcqRel);
-                let _ = sender.send((then, answer));
-                let _ = wake.signal(1);
+                if sender.send((then, answer)).is_err() {
+                    stilra_log::warn!("jobs", name = job_name, "job result channel closed");
+                }
+                if let Err(error) = wake.signal(1) {
+                    stilra_log::warn!("jobs", name = job_name, error = error, "job wake failed");
+                }
             });
         if spawned.is_err() {
             self.running.fetch_sub(1, Ordering::AcqRel);
-            let _ = self.sender.send((then, fallback()));
+            if self.sender.send((then, fallback())).is_err() {
+                stilra_log::warn!(
+                    "jobs",
+                    name = self.name,
+                    "job spawn fallback channel closed"
+                );
+            }
             return self.wake.signal(1);
         }
-        let _ = handoff.send(then);
+        if handoff.send(then).is_err() {
+            stilra_log::warn!("jobs", name = self.name, "job handoff failed");
+        }
         Ok(())
     }
 
@@ -113,7 +127,7 @@ mod tests {
         for index in 0..6 {
             let gate = gate.clone();
             let held = move || {
-                let _ = gate.lock().unwrap().recv();
+                let _recv = gate.lock().unwrap().recv().is_ok();
                 Some(index)
             };
             jobs.run(index, held, || None).unwrap();

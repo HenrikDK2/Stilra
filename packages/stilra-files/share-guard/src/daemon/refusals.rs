@@ -33,8 +33,12 @@ impl Guard {
         for owner in owners {
             changed |= crate::attempts::note_locked(owner, "", refused.ip, reason);
         }
-        if changed {
-            let _ = view::publish();
+        if changed && let Err(error) = view::publish() {
+            stilra_log::warn!(
+                "refusals",
+                error = error,
+                "owner view publish failed after refusal"
+            );
         }
         Ok(())
     }

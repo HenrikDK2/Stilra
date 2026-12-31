@@ -4,9 +4,9 @@
 //! tells the owner why instead of leaving the person with a timeout.
 use std::net::IpAddr;
 use stilra_json::parse;
-use stilra_samba_admin::{attempt::Reason, local_api};
+use stilra_samba_admin_api::attempt::Reason;
 
-use super::runtime::Allowed;
+use super::{pairs::valid_interface, runtime::Allowed, zerotier};
 
 /// Keep in step with the log rules in nix/modules/share-guard.nix.
 pub const PREFIX: &str = "stilra-share refused: ";
@@ -15,13 +15,6 @@ pub const PREFIX: &str = "stilra-share refused: ";
 pub struct Refusal {
     pub interface: String,
     pub ip: IpAddr,
-}
-
-fn interface(name: &str) -> bool {
-    (1..16).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
 /// One `journalctl --output=json` line. Only kernel records count: journald
@@ -47,7 +40,7 @@ pub fn message(text: &str) -> Option<Refusal> {
             ip.get_or_insert(value);
         }
     }
-    let name = name.filter(|n| interface(n))?;
+    let name = name.filter(|n| valid_interface(n))?;
     let ip: IpAddr = ip?.parse().ok()?;
     let ip = match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
@@ -61,6 +54,7 @@ pub fn message(text: &str) -> Option<Refusal> {
 
 /// Why the source stays refused once the networks were read again; `None`
 /// when a share now admits it (the person's next try opens).
+#[inline]
 pub fn reason(refusal: &Refusal, allowed: &Allowed) -> Option<Reason> {
     let mut on_interface = allowed
         .shares
@@ -73,8 +67,7 @@ pub fn reason(refusal: &Refusal, allowed: &Allowed) -> Option<Reason> {
         return None;
     }
     Some(
-        if local_api::tap(&refusal.interface) && !allowed.zerotier.contains_key(&refusal.interface)
-        {
+        if zerotier::tap(&refusal.interface) && !allowed.zerotier.contains_key(&refusal.interface) {
             Reason::ZeroTierUnread
         } else if shared {
             Reason::WrongNetwork
