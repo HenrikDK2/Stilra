@@ -1,13 +1,13 @@
 pub mod configured;
 mod discover;
-pub mod gamma;
+pub(crate) mod gamma;
 pub mod hdr;
 mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
 mod layout;
-pub mod matrix;
+pub(crate) mod matrix;
 #[cfg(test)]
 mod mode_tests;
 mod report;

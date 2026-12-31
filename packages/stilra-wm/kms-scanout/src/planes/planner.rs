@@ -149,7 +149,6 @@ impl Planner {
 
     /// Plans the layers of [`Self::begin`] with the pointer `cursor` of image `generation`
     /// on an output of `bounds`. Returns the plan when it differs from the last one.
-    #[inline]
     pub fn finish(&mut self, bounds: Rect, cursor: Cursor, generation: u64) -> Option<Plan> {
         if !self.model.rejected_surfaces.is_empty() {
             let layers = &self.layers;

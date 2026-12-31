@@ -39,13 +39,13 @@ pub fn print(props: &Properties, opts: &Options, hdr: bool) {
     }
 }
 
-pub fn size(props: &Properties, key: &str) -> Option<u32> {
+pub(crate) fn size(props: &Properties, key: &str) -> Option<u32> {
     let count = props.get(key)?.value;
 
     (2..=MAX_LUT_SIZE).contains(&count).then_some(count as u32)
 }
 
-pub fn blob<'a>(props: &'a Properties, key: &str) -> Option<&'a Property> {
+pub(crate) fn blob<'a>(props: &'a Properties, key: &str) -> Option<&'a Property> {
     props
         .get(key)
         .filter(|property| property.id != 0 && property.kind() == "blob")
@@ -103,7 +103,7 @@ fn print_split(
     gamma::linear_output(&opts.tuning, profile, gamma_size).print(gamma_id);
 }
 
-pub fn encode(matrix: [[f32; 3]; 3]) -> Option<[u64; 9]> {
+pub(crate) fn encode(matrix: [[f32; 3]; 3]) -> Option<[u64; 9]> {
     let mut words = [0; 9];
 
     for (word, coefficient) in words.iter_mut().zip(matrix.into_iter().flatten()) {
@@ -124,7 +124,7 @@ pub fn encode(matrix: [[f32; 3]; 3]) -> Option<[u64; 9]> {
 }
 
 /// The coefficients of [`encode`]d words.
-pub fn decode(words: &[u64; 9]) -> [[f32; 3]; 3] {
+pub(crate) fn decode(words: &[u64; 9]) -> [[f32; 3]; 3] {
     std::array::from_fn(|row| {
         std::array::from_fn(|column| {
             let word = words[row * 3 + column];

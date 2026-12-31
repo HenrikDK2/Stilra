@@ -230,7 +230,6 @@ fn overlaps(first: Rect, second: Rect) -> bool {
 /// allocate. A layer may leave composition only when no composed content above it
 /// overlaps it: planes stack above the primary plane, so composed pixels on top of an
 /// overlay would be hidden.
-#[inline]
 pub fn plan(
     model: &PlaneModel,
     bounds: Rect,
