@@ -38,10 +38,27 @@ pub(super) struct ScanJob {
     pub remaining: AtomicUsize,
     pub failed: AtomicBool,
     track_subtrees: bool,
+    background: bool,
+    progress_interval_ns: u64,
+    last_progress_ns: AtomicU64,
+    last_reported_bytes: AtomicU64,
 }
 
 impl ScanJob {
-    pub(super) fn new(generation: u64, id: u32, root_path: PathBuf, track_subtrees: bool) -> Self {
+    pub(super) fn new(
+        generation: u64,
+        id: u32,
+        root_path: PathBuf,
+        track_subtrees: bool,
+        progress_interval_ns: u64,
+        background: bool,
+    ) -> Self {
+        let last_progress_ns = if progress_interval_ns > 0 {
+            stilra_sys::time::monotonic_ns()
+        } else {
+            0
+        };
+
         Self {
             generation,
             id,
@@ -56,11 +73,47 @@ impl ScanJob {
             remaining: AtomicUsize::new(1),
             failed: AtomicBool::new(false),
             track_subtrees,
+            background,
+            progress_interval_ns,
+            last_progress_ns: AtomicU64::new(last_progress_ns),
+            last_reported_bytes: AtomicU64::new(0),
         }
     }
 
+    #[inline]
     pub(super) fn is_tiny(&self) -> bool {
         self.discovered_dirs.load(Ordering::Relaxed) <= 8
+    }
+
+    #[inline]
+    pub(super) fn is_background(&self) -> bool {
+        self.background
+    }
+
+    /// Returns the current atomic running byte total when at least `progress_interval_ns`
+    /// has elapsed since the previous interim update and the byte count has advanced.
+    #[inline]
+    pub(super) fn take_progress_update(&self) -> Option<u64> {
+        if self.progress_interval_ns == 0 || self.failed.load(Ordering::Relaxed) {
+            return None;
+        }
+
+        let bytes = self.total_bytes.load(Ordering::Relaxed);
+        if bytes == 0 || bytes == self.last_reported_bytes.load(Ordering::Relaxed) {
+            return None;
+        }
+
+        let last = self.last_progress_ns.load(Ordering::Relaxed);
+        let now = stilra_sys::time::monotonic_ns();
+        if now.saturating_sub(last) < self.progress_interval_ns {
+            return None;
+        }
+
+        self.last_progress_ns
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .ok()?;
+        self.last_reported_bytes.store(bytes, Ordering::Relaxed);
+        Some(bytes)
     }
 
     pub(super) fn set_root(&self, fd: OwnedFd, dev: (u32, u32), modified: Option<i64>) {

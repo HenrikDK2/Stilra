@@ -40,6 +40,8 @@ fn remember_merges_measured_subfolders_and_preserves_cached_unmeasured_siblings(
 
     // Leave the folder while dir-1..dir-4 are still unmeasured.
     cache.remember(parent, &entries);
+    assert!(cache.has_folder(parent));
+    assert!(!cache.has_folder(Path::new("/home/user/uncached")));
     let known = cache.known(parent);
     assert_eq!(known.len(), 5);
     assert_eq!(known.get(OsStr::new("dir-0")), Some(&(999, Some(50))));

@@ -65,6 +65,10 @@ impl SizeCache {
         }
     }
 
+    pub fn has_folder(&self, folder: &Path) -> bool {
+        self.folders.iter().any(|(path, _)| path == folder)
+    }
+
     pub fn known(&self, folder: &Path) -> Sizes {
         self.folders
             .iter()

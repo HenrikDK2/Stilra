@@ -8,7 +8,9 @@ use std::{
     time::Instant,
 };
 
-use files_ops::folder_size::{FolderSizePool, FolderSizeReply, FolderSizeRequest, measure};
+use files_ops::folder_size::{
+    FolderSizePool, FolderSizePriority, FolderSizeReply, FolderSizeRequest, measure,
+};
 use stilra_microbench::{Bench, black_box};
 
 struct Fixture {
@@ -100,6 +102,7 @@ fn measure_pool_workload(
         id: 0,
         path: large.to_owned(),
         stop: Arc::new(AtomicBool::new(false)),
+        priority: FolderSizePriority::Foreground,
     });
 
     for (index, dir) in small.iter().enumerate() {
@@ -108,17 +111,25 @@ fn measure_pool_workload(
             id: (index + 1) as u32,
             path: dir.clone(),
             stop: Arc::new(AtomicBool::new(false)),
+            priority: FolderSizePriority::Foreground,
         });
     }
 
     let mut first_small_ns = 0u64;
     let mut all_small_ns = 0u64;
     let mut small_done = 0usize;
+    let mut final_done = 0usize;
     let total_expected = 1 + small.len();
 
-    for _ in 0..total_expected {
+    while final_done < total_expected {
         let reply = rx.recv().expect("pool reply");
         black_box(&reply);
+
+        if !reply.is_final {
+            continue;
+        }
+
+        final_done += 1;
 
         if reply.id > 0 {
             small_done += 1;

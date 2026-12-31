@@ -1,7 +1,6 @@
 //! Persistent worker pool for concurrent, shallow-first folder size measurements.
 
 use std::{
-    collections::VecDeque,
     io,
     num::NonZeroUsize,
     sync::{
@@ -14,9 +13,10 @@ use std::{
 use stilra_app_runtime::WorkerPool;
 
 use super::{
-    FolderSizeReply, FolderSizeRequest,
+    FolderSizePriority, FolderSizeReply, FolderSizeRequest,
     job::ScanJob,
-    walk::{DeferredDir, WorkerScratch, scan_entry},
+    queue::{PooledJob, Queues, WorkItem},
+    walk::{DeferredDir, WalkContext, WorkerScratch, scan_entry},
 };
 
 /// Minimum and maximum persistent worker threads for folder measurement.
@@ -24,73 +24,15 @@ const MIN_WORKERS: usize = 2;
 const MAX_WORKERS: usize = 6;
 /// Gentle positive nice value (normal `SCHED_OTHER`, never `SCHED_IDLE`).
 const WORKER_NICE: i32 = 10;
-
-struct PooledJob {
-    scan: ScanJob,
-    stop: Arc<AtomicBool>,
-}
-
-struct WorkItem {
-    job: Arc<PooledJob>,
-    dir: DeferredDir,
-}
-
-#[derive(Default)]
-struct Queues {
-    /// Depth-0 newly submitted root folders (always run first).
-    tier0: VecDeque<WorkItem>,
-    /// Subdirectories of tiny folders (<= 8 discovered subdirs).
-    tier1: VecDeque<WorkItem>,
-    /// Subdirectories of medium folders (<= 64 discovered subdirs).
-    tier2: VecDeque<WorkItem>,
-    /// Subdirectories of large folders (> 64 discovered subdirs).
-    tier3: VecDeque<WorkItem>,
-    shutdown: bool,
-}
-
-impl Queues {
-    fn pop(&mut self) -> Option<(WorkItem, bool)> {
-        if let Some(item) = self.tier0.pop_front() {
-            return Some((item, true));
-        }
-
-        if let Some(item) = self.tier1.pop_front() {
-            return Some((item, true));
-        }
-
-        if let Some(item) = self.tier2.pop_front() {
-            return Some((item, false));
-        }
-
-        self.tier3.pop_front().map(|item| (item, false))
-    }
-
-    fn push(&mut self, item: WorkItem) -> bool {
-        if item.dir.depth == 0 {
-            self.tier0.push_back(item);
-            return true;
-        }
-
-        let discovered = item.job.scan.discovered_dirs.load(Ordering::Relaxed);
-
-        if discovered <= 8 {
-            self.tier1.push_back(item);
-            true
-        } else if discovered <= 64 {
-            self.tier2.push_back(item);
-            false
-        } else {
-            self.tier3.push_back(item);
-            false
-        }
-    }
-}
+/// Default interval between interim running-total updates for cold foreground folders (~100ms).
+const DEFAULT_PROGRESS_INTERVAL_NS: u64 = 100_000_000;
 
 struct Shared {
     queues: Mutex<Queues>,
     ready: Condvar,
     /// Number of queued items in `tier0` + `tier1` so deep walks yield quickly to small folders.
     urgent: AtomicUsize,
+    progress_interval_ns: u64,
     on_complete: Box<dyn Fn(FolderSizeReply) + Send + Sync>,
 }
 
@@ -106,6 +48,15 @@ impl FolderSizePool {
     pub fn start(
         on_complete: impl Fn(FolderSizeReply) + Send + Sync + 'static,
     ) -> io::Result<Self> {
+        Self::start_with_progress_interval(DEFAULT_PROGRESS_INTERVAL_NS, on_complete)
+    }
+
+    /// Starts the persistent worker pool with a custom interim progress interval in nanoseconds
+    /// (`0` disables interim progress updates).
+    pub fn start_with_progress_interval(
+        progress_interval_ns: u64,
+        on_complete: impl Fn(FolderSizeReply) + Send + Sync + 'static,
+    ) -> io::Result<Self> {
         let count = thread::available_parallelism()
             .map_or(MIN_WORKERS, NonZeroUsize::get)
             .clamp(MIN_WORKERS, MAX_WORKERS);
@@ -113,6 +64,7 @@ impl FolderSizePool {
             queues: Mutex::new(Queues::default()),
             ready: Condvar::new(),
             urgent: AtomicUsize::new(0),
+            progress_interval_ns,
             on_complete: Box::new(on_complete),
         });
 
@@ -134,7 +86,8 @@ impl FolderSizePool {
         Ok(pool)
     }
 
-    /// Starts the pool and batches completed replies through a wake-driven runtime relay lane.
+    /// Starts the pool and batches replies through a wake-driven runtime relay lane, coalescing
+    /// superseded interim progress updates for the same `(generation, id)`.
     pub(crate) fn start_relay<R: Send + 'static>(
         workers: &WorkerPool<R>,
         wrap: impl Fn(Vec<FolderSizeReply>) -> R + Send + 'static,
@@ -151,17 +104,31 @@ impl FolderSizePool {
 
         Self::start(move |reply| {
             if let Ok(mut pending) = completed.lock() {
-                pending.push(reply);
+                push_coalesced(&mut pending, reply);
             }
 
             let _ = relay.submit(());
         })
     }
 
-    /// Submits one folder measurement request at root priority (`tier0`).
+    /// Submits one folder measurement request at foreground (`tier0`) or background priority.
     pub fn submit(&self, request: FolderSizeRequest) {
+        let background = request.priority == FolderSizePriority::Background;
+        let interval = if background {
+            0
+        } else {
+            self.shared.progress_interval_ns
+        };
+
         let job = Arc::new(PooledJob {
-            scan: ScanJob::new(request.generation, request.id, request.path, true),
+            scan: ScanJob::new(
+                request.generation,
+                request.id,
+                request.path,
+                true,
+                interval,
+                background,
+            ),
             stop: request.stop,
         });
         let item = WorkItem {
@@ -179,8 +146,13 @@ impl FolderSizePool {
                 return;
             }
 
-            queues.tier0.push_back(item);
-            self.shared.urgent.fetch_add(1, Ordering::Relaxed);
+            if background {
+                queues.background.push_back(item);
+            } else {
+                queues.tier0.push_back(item);
+                self.shared.urgent.fetch_add(1, Ordering::Relaxed);
+            }
+
             self.shared.ready.notify_one();
         }
     }
@@ -190,10 +162,7 @@ impl Drop for FolderSizePool {
     fn drop(&mut self) {
         if let Ok(mut queues) = self.shared.queues.lock() {
             queues.shutdown = true;
-            queues.tier0.clear();
-            queues.tier1.clear();
-            queues.tier2.clear();
-            queues.tier3.clear();
+            queues.clear_all();
         }
 
         self.shared.ready.notify_all();
@@ -201,6 +170,17 @@ impl Drop for FolderSizePool {
         for handle in self.workers.drain(..) {
             let _ = handle.join();
         }
+    }
+}
+
+fn push_coalesced(pending: &mut Vec<FolderSizeReply>, reply: FolderSizeReply) {
+    if let Some(existing) = pending
+        .iter_mut()
+        .find(|prev| !prev.is_final && prev.generation == reply.generation && prev.id == reply.id)
+    {
+        *existing = reply;
+    } else {
+        pending.push(reply);
     }
 }
 
@@ -217,20 +197,25 @@ fn worker_loop(shared: Arc<Shared>) {
         overflow.clear();
 
         if !item.job.stop.load(Ordering::Relaxed) && !item.job.scan.failed.load(Ordering::Relaxed) {
-            scan_entry(
-                &item.job.scan,
-                item.dir,
-                &item.job.stop,
-                &shared.urgent,
-                &mut scratch,
-                &mut overflow,
-            );
+            let stop = &item.job.stop;
+            let on_complete = &*shared.on_complete;
+            let mut ctx = WalkContext {
+                stop,
+                urgent: &shared.urgent,
+                scratch: &mut scratch,
+                overflow: &mut overflow,
+            };
+            scan_entry(&item.job.scan, item.dir, &mut ctx, |scan| {
+                maybe_emit_progress(scan, stop, on_complete);
+            });
         }
 
         enqueue_overflow(&shared, &item.job, &mut overflow);
 
         if item.job.scan.remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
             finish_job(&item.job, &*shared.on_complete);
+        } else {
+            maybe_emit_progress(&item.job.scan, &item.job.stop, &*shared.on_complete);
         }
     }
 }
@@ -291,6 +276,28 @@ fn enqueue_overflow(shared: &Shared, job: &Arc<PooledJob>, overflow: &mut Vec<De
     }
 }
 
+#[inline]
+fn maybe_emit_progress(
+    scan: &ScanJob,
+    stop: &AtomicBool,
+    on_complete: &(dyn Fn(FolderSizeReply) + Send + Sync),
+) {
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
+
+    if let Some(bytes) = scan.take_progress_update() {
+        on_complete(FolderSizeReply {
+            generation: scan.generation,
+            id: scan.id,
+            bytes: Some(bytes),
+            modified: None,
+            subtrees: Vec::new(),
+            is_final: false,
+        });
+    }
+}
+
 fn finish_job(job: &PooledJob, on_complete: &(dyn Fn(FolderSizeReply) + Send + Sync)) {
     if job.stop.load(Ordering::Relaxed) {
         return;
@@ -312,5 +319,6 @@ fn finish_job(job: &PooledJob, on_complete: &(dyn Fn(FolderSizeReply) + Send + S
         bytes,
         modified,
         subtrees,
+        is_final: true,
     });
 }

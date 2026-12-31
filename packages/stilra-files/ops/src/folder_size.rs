@@ -6,9 +6,11 @@ use std::{
 };
 
 mod cache;
+mod dirent;
 mod job;
 mod open;
 mod pool;
+mod queue;
 mod sync;
 mod walk;
 
@@ -18,21 +20,35 @@ mod tests;
 pub use cache::{CachedFolders, load_cache, save_cache};
 pub use pool::FolderSizePool;
 
+/// Scheduling priority for a [`FolderSizeRequest`] on [`FolderSizePool`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FolderSizePriority {
+    /// Active listing measurement; runs in foreground tiers and emits throttled progress.
+    #[default]
+    Foreground,
+    /// Idle lookahead pre-warming; runs only when all foreground tiers are empty.
+    Background,
+}
+
 /// Request to measure one folder asynchronously on the shared [`FolderSizePool`].
 pub struct FolderSizeRequest {
     pub generation: u64,
     pub id: u32,
     pub path: PathBuf,
     pub stop: Arc<AtomicBool>,
+    pub priority: FolderSizePriority,
 }
 
-/// Completion from [`FolderSizePool`], including root modification time and memoized subtrees.
+/// Update or completion from [`FolderSizePool`], including root modification time and memoized
+/// subtrees on final replies (`is_final == true`).
 pub struct FolderSizeReply {
     pub generation: u64,
     pub id: u32,
     pub bytes: Option<u64>,
     pub modified: Option<i64>,
     pub subtrees: Vec<(PathBuf, u64, Option<i64>)>,
+    /// `true` on scan completion; `false` on throttled interim running-total updates.
+    pub is_final: bool,
 }
 
 /// Returns the recursive logical bytes of the folder at `path`, or `None` if `path`

@@ -1,22 +1,19 @@
 //! Zero-allocation dirfd-based recursive directory walker with stepwise TOCTOU-safe opens.
 
 use std::{
-    ffi::{CStr, CString, OsStr},
+    ffi::CString,
     io,
-    os::{
-        fd::{AsFd, BorrowedFd, OwnedFd},
-        unix::ffi::OsStrExt,
-    },
-    path::{Path, PathBuf},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
 };
 
-use stilra_sys::stat_at::walk::{open_dir_path, read_dir_cstrs, stat_cstr_at, stat_open_walk};
+use stilra_sys::stat_at::walk::{open_dir_path, read_dir_cstrs, stat_open_walk};
 
 use super::{
+    dirent::{ChildDir, DirScan, add_bytes, child_tracking, visit_dirent},
     job::{AncestorIds, ScanJob},
     open::{OpenOutcome, open_deferred, open_verified_child},
 };
@@ -38,11 +35,6 @@ pub(super) struct DeferredDir {
     pub ancestor_ids: AncestorIds,
 }
 
-struct ChildDir {
-    name: CString,
-    modified: Option<i64>,
-}
-
 /// Reusable scratch buffers kept per worker thread to avoid heap allocations per directory.
 pub(super) struct WorkerScratch {
     dirents: Vec<u8>,
@@ -58,12 +50,21 @@ impl WorkerScratch {
     }
 }
 
-struct WalkRunner<'a> {
+/// Per-worker mutable state and control flags passed into [`scan_entry`].
+pub(super) struct WalkContext<'a> {
+    pub stop: &'a AtomicBool,
+    pub urgent: &'a AtomicUsize,
+    pub scratch: &'a mut WorkerScratch,
+    pub overflow: &'a mut Vec<DeferredDir>,
+}
+
+struct WalkRunner<'a, F> {
     stop: &'a AtomicBool,
     urgent: &'a AtomicUsize,
     budget: usize,
     scratch: &'a mut WorkerScratch,
     overflow: &'a mut Vec<DeferredDir>,
+    on_progress: F,
 }
 
 struct WalkParams {
@@ -73,23 +74,15 @@ struct WalkParams {
     ancestor_ids: AncestorIds,
 }
 
-struct DirScan {
-    bytes: u64,
-    subdirs: Vec<ChildDir>,
-    tainted: bool,
-}
-
 /// Scans one queued directory and performs bounded inline DFS into small subtrees.
-/// Remaining child directories are appended to `overflow`.
-pub(super) fn scan_entry(
+/// Remaining child directories are appended to `ctx.overflow`.
+pub(super) fn scan_entry<F: Fn(&ScanJob)>(
     job: &ScanJob,
     item: DeferredDir,
-    stop: &AtomicBool,
-    urgent: &AtomicUsize,
-    scratch: &mut WorkerScratch,
-    overflow: &mut Vec<DeferredDir>,
+    ctx: &mut WalkContext<'_>,
+    on_progress: F,
 ) {
-    if stop.load(Ordering::Relaxed) || job.failed.load(Ordering::Relaxed) {
+    if ctx.stop.load(Ordering::Relaxed) || job.failed.load(Ordering::Relaxed) {
         return;
     }
 
@@ -115,15 +108,16 @@ pub(super) fn scan_entry(
         }
     };
 
-    scratch.rel.clear();
-    scratch.rel.extend(item.rel);
+    ctx.scratch.rel.clear();
+    ctx.scratch.rel.extend(item.rel);
 
     let mut runner = WalkRunner {
-        stop,
-        urgent,
+        stop: ctx.stop,
+        urgent: ctx.urgent,
         budget: INLINE_DIR_BUDGET,
-        scratch,
-        overflow,
+        scratch: ctx.scratch,
+        overflow: ctx.overflow,
+        on_progress,
     };
     let params = WalkParams {
         depth: item.depth,
@@ -163,7 +157,12 @@ fn open_root(job: &ScanJob) -> Option<BorrowedFd<'_>> {
     Some(root_fd)
 }
 
-fn walk_fd(job: &ScanJob, dir: BorrowedFd<'_>, params: WalkParams, runner: &mut WalkRunner<'_>) {
+fn walk_fd<F: Fn(&ScanJob)>(
+    job: &ScanJob,
+    dir: BorrowedFd<'_>,
+    params: WalkParams,
+    runner: &mut WalkRunner<'_, F>,
+) {
     if runner.stop.load(Ordering::Relaxed) {
         return;
     }
@@ -174,9 +173,17 @@ fn walk_fd(job: &ScanJob, dir: BorrowedFd<'_>, params: WalkParams, runner: &mut 
         subdirs: Vec::new(),
         tainted: false,
     };
+    let mut seen_entries = 0u32;
+    let on_progress = &runner.on_progress;
     let read_result = read_dir_cstrs(dir, &mut runner.scratch.dirents, |name, _dtype| {
         if !runner.stop.load(Ordering::Relaxed) {
             visit_dirent(job, dir, name, device, &mut scan);
+            seen_entries = seen_entries.wrapping_add(1);
+            if seen_entries & 1023 == 0 {
+                add_bytes(job, &params.ancestors, scan.bytes);
+                scan.bytes = 0;
+                on_progress(job);
+            }
         }
     });
 
@@ -205,12 +212,12 @@ fn walk_fd(job: &ScanJob, dir: BorrowedFd<'_>, params: WalkParams, runner: &mut 
     descend_children(job, dir, &params, scan.subdirs, runner);
 }
 
-fn descend_children(
+fn descend_children<F: Fn(&ScanJob)>(
     job: &ScanJob,
     dir: BorrowedFd<'_>,
     params: &WalkParams,
     subdirs: Vec<ChildDir>,
-    runner: &mut WalkRunner<'_>,
+    runner: &mut WalkRunner<'_, F>,
 ) {
     // Fan out wide roots so other workers parallelize them and small roots stay ahead.
     let fan_out = params.depth == 0 && subdirs.len() > 1;
@@ -231,11 +238,12 @@ fn descend_children(
             params.ancestor_ids,
         );
 
+        let foreground_override = !job.is_background() && (params.depth == 0 || job.is_tiny());
         let can_inline = !fan_out
             && !fd_exhausted
             && params.inline_depth + 1 < MAX_INLINE_DEPTH
             && runner.budget > 0
-            && (params.depth == 0 || runner.urgent.load(Ordering::Relaxed) == 0 || job.is_tiny());
+            && (foreground_override || runner.urgent.load(Ordering::Relaxed) == 0);
 
         if can_inline {
             let name = runner.scratch.rel.last().expect("pushed child name");
@@ -273,89 +281,5 @@ fn descend_children(
             ancestor_ids: child_ids,
         });
         runner.scratch.rel.pop();
-    }
-}
-
-fn visit_dirent(
-    job: &ScanJob,
-    dir: BorrowedFd<'_>,
-    name: &CStr,
-    device: (u32, u32),
-    scan: &mut DirScan,
-) {
-    let stat = match stat_cstr_at(dir, name) {
-        Ok(stat) => stat,
-        Err(error) => {
-            if error.kind() != io::ErrorKind::NotFound {
-                scan.tainted = true;
-            }
-
-            return;
-        }
-    };
-
-    if stat.is_directory() {
-        if stat.dev == device {
-            scan.subdirs.push(ChildDir {
-                name: name.to_owned(),
-                modified: (stat.modified >= 0).then_some(stat.modified),
-            });
-        }
-
-        return;
-    }
-
-    if stat.nlink > 1 && !job.record_hardlink(stat.dev, stat.ino) {
-        scan.tainted = true;
-        return;
-    }
-
-    scan.bytes = scan.bytes.saturating_add(stat.size);
-}
-
-fn child_tracking(
-    job: &ScanJob,
-    rel: &[CString],
-    parent_depth: usize,
-    modified: Option<i64>,
-    parent_ancestors: &Ancestors,
-    parent_ids: AncestorIds,
-) -> (Ancestors, AncestorIds) {
-    if parent_depth >= 2 {
-        return (parent_ancestors.clone(), parent_ids);
-    }
-
-    let full_path = join_rel(&job.root_path, rel);
-    let Some((idx, counter)) = job.register_subtree(full_path, modified) else {
-        return (parent_ancestors.clone(), parent_ids);
-    };
-
-    let mut next_ancestors = parent_ancestors.clone();
-    let mut next_ids = parent_ids;
-    next_ancestors[parent_depth] = Some(counter);
-    next_ids[parent_depth] = Some(idx);
-
-    (next_ancestors, next_ids)
-}
-
-fn join_rel(root: &Path, rel: &[CString]) -> PathBuf {
-    let mut path = root.to_owned();
-
-    for component in rel {
-        path.push(OsStr::from_bytes(component.to_bytes()));
-    }
-
-    path
-}
-
-fn add_bytes(job: &ScanJob, ancestors: &Ancestors, bytes: u64) {
-    if bytes == 0 {
-        return;
-    }
-
-    job.total_bytes.fetch_add(bytes, Ordering::Relaxed);
-
-    for counter in ancestors.iter().flatten() {
-        counter.fetch_add(bytes, Ordering::Relaxed);
     }
 }

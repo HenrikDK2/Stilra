@@ -12,7 +12,7 @@ use std::{
 
 use super::{
     job::ScanJob,
-    walk::{DeferredDir, WorkerScratch, scan_entry},
+    walk::{DeferredDir, WalkContext, WorkerScratch, scan_entry},
 };
 
 /// Maximum workers spawned for standalone synchronous `measure`.
@@ -30,10 +30,16 @@ pub(super) fn measure_sync(path: &Path, stop: &AtomicBool) -> Option<u64> {
         return None;
     }
 
-    let job = ScanJob::new(0, 0, path.to_owned(), false);
+    let job = ScanJob::new(0, 0, path.to_owned(), false, 0, false);
     let urgent = AtomicUsize::new(0);
     let mut scratch = WorkerScratch::new();
     let mut overflow = Vec::new();
+    let mut ctx = WalkContext {
+        stop,
+        urgent: &urgent,
+        scratch: &mut scratch,
+        overflow: &mut overflow,
+    };
 
     scan_entry(
         &job,
@@ -43,10 +49,8 @@ pub(super) fn measure_sync(path: &Path, stop: &AtomicBool) -> Option<u64> {
             ancestors: [None, None],
             ancestor_ids: [None, None],
         },
-        stop,
-        &urgent,
-        &mut scratch,
-        &mut overflow,
+        &mut ctx,
+        |_| {},
     );
 
     if job.failed.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed) {
@@ -107,7 +111,13 @@ fn sync_worker(
         };
 
         overflow.clear();
-        scan_entry(job, item, stop, urgent, &mut scratch, &mut overflow);
+        let mut ctx = WalkContext {
+            stop,
+            urgent,
+            scratch: &mut scratch,
+            overflow: &mut overflow,
+        };
+        scan_entry(job, item, &mut ctx, |_| {});
 
         let Ok(mut state) = queue.lock() else {
             return;

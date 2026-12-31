@@ -2,6 +2,7 @@
 
 pub mod bookmarks;
 mod entry;
+pub mod folder_sizes;
 mod history;
 mod naming;
 mod undo;

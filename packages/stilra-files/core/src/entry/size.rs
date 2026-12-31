@@ -4,6 +4,21 @@ use super::storage::Row;
 use super::{Column, Entries, Entry, EntryId, Sort, UNKNOWN_SIZE};
 
 impl Entries {
+    pub fn size(&self, id: EntryId) -> Option<u64> {
+        if !self.progressive_sizes.is_empty()
+            && let Some(&(_, bytes)) = self
+                .progressive_sizes
+                .iter()
+                .find(|&&(entry_id, _)| entry_id == id)
+        {
+            return Some(bytes);
+        }
+
+        self.get(id)
+            .map(|entry| entry.size)
+            .filter(|&value| value != UNKNOWN_SIZE)
+    }
+
     pub fn needs_directory_size(&self, id: EntryId) -> bool {
         self.get(id)
             .is_some_and(|entry| entry.kind.is_directory() && !entry.directory_measured)
@@ -55,6 +70,8 @@ impl Entries {
     }
 
     pub fn reset_directory_size(&mut self, id: EntryId) {
+        self.clear_directory_size_progress(id);
+
         if let Some(index) = id.position(&self.entries)
             && self.entries[index].kind.is_directory()
         {
@@ -75,10 +92,49 @@ impl Entries {
         if self.needs_directory_size(id)
             && let Some(index) = id.position(&self.entries)
         {
+            self.clear_directory_size_progress(id);
             self.entries[index].size = measured_size(Some(bytes));
             if self.sort.is_some_and(|sort| sort.column == Column::Size) {
                 self.sort = None;
             }
+        }
+    }
+
+    /// Displays an interim running byte total in place without moving rows in `Column::Size`
+    /// sort or marking the directory measured. Returns `true` when the displayed size changed.
+    pub fn set_directory_size_progress(&mut self, id: EntryId, bytes: u64) -> bool {
+        if !self.needs_directory_size(id) {
+            return false;
+        }
+
+        let clamped = measured_size(Some(bytes));
+
+        if let Some((_, existing)) = self
+            .progressive_sizes
+            .iter_mut()
+            .find(|(entry_id, _)| *entry_id == id)
+        {
+            if *existing == clamped {
+                return false;
+            }
+
+            *existing = clamped;
+            return true;
+        }
+
+        self.progressive_sizes.push((id, clamped));
+        true
+    }
+
+    /// Clears any interim running byte total for `id` (e.g. when a scan finishes or cancels).
+    pub fn clear_directory_size_progress(&mut self, id: EntryId) {
+        if !self.progressive_sizes.is_empty()
+            && let Some(pos) = self
+                .progressive_sizes
+                .iter()
+                .position(|&(entry_id, _)| entry_id == id)
+        {
+            self.progressive_sizes.swap_remove(pos);
         }
     }
 
@@ -99,6 +155,7 @@ impl Entries {
             return;
         }
 
+        self.clear_directory_size_progress(id);
         let index = id.position(&self.entries).expect("pending directory entry");
         let entry = &mut self.entries[index];
         entry.directory_measured = true;
@@ -120,6 +177,7 @@ impl Entries {
             return None;
         }
 
+        self.clear_directory_size_progress(id);
         let index = id.position(&self.entries).expect("pending directory entry");
         self.entries[index].directory_measured = true;
         let bytes = measured_size(bytes);
@@ -268,5 +326,57 @@ mod tests {
             "",
         );
         assert_eq!(entries.visible(), &[music, books]);
+    }
+
+    #[test]
+    fn progressive_updates_stay_in_place_under_size_sort_until_final_placement() {
+        let mut entries = Entries::default();
+        let a = entries.push("a".as_ref(), Kind::Directory).unwrap();
+        let b = entries.push("b".as_ref(), Kind::Directory).unwrap();
+        let c = entries.push("c".as_ref(), Kind::Directory).unwrap();
+        entries.set_directory_size(c, Some(100));
+        entries.view(
+            Sort {
+                column: Column::Size,
+                ..Sort::default()
+            },
+            false,
+            "",
+        );
+        assert_eq!(entries.visible(), &[c, a, b]);
+
+        // Interim running sizes update displayed bytes in place without moving `a` or marking measured.
+        assert!(entries.set_directory_size_progress(a, 25));
+        assert!(!entries.set_directory_size_progress(a, 25));
+        assert_eq!(entries.size(a), Some(25));
+        assert!(entries.needs_directory_size(a));
+        assert_eq!(entries.visible(), &[c, a, b]);
+
+        assert!(entries.set_directory_size_progress(a, 150));
+        assert_eq!(entries.size(a), Some(150));
+        assert_eq!(entries.visible(), &[c, a, b]);
+
+        // Another folder finishing while `a` has progressive bytes must still binary-search cleanly.
+        assert_eq!(entries.set_directory_size(b, Some(200)), Some((2, 1)));
+        assert_eq!(entries.visible(), &[c, b, a]);
+
+        // Final total places `a` once into its sorted position and marks it measured.
+        assert_eq!(entries.set_directory_size(a, Some(50)), Some((2, 0)));
+        assert_eq!(entries.visible(), &[a, c, b]);
+        assert_eq!(entries.size(a), Some(50));
+        assert!(!entries.needs_directory_size(a));
+    }
+
+    #[test]
+    fn progressive_size_clears_on_failed_final_scan() {
+        let mut entries = Entries::default();
+        let dir = entries.push("cold".as_ref(), Kind::Directory).unwrap();
+        assert!(entries.set_directory_size_progress(dir, 4096));
+        assert_eq!(entries.size(dir), Some(4096));
+        assert!(entries.needs_directory_size(dir));
+
+        entries.set_directory_size(dir, None);
+        assert_eq!(entries.size(dir), None);
+        assert!(!entries.needs_directory_size(dir));
     }
 }

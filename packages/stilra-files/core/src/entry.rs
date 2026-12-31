@@ -131,6 +131,8 @@ pub struct Entries {
     names_indexed: bool,
     search_paths: HashMap<EntryId, PathBuf>,
     search_order: Vec<EntryId>,
+    /// In-flight running directory byte totals shown in place without mutating sort keys.
+    progressive_sizes: Vec<(EntryId, u64)>,
 }
 
 impl Entries {
@@ -266,18 +268,13 @@ impl Entries {
         if let Some(index) = id.position(&self.entries)
             && self.entries[index].kind != kind
         {
+            self.clear_directory_size_progress(id);
             let entry = &mut self.entries[index];
             entry.kind = kind;
             entry.size = UNKNOWN_SIZE;
             entry.directory_measured = false;
             self.sort = None;
         }
-    }
-
-    pub fn size(&self, id: EntryId) -> Option<u64> {
-        self.get(id)
-            .map(|entry| entry.size)
-            .filter(|&value| value != UNKNOWN_SIZE)
     }
 
     pub fn modified(&self, id: EntryId) -> Option<i64> {
@@ -290,6 +287,8 @@ impl Entries {
         let Some(index) = id.position(&self.entries) else {
             return;
         };
+
+        self.clear_directory_size_progress(id);
         let record = RecordIndex(index as u32);
         // A record occurs at most once in each index, even for duplicate names.
         if let Some(slot) = self.by_name.iter().position(|&item| item == record) {
