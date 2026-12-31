@@ -17,23 +17,23 @@ fn main() {
     let process = fixtures::Scratch::new("bench-proc");
     fixtures::process(&process.0, 16);
     bench.run("proc/details-16-threads", || {
-        stilra_profile::proc::read::details(&process.0, &stilra_json::Dict::new())
+        profile_proc::proc::read::details(&process.0, &stilra_json::Dict::new())
     });
 
     bench.run("frames/span-lookup", || {
         fixtures::EVENT_NAMES
             .iter()
-            .filter(|name| stilra_profile::diag_stats::is_kind(black_box(name)))
+            .filter(|name| profile_frames::diag_stats::is_kind(black_box(name)))
             .count()
     });
 
     let event = Rc::new(Value::Int(1));
-    let mut events = stilra_profile::events::Events::default();
+    let mut events = profile_base::events::Events::default();
     let mut pushed = 0_u32;
     bench.run("base/events-push", || {
         pushed += 1;
         if pushed == 4096 {
-            events = stilra_profile::events::Events::default();
+            events = profile_base::events::Events::default();
             pushed = 0;
         }
         events.push(black_box("surface-commit"), Rc::clone(&event));
@@ -46,14 +46,14 @@ fn main() {
     let kinds = std::collections::HashSet::new();
     let merged_path = trace.0.join("merged.out");
     bench.run("trace/merge-20k", || {
-        let inputs = stilra_profile::trace::Inputs {
+        let inputs = profile_trace::trace::Inputs {
             samples: &[],
             ticks: &ticks,
             capture: &capture,
             analyzer_kinds: &kinds,
         };
         let mut file = std::fs::File::create(&merged_path).expect("target");
-        stilra_profile::trace::merge(&trace.0, &mut file, &inputs, None)
+        profile_trace::trace::merge(&trace.0, &mut file, &inputs, None)
             .expect("merge")
             .producers
             .len()
@@ -62,21 +62,21 @@ fn main() {
     let samples = fixtures::rows(&fixtures::samples(50));
     let surfaces = Value::List(Vec::new());
     bench.run("memory/summarize-50x8x16", || {
-        stilra_profile::memory::summarize(black_box(&samples), &[], &surfaces, &surfaces)
+        profile_memory::memory::summarize(black_box(&samples), &[], &surfaces, &surfaces)
     });
 
     let report = fixtures::Scratch::new("bench-report");
     fixtures::capture(&report.0, 5_000, 20);
     bench.run("report/full-5k", || {
-        stilra_profile::report::report(&report.0, None).expect("report")
+        profile_report_cli::report::report(&report.0, None).expect("report")
     });
 
     let line = "stilra-wm  1234/1240  [002] 12345.678901:     250000 cpu-clock:ppp: ";
     let frame = "\t    7f1234567890 wl_display_dispatch+0x40 (/usr/lib/libwayland-client.so.0)";
     bench.run("symbols/perf-parse", || {
         (
-            stilra_profile::perf::parse::header(black_box(line)).is_some(),
-            stilra_profile::perf::parse::frame(black_box(frame)),
+            profile_symbols::perf::parse::header(black_box(line)).is_some(),
+            profile_symbols::perf::parse::frame(black_box(frame)),
         )
     });
 }

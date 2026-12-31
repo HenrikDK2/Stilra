@@ -8,26 +8,21 @@ name = "stilra-profile"
 path = "src/main.rs"
 
 [dependencies]
-profile-trace = { workspace = true }
-profile-stacks = { workspace = true }
-profile-gpu = { workspace = true }
-profile-frames = { workspace = true }
-profile-memory = { workspace = true }
-profile-proc = { workspace = true }
-profile-symbols = { workspace = true }
 profile-base = { workspace = true }
-flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend", "runtime_detection"] }
+profile-proc = { workspace = true }
+profile-report-cli = { workspace = true }
+profile-symbols = { workspace = true }
+profile-trace = { workspace = true }
 stilra-json = { workspace = true }
+stilra-log = { workspace = true }
 stilra-os = { workspace = true }
-stilra-score = { workspace = true }
 stilra-sys = { workspace = true }
-stilra-sys-dmabuf = { workspace = true }
-stilra-sys-net = { workspace = true }
 stilra-sys-proc = { workspace = true }
 
 [dev-dependencies]
-profile-trace = { workspace = true, features = ["test-support"] }
-profile-base = { workspace = true, features = ["test-support"] }
+profile-frames = { workspace = true }
+profile-gpu = { workspace = true }
+profile-memory = { workspace = true }
 stilra-microbench.workspace = true
 
 [[bench]]

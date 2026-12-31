@@ -34,10 +34,10 @@ fn hot_paths_stay_within_their_allocation_ceilings() {
 
 fn span_lookups() {
     // The sorted index is built once.
-    let _ = stilra_profile::diag_stats::is_kind("event-handler");
+    let _ = profile_frames::diag_stats::is_kind("event-handler");
     let lookups = count_allocs(|| {
         for name in fixtures::EVENT_NAMES {
-            std::hint::black_box(stilra_profile::diag_stats::is_kind(name));
+            std::hint::black_box(profile_frames::diag_stats::is_kind(name));
         }
     });
     assert_eq!(lookups, 0, "span lookup");
@@ -45,7 +45,7 @@ fn span_lookups() {
 
 fn event_pushes() {
     let event = Rc::new(Value::Int(1));
-    let mut events = stilra_profile::events::Events::default();
+    let mut events = profile_base::events::Events::default();
 
     // 1025 pushes leave a capacity of 2048.
     for _ in 0..1025 {
@@ -66,7 +66,7 @@ fn process_reads() {
     let stat = stilra_json::Dict::new();
     let mut row = Value::Null;
     let allocs = count_allocs(|| {
-        row = stilra_profile::proc::read::details(&scratch.0, &stat);
+        row = profile_proc::proc::read::details(&scratch.0, &stat);
     });
     // 2866 before the status lines were scanned in place.
     assert!(allocs <= 750, "16 threads: {allocs} allocations");
@@ -84,7 +84,7 @@ fn trace_merge() {
     let ticks = Value::Int(100);
     let capture = parse(br#"{"start_mono_ns":1000000000}"#).expect("capture");
     let kinds = std::collections::HashSet::new();
-    let inputs = stilra_profile::trace::Inputs {
+    let inputs = profile_trace::trace::Inputs {
         samples: &[],
         ticks: &ticks,
         capture: &capture,
@@ -92,7 +92,7 @@ fn trace_merge() {
     };
     let mut file = std::fs::File::create(scratch.0.join("merged.out")).expect("target");
     let allocs = count_allocs(|| {
-        stilra_profile::trace::merge(&scratch.0, &mut file, &inputs, None).expect("merge");
+        profile_trace::trace::merge(&scratch.0, &mut file, &inputs, None).expect("merge");
     });
     // Parsing each event allocates; bucketing must add next to nothing (27.4 per event).
     assert!(allocs <= 2000 * 28, "merge: {allocs} allocations");
@@ -102,7 +102,7 @@ fn memory_summary() {
     let samples = fixtures::rows(&fixtures::samples(20));
     let none = Value::List(Vec::new());
     let allocs = count_allocs(|| {
-        std::hint::black_box(stilra_profile::memory::summarize(
+        std::hint::black_box(profile_memory::memory::summarize(
             &samples,
             &[],
             &none,

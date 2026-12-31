@@ -152,11 +152,14 @@ impl Perf {
 
         for (_, child) in &self.children {
             // No safe kill(2) wrapper in stilra-sys: the `kill` tool delivers SIGINT.
-            let _ = Command::new("kill")
+            if let Err(error) = Command::new("kill")
                 .args([format!("-{SIGINT}"), child.id().to_string()])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .status();
+                .status()
+            {
+                stilra_log::warn!("profile", "cannot interrupt perf: {error}");
+            }
         }
     }
 
@@ -177,8 +180,10 @@ impl Perf {
             let code = exit_code(wait(&mut child));
             let mut diagnostic = String::new();
 
-            if let Ok(errors) = File::open(stderr_path(&path)) {
-                let _ = errors.take(4096).read_to_string(&mut diagnostic);
+            if let Ok(errors) = File::open(stderr_path(&path))
+                && let Err(error) = errors.take(4096).read_to_string(&mut diagnostic)
+            {
+                stilra_log::warn!("profile", "cannot read what perf said: {error}");
             }
 
             let diagnostic = diagnostic.trim();
@@ -202,8 +207,11 @@ impl Perf {
                 },
             );
 
-            if !available {
-                let _ = fs::remove_file(&path);
+            if !available
+                && let Err(error) = fs::remove_file(&path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                stilra_log::warn!("profile", "cannot remove {}: {error}", path.display());
             }
         }
 
@@ -219,7 +227,11 @@ impl Perf {
 
         let mut text = json::dumps(&identity, Style::Spaced);
         text.push('\n');
-        let _ = crate::files::atomic(&self.directory, "perf-status.json", text.as_bytes());
+        if let Err(error) =
+            crate::files::atomic(&self.directory, "perf-status.json", text.as_bytes())
+        {
+            stilra_log::warn!("profile", "cannot write perf-status.json: {error}");
+        }
     }
 }
 
@@ -235,7 +247,9 @@ fn wait(child: &mut Child) -> Option<ExitStatus> {
         }
     }
 
-    let _ = child.kill();
+    if let Err(error) = child.kill() {
+        stilra_log::warn!("profile", "cannot kill perf: {error}");
+    }
 
     child.wait().ok()
 }

@@ -91,7 +91,7 @@ fn dialog() -> Option<String> {
                 return Ok(None);
             }
 
-            let _ = stilra_sys::event::Timer::sleep(Duration::from_millis(100));
+            crate::host::pause(Duration::from_millis(100));
         };
 
         let mut text = String::new();

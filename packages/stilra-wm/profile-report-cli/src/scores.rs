@@ -81,12 +81,14 @@ fn processes(gauges: &Value, out: &mut Vec<Entry>) {
             *slot += 1;
             let peer = format!("{name} #{slot}");
             label.clear();
-            let _ = write!(label, "{} ({})", row["name"].s(), row["pid"].i());
+            // Writing to a `String` cannot fail.
+            write!(label, "{} ({})", row["name"].s(), row["pid"].i()).unwrap_or_default();
             let rss = wm.then(|| row["rss_kib"].f() / RSS_MIB);
 
             for (field, value) in row.entries().filter(|(_, value)| value.is_number()) {
                 key.clear();
-                let _ = write!(key, "report:gauges.{section}.processes.{role}.{field}");
+                // Writing to a `String` cannot fail.
+                write!(key, "report:gauges.{section}.processes.{role}.{field}").unwrap_or_default();
                 if let Some(mut entry) = Entry::new(&key, &label, value.f(), rss) {
                     entry.peer = Some(peer.clone());
                     out.push(entry);

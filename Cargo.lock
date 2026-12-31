@@ -1084,6 +1084,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-report-cli"
+version = "0.1.0"
+dependencies = [
+ "profile-base",
+ "profile-frames",
+ "profile-gpu",
+ "profile-memory",
+ "profile-proc",
+ "profile-stacks",
+ "profile-symbols",
+ "profile-trace",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os",
+ "stilra-score",
+]
+
+[[package]]
 name = "profile-stacks"
 version = "0.1.0"
 dependencies = [
@@ -2111,22 +2129,19 @@ dependencies = [
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "profile-base",
  "profile-frames",
  "profile-gpu",
  "profile-memory",
  "profile-proc",
- "profile-stacks",
+ "profile-report-cli",
  "profile-symbols",
  "profile-trace",
  "stilra-json",
+ "stilra-log",
  "stilra-microbench",
  "stilra-os",
- "stilra-score",
  "stilra-sys",
- "stilra-sys-dmabuf",
- "stilra-sys-net",
  "stilra-sys-proc",
 ]
 
