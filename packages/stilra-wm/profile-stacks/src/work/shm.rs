@@ -36,6 +36,7 @@ impl Transfers {
         if *id <= 0 || *bytes < 0 || *pixels < 0 {
             return;
         }
+
         let route = match path {
             0 => "SHM",
             1 => "DMA-BUF",
@@ -60,6 +61,7 @@ impl Transfers {
         if width <= 0 || height <= 0 || stride < width {
             return;
         }
+
         let row = self
             .requests
             .entry((backend, width, stride, height))

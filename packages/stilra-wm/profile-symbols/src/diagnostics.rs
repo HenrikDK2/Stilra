@@ -130,10 +130,12 @@ impl Scope {
         let Some((stage, span)) = self.0 else {
             return;
         };
+
         let index = EVENTS.fetch_add(1, Ordering::Relaxed);
         if index > MAX_EVENTS {
             return;
         }
+
         let (label, event) = if index == MAX_EVENTS {
             ("diagnostics", "limit")
         } else {

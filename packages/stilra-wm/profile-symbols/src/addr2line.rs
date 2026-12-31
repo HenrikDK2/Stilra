@@ -125,6 +125,7 @@ impl Requests {
                 let Some((binary, addresses)) = next else {
                     return;
                 };
+
                 let addresses: Vec<i128> = addresses.into_iter().collect();
                 let answer = lookup(&binary, &addresses);
                 lock(&answers).insert(binary, answer);

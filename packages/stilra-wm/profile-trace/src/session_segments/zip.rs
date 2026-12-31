@@ -155,8 +155,10 @@ fn inflate(mut input: impl BufRead, output: &mut impl Write, entry: &Entry) -> i
             if decoder.total_in() != entry.stored_size || decoder.total_out() != entry.size {
                 return Err(bad("Incorrect DEFLATE lengths"));
             }
+
             return Ok(());
         }
+
         if consumed == 0 && produced == 0 {
             return Err(bad("Incomplete DEFLATE stream"));
         }

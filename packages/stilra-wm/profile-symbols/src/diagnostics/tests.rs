@@ -117,6 +117,7 @@ fn diagnostic_subprocess_fixture() {
     let Ok(case) = std::env::var("PROFILE_DIAGNOSTIC_FIXTURE") else {
         return;
     };
+
     match case.as_str() {
         "scope" => during(Stage::Finalization, || ()),
         "exit" => {
