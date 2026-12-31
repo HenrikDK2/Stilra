@@ -44,6 +44,7 @@ pub struct AppGroups {
     bookmarks: HashMap<String, AppGroup>,
     /// Keys whose file is gone, as last checked off the UI thread.
     gone: HashMap<String, PathBuf>,
+    app_images: HashMap<String, PathBuf>,
 }
 
 struct Entry {
@@ -69,6 +70,7 @@ impl AppGroups {
             entries: HashMap::new(),
             bookmarks: HashMap::new(),
             gone: HashMap::new(),
+            app_images: HashMap::new(),
         }
     }
 
@@ -238,6 +240,21 @@ impl AppGroups {
                 Some((key, target))
             })
             .collect()
+    }
+
+    /// Records which pinned files are AppImages, found by a worker that read them.
+    pub fn set_app_images(&mut self, app_images: HashMap<String, PathBuf>) {
+        self.app_images = app_images;
+    }
+
+    /// The AppImage the dock key runs, when its file said it is one.
+    ///
+    /// ```
+    /// use stilra_desktop_entries::AppGroups;
+    /// assert_eq!(AppGroups::default().app_image("editor"), None);
+    /// ```
+    pub fn app_image(&self, key: &str) -> Option<&Path> {
+        self.app_images.get(key).map(PathBuf::as_path)
     }
 
     /// Marks the keys whose file is gone. `true` when that changes a tile.

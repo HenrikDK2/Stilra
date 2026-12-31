@@ -39,8 +39,10 @@ pub enum FileAction {
     },
     Extract(crate::fileops::Stamp),
     OpenWith,
-    /// An AppImage without its name suffix or execute bit: opened as search opens it.
+    /// An AppImage that is not executable: opened as search opens it.
     Document(Box<stilra_desktop_entries::Launch>),
+    /// It cannot start; says why and what to do.
+    Refused(String),
     ArchiveOnly(Option<crate::fileops::Stamp>),
 }
 
@@ -175,14 +177,17 @@ fn resolve_file_action(path: &Path, archive_only: bool) -> FileAction {
         crate::launcher::Launcher::load(path).map_or(FileAction::OpenWith, |entry| {
             FileAction::Launcher(Box::new(entry))
         })
+    } else if stilra_desktop_entries::looks_like_app_image(path)
+        && !stilra_desktop_entries::is_executable(path)
+    {
+        match stilra_desktop_entries::Launch::open_document(path) {
+            Ok(launch) => FileAction::Document(Box::new(launch)),
+            Err(error) => FileAction::Refused(error.to_string()),
+        }
     } else if stilra_desktop_entries::is_runnable_file(path) {
         FileAction::Run {
             terminal: crate::fileops::terminal::stamp(path),
         }
-    } else if stilra_desktop_entries::has_app_image_header(path) {
-        FileAction::Document(Box::new(stilra_desktop_entries::Launch::open_document(
-            path,
-        )))
     } else if let Some((_, stamp)) = crate::archiver::probe(path) {
         FileAction::Extract(stamp)
     } else {

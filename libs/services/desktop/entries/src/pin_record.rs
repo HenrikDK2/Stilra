@@ -14,6 +14,7 @@ use stilra_os_api::{AtomicWrite, xdg};
 use crate::pin::exec_line;
 
 const FILE_KEY: &str = "X-Stilra-File=";
+const PINNED_KEY: &str = "X-Stilra-Pinned=";
 
 /// Survives a rename and tells the renamed file from a new one.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,8 +55,8 @@ fn recorded(text: &str) -> Option<Identity> {
     Identity::parse(text.lines().find_map(|line| line.strip_prefix(FILE_KEY))?)
 }
 
-/// The record line a new pin entry ends with.
-pub(crate) fn line(file: Identity) -> String {
+/// The record line of the pinned file.
+fn line(file: Identity) -> String {
     let Identity {
         inode,
         bytes,
@@ -63,6 +64,18 @@ pub(crate) fn line(file: Identity) -> String {
     } = file;
 
     format!("{FILE_KEY}{inode}:{bytes}:{seconds}:{nanos}\n")
+}
+
+/// What a new pin entry ends with: the file and the path the user pinned. A name
+/// with a line break keeps no path.
+pub(crate) fn new_lines(file: Identity, path: &str) -> String {
+    let mut lines = line(file);
+
+    if !path.contains(['\n', '\r']) {
+        lines = format!("{lines}{PINNED_KEY}{path}\n");
+    }
+
+    lines
 }
 
 /// The entry `text` with this record in place of any older one.
@@ -128,39 +141,53 @@ pub(crate) fn follow(id: &str, from: &Path) -> Option<PathBuf> {
     let text = read_entry(id).ok()?;
     let to = renamed_in(from.parent()?, recorded(&text)?)?;
 
-    // Another thread may have followed it already.
-    if runs(&text, &to) {
-        return Some(to);
+    retarget(id, &text, from, &to).then_some(to)
+}
+
+/// Points a followed pin back at the path the user pinned once a file is there again,
+/// as after an updater that set the old one aside.
+pub(crate) fn restore(id: &str, from: &Path) -> Option<PathBuf> {
+    let text = read_entry(id).ok()?;
+    let pinned = PathBuf::from(
+        text.lines()
+            .find_map(|line| line.strip_prefix(PINNED_KEY))?,
+    );
+
+    (pinned != from && pinned.is_file() && retarget(id, &text, from, &pinned)).then_some(pinned)
+}
+
+fn retarget(id: &str, text: &str, from: &Path, to: &Path) -> bool {
+    // Another thread may have moved it already.
+    if runs(text, to) {
+        return true;
     }
 
-    if !runs(&text, from) {
-        return None;
+    let (Some(old), Some(new)) = (from.to_str(), to.to_str()) else {
+        return false;
+    };
+
+    if !runs(text, from) {
+        return false;
     }
 
-    let text = text.replacen(&exec_line(from.to_str()?), &exec_line(to.to_str()?), 1);
+    let text = text.replacen(&exec_line(old), &exec_line(new), 1);
     let written = entry_path(id).and_then(|entry| AtomicWrite::new(entry).write(text.as_bytes()));
 
     if let Err(error) = written {
         stilra_log::warn!("launch", app = id, "Cannot follow the renamed app: {error}");
-        return None;
+        return false;
     }
 
-    Some(to)
+    true
 }
 
 fn renamed_in(folder: &Path, identity: Identity) -> Option<PathBuf> {
     let listing = fs::read_dir(folder).ok()?;
 
-    listing.flatten().map(|entry| entry.path()).find(|path| {
-        // An updater keeps the old file aside under these names; that is not a rename.
-        let aside = path.to_str().is_none_or(|name| {
-            [".bak", ".old", ".zs-old", "~"]
-                .iter()
-                .any(|end| name.ends_with(end))
-        });
-
-        !aside && Identity::of(path) == Some(identity)
-    })
+    listing
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| Identity::of(path) == Some(identity))
 }
 
 #[cfg(test)]

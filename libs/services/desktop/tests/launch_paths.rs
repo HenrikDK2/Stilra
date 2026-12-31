@@ -133,11 +133,32 @@ fn an_ordinary_document_without_an_extension_is_never_started() {
     let dir = scratch("document");
     let plain = dir.join("notes");
     file(&plain, b"\x7fELF\x02\x01\x01\x00AI\x02\0\0\0\0\0", 0o644);
-    let mut launch = Launch::open_document(&plain);
-
-    assert_eq!(launch.command_mut().get_program(), "gio");
+    // Never started without the permission, and the refusal says so.
+    assert_eq!(
+        Launch::open_document(&plain).err(),
+        Some(OpenError::NotAllowed(plain.clone()))
+    );
     fs::set_permissions(&plain, fs::Permissions::from_mode(0o755)).unwrap();
-    let mut launch = Launch::open_document(&plain);
+    let mut launch = Launch::open_document(&plain).unwrap();
     assert_eq!(launch.command_mut().get_program(), plain.as_os_str());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_renamed_appimage_keeps_one_tile_with_its_running_window() {
+    let dir = scratch("window");
+    let target = dir.join("Editor");
+    file(&target, b"\x7fELF\x02\x01\x01\x00AI\x02\0\0\0\0\0", 0o755);
+    let key = "stilra-pin-0000000000000001";
+    let mut apps = dock(&dir, &target);
+
+    // The window's process is recognised by content, and so is the pin's file.
+    assert!((stilra_desktop::icon_lookup().is_app_image)(&target));
+    let found = PinFiles::default().check(&apps.pin_targets(&[key]));
+    apps.set_app_images(found.app_images);
+    assert_eq!(apps.app_image(key), Some(target.as_path()));
+
+    let tiles = apps.plan_with_images(&[key], &["org.example.Editor"], |_| Some(&target));
+    assert_eq!(tiles.len(), 1, "the window belongs to the pin");
     fs::remove_dir_all(dir).unwrap();
 }

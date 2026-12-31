@@ -24,7 +24,8 @@ impl AppIcons for Installed {
 pub fn icon_lookup() -> Desktop {
     Desktop {
         applications: || Box::new(Installed(Applications::installed())),
-        is_app_image: |path: &Path| crate::is_app_image(path),
+        // Reads the header of an image without the suffix; artwork runs on a worker.
+        is_app_image: |path: &Path| crate::is_app_image(path) || crate::has_app_image_header(path),
         app_image_icon: |file: &File, max: u64| read_app_image_icon(file, max),
     }
 }

@@ -121,7 +121,8 @@ impl State {
         let serial = self.seat.press_serial();
         let app_image = entry
             .launch(&[])
-            .and_then(|launch| launch.app_image().map(Path::to_owned));
+            .and_then(|launch| launch.app_image().map(Path::to_owned))
+            .or_else(|| dock.app_image(key).map(Path::to_owned));
 
         if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat())
             && serial != 0

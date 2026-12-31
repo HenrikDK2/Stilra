@@ -1,5 +1,6 @@
 use crate::{
     DesktopEntry, Locale, application_dirs,
+    pin_program::is_program,
     pin_record::{self, Identity},
     read_app_image_icon,
 };
@@ -7,7 +8,7 @@ use std::{
     fmt::Write as _,
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read},
-    os::unix::fs::{FileExt, PermissionsExt},
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 
@@ -136,14 +137,14 @@ impl DroppedApp {
         // A document that lacks the permission is refused.
         let executable = metadata.permissions().mode() & 0o111 != 0;
 
-        if !executable && !is_program(&file) {
+        if !executable && !is_program(&path, &file) {
             return Err(invalid());
         }
 
         let identity = Identity::from_metadata(&metadata);
         let grant = (!executable).then(|| (path.clone(), identity));
 
-        let app_image = crate::is_app_image(&path) || crate::has_app_image_header(&path);
+        let app_image = crate::looks_like_app_image(&path);
         let remembered_class = (app_id.is_none() && app_image)
             .then(|| DesktopEntry::load(&entry, &Locale::default()))
             .flatten()
@@ -178,7 +179,7 @@ impl DroppedApp {
 
         text.push_str("NoDisplay=false\n");
 
-        text.push_str(&pin_record::line(identity));
+        text.push_str(&pin_record::new_lines(identity, path));
 
         Ok(Self {
             id,
@@ -216,13 +217,6 @@ impl DroppedApp {
 
         Ok(self.id)
     }
-}
-
-fn is_program(file: &std::fs::File) -> bool {
-    let mut header = [0; 4];
-
-    file.read_exact_at(&mut header, 0).is_ok()
-        && (header == *b"\x7fELF" || header.starts_with(b"#!"))
 }
 
 /// Adds the owner's execute bit, unless the file is no longer the one pinned.

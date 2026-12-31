@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use stilra_desktop_launch::looks_like_app_image;
 
 use stilra_sys::inotify::{DirectoryWatch, WatchId};
 
@@ -19,6 +20,8 @@ use crate::{
 pub struct PinCheck {
     /// Dock keys whose file is gone, with the file.
     pub missing: HashMap<String, PathBuf>,
+    /// Dock keys whose file is an AppImage, under any name.
+    pub app_images: HashMap<String, PathBuf>,
     /// Directories whose changes can bring a file back or show a rename.
     pub watch: Vec<PathBuf>,
 }
@@ -41,16 +44,34 @@ impl PinFiles {
     pub fn check(&mut self, targets: &[(String, PathBuf)]) -> PinCheck {
         let mut check = PinCheck::default();
 
-        for (key, path) in targets {
+        for (key, target) in targets {
+            let path = is_pin(key)
+                .then(|| pin_record::restore(key, target))
+                .flatten()
+                .unwrap_or_else(|| target.clone());
+
             // The nearest existing folder reports the next step of a return.
             if let Some(folder) = path.ancestors().skip(1).find(|folder| folder.is_dir()) {
                 check.watch.push(folder.to_owned());
             }
 
-            if let Some(identity) = Identity::of(path) {
-                self.remember(key, path, identity);
-            } else if !is_pin(key) || pin_record::follow(key, path).is_none() {
-                check.missing.insert(key.clone(), path.clone());
+            let found = if let Some(identity) = Identity::of(&path) {
+                self.remember(key, &path, identity);
+                Some(path)
+            } else {
+                is_pin(key)
+                    .then(|| pin_record::follow(key, &path))
+                    .flatten()
+            };
+
+            match found {
+                Some(path) if looks_like_app_image(&path) => {
+                    check.app_images.insert(key.clone(), path);
+                }
+                Some(_) => {}
+                None => {
+                    check.missing.insert(key.clone(), target.clone());
+                }
             }
         }
 
@@ -83,7 +104,7 @@ impl PinFiles {
 ///
 /// ```no_run
 /// let mut pins = stilra_desktop_entries::PinWatcher::new()?;
-/// let missing = pins.check(&[]);
+/// let found = pins.check(&[]);
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub struct PinWatcher {
@@ -106,8 +127,8 @@ impl PinWatcher {
         self.watch.clone()
     }
 
-    /// Checks the targets, moves the watches to them and returns the missing ones.
-    pub fn check(&mut self, targets: &[(String, PathBuf)]) -> HashMap<String, PathBuf> {
+    /// Checks the targets and moves the watches to them.
+    pub fn check(&mut self, targets: &[(String, PathBuf)]) -> PinCheck {
         let check = self.files.check(targets);
         let held: Vec<_> = check
             .watch
@@ -134,6 +155,6 @@ impl PinWatcher {
         self.held = held;
 
         // A folder can change between the check and its watch.
-        self.files.check(targets).missing
+        self.files.check(targets)
     }
 }

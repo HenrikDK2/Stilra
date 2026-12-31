@@ -71,6 +71,7 @@ impl<D: Host> OpenWithImpl for App<D> {
             FileAction::Extract(stamp) => ApplicationIntent::OpenArchive(stamp),
             FileAction::OpenWith => ApplicationIntent::Open,
             FileAction::Document(launch) => return self.launch(*launch),
+            FileAction::Refused(reason) => return self.report(reason),
             FileAction::ArchiveOnly(_) => return,
         };
 

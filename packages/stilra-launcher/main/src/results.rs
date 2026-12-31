@@ -36,13 +36,20 @@ impl Action {
                     return;
                 }
             },
-            Self::File(path) => (
-                Launch::open_document(path),
-                Some(Usage::Path(path)),
-                path.file_name()
+            Self::File(path) => {
+                let name = path
+                    .file_name()
                     .and_then(|name| name.to_str())
-                    .unwrap_or("file"),
-            ),
+                    .unwrap_or("file");
+
+                match Launch::open_document(path) {
+                    Ok(launch) => (launch, Some(Usage::Path(path)), name),
+                    Err(error) => {
+                        report_launch_failure(name, error);
+                        return;
+                    }
+                }
+            }
             Self::Copy(result) => (Launch::new("wl-copy").arg("--").arg(result), None, "copy"),
         };
 

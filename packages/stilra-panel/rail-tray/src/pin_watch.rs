@@ -2,17 +2,18 @@
 //! system or the mounts change, and the main loop marks the missing ones. The
 //! launch itself runs here too, off the event loop.
 
-use std::{collections::HashMap, fs::File, path::PathBuf, sync::mpsc::Sender};
+use std::{fs::File, path::PathBuf, sync::mpsc::Sender};
 
-use stilra_desktop_entries::{AppGroups, DesktopEntry, PinWatcher, report_launch_failure};
+use stilra_desktop_entries::{
+    AppGroups, DesktopEntry, PinCheck, PinWatcher, report_launch_failure,
+};
 
 type Targets = Vec<(String, PathBuf)>;
-type Missing = HashMap<String, PathBuf>;
 
 pub struct Pins {
     /// New targets, or `None` to check the last ones again.
     jobs: Sender<Option<Targets>>,
-    missing: Option<Missing>,
+    found: Option<PinCheck>,
     /// The bookmarks or installed apps changed since the targets were sent.
     pub stale: bool,
 }
@@ -36,9 +37,9 @@ impl Pins {
 
                 watcher.check(&targets)
             },
-            move |model: &mut M, missing| {
+            move |model: &mut M, found| {
                 if let Some(pins) = slot(model) {
-                    pins.missing = Some(missing);
+                    pins.found = Some(found);
                 }
                 Ok(())
             },
@@ -60,7 +61,7 @@ impl Pins {
 
         Ok(Self {
             jobs,
-            missing: None,
+            found: None,
             stale: true,
         })
     }
@@ -74,9 +75,10 @@ impl Pins {
             stilra_log::warn!("app", "panel: pinned file checks stopped");
         }
 
-        self.missing
-            .take()
-            .is_some_and(|missing| dock.set_missing(missing))
+        self.found.take().is_some_and(|found| {
+            dock.set_app_images(found.app_images);
+            dock.set_missing(found.missing)
+        })
     }
 }
 

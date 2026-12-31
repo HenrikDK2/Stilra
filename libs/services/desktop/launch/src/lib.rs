@@ -44,6 +44,17 @@ pub fn is_app_image_file(path: &Path) -> bool {
     }
 }
 
+/// Whether the file says it is an AppImage, by name or content, executable or not.
+/// Reads the file, so call it where blocking is acceptable.
+///
+/// ```no_run
+/// use std::path::Path;
+/// stilra_desktop_launch::looks_like_app_image(Path::new("/home/me/Editor"));
+/// ```
+pub fn looks_like_app_image(path: &Path) -> bool {
+    path.is_file() && (is_app_image(path) || has_app_image_header(path))
+}
+
 /// Tests the content for the type 1 or 2 AppImage header, executable or not.
 /// Follows links. Reads the file, so call it where blocking is acceptable.
 ///
