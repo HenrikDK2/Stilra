@@ -17,17 +17,17 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooManyTargets { max, .. } => write!(f, "Select at most {max} processes"),
-            Self::InvalidRequest(reason) => f.write_str(reason),
-            Self::ProtectedTarget { pid } => write!(f, "Process {pid} is protected"),
-            Self::ProcessExited { .. } => f.write_str("Process has exited"),
-            Self::PriorityDenied(err) => write!(f, "Priority change refused: {err}"),
-            Self::Unconfirmed => f.write_str("Priority unconfirmed · Refresh to check"),
-            Self::AuthCancelled => f.write_str("Authorization cancelled"),
-            Self::AuthFailed(msg) | Self::HelperUnavailable(msg) => f.write_str(msg),
-            Self::Io(err) => err.fmt(f),
+            Self::TooManyTargets { max, .. } => write!(formatter, "Select at most {max} processes"),
+            Self::InvalidRequest(reason) => formatter.write_str(reason),
+            Self::ProtectedTarget { pid } => write!(formatter, "Process {pid} is protected"),
+            Self::ProcessExited { .. } => formatter.write_str("Process has exited"),
+            Self::PriorityDenied(err) => write!(formatter, "Priority change refused: {err}"),
+            Self::Unconfirmed => formatter.write_str("Priority unconfirmed · Refresh to check"),
+            Self::AuthCancelled => formatter.write_str("Authorization cancelled"),
+            Self::AuthFailed(msg) | Self::HelperUnavailable(msg) => formatter.write_str(msg),
+            Self::Io(err) => err.fmt(formatter),
         }
     }
 }

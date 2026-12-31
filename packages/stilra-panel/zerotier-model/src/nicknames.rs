@@ -44,14 +44,14 @@ impl NicknameError {
 }
 
 impl fmt::Display for NicknameError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidNodeId => f.write_str("invalid ZeroTier node ID"),
-            Self::InvalidName => f.write_str("invalid device nickname"),
-            Self::NoLocation => f.write_str("nickname file location unavailable"),
-            Self::FileTooLarge => f.write_str("nickname file too large"),
-            Self::TooManyEntries => f.write_str("too many nicknames"),
-            Self::Io(error) => write!(f, "nickname store I/O error: {error}"),
+            Self::InvalidNodeId => formatter.write_str("invalid ZeroTier node ID"),
+            Self::InvalidName => formatter.write_str("invalid device nickname"),
+            Self::NoLocation => formatter.write_str("nickname file location unavailable"),
+            Self::FileTooLarge => formatter.write_str("nickname file too large"),
+            Self::TooManyEntries => formatter.write_str("too many nicknames"),
+            Self::Io(error) => write!(formatter, "nickname store I/O error: {error}"),
         }
     }
 }

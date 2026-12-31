@@ -14,13 +14,13 @@ pub enum VisitError {
 }
 
 impl fmt::Display for VisitError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::QueueFailed { path } => {
-                write!(f, "Could not queue listing for {}", path.display())
+                write!(formatter, "Could not queue listing for {}", path.display())
             }
             Self::OpenFailed { path, source } => {
-                write!(f, "Could not open {}: {source}", path.display())
+                write!(formatter, "Could not open {}: {source}", path.display())
             }
         }
     }
