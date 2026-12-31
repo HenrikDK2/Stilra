@@ -54,6 +54,7 @@ impl PlaneModel {
 impl Planner {
     /// The scanout candidacy of surface `id` in the last frame: `None` when no plane
     /// could show it however it is allocated.
+    #[inline]
     pub fn candidate(&self, id: u32) -> Option<Candidate<'_>> {
         let index = self.layers.iter().position(|layer| layer.id == id)?;
         let (below, above) = self.layers.split_at(index + 1);

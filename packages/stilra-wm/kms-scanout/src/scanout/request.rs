@@ -77,6 +77,7 @@ fn fixed(value: i32) -> u64 {
 }
 
 /// Appends the assignments that show `shown` on `plane`, or disable it.
+#[inline]
 pub fn push_plane(out: &mut Vec<Assignment>, plane: &KmsPlane, crtc: u32, shown: Option<&Shown>) {
     let mut set = |prop, value| {
         out.push(Assignment {
@@ -112,6 +113,7 @@ pub fn push_plane(out: &mut Vec<Assignment>, plane: &KmsPlane, crtc: u32, shown:
 
 /// Sets or clears `IN_FENCE_FD`. Backends reuse one request across frames, so a plane
 /// without a fence this frame must be reset to -1.
+#[inline]
 pub fn push_fence(out: &mut Vec<Assignment>, plane: &KmsPlane, fence: Option<i32>) {
     if plane.fence {
         out.push(Assignment {

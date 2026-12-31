@@ -1,13 +1,13 @@
 pub mod configured;
 mod discover;
-pub(crate) mod gamma;
+pub mod gamma;
 pub mod hdr;
 mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
 mod layout;
-pub(crate) mod matrix;
+pub mod matrix;
 #[cfg(test)]
 mod mode_tests;
 mod report;
@@ -22,6 +22,7 @@ use std::{
     path::PathBuf,
 };
 use stilra_sys_display::drm::{Card, Connector, Mode};
+pub(crate) use wm_kms_heads::mode::{hz, valid_mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const FORMAT: u32 = u32::from_le_bytes(*b"XR24");
 #[derive(Default)]
@@ -111,21 +112,6 @@ pub struct Plan {
     pub mode: Mode,
     pub vrr: vrr::Plan,
     pub props: Vec<(u32, String, u32, u64)>,
-}
-
-pub(crate) fn valid_mode(mode: &Mode) -> bool {
-    mode.hdisplay > 0 && mode.vdisplay > 0 && mode.clock > 0 && mode.htotal > 0 && mode.vtotal > 0
-}
-
-pub(crate) fn hz(mode: &Mode) -> f64 {
-    if !valid_mode(mode) {
-        return 0.0;
-    }
-
-    f64::from(mode.clock) * 1000.0 / f64::from(mode.htotal) / f64::from(mode.vtotal)
-        * if mode.flags & 16 != 0 { 2.0 } else { 1.0 }
-        / if mode.flags & 32 != 0 { 2.0 } else { 1.0 }
-        / f64::from(mode.vscan.max(1))
 }
 
 /// `--mode` names a mode the monitor does not have.

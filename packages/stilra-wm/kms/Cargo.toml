@@ -12,27 +12,25 @@ testing = ["stilra-sys/test-switches"]
 
 [dependencies]
 wm-kms-api.workspace = true
+wm-kms-heads.workspace = true
+wm-kms-plan.workspace = true
+wm-kms-scanout.workspace = true
 wm-kms-timing.workspace = true
 stilra-color = { workspace = true }
-stilra-display = { workspace = true }
+stilra-os-api = { workspace = true }
 stilra-log.workspace = true
 stilra-login.workspace = true
-stilra-os-api = { workspace = true }
-stilra-scale.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-vulkan-api = { workspace = true }
-stilra-trace.workspace = true
 wm-core-api.workspace = true
 wm-settings.workspace = true
-wm-output = { workspace = true }
-# Plane YCbCr encoding and range use the color-representation protocol enums.
-wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 
 [lib]
 doctest = false
 
 [dev-dependencies]
+stilra-display = { workspace = true }
 stilra-microbench.workspace = true
 
 [[bench]]

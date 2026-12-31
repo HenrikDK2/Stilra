@@ -72,6 +72,7 @@ impl CardDevice {
     }
 
     /// Copies `request` into `out`, the request the backend commits.
+    #[inline]
     pub fn apply(&self, request: &[Assignment], out: &mut drm::AtomicRequest) -> io::Result<()> {
         for assignment in request {
             // perf-ok: small bounded `properties`; linear scan beats building an index

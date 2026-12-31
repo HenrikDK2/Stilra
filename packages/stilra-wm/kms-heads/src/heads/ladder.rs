@@ -2,7 +2,7 @@
 //! lower refresh rates of the same size first, then smaller sizes. The monitors that
 //! already run keep theirs.
 
-use crate::plan::{hz, valid_mode};
+use crate::mode::{hz, valid_mode};
 use std::io;
 use stilra_sys_display::drm::Mode;
 
