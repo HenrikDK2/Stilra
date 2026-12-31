@@ -229,13 +229,15 @@ pub struct SplitPages {
 impl SplitPages {
     /// Reserve `count` pages that cost the process `count` anonymous mappings.
     pub fn new(count: usize) -> io::Result<Self> {
-        let bytes = count * PAGE;
-        let base = map_pages(std::ptr::null_mut(), bytes, 0, 0)?;
+        let bytes = count.checked_mul(PAGE).ok_or(io::ErrorKind::InvalidInput)?;
+        // SAFETY: without MAP_FIXED the kernel picks an unused range.
+        let base = unsafe { map_pages(std::ptr::null_mut(), bytes, 0, 0)? };
         let pages = Self { base, bytes };
 
         for page in (1..count).step_by(2) {
             let address = base.wrapping_byte_add(page * PAGE);
-            map_pages(address, PAGE, PROT_READ, MAP_FIXED)?;
+            // SAFETY: the page lies inside the reservation above, which nothing borrows.
+            unsafe { map_pages(address, PAGE, PROT_READ, MAP_FIXED)? };
         }
 
         Ok(pages)
@@ -249,14 +251,18 @@ impl Drop for SplitPages {
     }
 }
 
-fn map_pages(
+/// A private anonymous mapping.
+///
+/// # Safety
+/// With `MAP_FIXED` in `flags`, the range must belong to the caller and hold nothing borrowed.
+unsafe fn map_pages(
     address: *mut std::ffi::c_void,
     bytes: usize,
     protection: i32,
     flags: i32,
 ) -> io::Result<*mut std::ffi::c_void> {
     let flags = MAP_PRIVATE | MAP_ANONYMOUS | flags;
-    // SAFETY: a fresh mapping, or a fixed one inside the caller's own reservation.
+    // SAFETY: the caller upholds the range contract above.
     let mapped = unsafe { mmap(address, bytes, protection, flags, -1, 0) };
 
     if mapped.addr() == MAP_FAILED {
@@ -283,6 +289,14 @@ mod tests {
         .unwrap();
         assert_eq!(narrowed.len(), 1);
         assert!(pin_to_cpus(&[]).is_err() && pin_to_cpus(&[100_000]).is_err());
+    }
+
+    #[test]
+    fn split_pages_refuse_a_size_that_overflows() {
+        for count in [(1 << 52) + 2, usize::MAX] {
+            let error = SplitPages::new(count).err().unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        }
     }
 
     #[test]
