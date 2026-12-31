@@ -81,7 +81,7 @@ libs/
     sys-vulkan-import/ dma-buf copies and sampled imports with implicit fences, test buffer producer
     sys-vulkan-memory/ staging buffers and their reuse, device images, textures, copy regions
     sys-vulkan-pipelines/ pipelines and their cache, command submission, simulation counters
-    sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
+    sys-vulkan/      renderer facade: canvas, uploads, effects, HDR, scanout, capture; SPIR-V shaders
                      api/ defines shared graphics types and device contracts
     os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale
     os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples

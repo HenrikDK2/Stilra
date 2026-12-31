@@ -11,7 +11,7 @@ fn unsignalled_fence_blocks_pixels_and_recycle_even_when_sync_file_is_readable()
         }
     };
 
-    let functions = match CopyFns::load(device.instance.functions.device_proc, device.device) {
+    let functions = match CopyFns::load(device.instance.functions.device_proc, device.device()) {
         Ok(functions) => functions,
         Err(error) => {
             eprintln!("skipped: external copy functions unavailable: {error}");
@@ -69,4 +69,10 @@ fn unsignalled_fence_blocks_pixels_and_recycle_even_when_sync_file_is_readable()
         copy.recycle().is_none(),
         "recycle() returned host buffer while submission fence is unsignalled"
     );
+}
+
+#[test]
+fn every_producer_fence_slot_waits_at_all_commands() {
+    // VK_PIPELINE_STAGE_ALL_COMMANDS_BIT from vulkan_core.h.
+    assert_eq!(submit::WAIT_STAGES, [0x1_0000; MAX_MODIFIER_PLANES]);
 }

@@ -60,7 +60,7 @@ impl DmabufFrame {
 
         if self.sync.is_none() {
             let device = &graphics.device;
-            let functions = CopyFns::load(device.instance.functions.device_proc, device.device)?;
+            let functions = CopyFns::load(device.instance.functions.device_proc, device.device())?;
 
             self.sync = Some(Sync {
                 graphics: graphics.clone(),
@@ -80,7 +80,7 @@ impl DmabufFrame {
             unsafe {
                 check(
                     (device.functions.semaphore)(
-                        device.device,
+                        device.device(),
                         &SemaphoreCreateInfo::default(),
                         null(),
                         &mut semaphore,

@@ -130,7 +130,7 @@ impl OutputTarget {
 
     /// Create a modifier-backed scanout image or a private optimally tiled attachment.
     fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let format = self.format.raw();
 
@@ -220,7 +220,7 @@ impl OutputTarget {
         unsafe {
             check(
                 (self.graphics.functions.bind_image)(
-                    self.graphics.device.device,
+                    self.graphics.device.device(),
                     self.image,
                     self.memory,
                     0,
@@ -232,7 +232,7 @@ impl OutputTarget {
 
     /// Creates the color view and the framebuffer used by the render pass.
     fn attach(&mut self) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         let view = ImageViewCreateInfo {
@@ -255,7 +255,7 @@ impl OutputTarget {
             render_pass: if self.format == Format::XR30 {
                 self.graphics.hdr.pass
             } else {
-                self.graphics.pass
+                self.graphics.pass()
             },
             attachment_count: 1,
             p_attachments: &self.view,
@@ -291,7 +291,7 @@ impl OutputTarget {
         // ownership of a fresh fd to the caller.
         unsafe {
             check(
-                (self.graphics.functions.memory_fd)(self.graphics.device.device, &info, &mut fd),
+                (self.graphics.functions.memory_fd)(self.graphics.device.device(), &info, &mut fd),
                 "vkGetMemoryFdKHR",
             )?;
             Ok(OwnedFd::from_raw_fd(fd))
@@ -301,7 +301,7 @@ impl OutputTarget {
 
 impl Drop for OutputTarget {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: release dependents before storage. Missing resources have

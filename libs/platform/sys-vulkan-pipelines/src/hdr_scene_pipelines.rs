@@ -156,11 +156,11 @@ impl QuadPipelines {
         let result = self.module(code).and_then(|fragment| {
             let pipeline = self.build_pipeline(vertex, fragment, pass, layout, blend);
             // SAFETY: creation returned and consumed the module synchronously.
-            unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
+            unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
             pipeline
         });
         // SAFETY: `vertex` was created above and is no longer referenced.
-        unsafe { (self.functions.destroy_shader)(self.device.device, vertex, null()) };
+        unsafe { (self.functions.destroy_shader)(self.device.device(), vertex, null()) };
         result
     }
 }

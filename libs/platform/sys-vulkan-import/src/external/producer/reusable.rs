@@ -22,7 +22,7 @@ impl ClearImage {
         let format = (Format::AR24, modifier);
         check_export_support(dev, format, width, height)?;
         let mut work = Work::new(dev)?;
-        let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
+        let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device())?;
         work.create_exportable_image(format, width, height)?;
         work.bind_export_image()?;
         work.begin()?;
@@ -32,7 +32,7 @@ impl ClearImage {
 
         // SAFETY: initialization has completed and the old command has no users.
         unsafe {
-            (work.functions.free_cmd)(dev.device, dev.pool, 1, &work.cmd);
+            (work.functions.free_cmd)(dev.device(), dev.pool(), 1, &work.cmd);
         }
 
         work.cmd = null_mut();
@@ -72,11 +72,17 @@ impl Work {
             // SAFETY: this fence belongs to the last successful submission.
             unsafe {
                 dev.check_fence(
-                    (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, dev.fence_timeout()),
+                    (self.functions.wait)(
+                        dev.device(),
+                        1,
+                        &self.fence,
+                        VK_TRUE,
+                        dev.fence_timeout(),
+                    ),
                     "vkWaitForFences",
                 )?;
                 check(
-                    (dev.functions.reset)(dev.device, 1, &self.fence),
+                    (dev.functions.reset)(dev.device(), 1, &self.fence),
                     "vkResetFences",
                 )?;
             }

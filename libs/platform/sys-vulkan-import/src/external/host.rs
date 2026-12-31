@@ -92,7 +92,7 @@ impl Work {
         unsafe {
             check(
                 (self.functions.host_props)(
-                    self.dev.device,
+                    self.dev.device(),
                     HOST_ALLOCATION,
                     mapping.pixels,
                     &mut types,
@@ -121,7 +121,7 @@ impl Work {
         // SAFETY: compatible coherent host-visible memory retained until buffer destruction.
         unsafe {
             check(
-                (self.functions.bind_buffer)(self.dev.device, self.buffer, self.buffer_mem, 0),
+                (self.functions.bind_buffer)(self.dev.device(), self.buffer, self.buffer_mem, 0),
                 "vkBindBufferMemory",
             )
         }
@@ -146,10 +146,10 @@ impl Work {
         // SAFETY: host import is supported for this usage; query requirements before binding.
         unsafe {
             check(
-                (self.functions.buffer)(self.dev.device, &info, null(), &mut self.buffer),
+                (self.functions.buffer)(self.dev.device(), &info, null(), &mut self.buffer),
                 "vkCreateBuffer",
             )?;
-            (self.functions.buffer_req)(self.dev.device, self.buffer, &mut req);
+            (self.functions.buffer_req)(self.dev.device(), self.buffer, &mut req);
         }
 
         Ok(req)
@@ -179,9 +179,9 @@ impl Drop for HostBuffer {
         // SAFETY: only completed submissions enter the cache. The device is
         // live and each transferred handle has exactly one owner.
         unsafe {
-            (self.destroy)(self.device.device, self.buffer, null());
+            (self.destroy)(self.device.device(), self.buffer, null());
             crate::alloc_tag::release(self.memory);
-            (self.free)(self.device.device, self.memory, null());
+            (self.free)(self.device.device(), self.memory, null());
         }
     }
 }

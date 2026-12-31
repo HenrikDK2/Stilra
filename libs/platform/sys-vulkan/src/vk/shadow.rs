@@ -171,7 +171,7 @@ pub(super) fn draw(
     let pipeline = graphics.output_pipeline(kind)?;
     let pass = match kind {
         OutputPipeline::ShadowPq => graphics.hdr.pass,
-        _ => graphics.layer_pass,
+        _ => graphics.layer_pass(),
     };
     let command = canvas.slot.command;
     let extent = Extent2D { width, height };
@@ -204,8 +204,8 @@ pub(super) fn draw(
     unsafe {
         if drawn.is_ok() {
             (functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-            graphics.bind_sets(command, graphics.layout, &[set]);
-            graphics.push_fragment(command, graphics.layout, transform);
+            graphics.bind_sets(command, graphics.layout(), &[set]);
+            graphics.push_fragment(command, graphics.layout(), transform);
             (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
         (functions.end_pass)(command);

@@ -107,7 +107,7 @@ impl OutputStage {
 
         if self.frame_sets.len() < MAX_CACHED_VIEWS {
             let (mut pool, mut set) = (null_mut(), null_mut());
-            let sampler = self.graphics.sampler;
+            let sampler = self.graphics.sampler();
             if let Err(error) =
                 // SAFETY: the target view and the pipelines' sampler outlive the pool.
                 unsafe {
@@ -118,7 +118,7 @@ impl OutputStage {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
                         (self.graphics.functions.destroy_descriptors)(
-                            self.graphics.device.device,
+                            self.graphics.device.device(),
                             pool,
                             null(),
                         )
@@ -132,7 +132,7 @@ impl OutputStage {
 
         let entry = &mut self.frame_sets[0];
         // SAFETY: `uploads` waited for the previous frame, the last user of the set.
-        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler) };
+        unsafe { point_set(&self.graphics, entry.set, view, self.graphics.sampler()) };
         entry.view = view;
         Ok(entry.set)
     }
@@ -149,7 +149,7 @@ impl OutputStage {
                 // SAFETY: caller drops the view only once no command references it.
                 unsafe {
                     (self.graphics.functions.destroy_descriptors)(
-                        self.graphics.device.device,
+                        self.graphics.device.device(),
                         removed.pool,
                         null(),
                     )
@@ -220,7 +220,7 @@ impl Drop for OutputStage {
         unsafe {
             for entry in &self.frame_sets {
                 (self.graphics.functions.destroy_descriptors)(
-                    self.graphics.device.device,
+                    self.graphics.device.device(),
                     entry.pool,
                     null(),
                 );
@@ -306,7 +306,7 @@ impl<'a> Paint<'a> {
                 offset: Offset2D::default(),
                 extent,
             };
-            begin(canvas, graphics.float_pass, framebuffer, render_area);
+            begin(canvas, graphics.float_pass(), framebuffer, render_area);
             None
         };
 
@@ -374,7 +374,7 @@ impl Light<'_> {
         let (pipeline, layout) = {
             let graphics = &self.paint.canvas.graphics;
             let pipeline = graphics.output_pipeline(color_pipeline(self.direct.is_some()))?;
-            (pipeline, graphics.layout)
+            (pipeline, graphics.layout())
         };
 
         // SAFETY: the light pass is active; the set samples an image in GENERAL

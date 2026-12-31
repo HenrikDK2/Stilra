@@ -288,7 +288,7 @@ impl OutputTarget {
             return Err(Error::other("output target has private memory"));
         }
 
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let mut properties = ImageDrmFormatModifierPropertiesEXT::default();
 

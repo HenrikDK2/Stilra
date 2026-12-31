@@ -258,7 +258,7 @@ impl Canvas {
 
         let framebuffer = self.target.as_ref().expect("allocated above").framebuffer;
         let pass = RenderPassBeginInfo {
-            render_pass: self.graphics.pass,
+            render_pass: self.graphics.pass(),
             framebuffer,
             render_area: Rect2D {
                 offset: Offset2D::default(),

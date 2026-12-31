@@ -214,7 +214,7 @@ fn draw(
     unsafe { target.attachment_barrier(command, recording, true) };
     begin(
         canvas,
-        graphics.layer_pass,
+        graphics.layer_pass(),
         target.framebuffer(),
         Rect2D {
             offset: Offset2D::default(),
@@ -230,10 +230,10 @@ fn draw(
         (functions.bind_pipeline)(
             command,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.opaque[BLIT_PIPELINE],
+            graphics.opaque()[BLIT_PIPELINE],
         );
-        graphics.bind_sets(command, graphics.layout, &[set]);
-        graphics.push_fragment(command, graphics.layout, &blit);
+        graphics.bind_sets(command, graphics.layout(), &[set]);
+        graphics.push_fragment(command, graphics.layout(), &blit);
     }
 
     let mut paint = Paint::new(canvas, (0, 0), extent);

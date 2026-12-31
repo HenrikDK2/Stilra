@@ -81,3 +81,19 @@ fn sim_json_marks_simulated_and_lists_every_tag() {
     }
     assert!(text.ends_with("}}}"));
 }
+
+#[test]
+fn a_reused_handle_keeps_both_allocations_until_each_is_freed() {
+    let ledger = Ledger::new();
+    let [first, second, ..] = Category::ALL;
+    ledger.record(7, first, 64, 16);
+    ledger.record(7, second, 256, 16);
+    assert_eq!(ledger.tallies().1.live_bytes, 320);
+
+    ledger.release(7);
+    ledger.release(7);
+
+    let (tags, total) = ledger.tallies();
+    assert_eq!((total.live_bytes, total.live_allocations), (0, 0));
+    assert!(tags.iter().all(|tally| tally.live_bytes == 0));
+}

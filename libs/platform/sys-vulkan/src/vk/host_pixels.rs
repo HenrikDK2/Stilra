@@ -88,7 +88,7 @@ impl HostPixels {
             ..Default::default()
         };
 
-        let host = HostPixelFns::load(device.instance.functions.device_proc, device.device)?;
+        let host = HostPixelFns::load(device.instance.functions.device_proc, device.device())?;
         let functions = &graphics.functions;
         let mut requirements = MemoryRequirements::default();
         let mut types = MemoryHostPointerPropertiesEXT::default();
@@ -97,13 +97,13 @@ impl HostPixels {
         // the pinned pages stay mapped for the lifetime of `pixels`.
         unsafe {
             check(
-                (functions.create_buffer)(device.device, &info, null(), &mut pixels.buffer),
+                (functions.create_buffer)(device.device(), &info, null(), &mut pixels.buffer),
                 "vkCreateBuffer",
             )?;
-            (functions.buffer_requirements)(device.device, pixels.buffer, &mut requirements);
+            (functions.buffer_requirements)(device.device(), pixels.buffer, &mut requirements);
             check(
                 (host.host_props)(
-                    device.device,
+                    device.device(),
                     HOST_ALLOCATION,
                     pin.address() as Handle,
                     &mut types,
@@ -136,7 +136,7 @@ impl HostPixels {
         // SAFETY: compatible host-visible memory, retained until buffer destruction.
         unsafe {
             check(
-                (functions.bind_buffer)(device.device, pixels.buffer, pixels.memory, 0),
+                (functions.bind_buffer)(device.device(), pixels.buffer, pixels.memory, 0),
                 "vkBindBufferMemory",
             )?;
         }
@@ -165,7 +165,7 @@ impl HostPixels {
 
 impl Drop for HostPixels {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the owner drains the submission first. Missing handles are null.

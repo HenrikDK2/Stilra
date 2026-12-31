@@ -62,7 +62,7 @@ impl Paint<'_> {
             let command = self.canvas.slot.command;
             (graphics.functions.push)(
                 command,
-                graphics.layout,
+                graphics.layout(),
                 VK_SHADER_STAGE_FRAGMENT_BIT,
                 0,
                 size_of::<[f32; 4]>() as u32,
@@ -131,7 +131,7 @@ impl Paint<'_> {
                 } else {
                     HdrScenePipeline::Color
                 };
-                (graphics.hdr_scene_pipeline(kind)?, graphics.layout)
+                (graphics.hdr_scene_pipeline(kind)?, graphics.layout())
             }
         };
 
@@ -238,7 +238,7 @@ impl Paint<'_> {
                 } else {
                     HdrScenePipeline::Blit
                 };
-                (graphics.hdr_scene_pipeline(kind)?, graphics.layout)
+                (graphics.hdr_scene_pipeline(kind)?, graphics.layout())
             }
         };
 

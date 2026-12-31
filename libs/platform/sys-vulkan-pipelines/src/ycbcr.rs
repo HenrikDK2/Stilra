@@ -163,7 +163,7 @@ impl YcbcrPipelines {
             ..Default::default()
         };
 
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the feature is enabled, the format supports the chosen chroma
@@ -202,7 +202,7 @@ impl YcbcrPipelines {
 
     /// Creates the set layout with the immutable sampler, and the pipeline layout.
     fn create_layouts(&mut self) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
         let binding = DescriptorSetLayoutBinding {
             descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -258,7 +258,7 @@ impl YcbcrPipelines {
 
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe {
-                (graphics.functions.destroy_shader)(graphics.device.device, fragment, null())
+                (graphics.functions.destroy_shader)(graphics.device.device(), fragment, null())
             };
 
             match pipeline {
@@ -271,7 +271,7 @@ impl YcbcrPipelines {
         }
 
         // SAFETY: `vertex` is a live module; every pipeline creation has returned.
-        unsafe { (graphics.functions.destroy_shader)(graphics.device.device, vertex, null()) };
+        unsafe { (graphics.functions.destroy_shader)(graphics.device.device(), vertex, null()) };
 
         result
     }
@@ -279,7 +279,7 @@ impl YcbcrPipelines {
 
 impl Drop for YcbcrPipelines {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: textures sampling through these pipelines hold an `Rc` of this

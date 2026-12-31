@@ -257,7 +257,7 @@ impl Work {
         // work until image destruction; the bind chains live on this frame.
         unsafe {
             check(
-                (self.functions.bind_images)(self.dev.device, count as u32, infos.as_ptr()),
+                (self.functions.bind_images)(self.dev.device(), count as u32, infos.as_ptr()),
                 "vkBindImageMemory2",
             )
         }
@@ -284,14 +284,14 @@ impl Work {
         unsafe {
             check(
                 (self.functions.fd_props)(
-                    self.dev.device,
+                    self.dev.device(),
                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
                     file.as_raw_fd(),
                     &mut props,
                 ),
                 "vkGetMemoryFdPropertiesKHR",
             )?;
-            (self.functions.plane_req)(self.dev.device, &info, &mut req);
+            (self.functions.plane_req)(self.dev.device(), &info, &mut req);
         }
 
         let mut req = req.memory_requirements;

@@ -10,7 +10,7 @@ static ALLOC: CountingAlloc = CountingAlloc;
 /// One test only: `CountingAlloc` counts process-wide.
 #[test]
 fn sim_counters_allocate_nothing() {
-    // The first use initialises the thread-local fixtures of `test-hooks` builds.
+    // The first use initialises the thread-local test fixtures.
     add(Counter::CopyBytes, 1);
     std::hint::black_box(take());
 

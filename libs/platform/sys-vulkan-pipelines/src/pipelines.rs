@@ -44,6 +44,8 @@ pub const OPAQUE_PIPELINES: usize = 2;
 /// Vertices of one quad, drawn as a triangle strip by the `QUAD` vertex shader.
 pub const QUAD_VERTEX_COUNT: u32 = 4;
 
+mod handles;
+
 /// Graphics state shared by BGRA8 output targets on one device.
 ///
 /// Every handle starts null and is filled in construction order, so `Drop`
@@ -55,34 +57,34 @@ pub struct QuadPipelines {
     pub instrumented: bool,
     /// Single-subpass render pass that keeps the color attachment in
     /// `COLOR_ATTACHMENT_OPTIMAL` and loads its previous contents.
-    pub pass: Handle,
+    pub(crate) pass: Handle,
     /// One fragment-stage combined image sampler at binding 0.
-    pub set_layout: Handle,
+    pub(crate) set_layout: Handle,
     /// Clamp-to-edge samplers for nearest and linear sampling.
-    pub sampler: Handle,
-    pub linear_sampler: Handle,
+    pub(crate) sampler: Handle,
+    pub(crate) linear_sampler: Handle,
     /// Pipeline layout: `set_layout` plus one fragment push range sized for
     /// `shaders::Color`, the largest push payload (128 bytes, the guaranteed limit).
-    pub layout: Handle,
+    pub(crate) layout: Handle,
     /// FILL, BLIT, ROUNDED and BLUR pipelines, in that order.
-    pub pipelines: [Handle; 4],
+    pub(crate) pipelines: [Handle; 4],
     /// FILL and BLIT without blending, for draws known to write alpha one.
-    pub opaque: [Handle; OPAQUE_PIPELINES],
+    pub(crate) opaque: [Handle; OPAQUE_PIPELINES],
     /// Opaque unit-opacity, unit-gain, uncropped BLIT.
-    pub simple_blit: Handle,
+    pub(crate) simple_blit: Handle,
     /// Like `pass`, but the attachment stays in `GENERAL` so effect layers
     /// can be sampled after it. Compatible with every pipeline above.
-    pub layer_pass: Handle,
+    pub(crate) layer_pass: Handle,
     /// Single-subpass `GENERAL` render pass for RGBA16F blur intermediates.
-    pub float_pass: Handle,
+    pub(crate) float_pass: Handle,
     /// BLUR pipeline for `float_pass`.
-    pub float_blur: Handle,
+    pub(crate) float_blur: Handle,
     /// Render pass and pipelines of the HDR output stage.
     pub hdr: HdrPipelines,
     /// Lazy render pass and pipelines of the unified 10-bpc Gamma 2.2 HDR scene.
     pub hdr_scene: HdrScenePipelines,
     /// Persistent pipeline cache (`pipeline_cache.rs`); null when off.
-    pub cache: Handle,
+    pub(crate) cache: Handle,
     /// Byte size of the cache when last loaded or saved.
     pub cache_size: usize,
     /// Next effect pipeline `prebuild_step` builds.
@@ -92,7 +94,7 @@ pub struct QuadPipelines {
 impl QuadPipelines {
     pub fn new(device: Rc<Device>) -> Result<Self> {
         let mut functions =
-            GraphicsFns::load(device.instance.functions.device_proc, device.device)?;
+            GraphicsFns::load(device.instance.functions.device_proc, device.device())?;
         let instrumented = super::sim_counters::should_instrument(device.is_lavapipe());
         if instrumented {
             super::sim_counters::instrument(&mut functions);
@@ -135,7 +137,7 @@ impl QuadPipelines {
 
         // SAFETY: `vertex` is a live module of this device, and pipeline creation
         // has returned; it consumes shader code synchronously.
-        unsafe { (state.functions.destroy_shader)(state.device.device, vertex, null()) };
+        unsafe { (state.functions.destroy_shader)(state.device.device(), vertex, null()) };
         result?;
         state.create_output_layouts()?;
         state.release_cache();
@@ -179,7 +181,7 @@ impl QuadPipelines {
         // SAFETY: all pointers describe live arrays of one element.
         unsafe {
             check(
-                (self.functions.create_pass)(self.device.device, &info, null(), &mut pass),
+                (self.functions.create_pass)(self.device.device(), &info, null(), &mut pass),
                 "vkCreateRenderPass",
             )?
         };
@@ -205,7 +207,7 @@ impl QuadPipelines {
         unsafe {
             check(
                 (self.functions.create_set_layout)(
-                    self.device.device,
+                    self.device.device(),
                     &set,
                     null(),
                     &mut self.set_layout,
@@ -245,7 +247,7 @@ impl QuadPipelines {
         // SAFETY: descriptor layout belongs to device. All shader pushes fit range.
         unsafe {
             check(
-                (self.functions.create_layout)(self.device.device, &info, null(), &mut layout),
+                (self.functions.create_layout)(self.device.device(), &info, null(), &mut layout),
                 "vkCreatePipelineLayout",
             )?;
         }
@@ -269,7 +271,12 @@ impl QuadPipelines {
         // device features; both arguments live through the call.
         unsafe {
             check(
-                (self.functions.create_sampler)(self.device.device, &sampler, null(), &mut handle),
+                (self.functions.create_sampler)(
+                    self.device.device(),
+                    &sampler,
+                    null(),
+                    &mut handle,
+                ),
                 "vkCreateSampler",
             )
         }?;
@@ -289,7 +296,7 @@ impl QuadPipelines {
         // SAFETY: callers supply only checked-in, word-aligned SPIR-V.
         unsafe {
             check(
-                (self.functions.create_shader)(self.device.device, &info, null(), &mut module),
+                (self.functions.create_shader)(self.device.device(), &info, null(), &mut module),
                 "vkCreateShaderModule",
             )?
         };
@@ -316,7 +323,7 @@ impl QuadPipelines {
                 .then(|| self.build_pipeline(vertex, fragment, self.pass, self.layout, false));
 
             // SAFETY: module creation succeeded; pipeline creation has returned.
-            unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
+            unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
             self.pipelines[index] = result?;
 
             if let Some(float) = float {
@@ -344,7 +351,7 @@ impl QuadPipelines {
 
 impl Drop for QuadPipelines {
     fn drop(&mut self) {
-        let device = self.device.device;
+        let device = self.device.device();
         self.release_cache();
 
         // SAFETY: state owns every handle, including during partial construction.

@@ -29,6 +29,3 @@ name = "all"
 [[test]]
 name = "vk_hdr_scene"
 
-
-[dev-dependencies]
-stilra-sys-vulkan-pipelines = { workspace = true, features = ["test-hooks"] }

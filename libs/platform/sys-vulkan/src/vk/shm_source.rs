@@ -49,7 +49,7 @@ impl ShmSource {
 
 impl Drop for Imported {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the canvas holds a clone until submissions using the buffer finish.
@@ -128,14 +128,14 @@ fn shm_import(device: &super::Device) -> std::result::Result<&FdImportFns, ShmFa
 
         // SAFETY: live physical device; the output is writable storage.
         unsafe {
-            (device.instance.functions.external_buffer)(device.physical, &query, &mut caps);
+            (device.instance.functions.external_buffer)(device.physical(), &query, &mut caps);
         }
 
         if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
             return Err((UNSUPPORTED, "no buffer import"));
         }
 
-        FdImportFns::load(device.instance.functions.device_proc, device.device)
+        FdImportFns::load(device.instance.functions.device_proc, device.device())
             .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
     });
 
@@ -199,7 +199,7 @@ impl Canvas {
         unsafe {
             vk(
                 (graphics.functions.create_buffer)(
-                    device.device,
+                    device.device(),
                     &info,
                     null(),
                     &mut imported.buffer,
@@ -208,13 +208,13 @@ impl Canvas {
                 Step::ImageCreate,
             )?;
             (graphics.functions.buffer_requirements)(
-                device.device,
+                device.device(),
                 imported.buffer,
                 &mut requirements,
             );
             injected(Step::FdProps)?;
             vk(
-                (fds.fd_props)(device.device, DMA_BUF, file.as_raw_fd(), &mut types),
+                (fds.fd_props)(device.device(), DMA_BUF, file.as_raw_fd(), &mut types),
                 "vkGetMemoryFdPropertiesKHR",
                 Step::FdProps,
             )?;
@@ -248,7 +248,7 @@ impl Canvas {
         unsafe {
             vk(
                 (graphics.functions.bind_buffer)(
-                    device.device,
+                    device.device(),
                     imported.buffer,
                     imported.memory,
                     0,

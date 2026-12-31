@@ -49,7 +49,7 @@ pub(super) fn allocate_imported(
 
     // SAFETY: the physical device belongs to this instance, and `properties`
     // has the Vulkan layout.
-    unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
+    unsafe { (device.instance.functions.memory)(device.physical(), &mut properties) };
 
     let count = properties.memory_type_count as usize;
     let flags: Vec<u32> = properties.memory_types[..count]
@@ -74,7 +74,7 @@ pub(super) fn allocate_imported(
 
         // SAFETY: callers supply a live allocation chain. Size and type match the resource.
         let code = unsafe {
-            (graphics.functions.allocate_memory)(device.device, &info, null(), &mut memory)
+            (graphics.functions.allocate_memory)(device.device(), &info, null(), &mut memory)
         };
 
         match check(code, "vkAllocateMemory") {

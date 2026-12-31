@@ -45,10 +45,9 @@ pub struct Submission {
     pub retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
     /// A failed export leaves the binary semaphore signalled after completion.
     replace_signal: bool,
-    #[cfg(any(test, feature = "test-hooks"))]
+    /// Unit tests only: make the next submit report a failed export.
     pub fail_export: bool,
     /// Unit tests only: make the next pending `wait()` report `VK_TIMEOUT`.
-    #[cfg(any(test, feature = "test-hooks"))]
     pub fail_next_wait: std::cell::Cell<bool>,
 }
 
@@ -64,7 +63,6 @@ impl Submission {
             state: FenceState::Idle,
             retired_outputs: Default::default(),
             replace_signal: false,
-            #[cfg(any(test, feature = "test-hooks"))]
             fail_export: false,
             timing: None,
             queries: None,
@@ -72,7 +70,6 @@ impl Submission {
             job_timing: None,
             probe_wait: None,
             unfinished_read: None,
-            #[cfg(any(test, feature = "test-hooks"))]
             fail_next_wait: std::cell::Cell::new(false),
         };
 
@@ -93,7 +90,7 @@ impl Submission {
         // SAFETY: all children belong to this graphics queue family and are retained by the slot.
         unsafe {
             check(
-                (dev.functions.pool)(dev.device, &pool, null(), &mut self.pool),
+                (dev.functions.pool)(dev.device(), &pool, null(), &mut self.pool),
                 "vkCreateCommandPool",
             )?;
             let buffer = CommandBufferAllocateInfo {
@@ -103,12 +100,12 @@ impl Submission {
             };
 
             check(
-                (dev.functions.allocate)(dev.device, &buffer, &mut self.command),
+                (dev.functions.allocate)(dev.device(), &buffer, &mut self.command),
                 "vkAllocateCommandBuffers",
             )?;
             check(
                 (dev.functions.fence)(
-                    dev.device,
+                    dev.device(),
                     &FenceCreateInfo::default(),
                     null(),
                     &mut self.fence,
@@ -133,7 +130,7 @@ impl Submission {
                         .timing
                         .as_ref()
                         .map(|_| stilra_sys::time::monotonic_ns());
-                    let status = (dev.functions.status)(dev.device, self.fence);
+                    let status = (dev.functions.status)(dev.device(), self.fence);
 
                     if let (Some(timing), Some(started)) = (&mut self.timing, check_started) {
                         timing.fence_check_ns = stilra_sys::time::monotonic_ns() - started;
@@ -143,7 +140,7 @@ impl Submission {
                 }
 
                 check(
-                    (dev.functions.reset)(dev.device, 1, &self.fence),
+                    (dev.functions.reset)(dev.device(), 1, &self.fence),
                     "vkResetFences",
                 )?;
                 self.retired_outputs.get_mut().clear();
@@ -157,7 +154,7 @@ impl Submission {
 
             let dev = &self.graphics.device;
             check(
-                (self.graphics.functions.reset_pool)(dev.device, self.pool, 0),
+                (self.graphics.functions.reset_pool)(dev.device(), self.pool, 0),
                 "vkResetCommandPool",
             )?;
             let begin = CommandBufferBeginInfo {
@@ -219,7 +216,7 @@ impl Submission {
 
         if self.state == FenceState::Confirmed
             // SAFETY: the live fence belongs to the pending submission.
-            || unsafe { (dev.functions.status)(dev.device, self.fence) } == 0
+            || unsafe { (dev.functions.status)(dev.device(), self.fence) } == 0
         {
             queries.read(report);
         }
@@ -315,13 +312,13 @@ impl Submission {
 
             let code = if self.graphics.instrumented {
                 let started = stilra_sys::time::monotonic_ns();
-                let code = (dev.functions.submit)(dev.queue, 1, &info, self.fence);
+                let code = (dev.functions.submit)(dev.queue(), 1, &info, self.fence);
                 super::sim_counters::render_cpu(
                     stilra_sys::time::monotonic_ns().saturating_sub(started),
                 );
                 code
             } else {
-                (dev.functions.submit)(dev.queue, 1, &info, self.fence)
+                (dev.functions.submit)(dev.queue(), 1, &info, self.fence)
             };
 
             check(code, "vkQueueSubmit")?;
@@ -332,7 +329,6 @@ impl Submission {
 
             self.state = FenceState::Submitted;
             self.replace_signal = true;
-            #[cfg(any(test, feature = "test-hooks"))]
             if std::mem::take(&mut self.fail_export) {
                 return Err(Error::other("injected export failure"));
             }
@@ -349,7 +345,7 @@ impl Submission {
                 timing.export_ns = stilra_sys::time::monotonic_ns();
             }
 
-            completion = export_sync_file(|fd| (dev.functions.export)(dev.device, &export, fd))?;
+            completion = export_sync_file(|fd| (dev.functions.export)(dev.device(), &export, fd))?;
 
             self.replace_signal = false;
             if let Some(timing) = &mut self.job_timing {

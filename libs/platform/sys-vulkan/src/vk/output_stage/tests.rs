@@ -34,6 +34,7 @@ fn open_with(
     height: u32,
     pipelines: impl FnOnce(Rc<Device>) -> Result<QuadPipelines>,
 ) -> Option<Canvas> {
+    sim_counters::arm_test_hooks();
     let device = Rc::new(Device::open(0).ok()?);
     let graphics = Rc::new(pipelines(device).unwrap());
     Some(Canvas::new(graphics, width, height).unwrap())

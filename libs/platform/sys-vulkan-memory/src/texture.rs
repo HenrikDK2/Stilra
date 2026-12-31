@@ -116,12 +116,14 @@ impl Texture {
     }
 
     /// Image handle for a command recorded by the owning canvas.
+    #[inline]
     pub fn image(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.image
     }
 
     /// Descriptor set for a command recorded by the owning canvas.
+    #[inline]
     pub fn set(&self, recording: u64) -> Handle {
         self.last_recording.set(recording);
         self.storage.set

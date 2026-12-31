@@ -78,7 +78,7 @@ impl Imported {
     /// conversion, which requires identity swizzles; Y'CbCr has no alpha, so
     /// both views read alpha as one.
     fn create_views(&mut self, format: Format) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         let swizzles = match &self.ycbcr {
@@ -128,7 +128,7 @@ impl Imported {
 
     /// Creates the descriptor pool and points each set at its view.
     fn bind(&mut self, linear: bool) -> Result<()> {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // A Y'CbCr descriptor may take one sampler per plane, up to three.
@@ -149,7 +149,7 @@ impl Imported {
         let set_layout = self
             .ycbcr
             .as_ref()
-            .map_or(self.graphics.set_layout, |ycbcr| ycbcr.set_layout);
+            .map_or(self.graphics.set_layout(), |ycbcr| ycbcr.set_layout);
         let layouts = [set_layout; 4];
 
         // SAFETY: the pool holds as many combined image samplers as `count`
@@ -177,9 +177,9 @@ impl Imported {
             for (index, set) in self.sets.iter().take(count as usize).enumerate() {
                 let image = DescriptorImageInfo {
                     sampler: if index < LINEAR {
-                        self.graphics.sampler
+                        self.graphics.sampler()
                     } else {
-                        self.graphics.linear_sampler
+                        self.graphics.linear_sampler()
                     },
                     image_view: self.views[index % LINEAR],
                     image_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -309,7 +309,7 @@ impl Canvas {
 
 impl Drop for Imported {
     fn drop(&mut self) {
-        let device = self.graphics.device.device;
+        let device = self.graphics.device.device();
         let functions = &self.graphics.functions;
 
         // SAFETY: the canvas keeps a clone until every frame that drew this

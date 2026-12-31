@@ -322,7 +322,12 @@ fn record(
     let command = canvas.slot.command;
 
     image.barrier(command, stage);
-    begin(canvas, graphics.float_pass, image.storage.framebuffer, area);
+    begin(
+        canvas,
+        graphics.float_pass(),
+        image.storage.framebuffer,
+        area,
+    );
 
     let viewport = Viewport {
         width: image.width as f32,
@@ -340,10 +345,10 @@ fn record(
         (functions.bind_pipeline)(
             command,
             VK_PIPELINE_BIND_POINT_GRAPHICS,
-            graphics.float_blur,
+            graphics.float_blur(),
         );
-        graphics.bind_sets(command, graphics.layout, &[source]);
-        graphics.push_fragment(command, graphics.layout, push);
+        graphics.bind_sets(command, graphics.layout(), &[source]);
+        graphics.push_fragment(command, graphics.layout(), push);
         (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         (functions.end_pass)(command);
     }

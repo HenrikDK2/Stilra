@@ -58,7 +58,7 @@ impl Work {
         // SAFETY: callers supply a live modifier chain and a supported format and usage.
         unsafe {
             check(
-                (self.functions.image)(self.dev.device, &info, null(), &mut self.image),
+                (self.functions.image)(self.dev.device(), &info, null(), &mut self.image),
                 "vkCreateImage",
             )
         }
@@ -153,14 +153,14 @@ impl Work {
         unsafe {
             check(
                 (self.functions.fd_props)(
-                    self.dev.device,
+                    self.dev.device(),
                     VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
                     file.as_raw_fd(),
                     &mut props,
                 ),
                 "vkGetMemoryFdPropertiesKHR",
             )?;
-            (self.functions.image_req)(self.dev.device, self.image, &mut req);
+            (self.functions.image_req)(self.dev.device(), self.image, &mut req);
         }
 
         if req.size > file_len {
@@ -180,7 +180,7 @@ impl Work {
         // SAFETY: dedicated compatible memory at offset zero, owned until image destruction.
         unsafe {
             check(
-                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
+                (self.functions.bind_image)(self.dev.device(), self.image, self.image_mem, 0),
                 "vkBindImageMemory",
             )
         }
@@ -214,7 +214,7 @@ impl Work {
 
         // SAFETY: the physical device belongs to the live instance; output matches the Vulkan ABI.
         unsafe {
-            (self.dev.instance.functions.memory)(self.dev.physical, &mut props);
+            (self.dev.instance.functions.memory)(self.dev.physical(), &mut props);
         }
 
         let index = (0..props.memory_type_count)
@@ -235,7 +235,7 @@ impl Work {
         // SAFETY: compatible type, size from requirements, live extension chain.
         unsafe {
             check(
-                (self.functions.alloc)(self.dev.device, &info, null(), &mut memory),
+                (self.functions.alloc)(self.dev.device(), &info, null(), &mut memory),
                 "vkAllocateMemory",
             )?;
         }

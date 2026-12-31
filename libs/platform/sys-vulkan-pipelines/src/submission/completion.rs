@@ -28,10 +28,10 @@ impl Submission {
         // SAFETY: initial creation or the last submission has drained.
         unsafe {
             check(
-                (dev.functions.semaphore)(dev.device, &semaphore, null(), &mut signal),
+                (dev.functions.semaphore)(dev.device(), &semaphore, null(), &mut signal),
                 "vkCreateSemaphore",
             )?;
-            (dev.functions.drop_semaphore)(dev.device, self.semaphore, null());
+            (dev.functions.drop_semaphore)(dev.device(), self.semaphore, null());
         }
 
         self.semaphore = signal;
@@ -50,7 +50,6 @@ impl Submission {
         if self.state == FenceState::Submitted {
             let dev = &self.graphics.device;
 
-            #[cfg(any(test, feature = "test-hooks"))]
             if self.fail_next_wait.replace(false) {
                 return dev.check_fence(crate::result::VK_TIMEOUT, "vkWaitForFences");
             }
@@ -59,7 +58,7 @@ impl Submission {
             unsafe {
                 dev.check_fence(
                     (self.graphics.functions.wait)(
-                        dev.device,
+                        dev.device(),
                         1,
                         &self.fence,
                         WAIT_ALL,
@@ -91,7 +90,7 @@ impl Submission {
 
         let dev = &self.graphics.device;
         // SAFETY: the live fence belongs to the pending submission.
-        let status = unsafe { (dev.functions.status)(dev.device, self.fence) };
+        let status = unsafe { (dev.functions.status)(dev.device(), self.fence) };
 
         if status == VK_NOT_READY {
             return Ok(false);
@@ -119,9 +118,9 @@ impl Drop for Submission {
 
         // SAFETY: slot has drained or device was lost. Pool owns its command buffer.
         unsafe {
-            (dev.functions.drop_semaphore)(dev.device, self.semaphore, null());
-            (dev.functions.drop_fence)(dev.device, self.fence, null());
-            (dev.functions.drop_pool)(dev.device, self.pool, null());
+            (dev.functions.drop_semaphore)(dev.device(), self.semaphore, null());
+            (dev.functions.drop_fence)(dev.device(), self.fence, null());
+            (dev.functions.drop_pool)(dev.device(), self.pool, null());
         }
     }
 }

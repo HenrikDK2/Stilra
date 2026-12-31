@@ -332,7 +332,7 @@ impl Drop for Sync {
         // submission that waited on these semaphores.
         unsafe {
             for semaphore in &self.semaphores {
-                (device.functions.drop_semaphore)(device.device, *semaphore, null());
+                (device.functions.drop_semaphore)(device.device(), *semaphore, null());
             }
         }
     }

@@ -100,7 +100,7 @@ impl Canvas {
 
         begin(
             self,
-            graphics.layer_pass,
+            graphics.layer_pass(),
             scene.storage.framebuffer,
             render_area,
         );

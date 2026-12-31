@@ -183,9 +183,9 @@ impl Paint<'_> {
         let (pipeline, layout) = match ycbcr {
             Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
             Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
-            None if simple => (graphics.simple_blit, graphics.layout),
-            None if opaque => (graphics.opaque[BLIT_PIPELINE], graphics.layout),
-            None => (graphics.pipelines[index], graphics.layout),
+            None if simple => (graphics.simple_blit(), graphics.layout()),
+            None if opaque => (graphics.opaque()[BLIT_PIPELINE], graphics.layout()),
+            None => (graphics.pipelines()[index], graphics.layout()),
         };
 
         Ok(ResolvedQuad {

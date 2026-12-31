@@ -171,7 +171,7 @@ impl Work {
 
         Ok(Self {
             dev: Rc::clone(dev),
-            functions: CopyFns::load(dev.instance.functions.device_proc, dev.device)?,
+            functions: CopyFns::load(dev.instance.functions.device_proc, dev.device())?,
             image: null_mut(),
             image_mem: null_mut(),
             plane_mem: [null_mut(); 3],

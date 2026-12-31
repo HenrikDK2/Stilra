@@ -59,17 +59,13 @@ type SetViewport = unsafe extern "system" fn(Handle, u32, u32, *const Viewport);
 type SetScissor = unsafe extern "system" fn(Handle, u32, u32, *const Rect2D);
 
 /// The loader's entry points, as addresses, in `instrument` order.
-#[cfg(not(any(test, feature = "test-hooks")))]
 static REAL: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
 
 #[inline]
 fn with_slot<T>(slot: usize, run: impl FnOnce(&AtomicUsize) -> T) -> T {
-    #[cfg(any(test, feature = "test-hooks"))]
-    {
+    if super::test_hooks() {
         super::fixtures::REAL.with(|entries| run(&entries[slot]))
-    }
-    #[cfg(not(any(test, feature = "test-hooks")))]
-    {
+    } else {
         run(&REAL[slot])
     }
 }
@@ -114,8 +110,7 @@ unsafe extern "system" fn barrier(
     if image_count != 0 {
         // SAFETY: `image_count` valid barriers per the Vulkan contract.
         let images = unsafe { std::slice::from_raw_parts(images, image_count as usize) };
-        #[cfg(any(test, feature = "test-hooks"))]
-        for barrier in images {
+        for barrier in images.iter().filter(|_| super::test_hooks()) {
             if barrier.old_layout == crate::constants::VK_IMAGE_LAYOUT_UNDEFINED
                 && barrier.new_layout == crate::constants::VK_IMAGE_LAYOUT_GENERAL
             {
@@ -171,8 +166,9 @@ unsafe extern "system" fn download(
     count: u32,
     copies: *const BufferImageCopy,
 ) {
-    #[cfg(any(test, feature = "test-hooks"))]
-    super::fixtures::IMAGE_EVENTS.with_borrow_mut(|events| events.push((image, "download")));
+    if super::test_hooks() {
+        super::fixtures::IMAGE_EVENTS.with_borrow_mut(|events| events.push((image, "download")));
+    }
     add(Counter::CopyBytes, texels(copies, count));
     // SAFETY: forwards the caller's arguments.
     unsafe { real::<Download>(4)(command, image, layout, buffer, count, copies) }

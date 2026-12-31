@@ -76,7 +76,7 @@ impl Canvas {
         if let Some(query) = device.memory_budget {
             // SAFETY: the live device advertised budget support. Both chained
             // output structures are writable and correctly initialized.
-            unsafe { query(device.physical, &mut properties) };
+            unsafe { query(device.physical(), &mut properties) };
         }
 
         (0..(properties.properties.memory_heap_count as usize).min(budget.usage.len())).map(

@@ -293,7 +293,7 @@ impl Paint<'_> {
                     graphics.hdr.two_set_layout,
                 )
             } else {
-                (graphics.pipelines[BLUR_PIPELINE], graphics.layout)
+                (graphics.pipelines()[BLUR_PIPELINE], graphics.layout())
             }
         };
 

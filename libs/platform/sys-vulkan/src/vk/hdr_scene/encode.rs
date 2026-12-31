@@ -129,7 +129,7 @@ impl Canvas {
             ),
             None => (
                 graphics.hdr_scene_pipeline(HdrScenePipeline::Encode)?,
-                graphics.layout,
+                graphics.layout(),
                 [scene_set, null_mut()],
                 1,
             ),
