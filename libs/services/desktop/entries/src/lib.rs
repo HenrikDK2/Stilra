@@ -39,4 +39,5 @@ pub use open::OpenError;
 mod pin;
 pub use pin::DroppedApp;
 mod pin_files;
+mod pin_record;
 pub use pin_files::{PinCheck, PinFiles, PinWatcher};

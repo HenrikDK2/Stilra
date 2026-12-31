@@ -1,4 +1,8 @@
-use crate::{DesktopEntry, Locale, application_dirs, read_app_image_icon};
+use crate::{
+    DesktopEntry, Locale, application_dirs,
+    pin_record::{self, Identity},
+    read_app_image_icon,
+};
 use std::{
     fmt::Write as _,
     hash::{DefaultHasher, Hash, Hasher},
@@ -123,7 +127,10 @@ impl DroppedApp {
             });
         }
 
-        if metadata.permissions().mode() & 0o111 == 0 {
+        // Pinning an AppImage is the wish to run it, executable already or not.
+        let app_image = pin_record::looks_like_app_image(&path);
+
+        if !app_image && metadata.permissions().mode() & 0o111 == 0 {
             return Err(invalid());
         }
 
@@ -160,6 +167,10 @@ impl DroppedApp {
         }
 
         text.push_str("NoDisplay=false\n");
+
+        if let Some(file) = Identity::of(Path::new(path)) {
+            text.push_str(&pin_record::lines(file, app_image));
+        }
 
         Ok(Self {
             id,
@@ -216,33 +227,13 @@ fn remember_source_id(text: &mut String, desktop: &DesktopEntry) {
     }
 }
 
-fn exec_line(path: &str) -> String {
+pub(crate) fn exec_line(path: &str) -> String {
     let quoted = path
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
         .replace('%', "%%");
 
     format!("Exec={}", escape(&format!("\"{quoted}\"")))
-}
-
-/// Points the generated launcher `id` at the file that was renamed from `from` to
-/// `to`. The ID stays, so the dock keeps the pin.
-pub(crate) fn retarget(id: &str, from: &Path, to: &Path) -> io::Result<()> {
-    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "not a generated pin");
-    let home = xdg::data_home().ok_or_else(invalid)?;
-    let entry = home.join("applications").join(format!("{id}.desktop"));
-    let mut text = String::new();
-    stilra_sys::fs::open_regular(&entry)?
-        .take(1024 * 1024)
-        .read_to_string(&mut text)?;
-    let old = exec_line(from.to_str().ok_or_else(invalid)?);
-
-    if !text.lines().any(|line| line == old) {
-        return Err(invalid());
-    }
-
-    let text = text.replacen(&old, &exec_line(to.to_str().ok_or_else(invalid)?), 1);
-    AtomicWrite::new(entry).write(text.as_bytes())
 }
 
 fn escape(value: &str) -> String {

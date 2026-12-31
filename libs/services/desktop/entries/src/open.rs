@@ -7,7 +7,7 @@ use std::{
 
 use stilra_desktop_launch::is_app_image_file;
 
-use crate::{DesktopEntry, Launch};
+use crate::{DesktopEntry, Launch, pin_record};
 
 /// Why an entry cannot start.
 #[derive(Debug, PartialEq, Eq)]
@@ -60,12 +60,26 @@ impl DesktopEntry {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn open(&self) -> Result<Launch, OpenError> {
-        if let Some(path) = self.program_file() {
+        if let Some(mut path) = self.program_file() {
+            let pin = is_pin(&self.id);
+
             if !Path::exists(&path) {
-                return Err(OpenError::Missing(path));
+                // Renamed before anything could follow it.
+                path = pin
+                    .then(|| pin_record::follow(&self.id, &path))
+                    .flatten()
+                    .ok_or(OpenError::Missing(path))?;
             }
 
-            if is_pin(&self.id) || is_app_image_file(&path) {
+            if pin && let Err(error) = pin_record::allow_start(&self.id, &path) {
+                stilra_log::warn!(
+                    "launch",
+                    app = self.id,
+                    "Cannot make it executable: {error}"
+                );
+            }
+
+            if pin || is_app_image_file(&path) {
                 return Ok(Launch::program(&path).app_id(&self.id));
             }
         }

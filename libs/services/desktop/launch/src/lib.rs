@@ -41,15 +41,24 @@ pub fn is_app_image_file(path: &Path) -> bool {
         return path.is_file();
     }
 
-    let Ok(file) = stilra_sys::fs::open_regular(path) else {
-        return false;
-    };
+    stilra_sys::fs::open_regular(path).is_ok_and(|file| {
+        file.metadata()
+            .is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
+            && has_app_image_header(&file)
+    })
+}
 
+/// Tests an open file for the type 1 or 2 AppImage header.
+///
+/// ```no_run
+/// let file = std::fs::File::open("/home/me/Editor")?;
+/// stilra_desktop_launch::has_app_image_header(&file);
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn has_app_image_header(file: &std::fs::File) -> bool {
     let mut header = [0; 11];
 
-    file.metadata()
-        .is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
-        && file.read_exact_at(&mut header, 0).is_ok()
+    file.read_exact_at(&mut header, 0).is_ok()
         && header.starts_with(b"\x7fELF")
         && matches!(&header[8..], b"AI\x01" | b"AI\x02")
 }

@@ -2,37 +2,17 @@
 
 use std::{
     collections::HashMap,
-    fs, io,
-    os::unix::fs::MetadataExt,
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use stilra_sys::inotify::{DirectoryWatch, WatchId};
 
-use crate::{open::is_pin, pin};
-
-/// What survives a rename and tells a renamed file from a new one.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Identity {
-    device: u64,
-    inode: u64,
-    bytes: u64,
-    modified: (i64, i64),
-}
-
-impl Identity {
-    fn of(path: &Path) -> Option<Self> {
-        let info = fs::metadata(path).ok()?;
-
-        info.is_file().then(|| Self {
-            device: info.dev(),
-            inode: info.ino(),
-            bytes: info.len(),
-            modified: (info.mtime(), info.mtime_nsec()),
-        })
-    }
-}
+use crate::{
+    open::is_pin,
+    pin_record::{self, Identity},
+};
 
 /// The result of one [`PinFiles::check`].
 #[derive(Default)]
@@ -43,7 +23,7 @@ pub struct PinCheck {
     pub watch: Vec<PathBuf>,
 }
 
-/// Remembers the pinned files seen so far. Every call reads the file system, so it
+/// Follows the pinned files. Every call reads the file system, so it
 /// belongs on a worker.
 ///
 /// ```
@@ -56,8 +36,8 @@ pub struct PinFiles {
 }
 
 impl PinFiles {
-    /// Looks at each `(dock key, file)`. A pin renamed within its folder while
-    /// Stilra watched is pointed at the new name.
+    /// Looks at each `(dock key, file)`. A pin whose file was renamed within its
+    /// folder, also while Stilra was not running, is pointed at the new name.
     pub fn check(&mut self, targets: &[(String, PathBuf)]) -> PinCheck {
         let mut check = PinCheck::default();
 
@@ -68,8 +48,8 @@ impl PinFiles {
             }
 
             if let Some(identity) = Identity::of(path) {
-                self.seen.insert(key.clone(), (path.clone(), identity));
-            } else if !self.follow(key, path) {
+                self.remember(key, path, identity);
+            } else if !is_pin(key) || pin_record::follow(key, path).is_none() {
                 check.missing.insert(key.clone(), path.clone());
             }
         }
@@ -79,34 +59,23 @@ impl PinFiles {
         check
     }
 
-    fn follow(&mut self, key: &str, path: &Path) -> bool {
-        let Some((seen, identity)) = self.seen.get(key) else {
-            return false;
-        };
+    /// Keeps the pin's record current, writing only when its file changed.
+    fn remember(&mut self, key: &str, path: &Path, identity: Identity) {
+        let known = self.seen.get(key);
 
-        if seen != path || !is_pin(key) {
-            return false;
+        if !is_pin(key) || known.is_some_and(|(seen, old)| seen == path && *old == identity) {
+            return;
         }
 
-        let Some(renamed) = path
-            .parent()
-            .and_then(|folder| renamed_in(folder, *identity))
-        else {
-            return false;
-        };
-
-        if let Err(error) = pin::retarget(key, path, &renamed) {
-            stilra_log::warn!(
-                "launch",
-                app = key,
-                "Cannot follow the renamed app: {error}"
-            );
-            return false;
+        match pin_record::remember(key, path) {
+            Ok(()) => {
+                self.seen
+                    .insert(key.to_owned(), (path.to_owned(), identity));
+            }
+            Err(error) => {
+                stilra_log::warn!("launch", app = key, "Cannot remember the app: {error}");
+            }
         }
-
-        let identity = *identity;
-        self.seen.insert(key.to_owned(), (renamed, identity));
-        true
     }
 }
 
@@ -167,19 +136,4 @@ impl PinWatcher {
         // A folder can change between the check and its watch.
         self.files.check(targets).missing
     }
-}
-
-fn renamed_in(folder: &Path, identity: Identity) -> Option<PathBuf> {
-    let listing = fs::read_dir(folder).ok()?;
-
-    listing.flatten().map(|entry| entry.path()).find(|path| {
-        // An updater keeps the old file aside under these names; that is not a rename.
-        let aside = path.to_str().is_none_or(|name| {
-            [".bak", ".old", ".zs-old", "~"]
-                .iter()
-                .any(|end| name.ends_with(end))
-        });
-
-        !aside && Identity::of(path) == Some(identity)
-    })
 }

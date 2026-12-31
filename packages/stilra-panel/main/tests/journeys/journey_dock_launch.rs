@@ -207,4 +207,78 @@ fn dock_pin_file() {
     });
 }
 
-stilra_journey::catalog!(DOCK_LAUNCH, DOCK_PIN_FILE);
+const DOCK_PIN_RESTART: Meta = Meta {
+    name: "dock_pin_restart",
+    risk: "a pinned AppImage renamed while the panel was stopped shows as missing or does not \
+           start, also when it was never started and had no executable bit",
+    doc: "docs/usage/panel.md#dock",
+    paths: &["libs/services/desktop/entries/src"],
+    replaces: "no earlier check of a pin whose file changes while the panel is stopped",
+    ..Meta::DEFAULT
+};
+
+#[test]
+fn dock_pin_restart() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&DOCK_PIN_RESTART, options, |journey: &mut Journey| {
+        let settings = xdg("XDG_CONFIG_HOME").join("stilra");
+        std::fs::create_dir_all(&settings).expect("create the config directory");
+        let apps = journey.home().join("Apps");
+        std::fs::create_dir_all(&apps).expect("create the app folder");
+
+        // An executable app, and a download nobody has started or made executable.
+        for (name, mode) in [("Editor", 0o755), ("Viewer", 0o644)] {
+            let ran = journey.home().join(format!("ran-{name}"));
+            let original = apps.join(format!("{name}.AppImage"));
+            let renamed = apps.join(name);
+            let script = format!("#!/bin/sh\necho >'{}'\n", ran.display());
+            std::fs::write(&original, script).expect("write the app");
+            std::fs::set_permissions(&original, std::fs::Permissions::from_mode(mode))
+                .expect("set the mode");
+            let key = stilra_desktop::DroppedApp::prepare(&original)
+                .expect("prepare the pin")
+                .install()
+                .expect("install the pin");
+            std::fs::write(
+                settings.join("config"),
+                format!("panel {{\n dock = {key}\n}}\n"),
+            )
+            .expect("pin the app in the dock");
+
+            // The panel is not running while the file is renamed.
+            std::fs::rename(&original, &renamed).expect("rename the app");
+
+            let panel = journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
+            journey.until("the panel", |j| j.layer("panel").is_some());
+            journey.until_frame("the dock tile", |f| f.rgb(30, 102) != f.rgb(3, 102));
+            click(journey, TILE, BUTTON_LEFT);
+            journey.until("the renamed app to run", |_| ran.exists());
+            journey.app(panel).kill();
+            journey.until("the panel to leave", |j| j.layer("panel").is_none());
+            journey.pointer_to(640.0, 400.0);
+        }
+
+        // Another file in the folder is not the pinned one, however alike.
+        let impostor = apps.join("Impostor");
+        std::fs::remove_file(apps.join("Viewer")).expect("remove the pinned app");
+        std::fs::write(&impostor, "#!/bin/sh\n").expect("write another file");
+        let pins = stilra_desktop::Applications::installed();
+        let config = std::fs::read_to_string(settings.join("config")).expect("read the dock");
+        let key = config.split_whitespace().nth(4).expect("the pinned ID");
+        let opened = pins.find(key).expect("the pin is installed").open();
+        assert_eq!(
+            opened.err(),
+            Some(stilra_desktop::OpenError::Missing(apps.join("Viewer")))
+        );
+        let mode = std::fs::metadata(&impostor)
+            .expect("the other file")
+            .permissions();
+        assert_eq!(mode.mode() & 0o111, 0, "no other file is made executable");
+    });
+}
+
+stilra_journey::catalog!(DOCK_LAUNCH, DOCK_PIN_FILE, DOCK_PIN_RESTART);
