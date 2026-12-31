@@ -120,7 +120,8 @@ pub fn repr_str(text: &str) -> String {
                 out.push(char);
             }
             _ if (char as u32) < 0x20 || char as u32 == 0x7f => {
-                let _ = write!(out, "\\x{:02x}", char as u32);
+                // Writing to a `String` cannot fail.
+                write!(out, "\\x{:02x}", char as u32).unwrap_or_default();
             }
             _ => out.push(char),
         }

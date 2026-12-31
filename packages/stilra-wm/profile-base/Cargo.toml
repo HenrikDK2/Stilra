@@ -1,0 +1,19 @@
+[package]
+name = "profile-base"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-json = { workspace = true }
+stilra-log = { workspace = true }
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+
+[features]
+test-support = []
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

@@ -100,53 +100,6 @@ fn return_values_and_errors_are_not_diagnostic_status() {
 }
 
 #[test]
-fn unavailable_perf_sources_return_the_same_evidence() {
-    let directory = Directory::new();
-    let identity = identity();
-    let progress = Progress::new(directory.path(), &identity);
-    let status = obj! { "status" => "unavailable", "reason" => "not recorded" };
-    for source in ["cpu", "off_cpu"] {
-        let scope = progress.scope().source(source);
-        let (rows, actual) = crate::perf::decode(directory.path(), source, status.clone(), &scope);
-        assert!(rows.is_empty());
-        assert_eq!(actual, status);
-        let snapshot = directory.snapshot();
-        assert_eq!(snapshot["stage"].s(), "perf_decode");
-        assert_eq!(snapshot["state"].s(), "returned");
-        assert_eq!(snapshot["source"].s(), source);
-    }
-}
-
-#[test]
-fn analyzer_error_and_missing_identity_returns_remain_unchanged() {
-    let directory = Directory::new();
-    let status = directory.path().join("perf-status.json");
-    fs::write(&status, b"not-json").unwrap();
-    let expected = crate::files::read_json(&status).unwrap_err().to_string();
-    let capture = obj! { "capture_id" => identity(), "boot_id" => "boot" };
-    let events = crate::events::Analyzer::default();
-    let analyze = |capture: &Value| {
-        crate::stacks::analyze(
-            directory.path(),
-            &events,
-            capture,
-            &Value::Null,
-            &Value::Null,
-            &[],
-        )
-    };
-    assert_eq!(analyze(&capture).unwrap_err().to_string(), expected);
-    assert_eq!(directory.snapshot()["state"].s(), "returned");
-    assert_eq!(directory.snapshot()["stage"].s(), "stacks");
-    assert_eq!(fs::read(&status).unwrap(), b"not-json");
-
-    fs::remove_file(status).unwrap();
-    assert!(analyze(&obj! { "capture_id" => identity() }).is_ok());
-    assert_eq!(directory.snapshot()["state"].s(), "returned");
-    assert!(!directory.path().join("stacks.evidence.json").exists());
-}
-
-#[test]
 fn untrusted_identifiers_and_source_names_cannot_expand_the_snapshot() {
     let directory = Directory::new();
     for identity in [

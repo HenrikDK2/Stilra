@@ -3,7 +3,7 @@
 use super::{CLOCK_DOMAIN, SCHEMA_VERSION};
 use crate::json::Value;
 
-pub(crate) fn validate_envelope(
+pub fn validate_envelope(
     document: &Value,
     capture_id: &Value,
     boot_id: &Value,

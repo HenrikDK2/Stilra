@@ -73,7 +73,7 @@ pub struct Progress<'a> {
 }
 
 impl<'a> Progress<'a> {
-    pub(crate) fn new(directory: &'a Path, capture_id: &'a Value) -> Self {
+    pub fn new(directory: &'a Path, capture_id: &'a Value) -> Self {
         let identity = capture_id.s();
         // Live captures use uuid4().hex. Do not copy arbitrary legacy directory names.
         let capture_id = (identity.len() == 32 && identity.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -86,7 +86,7 @@ impl<'a> Progress<'a> {
         }
     }
 
-    pub(crate) fn scope(&self) -> Scope<'_> {
+    pub fn scope(&self) -> Scope<'_> {
         Scope {
             progress: self,
             source: "none",
@@ -104,7 +104,7 @@ pub struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    pub(crate) fn source(self, source: &str) -> Self {
+    pub fn source(self, source: &str) -> Self {
         Self {
             source: match source {
                 "cpu" => "cpu",
@@ -116,7 +116,7 @@ impl Scope<'_> {
         }
     }
 
-    pub(crate) fn item(self, item: usize) -> Self {
+    pub fn item(self, item: usize) -> Self {
         Self {
             item: Some(item),
             ..self
@@ -125,7 +125,7 @@ impl Scope<'_> {
 
     /// `returned` means the operation returned, including errors and unavailable evidence.
     /// It does not mean the operation succeeded or that the remaining report is complete.
-    pub(crate) fn run<T>(self, stage: Stage, operation: impl FnOnce() -> T) -> T {
+    pub fn run<T>(self, stage: Stage, operation: impl FnOnce() -> T) -> T {
         let entered_ns = stilra_sys::time::monotonic_ns();
         self.write(stage, entered_ns, "running");
         let result = operation();
@@ -159,10 +159,12 @@ impl Scope<'_> {
         .is_err()
         {
             self.progress.failed.set(true);
-            let _ = writeln!(
+            if let Err(error) = writeln!(
                 std::io::stderr().lock(),
                 "stilra-profile: report stage diagnostic unavailable"
-            );
+            ) {
+                stilra_log::warn!("profile", "cannot report the lost diagnostic: {error}");
+            }
         }
     }
 }

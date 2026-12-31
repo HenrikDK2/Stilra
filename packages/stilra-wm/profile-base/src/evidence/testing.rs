@@ -3,11 +3,11 @@ use crate::{list, obj};
 use std::path::Path;
 use stilra_os::file_tree::Stage;
 
-pub(crate) fn directory() -> Stage {
-    Stage::with_prefix(&std::env::temp_dir(), ".profile-evidence-").unwrap()
+pub fn directory() -> Stage {
+    Stage::with_prefix(&std::env::temp_dir(), ".profile-evidence-").expect("test fixture")
 }
 
-pub(crate) fn document() -> Value {
+pub fn document() -> Value {
     obj! {
         "schema_version" => 1, "clock_domain" => "linux-clock-monotonic",
         "capture_id" => "capture", "boot_id" => "boot", "source" => "fixture",
@@ -16,6 +16,6 @@ pub(crate) fn document() -> Value {
     }
 }
 
-pub(crate) fn write(path: &Path, document: &Value) {
-    std::fs::write(path, json::dumps(document, json::Style::Compact)).unwrap();
+pub fn write(path: &Path, document: &Value) {
+    std::fs::write(path, json::dumps(document, json::Style::Compact)).expect("test fixture");
 }

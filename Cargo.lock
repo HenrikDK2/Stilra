@@ -1028,6 +1028,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-json",
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2010,6 +2020,7 @@ name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "profile-base",
  "stilra-json",
  "stilra-microbench",
  "stilra-os",

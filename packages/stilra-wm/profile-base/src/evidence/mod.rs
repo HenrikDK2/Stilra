@@ -3,15 +3,15 @@
 mod envelope;
 mod exit;
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 
 use crate::json::{self, Dict, Value};
 use crate::{num, obj, py};
 use std::fs;
 use std::path::Path;
 
-pub(crate) use envelope::validate_envelope;
+pub use envelope::validate_envelope;
 pub use exit::exit_evidence;
 
 pub const SCHEMA_VERSION: i64 = 1;

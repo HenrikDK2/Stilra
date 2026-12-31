@@ -37,7 +37,7 @@ pub fn pretty(value: &Value) -> Vec<u8> {
 
 /// A Nix executable keeps its leading dot in recorder filenames. Accept only
 /// wrapped binaries known to the session report and a canonical nonzero PID.
-pub(crate) fn selected(name: &str, suffix: &str) -> bool {
+pub fn selected(name: &str, suffix: &str) -> bool {
     let Some(stem) = name.strip_suffix(suffix) else {
         return false;
     };

@@ -51,7 +51,8 @@ pub fn uuid4_hex() -> io::Result<String> {
     let mut hex = String::with_capacity(32);
 
     for byte in bytes {
-        let _ = write!(hex, "{byte:02x}");
+        // Writing to a `String` cannot fail.
+        write!(hex, "{byte:02x}").unwrap_or_default();
     }
 
     Ok(hex)
@@ -268,14 +269,20 @@ pub fn names(directory: &Path) -> Vec<String> {
         .collect()
 }
 
-/// `shutil.rmtree(path, ignore_errors=True)`.
+/// Best-effort `rm -r`: a tree that stays behind is logged, a missing one is fine.
 pub fn remove_tree(path: &Path) {
-    let _ = fs::remove_dir_all(path);
+    if let Err(error) = fs::remove_dir_all(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        stilra_log::warn!("profile", "cannot remove {}: {error}", path.display());
+    }
 }
 
 /// Sleep on a stilra-sys timer, so a virtual clock can skip it.
 pub fn pause(duration: Duration) {
-    let _ = stilra_sys::event::Timer::sleep(duration);
+    if let Err(error) = stilra_sys::event::Timer::sleep(duration) {
+        stilra_log::warn!("profile", "cannot wait {duration:?}: {error}");
+    }
 }
 
 /// Monotonic nanoseconds `after` from now.
