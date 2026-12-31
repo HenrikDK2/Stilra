@@ -164,18 +164,11 @@ impl Uploads<'_> {
                 Rc::new(target)
             }
         };
-        let scissors: Vec<Area> = if full {
-            vec![area(spec.physical)]
-        } else {
-            written
-                .iter()
-                .filter_map(|&rect| inner(rect, spec.buffer, spec.physical))
-                .collect()
-        };
-        let drawn = if scissors.is_empty() {
+        let mut scissors = scissors(full, &written, spec.buffer, spec.physical).peekable();
+        let drawn = if scissors.peek().is_none() {
             Ok(())
         } else {
-            draw(canvas, &source, &target, spec, &scissors)
+            draw(canvas, &source, &target, spec, scissors)
         };
         canvas.textures.insert(id, target);
         canvas.retire(source);
@@ -190,15 +183,12 @@ pub(super) fn scissors(
     buffer: (u32, u32),
     physical: (u32, u32),
 ) -> impl Iterator<Item = Area> {
-    let scissors: Vec<Area> = if full {
-        vec![area(physical)]
-    } else {
-        written
-            .iter()
-            .filter_map(|&rect| inner(rect, buffer, physical))
-            .collect()
-    };
-    scissors.into_iter()
+    let whole = full.then(|| area(physical));
+    let written = if full { &[][..] } else { written };
+    let partial = written
+        .iter()
+        .filter_map(move |&rect| inner(rect, buffer, physical));
+    whole.into_iter().chain(partial)
 }
 
 /// Records BLIT resampling `source` into `target` inside `scissors`.
@@ -207,7 +197,7 @@ fn draw(
     source: &Texture,
     target: &Texture,
     spec: Downscale,
-    scissors: &[Area],
+    scissors: impl Iterator<Item = Area>,
 ) -> Result<()> {
     let recording = canvas.recording;
     let graphics = canvas.graphics.clone();
@@ -256,7 +246,7 @@ fn draw(
 
     let mut paint = Paint::new(canvas, (0, 0), extent);
     // SAFETY: the pipeline and sets above remain bound throughout this pass.
-    let drawn = unsafe { paint.draw_clips(area(spec.physical), scissors.iter().copied()) };
+    let drawn = unsafe { paint.draw_clips(area(spec.physical), scissors) };
     // SAFETY: `begin` began exactly one inline subpass.
     unsafe { (functions.end_pass)(command) };
     // SAFETY: `command` is recording outside a render pass; the target is initialized.
