@@ -2952,6 +2952,7 @@ dependencies = [
  "wayland-protocols",
  "wm-core-api",
  "wm-kms-api",
+ "wm-kms-timing",
  "wm-output",
  "wm-settings",
 ]
@@ -2961,6 +2962,15 @@ name = "wm-kms-api"
 version = "0.1.0"
 dependencies = [
  "stilra-display",
+]
+
+[[package]]
+name = "wm-kms-timing"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-trace",
 ]
 
 [[package]]

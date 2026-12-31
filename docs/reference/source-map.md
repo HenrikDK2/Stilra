@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-core-api, wm-settings, wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-report, wm-input, wm-xwayland; then wm
+  stilra-wm/         tiers, lowest first: wm-core-api, wm-settings, wm-core, wm-portal-picker, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-report, wm-input, wm-xwayland; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)

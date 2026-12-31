@@ -204,6 +204,7 @@ wm-effects = { path = "packages/stilra-wm/effects" }
 wm-buffer = { path = "packages/stilra-wm/buffer" }
 wm-gpu = { path = "packages/stilra-wm/gpu" }
 wm-kms-api = { path = "packages/stilra-wm/kms/api" }
+wm-kms-timing = { path = "packages/stilra-wm/kms-timing" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
 wm-session-api = { path = "packages/stilra-wm/session/api" }

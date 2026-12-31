@@ -12,6 +12,7 @@ testing = ["stilra-sys/test-switches"]
 
 [dependencies]
 wm-kms-api.workspace = true
+wm-kms-timing.workspace = true
 stilra-color = { workspace = true }
 stilra-display = { workspace = true }
 stilra-log.workspace = true

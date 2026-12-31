@@ -53,11 +53,11 @@ fn pixels_ignore_journeys_docs_and_tools() {
     ])));
     assert!(!pixels_applicable(&paths(&["README.md"])));
     assert!(pixels_applicable(&paths(&[
-        "packages/stilra-wm/kms/src/timing.rs"
+        "packages/stilra-wm/kms-timing/src/timing.rs"
     ])));
     assert!(pixels_applicable(&paths(&[
         "README.md",
-        "packages/stilra-wm/kms/src/timing.rs"
+        "packages/stilra-wm/kms-timing/src/timing.rs"
     ])));
     assert!(!pixels_applicable(&[]));
 }

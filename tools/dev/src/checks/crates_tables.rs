@@ -80,6 +80,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-buffer",
             "wm-gpu",
             "wm-kms-api",
+            "wm-kms-timing",
             "wm-kms",
             "wm-ctl",
             "wm-capture",
