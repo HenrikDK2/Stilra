@@ -35,6 +35,7 @@ impl Analyzer {
 }
 
 /// Append to the bucket of `name`; the name is copied only when the bucket is new.
+#[inline]
 fn push_bucket(buckets: &mut HashMap<String, Vec<Event>>, name: &str, event: Event) {
     match buckets.get_mut(name) {
         Some(list) => list.push(event),
@@ -75,6 +76,7 @@ impl Applied {
 }
 
 /// An event's start in ns.
+#[inline]
 pub fn stamp(event: &Value) -> i64 {
     match event["ts"] {
         Value::Int(ns) => ns.saturating_mul(1000),

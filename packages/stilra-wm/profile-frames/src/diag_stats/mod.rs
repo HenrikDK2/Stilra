@@ -27,6 +27,7 @@ const INSTANT_KINDS: &[&str] = &[
 ];
 
 /// Whether the diagnosis reads events called `name`.
+#[inline]
 pub fn is_kind(name: &str) -> bool {
     spanmap::known(name)
         || spanmap::OPTIONAL.iter().any(|row| row.0 == name)

@@ -38,19 +38,19 @@ impl Error {
 }
 
 impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Io(error) => error.fmt(f),
-            Self::Wayland(error) => error.fmt(f),
-            Self::WaylandBackend(error) => error.fmt(f),
-            Self::Encode(error) => error.fmt(f),
-            Self::Capture(message) => f.write_str(message),
-            Self::MissingArg(what) => write!(f, "missing {what}"),
-            Self::UnknownOption(option) => write!(f, "unknown screenshot option {option}"),
-            Self::ParseInt { field, source } => write!(f, "invalid {field}: {source}"),
-            Self::OutputUnavailable(name) => write!(f, "output {name} is unavailable"),
-            Self::NoOutput => f.write_str("no output"),
-            Self::InvalidState(message) => f.write_str(message),
+            Self::Io(error) => error.fmt(formatter),
+            Self::Wayland(error) => error.fmt(formatter),
+            Self::WaylandBackend(error) => error.fmt(formatter),
+            Self::Encode(error) => error.fmt(formatter),
+            Self::Capture(message) => formatter.write_str(message),
+            Self::MissingArg(what) => write!(formatter, "missing {what}"),
+            Self::UnknownOption(option) => write!(formatter, "unknown screenshot option {option}"),
+            Self::ParseInt { field, source } => write!(formatter, "invalid {field}: {source}"),
+            Self::OutputUnavailable(name) => write!(formatter, "output {name} is unavailable"),
+            Self::NoOutput => formatter.write_str("no output"),
+            Self::InvalidState(message) => formatter.write_str(message),
         }
     }
 }

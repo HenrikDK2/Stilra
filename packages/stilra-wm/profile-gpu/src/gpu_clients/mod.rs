@@ -78,6 +78,7 @@ pub fn gpu_pass(event: &Value) -> bool {
         && event["args"].has("arg1")
 }
 
+#[inline]
 pub fn observed(event: &Value) -> bool {
     let name = event["name"].s();
     PATHS.contains(&name) || SETUP.contains(&name) || gpu_jobs::is_kind(name) || gpu_pass(event)
