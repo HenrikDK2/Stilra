@@ -32,14 +32,14 @@ fn covers(outer: Area, inner: Area) -> bool {
         && outer_bottom >= inner_bottom
 }
 
-/// Hands every entry `covered` accepts to `drop`, keeping the order of the rest.
+/// Hands every entry `covered` accepts to `drop`, keeping the order of the rest,
+/// without allocating.
 pub(super) fn drain_covered<T>(
     list: &mut Vec<T>,
     mut covered: impl FnMut(&T) -> bool,
     drop: impl FnMut(T),
 ) {
-    let dropped = list.extract_if(.., |old| covered(old)).collect::<Vec<_>>();
-    dropped.into_iter().for_each(drop);
+    list.extract_if(.., |old| covered(old)).for_each(drop);
 }
 
 pub(super) enum Destination {
@@ -145,14 +145,14 @@ impl Canvas {
     ) -> &mut Vec<Pending> {
         let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
         let commits = &mut self.commits;
-        let list = commits.list(id);
-        let dropped = list
-            .extract_if(.., |old| covers(rect, old.area))
-            .collect::<Vec<_>>();
-
-        for old in dropped {
-            commits.recycle_for(id, old.staging);
-        }
+        // Out of `commits` while its superseded buffers return to the pool.
+        let mut list = std::mem::take(commits.list(id));
+        drain_covered(
+            &mut list,
+            |old| covers(rect, old.area),
+            |old| commits.recycle_for(id, old.staging),
+        );
+        *commits.list(id) = list;
 
         commits.stats.reserved(id, size, hit);
         let list = commits.list(id);
