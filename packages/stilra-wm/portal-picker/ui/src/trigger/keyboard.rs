@@ -57,7 +57,7 @@ fn code_for(name: &str) -> Option<u32> {
 }
 
 /// XDG name to store, falling back to wm's code<N> spelling.
-pub fn physical_key(code: u32) -> Option<String> {
+pub(crate) fn physical_key(code: u32) -> Option<String> {
     match code {
         0 | KEY_LIMIT.. | 0x110..=0x117 => None,
         104 => Some("Page_Up".into()),
@@ -71,7 +71,7 @@ pub fn physical_key(code: u32) -> Option<String> {
 }
 
 /// A trigger may be app-supplied, captured, or loaded from the previous session.
-pub fn resolve(name: &str) -> (String, String) {
+pub(super) fn resolve(name: &str) -> (String, String) {
     let lower = name.to_ascii_lowercase();
     let title = match lower.as_str() {
         "page-up" | "page_up" | "pageup" | "pgup" | "prior" => "Page Up",

@@ -3,8 +3,8 @@ use super::{Rc, Toplevel};
 
 /// The window cards in grid order; a view over the cached order, no copy.
 pub struct Cards<'a> {
-    pub indices: Rc<[usize]>,
-    pub toplevels: &'a [Toplevel],
+    pub(super) indices: Rc<[usize]>,
+    pub(super) toplevels: &'a [Toplevel],
 }
 
 impl<'a> Cards<'a> {

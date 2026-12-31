@@ -25,7 +25,7 @@ Complete, resumable architecture refactor plan and live progress ledger agreed d
 5. Obtain an independent review of the integrated wave diff.
 6. Update this file (`docs/roadmap.md`) with commit hashes, verified benchmark deltas, and updated crate line counts, commit locally, and push the checkpoint to `origin/refactor/opt-switches-and-instant-files-sizes`.
 
-> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 7 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
+> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 6 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
 
 ---
 
@@ -132,7 +132,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
 
-**Progress:** **8 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **7 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
+**Progress:** **9 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal-picker`); **6 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
 
 ---
 
@@ -215,6 +215,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
   - `packages/stilra-wm/session` (`5,024 -> 4,994` — `[x]` already `<= 5,000`; still audit/harden in Wave 5)
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> 4,346` + `wm-portal-picker-ui` `4,565` — `[x]` split, audited, `CountingAlloc`; `tty-check` pending)
+    - **Needs owner (`.github/`):** `ci.yml` lines 199, 246, 265 and 367 and `fast.yml` line 107 list `wm-portal-picker` but omit `wm-portal-picker-ui`. The `pointer::tests::` moved to `wm-portal-picker-ui`, so the `ci.yml` 367-373 filter `binary_id(wm-portal-picker) & test(pointer::tests::)` now selects none of them.
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
   - `packages/stilra-wm/portal` (`11,826 -> <= 5,000`)
   - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)

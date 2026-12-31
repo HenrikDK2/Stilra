@@ -4,7 +4,7 @@ use crate::source::{SOURCE_MONITOR, SOURCE_WINDOW, Source, UltrawidePart};
 
 use std::rc::Rc;
 
-pub struct WindowOrder {
+pub(crate) struct WindowOrder {
     filter: String,
     app_id: String,
     indices: Rc<[usize]>,

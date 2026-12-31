@@ -1,6 +1,6 @@
 //! XDG modifiers are required. A question mark allows an extra modifier;
 //! ANY permits every additional modifier without weakening required ones.
-pub const MODIFIERS: [(&str, &str, &str); 4] = [
+pub(crate) const MODIFIERS: [(&str, &str, &str); 4] = [
     ("CTRL", "ctrl", "Ctrl"),
     ("ALT", "alt", "Alt"),
     ("SHIFT", "shift", "Shift"),
@@ -8,7 +8,7 @@ pub const MODIFIERS: [(&str, &str, &str); 4] = [
 ];
 
 #[derive(Default, Clone, Copy)]
-pub struct Modifiers {
+pub(crate) struct Modifiers {
     pub required: [bool; 4],
     pub allowed: [bool; 4],
     pub any: bool,
@@ -65,7 +65,7 @@ impl Modifiers {
         parts.join("+")
     }
 
-    pub fn describe(self) -> (Vec<String>, Vec<String>) {
+    pub(super) fn describe(self) -> (Vec<String>, Vec<String>) {
         let mut combo = Vec::new();
         let mut description = Vec::new();
         for (i, (_, wm, label)) in MODIFIERS.iter().enumerate() {

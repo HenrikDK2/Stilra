@@ -57,7 +57,7 @@ pub struct LastRegion {
 pub struct Catalog {
     pub outputs: Outputs,
     toplevels: Vec<Toplevel>,
-    pub order: std::cell::RefCell<Option<super::model::WindowOrder>>,
+    pub(crate) order: std::cell::RefCell<Option<super::model::WindowOrder>>,
     pub last_region: Option<LastRegion>,
 }
 

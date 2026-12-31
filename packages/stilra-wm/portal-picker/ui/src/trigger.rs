@@ -6,8 +6,8 @@
 
 mod keyboard;
 mod modifiers;
-pub use keyboard::physical_key;
-pub use modifiers::{MODIFIERS, Modifiers};
+pub(crate) use keyboard::physical_key;
+pub(crate) use modifiers::{MODIFIERS, Modifiers};
 
 /// Maximum UTF-8 bytes per field in the portal's shortcut store.
 pub const MAX_FIELD: usize = 256;
@@ -62,7 +62,7 @@ impl Trigger {
     }
 
     /// Keep a matching policy separate from the keys the user must press.
-    pub fn keycap_text(text: &str) -> Option<(String, Option<&'static str>)> {
+    pub(crate) fn keycap_text(text: &str) -> Option<(String, Option<&'static str>)> {
         let (mut mods, key) = Self::parts(text)?;
         let policy = mods.any.then_some(if mods.required.contains(&true) {
             "Extras allowed"
