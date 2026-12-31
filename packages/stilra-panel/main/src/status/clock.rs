@@ -16,11 +16,7 @@ impl crate::State {
         self.screens.trim_released();
         content.text.trim_idle();
 
-        // opt-switch: owner=lead since=2026-12-17
-        if stilra_sys::opt!("panel-minute-heap-trim") {
-            stilra_sys::opt_active!("panel-minute-heap-trim");
-            stilra_sys::memory::release_unused_heap();
-        }
+        stilra_sys::memory::release_unused_heap();
     }
 
     /// The clock moved to a new minute: clock widgets, live timers, finished launches.

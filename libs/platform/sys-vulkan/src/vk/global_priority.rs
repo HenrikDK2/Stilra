@@ -20,25 +20,16 @@ pub use stilra_sys_vulkan_api::vk::GlobalPriority as Outcome;
 
 /// Why no elevated priority is requested, or `None` to request it.
 pub(super) fn skipped(extension: Option<&CStr>) -> Option<Outcome> {
-    // opt-switch: owner=lead since=2026-12-17
-    let switch = extension.is_some() && stilra_sys::opt!("vk-global-priority");
-    let skipped = decide(extension.is_some(), switch, stilra_sys::privilege::nice());
-
-    if skipped.is_none() {
-        stilra_sys::opt_active!("vk-global-priority");
-    }
-
-    skipped
+    decide(extension.is_some(), stilra_sys::privilege::nice())
 }
 
-/// [`skipped`] from the extension, the switch and the capability state.
-fn decide(extension: bool, switch: bool, nice: Nice) -> Option<Outcome> {
-    match (extension, switch, nice) {
-        (false, _, _) => Some(Outcome::Unsupported),
-        (_, false, _) => Some(Outcome::Off),
-        (_, _, Nice::Missing) => Some(Outcome::Missing),
-        (_, _, Nice::Dropped) => Some(Outcome::Dropped),
-        (_, _, Nice::Held) => None,
+/// [`skipped`] from the extension and the capability state.
+fn decide(extension: bool, nice: Nice) -> Option<Outcome> {
+    match (extension, nice) {
+        (false, _) => Some(Outcome::Unsupported),
+        (true, Nice::Missing) => Some(Outcome::Missing),
+        (true, Nice::Dropped) => Some(Outcome::Dropped),
+        (true, Nice::Held) => None,
     }
 }
 

@@ -42,30 +42,25 @@ fn pss() -> (u64, u64) {
     (field("Pss_Anon:"), field("Pss_File:"))
 }
 
-/// What loading every font and shaping one label adds to PSS, per switch state.
+/// What loading every font and shaping one label adds to PSS.
 fn report_pss(files: &[&str]) {
-    for on in [false, true] {
-        stilra_sys::opt::with_opt("font-mmap-files", on, || {
-            let index = FontIndex::scan(&[], None);
-            let before = pss();
-            let fonts: Vec<Font> = files.iter().filter_map(|path| load(&index, path)).collect();
-            for font in &fonts {
-                let face = Face::new(font, 14., 400, false).unwrap();
-                black_box(Layout::new(vec![face]).unwrap().line(LABEL));
-            }
-            let after = pss();
-            eprintln!(
-                "pss/{}: {} fonts, anon {:+} KiB, file {:+} KiB, total {:+} KiB",
-                if on { "mmap" } else { "read" },
-                fonts.len(),
-                after.0 as i64 - before.0 as i64,
-                after.1 as i64 - before.1 as i64,
-                (after.0 + after.1) as i64 - (before.0 + before.1) as i64,
-            );
-            drop(fonts);
-            drop(index);
-        });
+    let index = FontIndex::scan(&[], None);
+    let before = pss();
+    let fonts: Vec<Font> = files.iter().filter_map(|path| load(&index, path)).collect();
+    for font in &fonts {
+        let face = Face::new(font, 14., 400, false).unwrap();
+        black_box(Layout::new(vec![face]).unwrap().line(LABEL));
     }
+    let after = pss();
+    eprintln!(
+        "pss/mmap: {} fonts, anon {:+} KiB, file {:+} KiB, total {:+} KiB",
+        fonts.len(),
+        after.0 as i64 - before.0 as i64,
+        after.1 as i64 - before.1 as i64,
+        (after.0 + after.1) as i64 - (before.0 + before.1) as i64,
+    );
+    drop(fonts);
+    drop(index);
 }
 
 fn main() {
@@ -89,8 +84,8 @@ fn main() {
         FontIndex::discover_for(&["Inter", "Noto Sans Mono"])
     });
 
-    bench.run_switch("load/first-label", "font-mmap-files", || {
-        // A fresh index: the font is read or mapped again, not taken from its cache.
+    bench.run("load/first-label", || {
+        // A fresh index: the font is mapped again, not taken from its cache.
         let font = load(&FontIndex::scan(&[], None), first).unwrap();
         let layout = Layout::new(vec![Face::new(&font, 14., 400, false).unwrap()]).unwrap();
         layout.line(black_box(LABEL))

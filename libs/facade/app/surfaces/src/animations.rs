@@ -5,22 +5,16 @@ use crate::motion::MotionPreference;
 use std::{fs, sync::OnceLock, time::Duration};
 
 pub fn duration(base: Duration) -> u64 {
+    // The sources only change between sessions; the greeter and lock screen restart
+    // per session, so one read per process matches what they saw before.
+    static SOURCES: OnceLock<(String, String)> = OnceLock::new();
+
     if stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
         return 0;
     }
 
-    // opt-switch: owner=lead since=2026-12-17
-    if stilra_sys::opt!("animations-config-cache") {
-        // The sources only change between sessions; the greeter and lock screen restart
-        // per session, so one read per process matches what they saw before.
-        static SOURCES: OnceLock<(String, String)> = OnceLock::new();
-        stilra_sys::opt_active!("animations-config-cache");
-        let (defaults, system) = SOURCES.get_or_init(read_sources);
-        return system_duration(base, defaults, system);
-    }
-
-    let (defaults, system) = read_sources();
-    system_duration(base, &defaults, &system)
+    let (defaults, system) = SOURCES.get_or_init(read_sources);
+    system_duration(base, defaults, system)
 }
 
 fn read_sources() -> (String, String) {

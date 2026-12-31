@@ -15,9 +15,7 @@ fn main() {
     let font = Font::parse(FONT).expect("fixture font");
     let layout = Layout::new(vec![Face::new(&font, 14., 400, false).unwrap()]).unwrap();
 
-    bench.run_switch("shape/label-plan-cache", "font-shape-plan-cache", || {
-        layout.line(black_box(LABEL))
-    });
+    bench.run("shape/label-plan-cache", || layout.line(black_box(LABEL)));
     bench.run("line/label-new-layout", || {
         Layout::new(vec![Face::new(&font, 14., 400, true).unwrap()])
             .unwrap()

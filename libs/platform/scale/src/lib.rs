@@ -15,7 +15,6 @@
 //! assert_eq!(scale.logical_ceil(152), 102);
 //! assert_eq!(scale.ceil(), 2);
 //! assert_eq!(Scale::from_integer(2).units(), 240);
-//! assert!(Scale::ONE.is_integer());
 //! ```
 
 #![forbid(unsafe_code)]
@@ -81,11 +80,6 @@ impl Scale {
 
     pub fn factor(self) -> f32 {
         self.0 as f32 / UNITS_PER_ONE as f32
-    }
-
-    /// True for 1.0, 2.0, 3.0 and so on.
-    pub const fn is_integer(self) -> bool {
-        self.0.is_multiple_of(UNITS_PER_ONE)
     }
 
     /// Smallest integer scale not below this one: the buffer scale for a

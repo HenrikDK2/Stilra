@@ -15,8 +15,6 @@ use wm_core::trace::InputId;
 impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
-        // opt-switch: owner=lead since=2026-12-17
-        let short_read = stilra_sys::opt!("evdev-short-read");
 
         loop {
             let Some(d) = self.inputs.get_mut(slot).and_then(Option::as_mut) else {
@@ -42,11 +40,7 @@ impl Seat<'_> {
 
             // A read that did not fill the buffer drained the queue: the level-triggered
             // poll wakes again for later events, so the read that would only fail is spared.
-            let drained = short_read && count < batch.len();
-
-            if drained {
-                stilra_sys::opt_active!("evdev-short-read");
-            }
+            let drained = count < batch.len();
 
             // Idle devices report SYN-only or zero-delta batches; they change nothing.
             if is_noop(&batch[..count], &mut d.incomplete_frame) && !d.keys.dropped() {

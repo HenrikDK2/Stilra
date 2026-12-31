@@ -175,9 +175,8 @@ fn a_copy_over_budget_hands_off_black() {
 
 #[stilra_unit::test]
 fn only_the_presented_ending_may_copy() {
-    assert!(copies(Ending::Shown, true));
-    assert!(!copies(Ending::TimedOut, true));
-    assert!(!copies(Ending::Shown, false));
+    assert!(copies(Ending::Shown));
+    assert!(!copies(Ending::TimedOut));
 }
 
 #[stilra_unit::test]

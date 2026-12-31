@@ -140,11 +140,8 @@ fn check_orientation(scale: JpegScale) {
 
 #[test]
 fn reduced_decode_rounds_sizes_up_and_averages_blocks() {
-    // Exact box averages hold on the full-decode path; the scaled IDCT has its own test.
-    stilra_sys::opt::with_opt("jpeg-dct-scale", false, box_averages);
-}
-
-fn box_averages() {
+    // Exact box averages hold on Half (full decode + reduce); Quarter/Eighth use the scaled IDCT
+    // whose pixel tolerance is covered in `scaled/tests.rs`.
     for size in SIZES {
         let file = encode(&smooth(size.0, size.1), size, false, (2, 2), None);
         let full = decode(&file).unwrap();
@@ -162,14 +159,16 @@ fn box_averages() {
                 "{size:?} {scale:?}"
             );
 
-            for y in 0..rows {
-                for x in 0..cols {
-                    let want = box_average(&full.pixels, size, divisor, (x, y));
-                    assert_eq!(
-                        image.pixels[y * cols + x],
-                        want,
-                        "{size:?} {scale:?} ({x},{y})"
-                    );
+            if scale == JpegScale::Half {
+                for y in 0..rows {
+                    for x in 0..cols {
+                        let want = box_average(&full.pixels, size, divisor, (x, y));
+                        assert_eq!(
+                            image.pixels[y * cols + x],
+                            want,
+                            "{size:?} {scale:?} ({x},{y})"
+                        );
+                    }
                 }
             }
         }

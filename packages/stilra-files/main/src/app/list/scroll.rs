@@ -29,9 +29,7 @@ impl List {
         let raw = self.scroller.offset();
         let mut offset = raw;
 
-        // opt-switch: owner=lead since=2026-12-17
-        if animating && step > 1 && step <= 4 && stilra_sys::opt!("scroll-snap-fractional") {
-            stilra_sys::opt_active!("scroll-snap-fractional");
+        if animating && step > 1 && step <= 4 {
             let delta = raw - self.scroll;
             if delta.abs() >= step {
                 offset = self.scroll + (delta - delta % step);

@@ -159,22 +159,16 @@ impl Lanes {
             })?
         };
 
-        // opt-switch: owner=lead since=2026-12-17
-        let decoders = if stilra_sys::opt!("files-thumb-parallel") {
-            (0..thumbnail_workers())
-                .map(|_| {
-                    let shared = Arc::clone(&thumbnails);
-                    let mut decoder = crate::thumb::Decoder::default();
-                    workers.lane("files-thumb", 2, move |request: crate::thumb::Request| {
-                        stilra_sys::opt_active!("files-thumb-parallel");
-                        let slot = request.slot;
-                        Reply::Tile(slot, request.generation, decoder.load(request, &shared))
-                    })
+        let decoders = (0..thumbnail_workers())
+            .map(|_| {
+                let shared = Arc::clone(&thumbnails);
+                let mut decoder = crate::thumb::Decoder::default();
+                workers.lane("files-thumb", 2, move |request: crate::thumb::Request| {
+                    let slot = request.slot;
+                    Reply::Tile(slot, request.generation, decoder.load(request, &shared))
                 })
-                .collect::<io::Result<Vec<_>>>()?
-        } else {
-            Vec::new()
-        };
+            })
+            .collect::<io::Result<Vec<_>>>()?;
 
         let icons = workers.lane("files-icons", 8, |task: IconTask| Reply::Icons(task.run()))?;
         let types = workers.lane("files-types", 64, |task: IconTask| Reply::Icons(task.run()))?;

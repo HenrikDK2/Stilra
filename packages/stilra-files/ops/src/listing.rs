@@ -35,11 +35,7 @@ pub struct Metadata {
 }
 
 pub fn metadata(path: PathBuf, names: Vec<OsString>) -> Vec<(OsString, Option<Metadata>)> {
-    // opt-switch: owner=lead since=2026-12-17
-    if stilra_sys::opt!("files-meta-stat-at")
-        && let Ok(dir) = fs::File::open(&path)
-    {
-        stilra_sys::opt_active!("files-meta-stat-at");
+    if let Ok(dir) = fs::File::open(&path) {
         return names
             .into_iter()
             .map(|name| {

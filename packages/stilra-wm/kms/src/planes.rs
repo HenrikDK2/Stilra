@@ -275,7 +275,7 @@ pub fn plan(
         let blendable = !layer.opaque
             && layer.format.fourcc[0] == b'A'
             && hardware_unverified()
-            // opt-switch: owner=lead since=2026-12-17
+            // opt-switch: owner=lead since=2026-12-17 hw-only
             && stilra_sys::opt!("overlay-translucent-blend");
         let overlay =
             ((layer.opaque || blendable) && !hidden_by_composition && overlay_count < MAX_OVERLAYS)

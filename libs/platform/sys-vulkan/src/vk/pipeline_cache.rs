@@ -78,7 +78,7 @@ fn identity(device: &Device) -> (u32, u32, [u8; 16]) {
 impl QuadPipelines {
     /// Creates the cache, seeded from a valid file; null (no caching) on any failure.
     pub(super) fn create_cache(&mut self) {
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 hw-only
         if !stilra_sys::opt!("vk-pipeline-cache") {
             return;
         }

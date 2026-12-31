@@ -167,7 +167,7 @@ impl Client {
 
     /// Sampling is parked while the window is suspended; resuming samples at once.
     fn can_sample(&self) -> bool {
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 untested
         let parked = self.suspended && stilra_sys::opt!("xdg-suspended-state");
         self.can_refresh() && !parked
     }

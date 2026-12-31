@@ -137,15 +137,8 @@ impl ImageSource for ImageLoader {
         self.generation = self.generation.wrapping_add(1);
         self.shown = false;
         self.mailbox.lock().unwrap().requested = Some(self.generation);
-        // Navigation cancels decode-ahead; a prefetched `path` stays for the worker. Switched
-        // off, the cache empties so every load decodes.
-        // opt-switch: owner=lead since=2026-12-17
-        let keep = if stilra_sys::opt!("image-view-prefetch") {
-            vec![path.to_owned()]
-        } else {
-            Vec::new()
-        };
-        self.prefetch.want(keep, Vec::new());
+        // Navigation cancels decode-ahead; a prefetched `path` stays for the worker.
+        self.prefetch.want(vec![path.to_owned()], Vec::new());
         if self
             .commands
             .send((self.generation, path.to_owned()))
@@ -282,12 +275,10 @@ impl ImageLoader {
 
     /// Decode the pictures one step away.
     fn look_ahead(&self, view: &ImageView) {
-        // opt-switch: owner=lead since=2026-12-17
-        if self.hidden || !stilra_sys::opt!("image-view-prefetch") {
+        if self.hidden {
             return;
         }
 
-        stilra_sys::opt_active!("image-view-prefetch");
         // At most the next and the previous picture, which can be the same one.
         let mut adjacent: Vec<_> = view.adjacent().into_iter().map(Path::to_owned).collect();
         adjacent.dedup();

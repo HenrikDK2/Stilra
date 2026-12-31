@@ -97,7 +97,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
     }
 
     let profile = read_profile(tuning);
-    // opt-switch: owner=lead since=2026-12-17
+    // opt-switch: owner=lead since=2026-12-17 untested
     let effective = stilra_sys::opt!("sdr-stage-effective");
 
     let wanted = if effective {
@@ -134,7 +134,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    // opt-switch: owner=lead since=2026-12-17
+    // opt-switch: owner=lead since=2026-12-17 untested
     if stilra_sys::opt!("sdr-stage-effective") && follow_temperature(state, kelvin) {
         return;
     }

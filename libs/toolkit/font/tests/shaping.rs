@@ -178,19 +178,17 @@ fn shape_plan_cache_keeps_glyph_output() {
 
     for (px, weight, tabular) in [(14., 400, false), (14., 700, true), (24., 500, true)] {
         let layout = layout(&font, px, weight, tabular);
-        let shape =
-            |on, text| stilra_sys::opt::with_opt("font-shape-plan-cache", on, || layout.line(text));
 
         for text in texts {
-            let old = shape(false, text);
+            let first = layout.line(text);
             for _ in 0..2 {
-                let new = shape(true, text);
-                assert_eq!(old.width.to_bits(), new.width.to_bits(), "{text}");
-                assert_eq!(old.glyphs.len(), new.glyphs.len(), "{text}");
-                for (old, new) in old.glyphs.iter().zip(&new.glyphs) {
-                    assert_eq!((old.face, old.id), (new.face, new.id), "{text}");
-                    assert_eq!(old.x.to_bits(), new.x.to_bits(), "{text}");
-                    assert_eq!(old.advance.to_bits(), new.advance.to_bits(), "{text}");
+                let next = layout.line(text);
+                assert_eq!(first.width.to_bits(), next.width.to_bits(), "{text}");
+                assert_eq!(first.glyphs.len(), next.glyphs.len(), "{text}");
+                for (a, b) in first.glyphs.iter().zip(&next.glyphs) {
+                    assert_eq!((a.face, a.id), (b.face, b.id), "{text}");
+                    assert_eq!(a.x.to_bits(), b.x.to_bits(), "{text}");
+                    assert_eq!(a.advance.to_bits(), b.advance.to_bits(), "{text}");
                 }
             }
         }

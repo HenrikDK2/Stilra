@@ -15,16 +15,9 @@ const HEAP_SAMPLE_KIB: usize = 512;
 /// the window with a few MiB of RAM; without it (switch off, or no usable state directory) the
 /// rings hold the newest events and `lost_events` says when they overflow.
 fn settings() -> profile::Settings {
-    // opt-switch: owner=lead since=2026-12-17
-    let spill = stilra_sys::opt!("profile-capture-spill");
-
-    if spill {
-        stilra_sys::opt_active!("profile-capture-spill");
-    }
-
     profile::Settings {
-        ring_mib: spill.then_some(RING_MIB),
-        spill,
+        ring_mib: Some(RING_MIB),
+        spill: true,
         heap_sample_kib: Some(HEAP_SAMPLE_KIB),
     }
 }

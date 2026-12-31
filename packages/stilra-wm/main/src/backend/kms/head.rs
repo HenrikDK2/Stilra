@@ -1,7 +1,7 @@
 //! One monitor of the display: its plan, buffers, timing and what its planes show.
 use super::{
-    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::Pointer, damage_clips, flip, handoff,
-    pacing, plan::Result, power, prepared, restore, scanout, vblank,
+    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::Pointer, damage_clips, flip, pacing,
+    plan::Result, power, prepared, restore, scanout, vblank,
 };
 use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
@@ -161,7 +161,7 @@ impl<'a> Head<'a> {
         if content.is_some() {
             self.restore_color = restore::ColorRestore::inherited();
         }
-        content == Some(true) && handoff::copy_enabled()
+        content == Some(true)
     }
 
     pub(super) fn restore_output(&mut self) -> io::Result<()> {

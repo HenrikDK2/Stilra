@@ -125,7 +125,7 @@ impl Head<'_> {
         };
         req.set(self.plan.plane, &self.fb, b.fb_id().into())?;
         super::scanout::apply(self.scanout_device.as_ref(), state, self.modeset, req)?;
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 hw-only
         let primary = (self.plan.plane, state.on_monitor(state.drawn_area()));
         self.clips
             .attach(&self.plan.card, primary, req, self.modeset)?;

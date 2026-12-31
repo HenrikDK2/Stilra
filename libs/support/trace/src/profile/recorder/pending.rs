@@ -251,12 +251,8 @@ pub(super) fn collect_local(started_ns: u64, defer_filter: bool) -> Pending {
         }
 
         let mut lanes = lanes.borrow_mut();
-        // opt-switch: owner=lead since=2026-12-17
-        if stilra_sys::opt!("profile-dump-freeze") {
-            stilra_sys::opt_active!("profile-dump-freeze");
-            // The lanes' events move into shared chunks the worker reads; nothing is copied here.
-            lanes.iter_mut().for_each(|lane| _ = lane.freeze());
-        }
+        // The lanes' events move into shared chunks the worker reads; nothing is copied here.
+        lanes.iter_mut().for_each(|lane| _ = lane.freeze());
 
         frozen = lanes
             .iter()

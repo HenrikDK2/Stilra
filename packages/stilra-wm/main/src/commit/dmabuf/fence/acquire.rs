@@ -111,13 +111,10 @@ pub(super) fn fence_timeout(
     poll: &Poll,
     shared: &mut Option<(Weak<Timer>, u64)>,
 ) -> Option<Rc<Timer>> {
-    // opt-switch: owner=lead since=2026-12-17
-    let share = stilra_sys::opt!("shared-fence-timer");
     let now = stilra_sys::time::monotonic_ns();
     let poll_id = poll.id();
 
-    if share
-        && let Some((timer, armed)) = shared.as_ref()
+    if let Some((timer, armed)) = shared.as_ref()
         && now.saturating_sub(*armed) < SHARE_WINDOW_NS
         && let Some(upgraded_timer) = timer.upgrade()
         && FENCE_TIMERS.with(|cell| {
@@ -130,8 +127,6 @@ pub(super) fn fence_timeout(
         })
         && !sync_file_ready(upgraded_timer.as_fd()).unwrap_or(true)
     {
-        stilra_sys::opt_active!("shared-fence-timer");
-
         return Some(upgraded_timer);
     }
 
@@ -171,9 +166,7 @@ pub(super) fn fence_timeout(
         }
     };
 
-    if share {
-        *shared = Some((Rc::downgrade(&timer), now));
-    }
+    *shared = Some((Rc::downgrade(&timer), now));
 
     Some(timer)
 }

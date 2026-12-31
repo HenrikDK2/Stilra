@@ -52,7 +52,7 @@ fn main() {
         ..Limits::default()
     };
 
-    bench.run_switch("thumbs/200", "files-thumb-parallel", || {
+    bench.run("thumbs/200", || {
         black_box(decode_all(black_box(&paths), (240, 240), limits))
     });
 

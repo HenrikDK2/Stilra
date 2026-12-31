@@ -20,10 +20,7 @@ thread_local! {
 /// only weak references: reloading a replaced file must never return the
 /// previous face, so each discovery checks the file's stamp (mapped) or bytes (read).
 pub(crate) fn shared_font(path: &Path) -> Option<Font> {
-    // opt-switch: owner=lead since=2026-12-17
-    if stilra_sys::opt!("font-mmap-files")
-        && let Some(font) = mapped_font(path)
-    {
+    if let Some(font) = mapped_font(path) {
         return font;
     }
 
@@ -65,12 +62,10 @@ fn mapped_font(path: &Path) -> Option<Option<Font>> {
     });
 
     if live.is_some() {
-        stilra_sys::opt_active!("font-mmap-files");
         return Some(live);
     }
 
     let map = FileMap::open(&file).ok()?;
-    stilra_sys::opt_active!("font-mmap-files");
     let Some(font) = Font::parse_mapped(map) else {
         return Some(None);
     };
@@ -97,9 +92,7 @@ mod tests {
 
     #[test]
     fn live_faces_require_matching_bytes_and_expire_with_their_owners() {
-        for mapped in [false, true] {
-            stilra_sys::opt::with_opt("font-mmap-files", mapped, live_faces_follow_the_file);
-        }
+        live_faces_follow_the_file();
     }
 
     fn live_faces_follow_the_file() {

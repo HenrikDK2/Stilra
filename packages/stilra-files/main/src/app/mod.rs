@@ -222,7 +222,7 @@ impl App {
         self.window.first_frame = self.window.first_frame.max(window::FirstFrame::Configured);
 
         // PERF: P-files-suspended-reclaim
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 untested
         if entering_suspend && stilra_sys::opt!("xdg-suspended-state") {
             stilra_sys::opt_active!("xdg-suspended-state");
             self.reclaim_suspended();

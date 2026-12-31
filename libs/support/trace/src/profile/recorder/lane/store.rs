@@ -7,15 +7,10 @@ use std::ops::Range;
 use std::sync::Mutex;
 use stilra_sys_proc::anon_map::AnonMap;
 
-enum Mapped {
-    Wide(AnonMap<Sample>),
-    Packed(AnonMap<Packed>),
-}
-
 #[derive(Default)]
 pub(in crate::profile::recorder) struct Store {
     heap: Vec<Sample>,
-    map: Option<Mapped>,
+    map: Option<AnonMap<Packed>>,
     first: usize,
 }
 
@@ -29,20 +24,12 @@ impl Store {
     /// mapping is unavailable or full, so the caller falls back to the heap path.
     pub(super) fn push_mapped(&mut self, sample: Sample, cap: usize) -> bool {
         if self.map.is_none() && self.heap.is_empty() {
-            // opt-switch: owner=lead since=2026-12-17
-            self.map = if stilra_sys::opt!("profile-lane-packed") {
-                stilra_sys::opt_active!("profile-lane-packed");
-                AnonMap::new(cap, c"stilra:profile-lane").map(Mapped::Packed)
-            } else {
-                AnonMap::new(cap, c"stilra:profile-lane").map(Mapped::Wide)
-            };
+            self.map = AnonMap::new(cap, c"stilra:profile-lane");
         }
 
-        match &mut self.map {
-            Some(Mapped::Wide(map)) => map.push(sample),
-            Some(Mapped::Packed(map)) => map.push(Packed::new(sample)),
-            None => false,
-        }
+        self.map
+            .as_mut()
+            .is_some_and(|map| map.push(Packed::new(sample)))
     }
 
     pub(super) fn heap_mut(&mut self) -> &mut Vec<Sample> {
@@ -51,8 +38,7 @@ impl Store {
 
     fn view(&self) -> View<'_> {
         match &self.map {
-            Some(Mapped::Wide(map)) => View::Wide(map.as_slice()),
-            Some(Mapped::Packed(map)) => View::Packed(map.as_slice()),
+            Some(map) => View::Packed(map.as_slice()),
             None => View::Wide(&self.heap),
         }
     }
@@ -69,31 +55,24 @@ impl Store {
         let index = self.first;
         self.first = (index + 1) % self.len();
         match &mut self.map {
-            Some(Mapped::Wide(map)) => map.as_mut_slice()[index] = sample,
-            Some(Mapped::Packed(map)) => map.as_mut_slice()[index] = Packed::new(sample),
+            Some(map) => map.as_mut_slice()[index] = Packed::new(sample),
             None => self.heap[index] = sample,
         }
     }
 
     /// Bytes one stored event takes.
     pub(in crate::profile::recorder) fn slot_bytes(&self) -> usize {
-        match self.map {
-            Some(Mapped::Packed(_)) => size_of::<Packed>(),
-            None if self.heap.is_empty()
-                // opt-switch: owner=lead since=2026-12-17
-                && stilra_sys::opt!("profile-lane-packed") =>
-            {
-                size_of::<Packed>()
-            }
-            _ => size_of::<Sample>(),
+        if self.map.is_some() || self.heap.is_empty() {
+            size_of::<Packed>()
+        } else {
+            size_of::<Sample>()
         }
     }
 
     /// Bytes backing the lane so far: touched pages when mapped.
     pub(in crate::profile::recorder) fn resident_bytes(&self) -> usize {
         match &self.map {
-            Some(Mapped::Wide(map)) => map.resident_bytes(),
-            Some(Mapped::Packed(map)) => map.resident_bytes(),
+            Some(map) => map.resident_bytes(),
             None => self.heap.capacity() * size_of::<Sample>(),
         }
     }
@@ -150,8 +129,7 @@ impl Store {
     /// Move the samples out as a `Vec`, releasing the mapping at once.
     pub(in crate::profile::recorder) fn take_vec(&mut self) -> Vec<Sample> {
         let mut events = match self.map.take() {
-            Some(Mapped::Wide(map)) => map.as_slice().to_vec(),
-            Some(Mapped::Packed(map)) => {
+            Some(map) => {
                 let names = names();
                 map.as_slice().iter().map(|p| p.sample(&names)).collect()
             }

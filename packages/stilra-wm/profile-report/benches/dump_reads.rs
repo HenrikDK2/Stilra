@@ -30,7 +30,7 @@ fn main() {
     let resident = vec![1u8; 384 << 20];
     let rows: Vec<u64> = (0..200_000).collect();
 
-    bench.run_switch("dump/rollup-from-smaps", "dump-rollup-from-smaps", || {
+    bench.run("dump/rollup-from-smaps", || {
         observe(|| gauges(black_box(&rows)))
     });
     black_box((&pages, &resident));

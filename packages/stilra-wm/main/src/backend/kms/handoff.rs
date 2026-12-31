@@ -19,15 +19,9 @@ use std::io;
 use stilra_login::greeter::Ending;
 use stilra_sys_display::drm::XR30;
 
-/// Whether the neutral frame may carry the greeter's picture, here and in the session.
-pub(super) fn copy_enabled() -> bool {
-    // opt-switch: owner=lead since=2026-12-17
-    stilra_sys::opt!("login-handoff-copy")
-}
-
 /// The timeout exit's last frame is unknown: it may still show the login form.
-fn copies(ending: Ending, enabled: bool) -> bool {
-    ending == Ending::Shown && enabled
+fn copies(ending: Ending) -> bool {
+    ending == Ending::Shown
 }
 
 fn eligible(phase: Phase, presented: bool, modeset: bool) -> bool {
@@ -180,12 +174,10 @@ impl Head<'_> {
         if !eligible(self.phase, self.first_presented, self.modeset) {
             return false;
         }
+
         // Only the greeter's presented final frame may carry over; its timeout
         // exit, a client direct scanout, or a released/unreadable frame hand off black.
-        let copy = copies(ending, copy_enabled());
-        if copy {
-            stilra_sys::opt_active!("login-handoff-copy");
-        }
+        let copy = copies(ending);
         let Self {
             plan,
             buffers,

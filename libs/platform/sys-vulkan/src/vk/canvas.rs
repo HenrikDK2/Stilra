@@ -189,7 +189,7 @@ impl Canvas {
             self.evict_idle_hdr();
         }
 
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 hw-only
         if stilra_sys::opt!("vk-pipeline-prebuild") {
             self.graphics.prebuild_step();
         }

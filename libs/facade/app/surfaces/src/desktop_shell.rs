@@ -41,7 +41,7 @@ pub struct DesktopShell<D> {
 /// `xdg_wm_base` versions to bind. Version 6 makes the compositor tell windows they are
 /// `suspended` (minimized or fully hidden) so they can stop drawing and sampling.
 pub fn xdg_wm_base_versions() -> std::ops::RangeInclusive<u32> {
-    // opt-switch: owner=lead since=2026-12-17
+    // opt-switch: owner=lead since=2026-12-17 untested
     if stilra_sys::opt!("xdg-suspended-state") {
         stilra_sys::opt_active!("xdg-suspended-state");
         1..=6

@@ -1,9 +1,4 @@
-use std::{
-    collections::HashMap,
-    ffi::OsString,
-    fs, io,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashMap, ffi::OsString, fs, io, path::Path};
 
 use files_core::Entries;
 
@@ -43,55 +38,10 @@ pub(crate) fn list_with_sizes(path: &Path, sizing: &Sizing) -> io::Result<(Entri
     list_bounded(path, sizing, INLINE_STAT_LIMIT)
 }
 
-fn list_bounded(path: &Path, sizing: &Sizing, limit: usize) -> io::Result<(Entries, bool)> {
-    // opt-switch: owner=lead since=2026-12-17
-    if stilra_sys::opt!("files-list-fused-stat") {
-        stilra_sys::opt_active!("files-list-fused-stat");
-        return list_fused_bounded(path, sizing, limit);
-    }
-
-    list_unfused_bounded(path, sizing, limit)
-}
-
-fn list_unfused_bounded(path: &Path, sizing: &Sizing, limit: usize) -> io::Result<(Entries, bool)> {
-    let mut entries = super::list(path)?;
-    // Keep only IDs across updates. Names stay in the listing's byte arena.
-    let mut ids = Vec::with_capacity(entries.len());
-    ids.extend(entries.all());
-    let mut file: PathBuf = path.to_owned();
-    let mut complete = ids.len() <= limit;
-
-    for id in ids.into_iter().take(limit) {
-        let Some(name) = entries.name(id) else {
-            continue;
-        };
-        let Some(data) = super::read_metadata(&mut file, name) else {
-            complete = false;
-            continue;
-        };
-        let known = if data.kind.is_directory() {
-            sizing.known.get(name)
-        } else {
-            None
-        };
-
-        entries.set_kind(id, data.kind);
-        entries.set_metadata(id, data.size, data.modified);
-
-        if let Some(&(bytes, modified)) = known
-            && modified == data.modified
-        {
-            entries.estimate_directory_size(id, bytes);
-        }
-    }
-
-    Ok((entries, complete))
-}
-
 /// One pass: each directory entry's metadata comes from `fstatat` on the open directory
 /// (std's `DirEntry::metadata`, no symlink follow) instead of a second walk of the full
 /// path per entry.
-fn list_fused_bounded(path: &Path, sizing: &Sizing, limit: usize) -> io::Result<(Entries, bool)> {
+fn list_bounded(path: &Path, sizing: &Sizing, limit: usize) -> io::Result<(Entries, bool)> {
     let mut entries = Entries::default();
     let mut count = 0usize;
     let mut complete = true;

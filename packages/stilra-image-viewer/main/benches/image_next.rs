@@ -58,41 +58,36 @@ fn main() {
     let mut text = Text::new("sans", "monospace");
     let theme = Theme::default();
     let layout = ImageLayout::new(Rect::new(0, 0, 480, 360), true);
-    bench.run_switch(
-        "image_view/browse-6x6mp-jpeg",
-        "image-view-prefetch",
-        || {
-            for index in 0..paths.len() {
-                let mut view = ImageView::new(paths.clone(), index, &mut loader);
+    bench.run("image_view/browse-6x6mp-jpeg", || {
+        for index in 0..paths.len() {
+            let mut view = ImageView::new(paths.clone(), index, &mut loader);
 
-                while !loader.receive(Some(&mut view)).unwrap() {
-                    stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(10))
-                        .unwrap();
-                }
-
-                let started = std::time::Instant::now();
-                // Let the opening transition settle during the viewing interval.
-                while view.animating() {
-                    thread::sleep(Duration::from_millis(8));
-                    view.advance(stilra_sys::time::monotonic_ns());
-                }
-
-                let mut painter = Painter::new(&mut pixels, (480, 360), 1, &mut shapes);
-                view.paint(
-                    &mut painter.widgets(&mut text, &theme),
-                    &layout,
-                    stilra_sys::time::monotonic_ns(),
-                );
-                let pixel = pixels[200 * 480 + 240];
-                assert!(
-                    (pixel as u8).abs_diff(20 + index as u8 * 40) < 10
-                        && ((pixel >> 16) as u8).abs_diff(120) < 10,
-                    "wrong image {index}: {pixel:x}"
-                );
-                thread::sleep(Duration::from_millis(VIEWING_MS).saturating_sub(started.elapsed()));
+            while !loader.receive(Some(&mut view)).unwrap() {
+                stilra_sys::event::wait_readable(ready.as_fd(), Duration::from_secs(10)).unwrap();
             }
-        },
-    );
+
+            let started = std::time::Instant::now();
+            // Let the opening transition settle during the viewing interval.
+            while view.animating() {
+                thread::sleep(Duration::from_millis(8));
+                view.advance(stilra_sys::time::monotonic_ns());
+            }
+
+            let mut painter = Painter::new(&mut pixels, (480, 360), 1, &mut shapes);
+            view.paint(
+                &mut painter.widgets(&mut text, &theme),
+                &layout,
+                stilra_sys::time::monotonic_ns(),
+            );
+            let pixel = pixels[200 * 480 + 240];
+            assert!(
+                (pixel as u8).abs_diff(20 + index as u8 * 40) < 10
+                    && ((pixel >> 16) as u8).abs_diff(120) < 10,
+                "wrong image {index}: {pixel:x}"
+            );
+            thread::sleep(Duration::from_millis(VIEWING_MS).saturating_sub(started.elapsed()));
+        }
+    });
 
     fs::remove_dir_all(dir).unwrap();
 }

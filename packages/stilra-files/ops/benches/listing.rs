@@ -30,10 +30,10 @@ fn main() {
     let (small, large) = (folder(200), folder(5000));
     let sizing = Sizing::default();
 
-    bench.run_switch("list-sized/200", "files-list-fused-stat", || {
+    bench.run("list-sized/200", || {
         black_box(list_sized(black_box(&small), &sizing))
     });
-    bench.run_switch("list-sized/5000", "files-list-fused-stat", || {
+    bench.run("list-sized/5000", || {
         black_box(list_sized(black_box(&large), &sizing))
     });
 
@@ -45,7 +45,7 @@ fn main() {
                 .filter_map(|id| entries.name(id).map(OsString::from))
                 .collect()
         };
-        bench.run_switch(&format!("metadata/{label}"), "files-meta-stat-at", || {
+        bench.run(&format!("metadata/{label}"), || {
             black_box(metadata(dir.clone(), names.clone()))
         });
     }

@@ -61,28 +61,23 @@ fn descendant_growth_reorders_cached_directory_on_revisit() {
     }
 
     fs::write(&leaf, b"larger").unwrap();
-    for fused in [false, true] {
-        let mut entries = stilra_sys::opt::with_opt("files-list-fused-stat", fused, || {
-            list_sized(root.path(), &cached)
-        })
-        .unwrap();
-        entries.view(
-            Sort {
-                column: Column::Size,
-                ..Default::default()
-            },
-            false,
-            "",
-        );
-        let a = entries.find("a".as_ref()).unwrap();
-        assert_eq!(entries.visible()[0], a);
-        assert!(entries.needs_directory_size(a));
-        assert_eq!(
-            entries.set_directory_size(a, Some(leaf.metadata().unwrap().len())),
-            Some((0, 1))
-        );
-        assert_eq!(entries.visible()[1], a);
-    }
+    let mut entries = list_sized(root.path(), &cached).unwrap();
+    entries.view(
+        Sort {
+            column: Column::Size,
+            ..Default::default()
+        },
+        false,
+        "",
+    );
+    let a = entries.find("a".as_ref()).unwrap();
+    assert_eq!(entries.visible()[0], a);
+    assert!(entries.needs_directory_size(a));
+    assert_eq!(
+        entries.set_directory_size(a, Some(leaf.metadata().unwrap().len())),
+        Some((0, 1))
+    );
+    assert_eq!(entries.visible()[1], a);
 }
 
 #[test]
@@ -99,25 +94,20 @@ fn inline_list_populates_file_sizes_and_cached_folders_when_under_limit() {
         .known
         .insert(OsString::from("sub"), (999, sub_meta.modified));
 
-    for fused in [false, true] {
-        let (entries, complete) = stilra_sys::opt::with_opt("files-list-fused-stat", fused, || {
-            list_with_sizes(root.path(), &sizing)
-        })
+    let (entries, complete) = list_with_sizes(root.path(), &sizing).unwrap();
+    assert!(complete);
+    let file_id = entries
+        .all()
+        .find(|&id| entries.name(id) == Some(OsStr::new("hello.txt")))
         .unwrap();
-        assert!(complete);
-        let file_id = entries
-            .all()
-            .find(|&id| entries.name(id) == Some(OsStr::new("hello.txt")))
-            .unwrap();
-        let sub_id = entries
-            .all()
-            .find(|&id| entries.name(id) == Some(OsStr::new("sub")))
-            .unwrap();
-        assert_eq!(entries.size(file_id), Some(5));
-        assert!(entries.modified(file_id).is_some());
-        assert_eq!(entries.size(sub_id), Some(999));
-        assert!(entries.needs_directory_size(sub_id));
-    }
+    let sub_id = entries
+        .all()
+        .find(|&id| entries.name(id) == Some(OsStr::new("sub")))
+        .unwrap();
+    assert_eq!(entries.size(file_id), Some(5));
+    assert!(entries.modified(file_id).is_some());
+    assert_eq!(entries.size(sub_id), Some(999));
+    assert!(entries.needs_directory_size(sub_id));
 }
 
 #[test]

@@ -76,7 +76,7 @@ pub(crate) fn unpark(state: &mut State) {
 
 /// Offers the current software stage to the CRTC; `changed` asks for a TEST_ONLY.
 pub(crate) fn offer(state: &mut State, changed: bool) {
-    // opt-switch: owner=lead since=2026-12-17
+    // opt-switch: owner=lead since=2026-12-17 hw-only
     if !stilra_sys::opt!("kms-hw-gamma") {
         return;
     }

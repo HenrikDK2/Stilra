@@ -160,9 +160,9 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
   - Hard-enforce the `<= 5,000`-line runtime crate cap with a shrink-only ledger in `tools/scripts/checks/baselines/crate-size-caps` (14 remaining after `packages/stilra-wm/session` reached 4,994 lines).
   - Add `hw-only` / `untested` `opt!` switch policy in `opt.rs`.
   - Scaffold `COMPONENT_TIERS` for `stilra-files`, `stilra-panel`, and `stilra-screenshot` (`stilra-task-manager` has only `main/` until Wave 3 splits it).
-- `[ ]` **1C: Retire Accepted 14-Day `opt!` Switches**
-  - Retire ~23 accepted switches preserving 100% of fast paths.
-  - Tag ~10 untested / hardware-only switches with `hw-only` / `untested` so `stilra-dev opt lint` stays green past Jan 1.
+- `[x]` **1C: Retire Accepted 14-Day `opt!` Switches**
+  - Retired all 23 accepted/proven 14-day switches preserving 100% of fast paths (`files-list-fused-stat`, `files-meta-stat-at`, `files-sort-once`, `files-thumb-parallel`, `files-history-cap`, `files-heap-tune`, `font-mmap-files`, `font-shape-plan-cache`, `animations-config-cache`, `scroll-blit-fractional`, `scroll-snap-fractional`, `jpeg-dct-scale`, `image-view-prefetch`, `dump-rollup-from-smaps`, `dump-kernel-on-worker`, `profile-lane-packed`, `profile-dump-freeze`, `profile-capture-spill`, `evdev-short-read`, `login-handoff-copy`, `panel-minute-heap-trim`, `shared-fence-timer`, `vk-global-priority`).
+  - Tagged all 10 remaining 14-day switches (`overlay-translucent-blend`, `vrr-cursor-only`, `kms-hw-gamma`, `kms-damage-clips`, `dmabuf-scanout-feedback`, `vk-pipeline-cache`, `vk-pipeline-prebuild` as `hw-only`; `sdr-stage-effective`, `xdg-suspended-state`, `launcher-index-cache` as `untested`) so `stilra-dev opt lint` stays green past 2027-01-01 (`20` switches remaining).
 - `[ ]` **1D: Zero Out Debt Baselines**
   - Replace all 11 `Result<_, String>` pub APIs with zero-dep typed `Error` enums (`error-result-baseline`: `11 -> 0`).
   - Clear all 27 `quality-baseline` items (`27 -> 0`).

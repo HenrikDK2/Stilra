@@ -89,7 +89,7 @@ struct State {
 impl Search {
     /// Keep up to `limit` application and file matches each.
     pub fn start(limit: usize) -> io::Result<Self> {
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 untested
         let persisted = stilra_sys::opt!("launcher-index-cache");
         let shared = Arc::new(Shared {
             persisted,

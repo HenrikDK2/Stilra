@@ -127,13 +127,7 @@ impl<'a> Layout<'a> {
         let scale = face.scale() / SUBUNITS;
         let shaper = harfrust::ShaperFont::new(&face.instance)
             .with_scale(face.font.inner.units as i32 * SUBUNITS as i32);
-        // opt-switch: owner=lead since=2026-12-17
-        let cached = stilra_sys::opt!("font-shape-plan-cache");
-        let mut buffer = if cached {
-            plan::take_buffer()
-        } else {
-            harfrust::Buffer::new()
-        };
+        let mut buffer = plan::take_buffer();
         buffer.push_str(run);
         buffer.guess_segment_properties();
         buffer.set_direction(harfrust::Direction::LeftToRight);
@@ -141,16 +135,14 @@ impl<'a> Layout<'a> {
         let color = face.font.inner.color.is_some();
         let features = (!color).then(|| face.run_features(run));
         let features: &[harfrust::Feature] = features.as_deref().unwrap_or(&[]);
-        let plan = cached.then(|| {
-            stilra_sys::opt_active!("font-shape-plan-cache");
+        let plan =
             face.font
                 .inner
                 .plans
-                .get(&face.instance, buffer.script(), buffer.language(), features)
-        });
+                .get(&face.instance, buffer.script(), buffer.language(), features);
         let options = harfrust::ShapeOptions::new()
             .features(features)
-            .plan(plan.as_deref());
+            .plan(Some(&plan));
         let ok = harfrust::shape(&shaper, &mut buffer, options).is_ok();
         let (infos, positions) = (buffer.glyph_infos(), buffer.glyph_positions());
         let mut width = 0.;
@@ -184,16 +176,12 @@ impl<'a> Layout<'a> {
                 });
             }
 
-            if cached {
-                plan::put_buffer(buffer);
-            }
+            plan::put_buffer(buffer);
 
             return width;
         }
 
-        if cached {
-            plan::put_buffer(buffer);
-        }
+        plan::put_buffer(buffer);
 
         // Substitutions changed the glyph count: lay out unshaped glyphs.
         for ch in run.chars() {

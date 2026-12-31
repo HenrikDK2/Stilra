@@ -25,8 +25,6 @@ fn scan(entries: &mut Entries, sort: Sort) -> Vec<u64> {
     let ids: Vec<_> = entries.all().collect();
     entries.view(sort, true, "");
     let batches = ids.chunks(BATCH).len();
-    // opt-switch: owner=lead since=2026-12-17
-    let once = stilra_sys::opt!("files-sort-once");
     let mut times = Vec::with_capacity(batches);
 
     for (batch, chunk) in ids.chunks(BATCH).enumerate() {
@@ -35,7 +33,8 @@ fn scan(entries: &mut Entries, sort: Sort) -> Vec<u64> {
             let stamp = ((batch * BATCH + position) as u64).wrapping_mul(2_654_435_761) % 1_000_000;
             entries.set_metadata(*id, stamp, Some(stamp as i64));
         }
-        if !once || batch + 1 == batches {
+
+        if batch + 1 == batches {
             entries.view(sort, true, "");
         }
         times.push(start.elapsed().as_nanos() as u64);
@@ -57,18 +56,15 @@ fn main() {
         folders_first: true,
     };
 
-    bench.run_switch("metadata_batches/100k", "files-sort-once", || {
+    bench.run("metadata_batches/100k", || {
         let mut entries = listing(100_000);
         black_box(scan(&mut entries, sort).len())
     });
 
-    for on in [false, true] {
-        let times =
-            stilra_sys::opt::with_opt("files-sort-once", on, || scan(&mut listing(100_000), sort));
-        eprintln!(
-            "files-sort-once={on}: batch p99 {:.2} ms, max {:.2} ms",
-            p99(times.clone()) as f64 / 1e6,
-            times.iter().max().copied().unwrap_or(0) as f64 / 1e6
-        );
-    }
+    let times = scan(&mut listing(100_000), sort);
+    eprintln!(
+        "files-sort-once: batch p99 {:.2} ms, max {:.2} ms",
+        p99(times.clone()) as f64 / 1e6,
+        times.iter().max().copied().unwrap_or(0) as f64 / 1e6
+    );
 }

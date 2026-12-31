@@ -35,13 +35,7 @@ impl Scroll {
             return;
         }
 
-        // opt-switch: owner=lead since=2026-12-17
-        let blit = if stilra_sys::opt!("scroll-blit-fractional") {
-            stilra_sys::opt_active!("scroll-blit-fractional");
-            delta % scroll_step(scale) == 0
-        } else {
-            scale.is_integer()
-        };
+        let blit = delta % scroll_step(scale) == 0;
 
         if !blit
             || delta.unsigned_abs() >= self.area.height as u32

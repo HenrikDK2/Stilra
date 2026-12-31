@@ -237,15 +237,9 @@ fn decode_frame(
         .unwrap_or(1);
 
     // At half scale the 8x8 chroma transform costs more than full decode plus reduce.
-    let reduced = matches!(scale, JpegScale::Quarter | JpegScale::Eighth);
-    // opt-switch: owner=lead since=2026-12-17
-    let dct_scale = stilra_sys::opt!("jpeg-dct-scale");
-
-    if reduced
-        && dct_scale
+    if matches!(scale, JpegScale::Quarter | JpegScale::Eighth)
         && let Ok(image) = scaled::decode(source, scale)
     {
-        stilra_sys::opt_active!("jpeg-dct-scale");
         return Ok(crate::orientation::orient(image, orientation));
     }
 

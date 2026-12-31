@@ -127,7 +127,7 @@ impl State {
         obj: feedback::ZwpLinuxDmabufFeedbackV1,
         surface: wl_surface::WlSurface,
     ) {
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 hw-only
         if stilra_sys::opt!("dmabuf-scanout-feedback") {
             stilra_sys::opt_active!("dmabuf-scanout-feedback");
             let surface_id = self

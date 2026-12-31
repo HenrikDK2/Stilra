@@ -118,7 +118,7 @@ impl QuadPipelines {
             cache_size: 0,
             prebuilt: std::cell::Cell::new(0),
         };
-        // opt-switch: owner=lead since=2026-12-17
+        // opt-switch: owner=lead since=2026-12-17 hw-only
         state.create_cache();
 
         let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;

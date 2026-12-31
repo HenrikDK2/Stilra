@@ -220,11 +220,7 @@ impl App {
             .filter_map(|index| entries.visible().get(index).map(|&id| (id, index)))
             .collect();
         // The initial scan keeps the listing order until its last batch lands, then sorts once.
-        // opt-switch: owner=lead since=2026-12-17
-        let scanning = stilra_sys::opt!("files-sort-once") && self.navigation.metadata.is_some();
-        if scanning {
-            stilra_sys::opt_active!("files-sort-once");
-        }
+        let scanning = self.navigation.metadata.is_some();
         let ctx = apply::BatchContext {
             column: self.settings.sort.column,
             change,

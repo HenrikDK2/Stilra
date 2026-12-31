@@ -20,7 +20,7 @@ fn main() {
         let mut position = 0;
         let name = format!("scroll/step-{}x", f64::from(units) / 120.0);
 
-        bench.run_switch(&name, "scroll-blit-fractional", || {
+        bench.run(&name, || {
             position += step * 3;
             bench_scroll(
                 &mut pixels,

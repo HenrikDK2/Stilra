@@ -7,7 +7,7 @@ use stilra_microbench::Bench;
 
 fn main() {
     let mut bench = Bench::from_args();
-    bench.run_switch("animations/duration", "animations-config-cache", || {
+    bench.run("animations/duration", || {
         black_box(animations::duration(black_box(Duration::from_millis(220))))
     });
 }

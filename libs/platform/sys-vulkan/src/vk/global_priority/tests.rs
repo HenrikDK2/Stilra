@@ -59,7 +59,7 @@ fn skipped_request_never_chains_a_priority() {
 #[test]
 fn without_the_capability_the_default_queue_is_used_unrequested() {
     // A wm started without the wrapper: no request, the device still opens.
-    let skipped = decide(true, true, Nice::Missing);
+    let skipped = decide(true, Nice::Missing);
     let (result, outcome) = create(skipped, |chain| {
         assert!(chain.is_none());
         0
@@ -71,10 +71,9 @@ fn without_the_capability_the_default_queue_is_used_unrequested() {
 
 #[test]
 fn recreated_device_after_the_drop_falls_back() {
-    assert_eq!(decide(true, true, Nice::Dropped), Some(Outcome::Dropped));
-    assert_eq!(decide(true, true, Nice::Held), None);
-    assert_eq!(decide(true, false, Nice::Held), Some(Outcome::Off));
-    assert_eq!(decide(false, true, Nice::Held), Some(Outcome::Unsupported));
+    assert_eq!(decide(true, Nice::Dropped), Some(Outcome::Dropped));
+    assert_eq!(decide(true, Nice::Held), None);
+    assert_eq!(decide(false, Nice::Held), Some(Outcome::Unsupported));
     assert!(!Outcome::Off.fell_back() && !Outcome::Granted.fell_back());
 }
 

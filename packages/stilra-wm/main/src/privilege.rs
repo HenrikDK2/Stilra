@@ -28,8 +28,7 @@ static START: OnceLock<Option<TaskCaps>> = OnceLock::new();
 /// Restricts the capabilities while single-threaded; `allowed` is false for helper modes.
 pub(crate) fn startup(allowed: bool) -> io::Result<()> {
     START.get_or_init(own_caps);
-    // opt-switch: owner=lead since=2026-12-17
-    let wanted = allowed && !dumps::is_greeter() && stilra_sys::opt!("vk-global-priority");
+    let wanted = allowed && !dumps::is_greeter();
     // Checked before anything loads: the loader reads these when the device opens.
     let blocker = wanted
         .then(|| stilra_sys_vulkan::vk::privileged_env_blocker(std::env::vars_os()))

@@ -34,11 +34,9 @@ fn main() {
             ("1_4", JpegScale::Quarter),
             ("1_8", JpegScale::Eighth),
         ] {
-            bench.run_switch(
-                &format!("jpeg_decode/{name}-{label}"),
-                "jpeg-dct-scale",
-                || decode_jpeg(black_box(&file), scale, 1).unwrap(),
-            );
+            bench.run(&format!("jpeg_decode/{name}-{label}"), || {
+                decode_jpeg(black_box(&file), scale, 1).unwrap()
+            });
         }
     }
 }

@@ -142,15 +142,6 @@ pub fn decode_all(
     let shared = Mutex::new(Loader::default());
     let made = |result: Result| matches!(result, Result::Finished(Some(_)));
 
-    // opt-switch: owner=lead since=2026-12-17
-    if !stilra_sys::opt!("files-thumb-parallel") {
-        let mut count = 0;
-        for path in paths {
-            count += usize::from(made(shared.lock().unwrap().load(request(path))));
-        }
-        return count;
-    }
-
     let workers = crate::lanes::thumbnail_workers();
     let (next, count) = (AtomicUsize::new(0), AtomicUsize::new(0));
     std::thread::scope(|scope| {

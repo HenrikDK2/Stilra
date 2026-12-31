@@ -237,10 +237,7 @@ fn commits_queued_together_share_one_timeout_until_it_expires() {
     let first = acquire::fence_timeout(&poll, &mut shared).unwrap();
     let second = acquire::fence_timeout(&poll, &mut shared).unwrap();
 
-    assert_eq!(
-        std::rc::Rc::ptr_eq(&first, &second),
-        stilra_sys::opt!("shared-fence-timer")
-    );
+    assert!(std::rc::Rc::ptr_eq(&first, &second));
 
     // An expired timeout is never handed to a new commit.
     first.set(1).unwrap();

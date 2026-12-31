@@ -49,7 +49,7 @@ impl Head<'_> {
             (
                 variable
                     && !(crate::render::planes::hardware_unverified()
-                        // opt-switch: owner=lead since=2026-12-17
+                        // opt-switch: owner=lead since=2026-12-17 hw-only
                         && stilra_sys::opt!("vrr-cursor-only")),
                 Refusal::Variable,
             ),

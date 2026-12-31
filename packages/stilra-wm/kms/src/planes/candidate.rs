@@ -151,7 +151,7 @@ mod tests {
         assert_eq!(
             plan.overlays[0].is_some(),
             super::super::hardware_unverified()
-                // opt-switch: owner=lead since=2026-12-17
+                // opt-switch: owner=lead since=2026-12-17 hw-only
                 && stilra_sys::opt!("overlay-translucent-blend")
         );
     }
