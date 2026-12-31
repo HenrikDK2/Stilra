@@ -81,7 +81,7 @@ pub fn fields<const N: usize>(line: &str) -> Option<[Cow<'_, str>; N]> {
 }
 
 /// `None` for an unknown escape or a trailing backslash (malformed line).
-pub fn unescape(field: &str) -> Option<Cow<'_, str>> {
+fn unescape(field: &str) -> Option<Cow<'_, str>> {
     if !field.contains('\\') {
         return Some(Cow::Borrowed(field));
     }

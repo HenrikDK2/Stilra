@@ -39,10 +39,18 @@ fn frame_bookkeeping_and_state_files_stay_within_their_allocations() {
         }),
         1
     );
-    // The file text plus the two `Display` temporaries each grant may build.
-    assert!(
+    // One buffer: default options format without a temporary.
+    assert_eq!(
         count_allocs(|| {
             grants.encode();
-        }) <= 1 + 2 * 64
+        }),
+        1
+    );
+    // The app key, output name and grant id of each of the 64 grants.
+    assert_eq!(
+        count_allocs(|| {
+            grants.decode();
+        }),
+        3 * 64
     );
 }

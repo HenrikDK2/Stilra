@@ -15,7 +15,8 @@ use wm_portal_core::capture::{WmRequest, reason};
 
 const NSEC_PER_SEC: u64 = 1_000_000_000;
 
-/// The graph refused a cycle; the retry or keepalive deadline tries again.
+/// The graph refused a cycle. Only `reclaim_cycle` arms a retry for it; the
+/// other callers try again when something next publishes.
 fn cycle_refused(error: &dyn std::fmt::Display) {
     stilra_log::warn!("app", "wm-portal: PipeWire cycle refused: {error}");
 }
