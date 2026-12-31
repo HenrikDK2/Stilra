@@ -213,6 +213,7 @@ wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
 wm-profile-report-api = { path = "packages/stilra-wm/profile-report/api" }
 wm-profile-report = { path = "packages/stilra-wm/profile-report" }
 wm-xwayland = { path = "packages/stilra-wm/xwayland" }
+profile-gpu = { path = "packages/stilra-wm/profile-gpu" }
 profile-frames = { path = "packages/stilra-wm/profile-frames" }
 profile-memory = { path = "packages/stilra-wm/profile-memory" }
 profile-proc = { path = "packages/stilra-wm/profile-proc" }

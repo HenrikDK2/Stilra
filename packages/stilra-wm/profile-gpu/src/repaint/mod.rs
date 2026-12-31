@@ -23,7 +23,7 @@ fn work_kind(name: &str) -> Option<&'static str> {
 }
 
 /// Start plus rounded duration, in ns.
-pub(crate) fn end(event: &Value) -> i64 {
+pub fn end(event: &Value) -> i64 {
     stamp(event).saturating_add(py::round0(event["dur"].f() * 1000.0))
 }
 

@@ -9,7 +9,7 @@ use crate::py::{self, int};
 
 pub use markdown::markdown;
 
-pub(crate) const GATE_BITS: &[&str] = &[
+pub const GATE_BITS: &[&str] = &[
     "no-gpu",
     "size",
     "alpha",

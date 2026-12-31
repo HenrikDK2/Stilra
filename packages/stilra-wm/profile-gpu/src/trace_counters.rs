@@ -4,7 +4,7 @@ use crate::json::{Dict, Value};
 use crate::{num, obj, resources};
 use std::io;
 
-pub(crate) fn counter(name: String, ns: &Value, pid: &Value, args: Dict) -> Value {
+pub fn counter(name: String, ns: &Value, pid: &Value, args: Dict) -> Value {
     let args: Dict = args
         .into_iter()
         .filter(|(_, value)| !value.is_null())
@@ -21,7 +21,7 @@ pub(crate) fn counter(name: String, ns: &Value, pid: &Value, args: Dict) -> Valu
     }
 }
 
-pub(crate) fn counters(
+pub fn counters(
     samples: &[Value],
     ticks: &Value,
     out: &mut impl FnMut(&Value) -> io::Result<()>,
@@ -130,7 +130,7 @@ fn thread_key(process: &Value, row: &Value) -> (i64, i64, i64, i64) {
     )
 }
 
-pub(crate) fn thread_counters(
+pub fn thread_counters(
     samples: &[Value],
     out: &mut impl FnMut(&Value) -> io::Result<()>,
 ) -> io::Result<()> {

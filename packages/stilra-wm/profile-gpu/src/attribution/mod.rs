@@ -1,7 +1,7 @@
 //! Attribute timed work from compositor events and presented surface commits.
 
 mod commits;
-pub(crate) mod links;
+pub mod links;
 
 use crate::analysis::Source;
 use crate::events::Analyzer;
