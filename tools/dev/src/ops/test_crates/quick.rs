@@ -101,11 +101,9 @@ impl Phase {
 
         let timeout = std::env::var("FLOW_TEST_TIMEOUT").unwrap_or_else(|_| "1800".into());
         let profile = test_profile();
-        if journey::required(packages, &selected, &self.tests) {
-            let build = journey::prebuild(&profile, &timeout);
-            if build != 0 {
-                return Ok(build);
-            }
+        let build = journey::prepare(packages, &selected, &self.tests, &profile, &timeout);
+        if build != 0 {
+            return Ok(build);
         }
 
         let threads = std::env::var("RUST_TEST_THREADS").unwrap_or_else(|_| all_threads());
