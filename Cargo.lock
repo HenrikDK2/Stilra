@@ -1110,6 +1110,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "profile-trace"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "profile-base",
+ "profile-frames",
+ "profile-gpu",
+ "profile-memory",
+ "profile-proc",
+ "profile-stacks",
+ "profile-symbols",
+ "stilra-json",
+ "stilra-log",
+ "stilra-os",
+ "stilra-score",
+ "stilra-sys",
+ "stilra-sys-net",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2099,6 +2119,7 @@ dependencies = [
  "profile-proc",
  "profile-stacks",
  "profile-symbols",
+ "profile-trace",
  "stilra-json",
  "stilra-microbench",
  "stilra-os",

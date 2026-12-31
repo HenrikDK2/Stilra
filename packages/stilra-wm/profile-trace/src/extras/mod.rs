@@ -17,7 +17,7 @@ use crate::files::glob;
 mod tests;
 
 /// Parsed JSON, `None` when unreadable or invalid.
-pub(crate) fn read(path: &Path) -> Value {
+pub fn read(path: &Path) -> Value {
     fs::read(path)
         .ok()
         .and_then(|bytes| json::parse(&bytes).ok())

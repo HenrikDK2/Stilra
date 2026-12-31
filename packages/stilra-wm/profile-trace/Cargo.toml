@@ -1,0 +1,32 @@
+[package]
+name = "profile-trace"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+profile-base = { workspace = true }
+profile-frames = { workspace = true }
+profile-gpu = { workspace = true }
+profile-proc = { workspace = true }
+profile-stacks = { workspace = true }
+flate2 = { version = "=1.1.11", default-features = false, features = ["rust_backend", "runtime_detection"] }
+stilra-json = { workspace = true }
+stilra-log = { workspace = true }
+stilra-os = { workspace = true }
+stilra-score = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-net = { workspace = true }
+
+[features]
+test-support = []
+
+[dev-dependencies]
+profile-base = { workspace = true, features = ["test-support"] }
+profile-memory = { workspace = true }
+profile-symbols = { workspace = true }
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

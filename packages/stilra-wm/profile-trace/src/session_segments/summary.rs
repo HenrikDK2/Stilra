@@ -89,17 +89,20 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
     );
 
     if skipped != 0 {
-        let _ = write!(line, " ({skipped} unreadable)");
+        // Writing to a `String` cannot fail.
+        write!(line, " ({skipped} unreadable)").unwrap_or_default();
     }
 
     if field("pruned_segments").truthy() {
-        let _ = write!(
+        // Writing to a `String` cannot fail.
+        write!(
             line,
             " · PRUNED {} oldest segments ({:.1} MiB): nothing before monotonic {} ns is recorded",
             str_of(&field("pruned_segments")),
             field("pruned_bytes").f() / mib,
             str_of(&field("pruned_before_ns")),
-        );
+        )
+        .unwrap_or_default();
     } else {
         line += " · nothing pruned";
     }
@@ -113,11 +116,13 @@ pub fn summary(recording: &Recording, frames_from_ns: Option<i64>, end_ns: i64) 
         (frames_from_ns.filter(|frames| *frames != 0), first, last)
         && frames > first
     {
-        let _ = write!(
+        // Writing to a `String` cannot fail.
+        write!(
             line,
             " · frame sections cover only the newest {:.1} s",
             (last - frames) as f64 / 1e9
-        );
+        )
+        .unwrap_or_default();
     }
 
     let span = if span_s.truthy() {

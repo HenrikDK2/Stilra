@@ -139,7 +139,7 @@ pub fn event(name: &str, record: &Record, pid: i64) -> Value {
     result
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub fn encode(names: &[&str], records: &[Record]) -> Vec<u8> {
     let mut out = MAGIC.to_vec();
     out.extend((names.len() as u32).to_le_bytes());

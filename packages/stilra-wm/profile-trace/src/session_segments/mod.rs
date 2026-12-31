@@ -14,10 +14,10 @@ use decode::{Record, decode, event, name_of};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 pub use decode::{NO_DURATION, encode};
-#[cfg(test)]
-pub(crate) use decode::{Record as TestRecord, event as test_event};
+#[cfg(any(test, feature = "test-support"))]
+pub use decode::{Record as TestRecord, event as test_event};
 pub use zip::unpack;
 
 const DIRECTORY: &str = "session-segments";

@@ -40,7 +40,7 @@ fn micros_to_ns(value: &Value) -> Value {
 }
 
 /// Keep only service stages while the merge already holds the producer event.
-pub(crate) fn component_record(trace: &Value, file: &str, event: &Value) -> Option<Value> {
+pub fn component_record(trace: &Value, file: &str, event: &Value) -> Option<Value> {
     let name = file.strip_suffix(".trace.json")?;
     let (base, suffix) = name.rsplit_once('-').unwrap_or(("", name));
     let component = if digits(suffix) { base } else { name };
