@@ -129,7 +129,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
 | 12 | `packages/stilra-panel/system` | 6,710 → **1,394** | `alerts/` 0.4k, `lib.rs` 0.3k, `brightness/` 0.2k, `events`/`vpn`/`bluetooth` | Extracted `panel-zerotier-model` (**1,859**) and `panel-zerotier-service` (**3,909**), leaving `panel-system` (**1,394**); removed from `crate-size-caps` | 3 | `[x]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
-| 14 | `packages/stilra-wm/profile-report` | 5,205 → **4,039** | `frames/` 2.9k, `gauges/` 0.5k | Extracted `wm-profile-memory` (**1,210**), leaving `wm-profile-report` (**4,039**); removed from `crate-size-caps` | 5 | `[x]` |
+| 14 | `packages/stilra-wm/profile-report` | 5,205 → **4,036** | `frames/` 2.9k, `gauges/` 0.5k | Extracted `wm-profile-memory` (**1,213**), leaving `wm-profile-report` (**4,036**); removed from `crate-size-caps` | 5 | `[x]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
 
 **Progress:** **9 of 15 oversized runtime crates DONE** (`wm-profile-report`, `wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **6 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
@@ -213,7 +213,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
   - `packages/stilra-wm/session` (`5,024 -> 4,994` — `[x]` already `<= 5,000`; still audit/harden in Wave 5)
-  - `packages/stilra-wm/profile-report` (`5,205 -> 4,039` + `wm-profile-memory` `1,210` — `[x]`; `kernel_json` allocations `6,226 -> 128` (dev-profile bench). Release figures from independent review vs `23f3176`: before the `smaps` header-test fix `kernel_json` +10%, `snapshot_json` +9.5%; after it `kernel_json` -3%, `snapshot_json` `8.85 -> 8.60 ms`, `observe` `15.82 -> 12.81 ms`)
+  - `packages/stilra-wm/profile-report` (`5,205 -> 4,036` + `wm-profile-memory` `1,213` — `[x]`; `kernel_json` allocations `6,226 -> 128` (dev-profile bench). Release figures from independent review vs `23f3176`: before the `smaps` header-test fix `kernel_json` +10%, `snapshot_json` +9.5%; after it `kernel_json` -3%, `snapshot_json` `8.85 -> 8.60 ms`, `observe` `15.82 -> 12.81 ms`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
   - `packages/stilra-wm/portal` (`11,826 -> <= 5,000`)
