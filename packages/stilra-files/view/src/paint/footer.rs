@@ -11,14 +11,27 @@ use files_sidebar::Sidebar;
 
 use crate::list::bytes;
 
+/// What the left side of the footer reports.
+#[derive(Clone, Copy)]
+pub struct StatusLine<'a> {
+    pub status: &'a str,
+    pub filtering: bool,
+    pub grid: bool,
+}
+
 pub fn paint_status(
     brush: &mut Brush,
     layout: Layout,
     listing: &files_core::Entries,
     sidebar: &Sidebar,
     current: &std::path::Path,
-    (status, filtering, grid): (&str, bool, bool),
+    line: StatusLine<'_>,
 ) {
+    let StatusLine {
+        status,
+        filtering,
+        grid,
+    } = line;
     let text = status_text(listing, status, filtering, grid);
     let device = sidebar.current_space(current).map(|(name, space)| {
         let label = match space {

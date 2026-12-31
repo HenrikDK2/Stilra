@@ -47,22 +47,29 @@ pub type Confirmation<'a> = (
     &'static str,
 );
 
-pub fn delete_content(kind: Kind, count: usize) -> (&'static str, Cow<'static, str>, &'static str) {
+/// Text of a permanent delete sheet.
+pub struct DeleteContent {
+    pub title: &'static str,
+    pub body: Cow<'static, str>,
+    pub accept: &'static str,
+}
+
+pub fn delete_content(kind: Kind, count: usize) -> DeleteContent {
     if kind == Kind::EmptyTrash {
-        return (
-            "Empty Trash?",
-            "Permanently delete all items in Trash on mounted volumes?".into(),
-            "Empty Trash",
-        );
+        return DeleteContent {
+            title: "Empty Trash?",
+            body: "Permanently delete all items in Trash on mounted volumes?".into(),
+            accept: "Empty Trash",
+        };
     }
 
     let items = if count == 1 { "item" } else { "items" };
 
-    (
-        "Delete permanently?",
-        format!("Permanently delete {count} selected {items}?").into(),
-        PERMANENT,
-    )
+    DeleteContent {
+        title: "Delete permanently?",
+        body: format!("Permanently delete {count} selected {items}?").into(),
+        accept: PERMANENT,
+    }
 }
 
 impl Dialog {
@@ -113,8 +120,8 @@ impl Dialog {
                 "Run",
             )),
             Self::Delete(kind, paths, confirm) => {
-                let (title, body, button) = delete_content(*kind, paths.total);
-                Some((confirm, title, body, button))
+                let content = delete_content(*kind, paths.total);
+                Some((confirm, content.title, content.body, content.accept))
             }
             Self::Elevate {
                 batch,

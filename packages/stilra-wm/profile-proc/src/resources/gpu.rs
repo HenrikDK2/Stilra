@@ -201,6 +201,7 @@ pub(super) fn engines_available(process: &Value) -> bool {
     let Value::List(reasons) = &metadata["reasons"] else {
         return false;
     };
+
     reasons.iter().all(|reason| {
         matches!(
             reason.s(),

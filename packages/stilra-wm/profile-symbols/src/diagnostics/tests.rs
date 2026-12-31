@@ -96,6 +96,7 @@ fn command_exit_precedes_pipe_joins_without_retaining_arguments_or_output() {
             .unwrap();
         assert!(joined > exited);
     }
+
     assert!(
         !String::from_utf8(output.stderr)
             .unwrap()

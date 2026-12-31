@@ -183,6 +183,7 @@ fn section_palette(metric: Metric, color: Rgba, theme: &stilra_ui::Theme) -> [Rg
     } else {
         Metric::Disk
     };
+
     let third = if metric == Metric::Network {
         Metric::Memory
     } else {

@@ -15,6 +15,7 @@ fn surrounds(phase: Window, before: &Value, after: &Value) -> bool {
         if checkpoint["owner_checkpoint"].is_null() {
             return true;
         }
+
         window(checkpoint, "owner_request_start_ns", "owner_request_end_ns").is_some_and(|read| {
             if before {
                 read.end <= phase.start

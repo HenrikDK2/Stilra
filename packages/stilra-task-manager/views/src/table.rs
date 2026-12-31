@@ -70,6 +70,7 @@ impl App {
             if name.trim_start().starts_with(['=', '+', '-', '@']) {
                 name.insert(0, '\'');
             }
+
             crate::format::write_fmt_infallible(
                 &mut tsv,
                 format_args!(
@@ -213,6 +214,7 @@ impl App {
         if self.current().is_none() {
             self.cursor = self.selection.first().copied().map(RowKey::Task);
         }
+
         if !self
             .visible
             .iter()

@@ -19,6 +19,7 @@ impl<D: Host> ContextMenuImpl for App<D> {
             else {
                 return;
             };
+
             let kind = match kind {
                 files_sidebar::ContextKind::Place { empty_trash } => {
                     MenuKind::Place { empty_trash }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use files_dialogs::names::{NameEdit, place_new, wrapped_motion};
+use files_dialogs::names::{ListingView, NameEdit, place_new, wrapped_motion};
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{ui::TextEdit, wl::KeyEvent};
 use stilra_os_files::filename::is_single_component;
@@ -160,13 +160,13 @@ impl<D: Host> NamesImpl for App<D> {
             .picker
             .as_ref()
             .is_some_and(|picker| picker.mode().directories_only());
-        let (placeholder, row) = match place_new(
-            &mut self.list.entries,
-            &name,
-            entry_kind,
+        let view = ListingView {
             sort,
-            (hidden, filter, folders_only),
-        ) {
+            hidden,
+            filter,
+            folders_only,
+        };
+        let (placeholder, row) = match place_new(&mut self.list.entries, &name, entry_kind, view) {
             Some((id, row)) => (Some(id), Some(row)),
             None => (None, None),
         };

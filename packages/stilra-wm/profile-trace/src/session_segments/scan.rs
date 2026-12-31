@@ -137,6 +137,7 @@ impl Recording {
                 self.skipped += 1;
                 continue;
             };
+
             let mut found = Found {
                 fresh: 0,
                 last_fresh_ns: 0,

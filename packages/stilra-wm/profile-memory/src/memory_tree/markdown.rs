@@ -136,6 +136,7 @@ fn heap_lines(data: &Value, lines: &mut Vec<String>) {
         lines.push(format!("- {reason}"));
         return;
     }
+
     let ratio = &data["heap_sampled_fraction"];
     let estimate = if ratio.is_null() {
         "unknown".into()

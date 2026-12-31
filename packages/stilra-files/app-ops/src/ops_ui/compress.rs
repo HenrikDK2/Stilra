@@ -121,6 +121,7 @@ impl<D: Host> CompressImpl for App<D> {
         let Some(edit) = self.ops.compress.take() else {
             return;
         };
+
         self.enqueue(files_ops::fileops::Job::compress(Compression {
             sources: edit.sources,
             destination: edit.parent.clone(),

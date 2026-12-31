@@ -50,6 +50,7 @@ pub(super) fn identity(value: &Value, start_key: &str) -> Option<Identity> {
     if value["identity_error"].truthy() {
         return None;
     }
+
     let pid = uint(&value["pid"]).filter(|pid| *pid > 0)?;
     Some(Identity {
         pid,

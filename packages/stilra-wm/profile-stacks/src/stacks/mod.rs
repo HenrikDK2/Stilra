@@ -52,6 +52,7 @@ fn record(
     } else {
         0
     };
+
     let frames: Vec<Value> = sample
         .leaf_first
         .iter()
@@ -124,6 +125,7 @@ fn perf_records(directory: &Path, progress: &Scope<'_>) -> io::Result<(Vec<Value
                 } else {
                     0
                 };
+
                 let start_ns = end_ns - duration;
                 let within = status["start_ns"]
                     .as_i128()

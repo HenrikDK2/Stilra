@@ -14,6 +14,7 @@ impl Settings {
         for id in &missing {
             stilra_log::warn!("config", "files: action {id} has no command");
         }
+
         for id in &unknown {
             stilra_log::warn!("config", "files: menu names unknown action {id}");
         }

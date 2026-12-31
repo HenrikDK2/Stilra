@@ -68,6 +68,7 @@ pub fn close(backend: Backend) -> io::Result<()> {
             "could not clear wsdd interfaces on close"
         );
     }
+
     // Owners stop seeing networks: nothing is reachable any more.
     if let Err(error) = std::fs::remove_file(stilra_samba_admin::reach::REACH)
         && error.kind() != io::ErrorKind::NotFound
@@ -78,6 +79,7 @@ pub fn close(backend: Backend) -> io::Result<()> {
             "could not remove reach state on close"
         );
     }
+
     if let Err(error) = stilra_samba_admin::view::publish() {
         stilra_log::warn!(
             "daemon",

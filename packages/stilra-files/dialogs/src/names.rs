@@ -13,7 +13,7 @@ use stilra_app::{
     wl::KeyEvent,
 };
 
-pub use place::place_new;
+pub use place::{ListingView, place_new};
 
 pub struct NameEdit {
     pub path: PathBuf,

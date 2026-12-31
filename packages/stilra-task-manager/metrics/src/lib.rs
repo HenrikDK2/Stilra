@@ -176,6 +176,7 @@ impl Sampler {
             else {
                 continue;
             };
+
             // Exits and hidepid restrictions are expected during enumeration.
             let Some((mut row, counters)) =
                 process::read(pid, uid, applications, &mut self.proc_buf)

@@ -61,6 +61,7 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
                 return Err(error);
             }
         };
+
         let (sender, running, job_name) = (self.sender.clone(), self.running.clone(), self.name);
         // The thread owns `then` only once it started; a failed start hands it back.
         let (handoff, start) = mpsc::sync_channel::<T>(1);
@@ -92,6 +93,7 @@ impl<T: Send + 'static, R: Send + 'static> Jobs<T, R> {
             }
             return self.wake.signal(1);
         }
+
         if handoff.send(then).is_err() {
             stilra_log::warn!("jobs", name = self.name, "job handoff failed");
         }

@@ -40,6 +40,7 @@ impl Identities {
         if (component == "wm") != (pid == self.wm) {
             return false;
         }
+
         let wall = stamp
             .strip_prefix("wall=")
             .and_then(|s| s.split('.').next()?.parse::<u64>().ok());

@@ -150,6 +150,7 @@ fn refresh_clipboard_query(app: &mut crate::App, received: Option<&Paste>) -> bo
     {
         return false;
     }
+
     app.open_search();
     app.rebuild(true);
     true
@@ -162,6 +163,7 @@ fn cursor_hit(app: &crate::App) -> PointerHit<Hit> {
     if app.query.pointer_dragging() {
         return PointerHit::Text;
     }
+
     match app.hover {
         Hit::Divider(_) => PointerHit::Resize(ResizeCursor::Horizontal),
         Hit::Search => PointerHit::Text,

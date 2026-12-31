@@ -136,6 +136,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
                 crate::format::write_memory(&mut unit_buf, n);
                 unit_buf.push_str(" VRAM");
             }
+
             match gpu.and_then(|g| g.utilization) {
                 Some(v) => val_buf.fmt(format_args!("{v:.0}%")),
                 None => val_buf.push_str(UNAVAILABLE),
@@ -152,6 +153,7 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
                 unit_buf.push_str("GB");
             }
         }
+
         reading(brush, line, (&val_buf, &unit_buf), size);
         trend(brush, app, metric, plot, color, &mut chart);
     }

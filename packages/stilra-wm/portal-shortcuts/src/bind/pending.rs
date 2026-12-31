@@ -75,6 +75,7 @@ impl Item {
                     "global shortcut trigger does not parse"
                 );
             }
+
             return;
         };
 

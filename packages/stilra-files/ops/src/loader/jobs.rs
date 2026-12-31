@@ -1,4 +1,4 @@
-//! Places and thumbnail flush helpers for the loader worker.
+//! Loader worker jobs: reading places with their watches and flushing thumbnails.
 
 use std::{path::PathBuf, sync::Mutex};
 

@@ -102,6 +102,7 @@ impl std::fmt::Write for StackStr {
         if self.len + bytes.len() > self.buf.len() {
             return Err(std::fmt::Error);
         }
+
         self.buf[self.len..self.len + bytes.len()].copy_from_slice(bytes);
         self.len += bytes.len();
         Ok(())
@@ -114,6 +115,7 @@ fn is_banned(bans: &Bans, device: Device) -> bool {
     if bans.banned.is_empty() {
         return false;
     }
+
     let mut stack = StackStr {
         buf: [0; 64],
         len: 0,
@@ -143,6 +145,7 @@ pub fn decide(
     let Some(device) = device(neighbour, allowed) else {
         return refused(None, Reason::DeviceId);
     };
+
     let account = ascii_lower(request.account);
     let person = state.people.iter().find(|p| p.account == account.as_ref());
     let share = unicode_lower(request.share);
@@ -169,6 +172,7 @@ pub fn decide(
     if let Some(reason) = why {
         return refused(Some(device), reason);
     }
+
     let kind = if let Some(list) = pins.get_mut(account.as_ref()) {
         if list.is_empty() {
             list.push(device);

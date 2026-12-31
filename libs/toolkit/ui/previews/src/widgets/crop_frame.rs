@@ -212,6 +212,7 @@ impl<'a> CropFrame<'a> {
             };
             overflow.as_str()
         };
+
         let badge = Badge::new(self.readout_area(source.is_some()), label)
             .glass()
             .radius(5)

@@ -157,10 +157,12 @@ impl Nicknames {
         if !bytes.iter().any(u8::is_ascii_uppercase) {
             return self.names.get(id).map(String::as_str);
         }
+
         let mut buf = [0u8; 10];
         for (dst, &src) in buf.iter_mut().zip(bytes) {
             *dst = src.to_ascii_lowercase();
         }
+
         let key = std::str::from_utf8(&buf).ok()?;
         self.names.get(key).map(String::as_str)
     }
@@ -220,6 +222,7 @@ impl Nicknames {
             text.push_str(name);
             text.push('\n');
         }
+
         AtomicWrite::private(file).write(text.as_bytes())?;
         Ok(())
     }

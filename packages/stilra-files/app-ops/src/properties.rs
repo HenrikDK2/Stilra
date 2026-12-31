@@ -143,6 +143,7 @@ impl<D: Host> PropertiesImpl for App<D> {
                 shape,
             );
         }
+
         self.property_action(id, outcome.action);
     }
 
@@ -260,6 +261,7 @@ impl<D: Host> PropertiesImpl for App<D> {
             if let Err(error) = &watch {
                 stilra_log::warn!("app", "files: Could not attach properties watch: {error}");
             }
+
             let accepted = self
                 .lanes
                 .property(scan_token, PropertyTask::Scan(paths, stop, watch.ok()));

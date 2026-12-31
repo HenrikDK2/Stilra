@@ -5,10 +5,12 @@ use stilra_app::{
 
 use stilra_sys::time::monotonic_ns;
 
+use files_dialogs::PaintedListing;
+
 use files_app_state::{App, Host, input::paint_header, viewer, window::FirstFrame};
 use files_view::{
     list::{self, RowMarks},
-    paint::{PaintOutcome, paint_status},
+    paint::{PaintOutcome, StatusLine, paint_status},
     theme::Animations,
     viewport,
 };
@@ -18,7 +20,7 @@ mod overlays;
 mod schedule;
 
 pub use files_view::paint::{DEVICE_FOOTER_TEXT, ScrollPaint};
-use overlays::{paint_glass, paint_modals};
+use overlays::{Glass, paint_glass, paint_modals};
 use schedule::PaintScheduleImpl;
 
 pub trait PaintImpl {
@@ -56,10 +58,7 @@ impl<D: Host> PaintImpl for App<D> {
 
 impl<D: Host> Local for App<D> {
     fn paint_ready(&mut self, start: u64) -> Result<PaintOutcome, Error> {
-        let (header, view_tints) = (
-            self.header_paint_state(start),
-            self.view_pointer_tints(start),
-        );
+        let header = self.header_paint_state(start);
         let (pointer_sample, picker_tint) = (
             self.pathbar_sample_mut(start),
             self.picker_pointer_tint(start),
@@ -99,7 +98,12 @@ impl<D: Host> Local for App<D> {
         let (ops, flash, network) = (&self.ops, &self.flash, &self.network);
         let tints = (&operation_tint, &flash_tint, &picker_tint);
         let modals = (ops, flash, self.picker.as_ref(), &network.ui);
-        let glass = (layout, &mut *text, theme, &mut self.damage);
+        let glass = Glass {
+            layout,
+            text: &mut *text,
+            theme,
+            damage: &mut self.damage,
+        };
         let (separate_dialog, overlay_layer) = paint_glass(window, glass, modals, tints)?;
 
         let result = window.target.paint_window_widgets(
@@ -115,7 +119,7 @@ impl<D: Host> Local for App<D> {
                 let clip = brush.painter.clip();
 
                 if layout.header.intersects(clip) {
-                    paint_header(brush, layout, header, view_tints, view_toggle, start);
+                    paint_header(brush, layout, header, view_toggle, start);
                     let path = (layout.path, query, self.input.keyboard_active);
                     pathbar.paint(brush, path, (pointer_sample, drop_highlight));
                 }
@@ -137,23 +141,19 @@ impl<D: Host> Local for App<D> {
                     picker.paint_status(brush, layout.footer, row_labels.0);
                 } else if layout.footer.intersects(clip) && !self.sidebar.browsing {
                     let local_filter = query.is_some() && !self.search.active();
-                    paint_status(
-                        brush,
-                        layout,
-                        &list.entries,
-                        sidebar,
-                        current,
-                        (row_labels.0, local_filter, grid.active),
-                    );
+                    let line = StatusLine {
+                        status: row_labels.0,
+                        filtering: local_filter,
+                        grid: grid.active,
+                    };
+                    paint_status(brush, layout, &list.entries, sidebar, current, line);
                 }
                 paint_list_feedback(brush, body_drop, marquee);
-                ops.paint(
-                    brush,
-                    layout,
-                    (list.scroll, &list.entries),
-                    separate_dialog,
-                    &operation_tint,
-                );
+                let listing = PaintedListing {
+                    scroll: list.scroll,
+                    entries: &list.entries,
+                };
+                ops.paint(brush, layout, listing, separate_dialog, &operation_tint);
                 let modals = (ops, flash, self.picker.as_ref(), &network.ui);
                 paint_modals(brush, (layout, overlay_layer), modals, tints);
                 viewer::paint(self.viewer.as_ref(), brush, layout.full);

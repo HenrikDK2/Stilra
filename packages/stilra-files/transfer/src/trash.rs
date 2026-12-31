@@ -6,7 +6,7 @@ pub mod restore;
 
 pub use empty::{Removal, TrashRoot, contains, empty_item, is_root, pending, roots};
 pub use location::{
-    effective_uid, location, location_cached, shared_directory, trash_directory, validate,
-    write_record,
+    TrashLocation, effective_uid, location, location_cached, shared_directory, trash_directory,
+    validate, write_record,
 };
 pub use restore::restore;

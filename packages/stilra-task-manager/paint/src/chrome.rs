@@ -112,12 +112,22 @@ fn action(brush: &mut Brush, app: &App, target: Hit, area: Rect, icon: IconKind,
     let ink = if status.disabled { theme.text3 } else { ink };
     brush.frame(area, 8, fill, border);
     tile(brush, app, target, area, Rgba::TRANSPARENT);
-    let (icon_area, caption, style) =
-        action_content(brush.text, brush.painter.scale(), area, label);
+    let ActionContent {
+        icon: icon_area,
+        caption,
+        style,
+    } = action_content(brush.text, brush.painter.scale(), area, label);
     symbol(brush, icon, icon_area, 16, ink);
     if !caption.is_empty() {
         brush.label_left(label, style, caption, ink);
     }
+}
+
+/// Where an action button puts its icon and caption, and the caption's style.
+pub(super) struct ActionContent {
+    pub icon: Rect,
+    pub caption: Rect,
+    pub style: Style,
 }
 
 pub(super) fn action_content(
@@ -125,10 +135,15 @@ pub(super) fn action_content(
     scale: Scale,
     area: Rect,
     label: &str,
-) -> (Rect, Rect, Style) {
+) -> ActionContent {
     if area.width <= 40 {
-        return (area, Rect::default(), BODY);
+        return ActionContent {
+            icon: area,
+            caption: Rect::default(),
+            style: BODY,
+        };
     }
+
     let mut style = BODY;
     loop {
         // The text mask includes a physical pixel of padding on each side.
@@ -136,7 +151,11 @@ pub(super) fn action_content(
         let pad = (area.width - width - 24) / 2;
         if pad >= 4 || style.px <= 11 {
             let content = inset(area, pad.max(4), 4);
-            return (content.place(16, 16, 0., 0.5), inset(content, 24, 0), style);
+            return ActionContent {
+                icon: content.place(16, 16, 0., 0.5),
+                caption: inset(content, 24, 0),
+                style,
+            };
         }
         style.px -= 1;
     }

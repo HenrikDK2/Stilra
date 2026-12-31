@@ -20,7 +20,7 @@ use stilra_app::{
     wl::{KeyMods, cursor_shapes::wp_cursor_shape_device_v1::Shape},
 };
 
-pub use header::paint_header;
+pub use header::{HeaderAmounts, paint_header};
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 pub enum Navigation {

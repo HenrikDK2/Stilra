@@ -123,6 +123,7 @@ impl DragImpl for files_app_state::App<App> {
         let Some(clipboard) = self.wayland_clipboard.as_mut() else {
             return false;
         };
+
         let source = make_source(clipboard, &self.window.shell.queue, &paths, false);
         source.set_actions(ACTIONS | DndAction::Ask);
         clipboard.device.start_drag(

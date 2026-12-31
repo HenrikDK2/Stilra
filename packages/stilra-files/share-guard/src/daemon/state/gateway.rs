@@ -27,6 +27,7 @@ pub(super) fn probe_gateways(
             } else {
                 "[::]:0"
             };
+
             if let Ok(socket) = std::net::UdpSocket::bind(bind)
                 && let Err(error) = socket.send_to(&[], target)
             {

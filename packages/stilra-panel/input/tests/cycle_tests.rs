@@ -63,6 +63,7 @@ fn released_click_cycles_from_the_window_active_at_press() {
         else {
             panic!("expected dock activation")
         };
+
         let next = desktop.cycle_target_seq(&group, true, anchor).unwrap();
         assert_eq!(next, if from == 2 { 7 } else { 2 });
         assert_eq!(desktop.cycle_target_seq(&ids, false, anchor).unwrap(), next);

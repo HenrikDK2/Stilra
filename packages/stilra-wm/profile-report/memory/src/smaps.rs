@@ -65,6 +65,7 @@ pub(super) fn parse(text: &str) -> Vec<Vma> {
                 path.push(' ');
                 path.push_str(word);
             }
+
             let mut vma = Vma {
                 start,
                 end,

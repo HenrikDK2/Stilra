@@ -141,6 +141,7 @@ impl Sidebar {
                     self.paint_share(brush, rect, row, share_state, strength);
                 }
             }
+
             if focused && !state.sidebar_action {
                 self.sections.paint_focus(brush, rect);
             }

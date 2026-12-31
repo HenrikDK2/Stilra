@@ -66,6 +66,7 @@ fn card_order_is_reused_and_tracks_updates_and_filter_changes() {
     for index in 0..31 {
         assert!(model.item_choice(&catalog, index).is_none());
     }
+
     assert!(matches!(
         model.item_choice(&catalog, 31),
         Some(Choice::Window(1))

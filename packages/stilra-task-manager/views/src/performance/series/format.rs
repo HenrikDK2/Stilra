@@ -104,6 +104,7 @@ impl Series {
             self.write_format(value, out);
             return;
         }
+
         let mut used = crate::format::StackBuf::<32>::new();
         crate::format::write_memory(&mut used, n as u64);
         match self.total {
@@ -153,6 +154,7 @@ fn write_count(value: Option<f64>, out: &mut crate::format::StackBuf<64>) {
                 if i > 0 && (s.len() - i).is_multiple_of(3) {
                     out.push_str(",");
                 }
+
                 let ch = [byte];
                 if let Ok(part) = std::str::from_utf8(&ch) {
                     out.push_str(part);

@@ -115,6 +115,7 @@ impl Editor {
                 } else {
                     "copy"
                 };
+
                 self.action_failed(op, reply.folder.as_deref(), &Error::Io(error));
                 self.change();
             }

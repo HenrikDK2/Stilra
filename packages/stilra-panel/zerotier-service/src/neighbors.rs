@@ -40,6 +40,7 @@ impl fmt::Write for IpBuf {
         if end > self.buf.len() {
             return Err(fmt::Error);
         }
+
         self.buf[self.len..end].copy_from_slice(bytes);
         self.len = end;
         Ok(())
@@ -106,6 +107,7 @@ pub(super) fn usable(network: &Network, seen: &Seen) -> Option<(IpAddr, [u8; 6])
         }
         _ => {}
     }
+
     if !network.addresses.is_empty() {
         let formatted = IpBuf::format(ip);
         let text = formatted.as_str();

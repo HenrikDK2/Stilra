@@ -27,6 +27,7 @@ pub(super) fn write_metric_reading(
         val.push_str(UNAVAILABLE);
         return;
     };
+
     match metric {
         Metric::Cpu | Metric::Gpu => val.fmt(format_args!("{value:.0}%")),
         Metric::Memory => {

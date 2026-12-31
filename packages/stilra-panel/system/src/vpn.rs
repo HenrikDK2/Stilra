@@ -31,6 +31,7 @@ fn read_uuid(file: &Path) -> Option<String> {
             return None;
         }
     };
+
     let text = match String::from_utf8(bytes) {
         Ok(text) => text,
         Err(error) => {

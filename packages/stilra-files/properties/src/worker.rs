@@ -41,6 +41,7 @@ impl Dialog {
         if !accepted {
             self.state.error = Some("Properties worker is busy".into());
         }
+
         self.invalidate();
     }
 
@@ -49,6 +50,7 @@ impl Dialog {
         if !accepted {
             self.state.error = Some("Properties worker is busy".into());
         }
+
         self.invalidate();
     }
 

@@ -30,7 +30,14 @@ pub struct Icons {
     pub commands: Vec<Command>,
     pub input: Input,
     /// Title and description of each icon's tooltip.
-    pub tips: Vec<(ItemId, String, String)>,
+    pub tips: Vec<Tip>,
+}
+
+/// The tooltip text of one tray icon.
+pub struct Tip {
+    pub id: ItemId,
+    pub title: String,
+    pub description: String,
 }
 
 /// The primary button on a tray icon: held, then the click its app may still refuse.
@@ -168,9 +175,9 @@ impl Icons {
             return None;
         };
 
-        let (_, title, description) = self.tips.iter().find(|(handle, _, _)| *handle == id)?;
+        let tip = self.tips.iter().find(|tip| tip.id == id)?;
 
-        Some((title, description))
+        Some((&tip.title, &tip.description))
     }
 
     pub fn refresh_tips(&mut self, tray: Option<&Tray>) {
@@ -178,8 +185,11 @@ impl Icons {
 
         for item in tray.into_iter().flat_map(Tray::items) {
             let (title, description) = tooltip(item);
-            self.tips
-                .push((item.handle, title.into(), description.into()));
+            self.tips.push(Tip {
+                id: item.handle,
+                title: title.into(),
+                description: description.into(),
+            });
         }
     }
 

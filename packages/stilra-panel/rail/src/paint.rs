@@ -4,7 +4,7 @@ pub mod app_menu;
 mod tray;
 
 pub use app_menu::app_menu;
-use tray::tray_icon;
+use tray::{TrayArt, tray_icon};
 
 use crate::Content;
 use panel_dashboard::{Control, TextStyle as Style, drawer::View};
@@ -151,29 +151,40 @@ fn rail_colors(
     colors
 }
 
-pub fn rail(
-    painter: &mut Painter,
-    (rail, height): (&Rail, i32),
-    content: &mut Content,
-    drawer: Option<View>,
-    calendar_open: bool,
-    (launching, preview): (
-        Option<(&Launches, std::time::Instant)>,
-        &crate::drop::Preview,
-    ),
-) {
-    let drawer_open = drawer == Some(View::Dashboard);
-    let theme = &content.config.theme;
-    // Flush with the screen edge: square glass, one border line on the inner edge.
-    let glass = Rect::new(0, 0, RAIL_WIDTH, height);
-    let mut brush = painter.widgets(&mut content.text, theme);
-    brush.rail_glass(glass);
+/// The rail and the panel state that changes how its tiles look.
+#[derive(Clone, Copy)]
+pub struct RailView<'a> {
+    pub rail: &'a Rail,
+    pub height: i32,
+    pub drawer: Option<View>,
+    pub calendar_open: bool,
+    pub launching: Option<(&'a Launches, std::time::Instant)>,
+    pub preview: &'a crate::drop::Preview,
+}
+
+/// Flush with the screen edge: square glass, one border line on the inner edge.
+fn rail_backdrop(brush: &mut Brush, rail: &Rail, height: i32) {
+    brush.rail_glass(Rect::new(0, 0, RAIL_WIDTH, height));
 
     if !rail.separator.is_empty() {
         brush.separator(rail.separator);
     }
 
     brush.separator(rail.indicator_line);
+}
+
+pub fn rail(painter: &mut Painter, content: &mut Content, view: RailView<'_>) {
+    let RailView {
+        rail,
+        height,
+        drawer,
+        calendar_open,
+        launching,
+        preview,
+    } = view;
+    let drawer_open = drawer == Some(View::Dashboard);
+    let theme = &content.config.theme;
+    rail_backdrop(&mut painter.widgets(&mut content.text, theme), rail, height);
 
     for (i, widget) in rail.widgets.iter().enumerate() {
         let mut widget = *widget;
@@ -244,7 +255,10 @@ pub fn rail(
             tray_icon(
                 painter,
                 content.services.tray.as_ref(),
-                (&mut content.icons, &mut content.text),
+                TrayArt {
+                    icons: &mut content.icons,
+                    text: &mut content.text,
+                },
                 id,
                 rect,
                 &colors,

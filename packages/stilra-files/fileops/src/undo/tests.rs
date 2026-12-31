@@ -1,4 +1,5 @@
 use super::*;
+use files_transfer::trash::TrashLocation;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -66,7 +67,11 @@ fn copied_undo_refuses_replaced_and_verifies_trashed_inode() {
         &path,
         &cancel,
         trash::effective_uid().unwrap(),
-        (dir.join("Trash"), path.clone(), true),
+        TrashLocation {
+            root: dir.join("Trash"),
+            original: path.clone(),
+            home: true,
+        },
         false,
         None,
     )

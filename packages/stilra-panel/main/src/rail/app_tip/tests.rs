@@ -1,6 +1,7 @@
 use super::*;
 use crate::rail::widgets::Kind;
 use crate::tests::wayland::{OUTPUT, Panel};
+use panel_render::popup::PopupShell;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
     Layer, ZwlrLayerShellV1,
 };
@@ -38,17 +39,13 @@ fn minute_refresh_includes_open_tooltips() {
         .build(&state.compositor, &shell, queue, OUTPUT);
     screen.role = Some(layer.role().clone());
     screen.surface = Some(layer.surface().clone());
-    screen.update_popup(
-        output,
-        &state.xdg,
-        (
-            &state.compositor,
-            &state.scaling,
-            content.config.dock_motion,
-        ),
-        queue,
-        (&mut state.live, &mut content.text),
-    );
+    let globals = PopupShell {
+        wm_base: &state.xdg,
+        compositor: &state.compositor,
+        scaling: &state.scaling,
+        motion: content.config.dock_motion,
+    };
+    screen.update_popup(output, globals, queue, &mut state.live, &mut content.text);
     screen.popup.as_mut().unwrap().dirty = false;
 
     *state.screens.get_mut(OUTPUT).unwrap() = screen;

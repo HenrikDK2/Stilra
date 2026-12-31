@@ -33,6 +33,7 @@ impl Transfers {
         else {
             return;
         };
+
         if *id <= 0 || *bytes < 0 || *pixels < 0 {
             return;
         }
