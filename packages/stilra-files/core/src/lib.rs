@@ -5,11 +5,13 @@ mod entry;
 pub mod folder_sizes;
 mod history;
 mod naming;
+mod stamp;
 mod undo;
 
 pub use entry::{Column, Entries, EntryId, Kind, SearchRow, Sort};
 pub use history::History;
 pub use naming::{conflict_names, trash_info};
+pub use stamp::Stamp;
 pub use undo::UndoLog;
 
 #[cfg(test)]

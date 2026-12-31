@@ -337,19 +337,16 @@ impl App {
 
         self.lanes.cancel(MEASURE_TOKEN);
         let edit = self.ops.compress.take().expect("compression dialog");
-        self.enqueue(
-            Compression {
-                sources: edit.sources,
-                destination: edit.parent.clone(),
-                parent: edit.parent,
-                name: edit.name.value().into(),
-                format: edit.format,
-                password: edit.passwords.map(|fields| fields.take()),
-                levels: self.settings.compress_levels.with(Level::Normal),
-                archiver: self.settings.archiver.clone(),
-                config: self.config.clone(),
-            }
-            .into_job(),
-        );
+        self.enqueue(files_ops::fileops::Job::compress(Compression {
+            sources: edit.sources,
+            destination: edit.parent.clone(),
+            parent: edit.parent,
+            name: edit.name.value().into(),
+            format: edit.format,
+            password: edit.passwords.map(|fields| fields.take()),
+            levels: self.settings.compress_levels.with(Level::Normal),
+            archiver: self.settings.archiver.clone(),
+            config: self.config.clone(),
+        }));
     }
 }

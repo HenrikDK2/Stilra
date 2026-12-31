@@ -1,0 +1,22 @@
+[package]
+name = "files-transfer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-devices.workspace = true
+files-thumb.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-file-uri.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

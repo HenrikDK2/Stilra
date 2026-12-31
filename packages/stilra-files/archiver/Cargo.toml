@@ -1,0 +1,20 @@
+[package]
+name = "files-archiver"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-transfer.workspace = true
+stilra-config.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-log.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

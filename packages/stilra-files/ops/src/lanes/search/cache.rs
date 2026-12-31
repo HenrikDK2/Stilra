@@ -188,7 +188,9 @@ impl TreeCache {
                 return true;
             }
 
-            let mut dir = self.current.take().expect("current directory open");
+            let Some(mut dir) = self.current.take() else {
+                return true;
+            };
             let included = collector
                 .params
                 .query

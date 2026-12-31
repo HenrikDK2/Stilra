@@ -26,7 +26,7 @@ use crate::{
     gvfs::{self, GvfsAction, GvfsDevice},
     listing::{self, Metadata},
     network,
-    places::{self, Place},
+    places::Place,
     thumb,
 };
 
@@ -123,8 +123,11 @@ pub enum Task {
     MeasureSources(u64, Vec<PathBuf>),
 }
 
+mod helpers;
 mod icons;
 mod save;
+
+use helpers::{flush_thumbnails, load_places};
 
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 
@@ -243,7 +246,7 @@ impl Task {
                     thumb::Decoder::default().load(request, thumbnails),
                 )
             }),
-            Self::FlushThumbnails => Loaded::ThumbnailsFlushed(thumbnails.lock().unwrap().flush()),
+            Self::FlushThumbnails => Loaded::ThumbnailsFlushed(flush_thumbnails(thumbnails)),
             Self::LoadSizeCache(path) => {
                 Loaded::SizeCacheLoaded(crate::folder_size::load_cache(&path))
             }
@@ -303,20 +306,4 @@ impl Task {
             }
         }
     }
-}
-
-fn load_places(watch: &DirectoryWatch, bookmark_file: Option<PathBuf>) -> Loaded {
-    let watched = bookmark_file
-        .as_deref()
-        .and_then(|file| PlaceWatch::bookmark(watch, file))
-        .into_iter()
-        .chain(places::trash_files().and_then(|trash| {
-            watch
-                .add(&trash)
-                .ok()
-                .map(|id| PlaceWatch { id, name: None })
-        }))
-        .collect();
-    let (places, bookmarks, saved) = places::places(bookmark_file);
-    Loaded::Places(places, bookmarks, saved, watched)
 }

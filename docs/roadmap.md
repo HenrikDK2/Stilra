@@ -119,7 +119,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 3 | `packages/stilra-wm/profile` | 32,648 | `memory_diagnostics/` 1.8k, `memory/` 1.7k, `session_segments/` 1.6k, `evaluate/` 1.5k, `proc/` 1.5k, `idle_budget/` 1.5k, `report/` 1.4k, `perf/` 1.3k, `stacks/` 1.1k, `memory_tree/` 1.1k, top-level 5.1k | Domain split: `profile-proc`, `profile-memory`, `profile-frames`, `profile-gpu`, `profile-stacks`, `profile-evaluate`, `profile-report-cli`, etc. | 5 | `[ ]` |
 | 4 | `packages/stilra-panel/main` | 27,583 | `dashboard/` 9.5k, `rail/` 5.7k, `zerotier/` 3.0k, `session/` 2.6k, `render/` 2.4k, `status/` 1.4k, `input/` 1.2k | `panel-dashboard`, `panel-dashboard-cards`, `panel-rail`, `panel-zerotier`, `panel-render`, thin root (`<= 5k`) | 3 | `[ ]` |
 | 5 | `libs/platform/sys-vulkan` | 24,970 | `vk/` 25.0k | Layered `sys-vulkan-*` crates (`sys-vulkan-device`, `sys-vulkan-memory`, `sys-vulkan-import`, `sys-vulkan-pipelines`, `sys-vulkan-effects`, `sys-vulkan-canvas`), `SYS_EDGES` acyclic ordering, `stilra-sys-vulkan` facade re-exporting public APIs | 4 | `[ ]` |
-| 6 | `packages/stilra-files/ops` | 23,417 | `fileops/` 8.2k, `devices/` 2.8k, `folder_size/` 1.7k, `thumb/` 1.7k, `lanes/` 1.7k, `network/` 1.1k, `gvfs/` 0.8k, `compress/` 0.6k | `files-fileops`, `files-transfer`, `files-thumb`, `files-folder-size`, `files-devices`, `files-network-ops`, `files-archiver`, thin `files-ops` coordinator (`<= 5k`) | 2 | `[ ]` |
+| 6 | `packages/stilra-files/ops` | 23,417 → **3,833** | `lanes/` 2.0k, `properties/` 0.7k, `loader/` 0.5k, `listing/` 0.3k, `places/` 0.2k | Extracted `files-folder-size` (**1,740**), `files-archiver` (**1,752**), `files-thumb` (**2,111**), `files-network-ops` (**2,280**), `files-devices` (**3,055**), `files-transfer` (**3,942**), `files-fileops` (**4,747**), thin `files-ops` coordinator (**3,833**); removed from `crate-size-caps` | 2 | `[x]` |
 | 7 | `packages/stilra-task-manager/main` | 16,300 | `metrics/` 4.4k, `paint/` 3.0k, `runtime/` 1.4k, `performance/` 1.0k, top-level 3.8k | `task-metrics`, `task-paint`, `task-views`, thin binary root (`<= 5k`) | 3 | `[ ]` |
 | 8 | `packages/stilra-wm/portal` | 11,826 | `shortcuts/` 2.8k, `capture/` 2.6k, `dbus/` 1.6k, `compositor/` 1.1k, `screenshot/` 0.8k | `wm-portal-shortcuts`, `wm-portal-capture`, thin `wm-portal` daemon (`<= 5k`) | 5 | `[ ]` |
 | 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
@@ -171,15 +171,14 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 
 ---
 
-### Wave 2 — `stilra-files` (`[ ]` PENDING)
+### Wave 2 — `stilra-files` (`[~]` IN PROGRESS)
 
-- `[ ]` Add ~100 ms progressive in-place running sizes for cold giant folders (no row-jumping in Size sort until final total).
-- `[ ]` Add cancellable idle lookahead pre-warming of visible subfolders.
-- `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each), deduplication, error/logging audit, and `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
-  - `packages/stilra-files/ops` (`23,417 -> <= 5,000`)
-  - `packages/stilra-files/main` (`41,238 -> <= 5,000`)
-  - `[x]` `packages/stilra-files/share-guard` (`7,678 -> 4,544` + `stilra-share-guard-policy` `3,569`; removed from `crate-size-caps`, `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, `PolicyError`, `stilra-log`, and `CountingAlloc` zero-alloc hot-path tests)
-- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[x]` **2A:** Add ~100 ms progressive in-place running sizes for cold giant folders (no row-jumping in Size sort until final total) and cancellable idle lookahead pre-warming of visible subfolders (`files-core` `FolderSizes` state machine + `FolderSizePool` progressive updates).
+- `[~]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each), deduplication, error/logging audit, and `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
+  - `[x]` **2B:** `packages/stilra-files/share-guard` (`7,678 -> 4,544` + `stilra-share-guard-policy` `3,569`; removed from `crate-size-caps`, `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, `PolicyError`, `stilra-log`, and `CountingAlloc` zero-alloc hot-path tests)
+  - `[x]` **2C:** `packages/stilra-files/ops` (`23,417 -> 3,833` + `files-folder-size` `1,740`, `files-archiver` `1,752`, `files-thumb` `2,111`, `files-network-ops` `2,280`, `files-devices` `3,055`, `files-transfer` `3,942`, `files-fileops` `4,747`; removed from `crate-size-caps`, `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` on all 8 crates, `StallGuard` on slow disk/GVfs/SMB/listing ops, `Vec::with_capacity` thumb decode pre-alloc, direct URI formatting, `CountingAlloc` + microbench zero-regression verified)
+  - `[ ]` **2D:** `packages/stilra-files/main` (`41,185 -> <= 5,000`)
+- `[x]` Re-pin `nix/lib/audited-hashes.nix` for Wave 2B/2C workspace crates.
 - `[ ]` **Wave 2 Checkpoint:** Before/after microbenches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push.
 
 ---

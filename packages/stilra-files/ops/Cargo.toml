@@ -4,27 +4,34 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-stilra-samba-client.workspace = true
-stilra-log.workspace = true
+files-archiver.workspace = true
 files-core.workspace = true
-stilra-samba-admin-api.workspace = true
-stilra-app-runtime.workspace = true
+files-devices.workspace = true
+files-fileops.workspace = true
+files-folder-size.workspace = true
+files-network-ops.workspace = true
+files-thumb.workspace = true
+files-transfer.workspace = true
 stilra-app-artwork.workspace = true
-stilra-ui-core-paint.workspace = true
+stilra-app-runtime.workspace = true
 stilra-config.workspace = true
 stilra-desktop-entries.workspace = true
-stilra-desktop-search.workspace = true
 stilra-desktop-picker.workspace = true
+stilra-desktop-search.workspace = true
+stilra-file-uri.workspace = true
+stilra-icons-themes.workspace = true
 stilra-image-api.workspace = true
 stilra-image-decode.workspace = true
 stilra-image-thumbnail = { workspace = true, features = ["thumbnail-cache", "svg"] }
-stilra-icons-themes.workspace = true
-stilra-file-uri.workspace = true
+stilra-log.workspace = true
 stilra-os-api.workspace = true
 stilra-os-files.workspace = true
+stilra-samba-admin-api.workspace = true
+stilra-samba-client.workspace = true
 stilra-sys.workspace = true
 stilra-sys-proc.workspace = true
 stilra-time.workspace = true
+stilra-ui-core-paint.workspace = true
 
 [lints]
 workspace = true

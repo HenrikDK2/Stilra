@@ -1,21 +1,26 @@
-//! File manager worker requests and filesystem reads.
+//! File manager worker requests, coordinator lanes, listing, properties, and facade re-exports.
+
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )
+)]
 
 pub mod apps;
-pub mod archiver;
-mod archiver_progress;
-pub mod compress;
-pub mod devices;
-mod extract_verify;
-pub use fileops::extract;
-pub mod fileops;
-pub mod folder_size;
-pub mod gvfs;
 pub mod lanes;
-pub mod launcher;
 pub mod listing;
 pub mod loader;
-pub mod network;
 pub mod places;
 pub mod properties;
-mod statvfs;
-pub mod thumb;
+
+pub use files_archiver::{archiver, compress};
+pub use files_devices as devices;
+pub use files_fileops as fileops;
+pub use files_fileops::extract;
+pub use files_folder_size as folder_size;
+pub use files_network_ops::{gvfs, network};
+pub use files_thumb::{launcher, thumb};

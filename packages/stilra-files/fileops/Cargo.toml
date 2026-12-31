@@ -1,0 +1,24 @@
+[package]
+name = "files-fileops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-archiver.workspace = true
+files-core.workspace = true
+files-devices.workspace = true
+files-transfer.workspace = true
+stilra-file-uri.workspace = true
+stilra-image-decode.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+stilra-time.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

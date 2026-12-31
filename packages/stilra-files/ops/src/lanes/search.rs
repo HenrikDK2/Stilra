@@ -59,10 +59,17 @@ impl SearchLane {
         let pending = Arc::new(Pending::default());
         let next = pending.clone();
         let wake = workers.reporting_lane("files-search", 1, move |(), report| {
-            let request = next.request.lock().unwrap().take();
+            let request = next
+                .request
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
             let reply = request.and_then(|request| {
                 let token = request.token;
-                let mut cache = next.cache.lock().unwrap();
+                let mut cache = next
+                    .cache
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 if next.invalidate_cache.swap(false, Ordering::AcqRel) {
                     *cache = None;
                 }
@@ -87,7 +94,11 @@ impl SearchLane {
 
     pub(super) fn start(&self, request: SearchRequest) -> io::Result<()> {
         {
-            let mut pending = self.pending.request.lock().unwrap();
+            let mut pending = self
+                .pending
+                .request
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             self.pending.token.store(request.token, Ordering::Release);
             *pending = Some(request);
         }
@@ -105,7 +116,11 @@ impl SearchLane {
     pub(super) fn cancel(&self) {
         self.pending.token.store(0, Ordering::Release);
         self.pending.invalidate_cache.store(true, Ordering::Release);
-        self.pending.request.lock().unwrap().take();
+        self.pending
+            .request
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
         if let Ok(mut cache) = self.pending.cache.try_lock() {
             *cache = None;
         }
@@ -153,15 +168,15 @@ impl SearchRequest {
             });
         }
 
-        if self.refresh
+        let tree = if self.refresh
             || !cache
                 .as_ref()
                 .is_some_and(|tree| tree.matches_session(&self.root, self.hidden))
         {
-            *cache = Some(TreeCache::new(self.root.clone(), self.hidden));
-        }
-
-        let tree = cache.as_mut().expect("session cache initialized");
+            cache.insert(TreeCache::new(self.root.clone(), self.hidden))
+        } else {
+            cache.get_or_insert_with(|| TreeCache::new(self.root.clone(), self.hidden))
+        };
         let params = RunParams {
             token: self.token,
             publish_first: self.publish_first,

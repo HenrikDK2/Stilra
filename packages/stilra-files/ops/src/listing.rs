@@ -15,6 +15,7 @@ pub use sized::{Sizing, list_sized};
 pub(crate) use sized::{list_sized_complete, list_with_sizes};
 
 pub fn list(path: &Path) -> io::Result<Entries> {
+    let _stall = stilra_log::StallGuard::start("files-listing", "list", 250);
     let mut entries = Entries::default();
 
     for item in fs::read_dir(path)? {

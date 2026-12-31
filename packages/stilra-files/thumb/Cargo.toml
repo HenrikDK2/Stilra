@@ -1,0 +1,29 @@
+[package]
+name = "files-thumb"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+stilra-app-artwork.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-file-uri.workspace = true
+stilra-icons-themes.workspace = true
+stilra-image-api.workspace = true
+stilra-image-decode.workspace = true
+stilra-image-thumbnail = { workspace = true, features = ["thumbnail-cache", "svg"] }
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+stilra-ui-core-paint.workspace = true
+
+[dev-dependencies]
+stilra-image-encode.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

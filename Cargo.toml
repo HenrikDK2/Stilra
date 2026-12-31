@@ -60,6 +60,13 @@ edition = "2024"
 # Every crate-to-crate path lives here; members refer to `workspace = true`.
 [workspace.dependencies]
 files-core = { path = "packages/stilra-files/core" }
+files-folder-size = { path = "packages/stilra-files/folder-size" }
+files-network-ops = { path = "packages/stilra-files/network-ops" }
+files-devices = { path = "packages/stilra-files/devices" }
+files-thumb = { path = "packages/stilra-files/thumb" }
+files-transfer = { path = "packages/stilra-files/transfer" }
+files-archiver = { path = "packages/stilra-files/archiver" }
+files-fileops = { path = "packages/stilra-files/fileops" }
 files-ops = { path = "packages/stilra-files/ops" }
 stilra-samba-client = { path = "packages/stilra-files/samba-admin/client" }
 stilra-samba-admin-api = { path = "packages/stilra-files/samba-admin/api" }

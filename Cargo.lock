@@ -215,6 +215,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-archiver"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-transfer",
+ "stilra-config",
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-proc",
+]
+
+[[package]]
 name = "files-core"
 version = "0.1.0"
 dependencies = [
@@ -225,10 +239,72 @@ dependencies = [
 ]
 
 [[package]]
-name = "files-ops"
+name = "files-devices"
 version = "0.1.0"
 dependencies = [
  "files-core",
+ "files-network-ops",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-samba-admin-api",
+ "stilra-samba-client",
+ "stilra-sys",
+ "stilra-sys-proc",
+]
+
+[[package]]
+name = "files-fileops"
+version = "0.1.0"
+dependencies = [
+ "files-archiver",
+ "files-core",
+ "files-devices",
+ "files-transfer",
+ "stilra-file-uri",
+ "stilra-image-decode",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-proc",
+ "stilra-time",
+]
+
+[[package]]
+name = "files-folder-size"
+version = "0.1.0"
+dependencies = [
+ "stilra-app-runtime",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+]
+
+[[package]]
+name = "files-network-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-file-uri",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-proc",
+]
+
+[[package]]
+name = "files-ops"
+version = "0.1.0"
+dependencies = [
+ "files-archiver",
+ "files-core",
+ "files-devices",
+ "files-fileops",
+ "files-folder-size",
+ "files-network-ops",
+ "files-thumb",
+ "files-transfer",
  "stilra-app-artwork",
  "stilra-app-runtime",
  "stilra-config",
@@ -251,6 +327,43 @@ dependencies = [
  "stilra-sys-proc",
  "stilra-time",
  "stilra-ui-core-paint",
+]
+
+[[package]]
+name = "files-thumb"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "stilra-app-artwork",
+ "stilra-desktop-entries",
+ "stilra-file-uri",
+ "stilra-icons-themes",
+ "stilra-image-api",
+ "stilra-image-decode",
+ "stilra-image-encode",
+ "stilra-image-thumbnail",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-proc",
+ "stilra-ui-core-paint",
+]
+
+[[package]]
+name = "files-transfer"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-devices",
+ "files-thumb",
+ "stilra-desktop-entries",
+ "stilra-file-uri",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-sys-proc",
 ]
 
 [[package]]

@@ -1,0 +1,21 @@
+[package]
+name = "files-devices"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-network-ops.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-os-files.workspace = true
+stilra-samba-admin-api.workspace = true
+stilra-samba-client.workspace = true
+stilra-sys.workspace = true
+stilra-sys-proc.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

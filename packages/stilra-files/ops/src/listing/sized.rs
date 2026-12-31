@@ -42,6 +42,7 @@ pub(crate) fn list_with_sizes(path: &Path, sizing: &Sizing) -> io::Result<(Entri
 /// (std's `DirEntry::metadata`, no symlink follow) instead of a second walk of the full
 /// path per entry.
 fn list_bounded(path: &Path, sizing: &Sizing, limit: usize) -> io::Result<(Entries, bool)> {
+    let _stall = stilra_log::StallGuard::start("files-listing", "list_bounded", 250);
     let mut entries = Entries::default();
     let mut count = 0usize;
     let mut complete = true;

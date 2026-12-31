@@ -22,7 +22,10 @@ impl PropertyWatch {
     }
 
     pub fn changed(&self) -> std::io::Result<bool> {
-        let references = self.references.lock().unwrap();
+        let references = self
+            .references
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut changed = false;
         self.source.drain(|event| {
             changed |=
@@ -59,7 +62,11 @@ impl PropertyLease {
             return;
         }
 
-        let mut references = self.source.references.lock().unwrap();
+        let mut references = self
+            .source
+            .references
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if let Ok(id) = self.source.source.add(path)
             && self.watched.insert(id)
@@ -71,7 +78,11 @@ impl PropertyLease {
 
 impl Drop for PropertyLease {
     fn drop(&mut self) {
-        let mut references = self.source.references.lock().unwrap();
+        let mut references = self
+            .source
+            .references
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         for id in self.watched.drain() {
             if let Some(count) = references.get_mut(&id) {
@@ -79,7 +90,13 @@ impl Drop for PropertyLease {
 
                 if *count == 0 {
                     references.remove(&id);
-                    let _ = self.source.source.remove(id);
+                    if let Err(err) = self.source.source.remove(id) {
+                        stilra_log::debug!(
+                            "files-properties",
+                            error = err,
+                            "failed to remove property watch"
+                        );
+                    }
                 }
             }
         }
