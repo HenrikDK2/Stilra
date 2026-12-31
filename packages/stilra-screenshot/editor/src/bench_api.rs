@@ -151,6 +151,7 @@ impl PartialBench {
             self.shown = next;
             return damage.is_some();
         }
+
         model.draw(
             1,
             "DP-1",

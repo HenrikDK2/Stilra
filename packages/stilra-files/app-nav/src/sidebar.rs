@@ -38,10 +38,12 @@ impl<D: Host> SidebarImpl for App<D> {
             self.input.sidebar_cursor = index;
             self.input.sidebar_action = false;
         }
+
         if outcome.scroll_or_section {
             self.damage.add(area);
             self.refresh_main_feedback();
         }
+
         if outcome.damaged {
             self.damage.add(area);
         }

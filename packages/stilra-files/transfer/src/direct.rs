@@ -67,17 +67,23 @@ pub fn move_path(
         replace,
         cancel,
         advance,
-        (
-            |source: &Path, destination: &Path, replace| {
+        Syscalls {
+            rename: |source: &Path, destination: &Path, replace| {
                 if replace {
                     fs::rename(source, destination)
                 } else {
                     stilra_sys::rename::exclusive(source, destination)
                 }
             },
-            File::sync_all,
-        ),
+            sync_folder: File::sync_all,
+        },
     )
+}
+
+/// The filesystem calls a move makes, replaceable by tests.
+struct Syscalls<R, S> {
+    rename: R,
+    sync_folder: S,
 }
 
 fn move_with(
@@ -86,11 +92,15 @@ fn move_with(
     replace: bool,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-    (rename, sync_folder): (
+    syscalls: Syscalls<
         impl FnOnce(&Path, &Path, bool) -> io::Result<()>,
         impl FnOnce(&File) -> io::Result<()>,
-    ),
+    >,
 ) -> io::Result<Moved> {
+    let Syscalls {
+        rename,
+        sync_folder,
+    } = syscalls;
     checkpoint(cancel)?;
     let original = source.symlink_metadata()?;
     validate_target(source, destination, &original, replace)?;

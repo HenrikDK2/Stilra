@@ -61,14 +61,14 @@ fn unsupported_exclusive_move_preserves_late_collision() {
         false,
         &cancel,
         &|_| {},
-        (
-            |_: &Path, destination: &Path, replace| {
+        Syscalls {
+            rename: |_: &Path, destination: &Path, replace: bool| {
                 assert!(!replace);
                 fs::write(destination, b"another writer")?;
                 Err(io::Error::from_raw_os_error(EOPNOTSUPP))
             },
-            File::sync_all,
-        ),
+            sync_folder: File::sync_all,
+        },
     )
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
@@ -95,7 +95,10 @@ fn unsupported_exclusive_move_copies_before_removing_source() {
                 cancel.store(true, Ordering::Relaxed);
             }
         },
-        (unsupported, File::sync_all),
+        Syscalls {
+            rename: unsupported,
+            sync_folder: File::sync_all,
+        },
     )
     .unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::Interrupted);
@@ -109,7 +112,10 @@ fn unsupported_exclusive_move_copies_before_removing_source() {
         false,
         &cancel,
         &|_| {},
-        (unsupported, File::sync_all),
+        Syscalls {
+            rename: unsupported,
+            sync_folder: File::sync_all,
+        },
     )
     .unwrap();
     assert!(!src.exists());
@@ -147,10 +153,10 @@ fn fallback_move_reports_published_copy_and_keeps_replaced_source() {
                 fs::write(&src, b"replacement").unwrap();
             }
         },
-        (
-            |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
-            File::sync_all,
-        ),
+        Syscalls {
+            rename: |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+            sync_folder: File::sync_all,
+        },
     )
     .unwrap_err();
 
@@ -187,10 +193,10 @@ fn fallback_move_keeps_new_children_changed_files_and_unpublished_sources() {
                     }
                 }
             },
-            (
-                |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
-                File::sync_all,
-            ),
+            Syscalls {
+                rename: |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+                sync_folder: File::sync_all,
+            },
         );
         assert!(result.is_err(), "{race}");
 
@@ -226,10 +232,10 @@ fn fallback_move_leaves_all_hard_links_intact() {
         false,
         &AtomicBool::new(false),
         &|_| {},
-        (
-            |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
-            File::sync_all,
-        ),
+        Syscalls {
+            rename: |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+            sync_folder: File::sync_all,
+        },
     );
 
     assert!(result.is_err());
@@ -254,16 +260,16 @@ fn a_direct_move_flushes_its_folder_before_deleting_the_source() {
             false,
             &AtomicBool::new(false),
             &|_| {},
-            (
-                |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
-                |_: &File| {
+            Syscalls {
+                rename: |_: &Path, _: &Path, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+                sync_folder: |_: &File| {
                     // The copy is complete and the source still whole.
                     assert_eq!(fs::read(src.join("file")).unwrap(), b"original");
                     assert_eq!(fs::read(dst.join("file")).unwrap(), b"original");
                     flushed.set(true);
                     error.map_or(Ok(()), |code| Err(io::Error::from_raw_os_error(code)))
                 },
-            ),
+            },
         );
 
         assert!(flushed.get());

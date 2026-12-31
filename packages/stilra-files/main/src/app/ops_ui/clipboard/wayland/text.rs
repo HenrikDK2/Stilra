@@ -22,6 +22,7 @@ fn copy_text(
     ) else {
         return false;
     };
+
     clipboard.owner = Some(source);
     clipboard.publishing = true;
     true
@@ -40,6 +41,7 @@ impl TextClipboardImpl for files_app_state::App<App> {
         let Some(clipboard) = &mut self.wayland_clipboard else {
             return false;
         };
+
         if !copy_text(
             clipboard,
             &self.window.shell.queue,

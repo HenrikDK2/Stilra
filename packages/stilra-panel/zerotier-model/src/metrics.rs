@@ -109,7 +109,13 @@ pub fn parse_into(bytes: &[u8], metrics: &mut Metrics) -> Result<(), Unavailable
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some((name, labels, count)) = sample(line) else {
+
+        let Some(Sample {
+            name,
+            labels,
+            count,
+        }) = sample(line)
+        else {
             continue;
         };
         samples += 1;
@@ -122,11 +128,13 @@ pub fn parse_into(bytes: &[u8], metrics: &mut Metrics) -> Result<(), Unavailable
         ) {
             continue;
         }
+
         let Some(node) =
             label(labels, "node_id").and_then(stilra_network_api::zerotier::parse_node_id)
         else {
             continue;
         };
+
         if metrics.peers.len() >= MAX_PEERS && !metrics.peers.contains_key(&node) {
             return Err(Unavailable::Invalid);
         }
@@ -149,9 +157,16 @@ pub fn parse_into(bytes: &[u8], metrics: &mut Metrics) -> Result<(), Unavailable
     (samples > 0).then_some(()).ok_or(Unavailable::Invalid)
 }
 
+/// One parsed metrics line, borrowing from the text.
+struct Sample<'a> {
+    name: &'a str,
+    labels: &'a str,
+    count: u64,
+}
+
 /// `name{labels} value [timestamp]` with a finite, non-negative value.
 #[inline]
-fn sample(line: &str) -> Option<(&str, &str, u64)> {
+fn sample(line: &str) -> Option<Sample<'_>> {
     let bytes = line.as_bytes();
     let split = bytes.iter().position(|&b| b == b'{' || b == b' ')?;
     let (name, rest) = line.split_at(split);
@@ -160,9 +175,14 @@ fn sample(line: &str) -> Option<(&str, &str, u64)> {
     } else {
         ("", rest)
     };
+
     let token = rest.split_ascii_whitespace().next()?;
     let count = parse_nonneg_u64(token)?;
-    Some((name, labels, count))
+    Some(Sample {
+        name,
+        labels,
+        count,
+    })
 }
 
 #[inline]
@@ -174,6 +194,7 @@ fn parse_nonneg_u64(token: &str) -> Option<u64> {
     {
         return Some(value);
     }
+
     let value: f64 = token.parse().ok()?;
     (value.is_finite() && value >= 0.0).then_some(value as u64)
 }

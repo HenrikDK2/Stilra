@@ -200,6 +200,7 @@ pub fn io_bytes(text: &str) -> Option<u64> {
         {
             write = rest.trim().parse::<u64>().ok();
         }
+
         if read.is_some() && write.is_some() {
             break;
         }

@@ -31,6 +31,7 @@ fn list_scroll_hit_label_and_thumbnail_slots_allocate_zero() {
             .push(format!("document-{i:04}.txt").as_ref(), Kind::File)
             .unwrap();
     }
+
     entries.view(Sort::default(), false, "");
     let layout = Layout::initial(Size::new(1240, 780), 200, Default::default(), None, None);
     let mut list = List::default();
@@ -45,6 +46,7 @@ fn list_scroll_hit_label_and_thumbnail_slots_allocate_zero() {
     for lane in 0..4 {
         let _ = slots.issue(lane);
     }
+
     let mut thumbs = Thumbnails::default();
 
     let allocs = count_allocs(|| {
@@ -62,6 +64,7 @@ fn list_scroll_hit_label_and_thumbnail_slots_allocate_zero() {
                 assert!(slots.want(lane));
                 assert!(slots.current(lane));
             }
+
             slots.cancel_unwanted();
             thumbs.replan();
             assert!(!thumbs.has_previews());

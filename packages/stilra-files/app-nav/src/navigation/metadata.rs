@@ -185,6 +185,7 @@ impl<D: Host> Local for App<D> {
             {
                 self.damage.add(self.layout.list.area());
             }
+
             self.metadata_complete();
         }
     }

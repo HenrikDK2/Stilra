@@ -10,12 +10,14 @@ mod audio;
 mod entry;
 mod notice;
 mod overflow;
+mod row;
+use row::{RowFeedback, RowSlot, card_row};
 
 use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Button, Row as ChoiceRow, Toggle},
+    widgets::Toggle,
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -179,6 +181,11 @@ fn card_rows<I: crate::AppIconPainter>(
         let tint = view
             .tint(CardHit::Row(index))
             .max(if selected { 1. } else { 0. });
+        let slot = RowSlot { index, rect };
+        let feedback = RowFeedback {
+            tint,
+            focused: selected,
+        };
         if row.kind == Kind::Property {
             let mut brush = painter.widgets(content.text, content.theme);
             options.paint_property(&mut brush, index, rect, view.hit);
@@ -193,30 +200,24 @@ fn card_rows<I: crate::AppIconPainter>(
             } else {
                 0.
             };
-            audio::level_row(
-                painter,
-                content,
-                (index, rect),
-                row,
-                (percent, muted),
-                (selected, mute, track),
-            );
+
+            let level = audio::LevelReading { percent, muted };
+            let feedback = audio::LevelFeedback {
+                focused: selected,
+                mute,
+                track,
+            };
+            audio::level_row(painter, content, slot, row, level, feedback);
         } else if view.control == Control::Notifications {
-            notice::notice_row(painter, content, (index, rect), row, (tint, selected));
+            notice::notice_row(painter, content, slot, row, feedback);
         } else if view.control == Control::Volume {
-            audio::audio_row(painter, content, (index, rect), row, (tint, selected));
+            audio::audio_row(painter, content, slot, row, feedback);
         } else {
             let trust = options
                 .rows
                 .get(index + 1)
                 .is_some_and(panel_dashboard::drawer::trust);
-            card_row(
-                painter,
-                content,
-                (index, rect),
-                row,
-                (tint, selected, trust),
-            );
+            card_row(painter, content, slot, row, feedback, trust);
         }
     }
 
@@ -236,95 +237,4 @@ fn card_rows<I: crate::AppIconPainter>(
         painter.set_clip(outer);
         notice::notice_footer(painter, content, view, options);
     }
-}
-
-/// One list row: icon, label, and a note, lock or check at the right end.
-fn card_row<I: crate::AppIconPainter>(
-    painter: &mut Painter,
-    content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
-    row: &Row,
-    (tint, focused, trust): (f32, bool, bool),
-) {
-    let theme = content.theme;
-
-    if panel_dashboard::drawer::trust(row) {
-        Button::new(rect.inset(3), &row.label)
-            .kind(stilra_ui::widgets::Kind::Plain)
-            .pointer_tint(tint)
-            .paint(
-                &mut painter.widgets(content.text, theme),
-                State {
-                    focus: focused,
-                    ..State::default()
-                },
-            );
-        return;
-    }
-
-    let text = |left: i32, right: i32| {
-        Rect::new(
-            rect.x + left,
-            rect.y,
-            rect.width - left - right,
-            rect.height,
-        )
-    };
-
-    match row.kind {
-        Kind::Section => {
-            let area = text(6, 6);
-
-            painter.widgets(content.text, theme).label_left(
-                &row.label,
-                Style::Caption,
-                area,
-                theme.text3,
-            );
-            return;
-        }
-        Kind::Text => {
-            painter.widgets(content.text, theme).label_left(
-                &row.label,
-                TextStyle::new(14, 400),
-                text(6, 6),
-                theme.text2,
-            );
-            return;
-        }
-        Kind::Property => return,
-        // Painted by their own row painters.
-        Kind::Level(..)
-        | Kind::Notice { .. }
-        | Kind::Line
-        | Kind::Close
-        | Kind::Button { .. }
-        | Kind::Gap => return,
-        Kind::Item => {}
-    }
-
-    ChoiceRow::choice(rect, &row.label, 200 + index % 24)
-        .style(TextStyle::new(14, 400))
-        .active(row.active)
-        .highlight_active()
-        .leading_icon(row.icon)
-        .leading_badge(!matches!(row.icon, Some(IconKind::Wifi(_))))
-        .trailing_icon(match row.icon {
-            Some(IconKind::Wifi(_)) => Some(if row.secured {
-                IconKind::Lock
-            } else {
-                IconKind::LockOpen
-            }),
-            _ => None,
-        })
-        .note(&row.note)
-        .trailing_space(if trust { 64 } else { 0 })
-        .pointer_tint(tint)
-        .paint(
-            &mut painter.widgets(content.text, theme),
-            State {
-                focus: focused,
-                ..State::default()
-            },
-        );
 }

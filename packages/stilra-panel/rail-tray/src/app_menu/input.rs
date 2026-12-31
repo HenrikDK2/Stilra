@@ -114,6 +114,7 @@ impl AppMenu {
             let Some((id, _)) = self.tray else {
                 return KeyOutcome::None;
             };
+
             self.stack.opening = None;
             tray_commands.push(tray::Command::Menu(TrayMenuAction::Page(id, None)));
             return KeyOutcome::None;

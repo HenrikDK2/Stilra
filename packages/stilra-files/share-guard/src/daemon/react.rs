@@ -173,6 +173,7 @@ impl Guard {
         for owner in owners {
             changed |= crate::attempts::note_locked(owner, "", ip, reason);
         }
+
         if changed && let Err(error) = view::publish() {
             stilra_log::warn!(
                 "react",
@@ -218,6 +219,7 @@ impl Guard {
                 "pdbedit could not disable account"
             );
         }
+
         if let Err(error) = with_lock(|| {
             let mut list = stilra_samba_admin::people()?;
             for person in list.iter_mut().filter(|p| p.account == account) {

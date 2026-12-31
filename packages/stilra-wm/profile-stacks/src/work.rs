@@ -55,6 +55,7 @@ impl Costs {
             self.service(name, event);
             return;
         }
+
         let args = &event["args"];
         let arg = |key: &str| args[key].i();
         match name {

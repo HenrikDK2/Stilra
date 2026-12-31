@@ -2,14 +2,30 @@
 
 use super::*;
 
+/// The revealed part of a popup and its whole body.
+#[derive(Clone, Copy)]
+pub(super) struct PopupArea {
+    pub visible: Rect,
+    pub body: Rect,
+}
+
+/// The surface a popup body is clipped on and the height it fits.
+pub(super) struct FitTarget<'a> {
+    pub surface: &'a WlSurface,
+    pub size: (i32, i32),
+    pub fit: i32,
+    pub detail: Detail,
+}
+
 pub(super) fn paint_detail(
     detail: Detail,
     painter: &mut Painter,
     content: &mut Content,
     data: &mut crate::details::DetailData<'_>,
-    (visible, body): (Rect, Rect),
+    area: PopupArea,
     sample: u64,
 ) {
+    let PopupArea { visible, body } = area;
     if detail == Detail::ZeroTier {
         data.zerotier.paint(
             &mut painter.widgets(&mut content.text, &content.config.theme),
@@ -45,10 +61,15 @@ impl Popup {
     pub(super) fn fit_body(
         body: &mut Rect,
         clip: &mut Option<PanelClip>,
-        (surface, size): (&WlSurface, (i32, i32)),
-        (fit, detail): (i32, Detail),
+        target: FitTarget<'_>,
         data: &crate::details::DetailData<'_>,
     ) {
+        let FitTarget {
+            surface,
+            size,
+            fit,
+            detail,
+        } = target;
         let shrink = if detail == Detail::Live {
             0
         } else {

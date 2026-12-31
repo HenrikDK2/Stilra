@@ -144,6 +144,7 @@ fn phases(data: &Value, lines: &mut Vec<String>) {
         ));
         return;
     }
+
     memory_header(lines);
     for row in rows {
         lines.push(memory_row(

@@ -1,6 +1,8 @@
 mod drop;
 mod first_icons;
 mod paint;
+
+pub use paint::ScreenScene;
 mod rail;
 pub mod reflow;
 use crate::damage;

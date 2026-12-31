@@ -78,6 +78,7 @@ impl Client for Local {
         if stilra_sys::test_switch::ENABLED {
             return None;
         }
+
         let _stall = stilra_log::StallGuard::start("zerotier", "status_socket", 500);
         read_status(UnixStream::connect("/run/stilra-zerotier.sock").ok()?)
     }
@@ -98,6 +99,7 @@ impl Client for Local {
         if stilra_sys::test_switch::ENABLED {
             return None;
         }
+
         let _stall = stilra_log::StallGuard::start("zerotier", "netlink_neighbors", 250);
         let table = stilra_sys_net::netlink::dump_neighbors().ok()?;
         let indexes: Vec<(u32, &str)> = devices
@@ -135,6 +137,7 @@ impl Client for Local {
                 })
                 .collect();
         }
+
         let _stall = stilra_log::StallGuard::start("zerotier", "smb_probe", 1500);
         let addresses: Vec<_> = targets
             .iter()
@@ -147,6 +150,7 @@ impl Client for Local {
         if stilra_sys::test_switch::ENABLED {
             return targets.iter().map(|_| None).collect();
         }
+
         let _stall = stilra_log::StallGuard::start("zerotier", "name_lookup", 1500);
         let lookup = Lookup::system();
         let lookup = &lookup;

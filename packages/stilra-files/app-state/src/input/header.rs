@@ -6,14 +6,26 @@ use stilra_app::ui::{
 
 use files_dialogs::layout::{HeaderButton, Layout};
 
+/// Pointer and enablement amounts of the header buttons and the view toggle.
+#[derive(Clone, Copy)]
+pub struct HeaderAmounts {
+    pub tints: [f32; 6],
+    pub enabled: [f32; 6],
+    pub view_tints: [f32; 2],
+}
+
 pub fn paint_header(
     brush: &mut Brush,
     layout: Layout,
-    (tints, enabled): ([f32; 6], [f32; 6]),
-    view_tints: [f32; 2],
+    feedback: HeaderAmounts,
     view_toggle: &mut Segmented<[IconKind; 2]>,
     now: u64,
 ) {
+    let HeaderAmounts {
+        tints,
+        enabled,
+        view_tints,
+    } = feedback;
     for ((button, tint), enabled) in HeaderButton::ALL.into_iter().zip(tints).zip(enabled) {
         let state = State {
             disabled: enabled < 1.0,

@@ -127,6 +127,7 @@ fn publish_with_backoff<E>(mut publish: impl FnMut() -> Result<(), E>) -> bool {
     if (0..4).any(|_| publish().is_ok()) {
         return true;
     }
+
     stilra_log::warn!("connection", "the owner view could not be published");
     false
 }

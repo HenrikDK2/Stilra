@@ -24,10 +24,12 @@ pub fn themed_name_into<'a>(
     if display.eq_ignore_ascii_case("terminal") {
         return "utilities-terminal";
     }
+
     if !display.bytes().any(|b| b.is_ascii_uppercase()) {
         buf.push_str(display);
         return buf.as_str();
     }
+
     for ch in display.chars() {
         let lower = ch.to_ascii_lowercase();
         let mut tmp = [0u8; 4];

@@ -121,6 +121,7 @@ pub fn ready() {
     let Ok(socket) = UnixDatagram::unbound() else {
         return;
     };
+
     let sent = match path.to_str().and_then(|p| p.strip_prefix('@')) {
         Some(name) => {
             use std::os::linux::net::SocketAddrExt;
@@ -129,6 +130,7 @@ pub fn ready() {
         }
         None => socket.send_to(b"READY=1", path),
     };
+
     if let Err(error) = sent {
         stilra_log::warn!("daemon", error = error, "systemd READY notification failed");
     }

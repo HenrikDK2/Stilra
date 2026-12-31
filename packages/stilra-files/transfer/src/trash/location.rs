@@ -9,7 +9,17 @@ use stilra_os_files::mountinfo::Mount;
 
 use super::super::batch_cache::BatchCache;
 
-pub fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
+/// Where an item goes in Trash and which path its record keeps.
+pub struct TrashLocation {
+    /// Trash directory that receives the item.
+    pub root: PathBuf,
+    /// Path written to the record, relative to the mount for a volume Trash.
+    pub original: PathBuf,
+    /// Whether `root` is the home Trash.
+    pub home: bool,
+}
+
+pub fn location(source: &Path, uid: u32) -> io::Result<TrashLocation> {
     let mut cache = BatchCache::default();
     location_cached(source, uid, &mut cache)
 }
@@ -18,7 +28,7 @@ pub fn location_cached(
     source: &Path,
     uid: u32,
     cache: &mut BatchCache,
-) -> io::Result<(PathBuf, PathBuf, bool)> {
+) -> io::Result<TrashLocation> {
     let data = stilra_os_api::xdg::data_home()
         .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
     fs::create_dir_all(&data)?;
@@ -28,7 +38,13 @@ pub fn location_cached(
     // Restore never follows links, so record where the item really was.
     let absolute = cache.canonicalize_parent(source)?;
     let mounts = match cache.mounts() {
-        Err(_) if same_device => return Ok((data.join("Trash"), absolute, true)),
+        Err(_) if same_device => {
+            return Ok(TrashLocation {
+                root: data.join("Trash"),
+                original: absolute,
+                home: true,
+            });
+        }
         mounts => mounts?,
     };
     let mount = deepest(mounts, &absolute);
@@ -37,7 +53,11 @@ pub fn location_cached(
     if same_device
         && mount.map(|mount| &mount.point) == deepest(mounts, &data_real).map(|mount| &mount.point)
     {
-        return Ok((data.join("Trash"), absolute, true));
+        return Ok(TrashLocation {
+            root: data.join("Trash"),
+            original: absolute,
+            home: true,
+        });
     }
 
     let mount = mount.ok_or_else(|| io::Error::other("Cannot find the mount for this item"))?;
@@ -63,7 +83,11 @@ pub fn location_cached(
         fallback
     };
 
-    Ok((root, original.to_owned(), false))
+    Ok(TrashLocation {
+        root,
+        original: original.to_owned(),
+        home: false,
+    })
 }
 
 /// The mount that holds `path`: the last one listed among the longest matches is on top.

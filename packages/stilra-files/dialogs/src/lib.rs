@@ -40,6 +40,13 @@ pub const QUEUE_LIMIT: usize = 64;
 pub const PROGRESS_INTERVAL_NS: u64 = 100_000_000;
 pub const CLOSE_WAIT_NS: u64 = 300_000_000;
 
+/// The listing behind the dialogs: where it is scrolled and which rows it holds.
+#[derive(Clone, Copy)]
+pub struct PaintedListing<'a> {
+    pub scroll: i32,
+    pub entries: &'a files_core::Entries,
+}
+
 pub struct Creation {
     pub path: PathBuf,
     pub progress: Arc<Progress>,
@@ -130,10 +137,11 @@ impl Operations {
         &self,
         brush: &mut Brush,
         layout: Layout,
-        (scroll, entries): (i32, &files_core::Entries),
+        listing: PaintedListing<'_>,
         separate_dialog: bool,
         tint: &impl Fn(Target) -> f32,
     ) {
+        let PaintedListing { scroll, entries } = listing;
         self.paint_folder_pick(brush, layout, tint);
 
         if let Some(name) = &self.name {

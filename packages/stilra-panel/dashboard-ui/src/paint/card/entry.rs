@@ -19,14 +19,12 @@ pub(super) fn entry<I: crate::AppIconPainter>(
     let mut brush = painter.widgets(content.text, theme);
 
     if let Prompt::Bluetooth(_, kind) = prompt {
-        pairing_entry(
-            painter,
-            content,
-            rect,
-            *kind,
+        let field = PairingField {
+            kind: *kind,
             typed,
-            (options.reply_focused, view),
-        );
+            focused: options.reply_focused,
+        };
+        pairing_entry(painter, content, rect, field, view);
         return;
     }
 
@@ -48,15 +46,27 @@ pub(super) fn entry<I: crate::AppIconPainter>(
     }
 }
 
+/// The Bluetooth pairing prompt and what has been typed into it.
+struct PairingField<'a> {
+    kind: panel_system::bluetooth::PairingPrompt,
+    typed: &'a stilra_ui::TextEdit<stilra_app::text_field::Credential>,
+    focused: bool,
+}
+
 fn pairing_entry<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
     rect: Rect,
-    kind: panel_system::bluetooth::PairingPrompt,
-    typed: &stilra_ui::TextEdit<stilra_app::text_field::Credential>,
-    (focused, view): (bool, CardView),
+    field: PairingField<'_>,
+    view: CardView,
 ) {
     use panel_system::bluetooth::PairingPrompt;
+
+    let PairingField {
+        kind,
+        typed,
+        focused,
+    } = field;
 
     let theme = content.theme;
 

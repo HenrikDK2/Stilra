@@ -40,6 +40,7 @@ pub fn message(text: &str) -> Option<Refusal> {
             ip.get_or_insert(value);
         }
     }
+
     let name = name.filter(|n| valid_interface(n))?;
     let ip: IpAddr = ip?.parse().ok()?;
     let ip = match ip {

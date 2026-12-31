@@ -134,6 +134,7 @@ impl Previews {
                         close: true,
                     };
                 }
+
                 InputOutcome::Handled {
                     dirty: false,
                     close: false,

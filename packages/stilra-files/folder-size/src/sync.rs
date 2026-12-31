@@ -29,6 +29,7 @@ pub(super) fn measure_sync(path: &Path, stop: &AtomicBool) -> Option<u64> {
     if stop.load(Ordering::Relaxed) {
         return None;
     }
+
     let _stall = stilra_log::StallGuard::start("files-size", "measure_sync", 500);
 
     let job = ScanJob::new(0, 0, path.to_owned(), false, 0, false);

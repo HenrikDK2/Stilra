@@ -89,6 +89,7 @@ impl<'a> Snapshot<'a> {
         } else {
             None
         };
+
         obj! {
             "mono_ns" => self.tick, "count" => sorted.len(), "invalid" => self.invalid,
             "total_kib" => total, "missing" => sorted.len() - measured.clone().count(),
@@ -113,6 +114,7 @@ impl<'a> Snapshot<'a> {
         } else {
             None
         };
+
         // A reused observation cannot establish an independent endpoint.
         let advanced = pairs
             .filter(|(first, last)| first.stamp.zip(last.stamp).is_some_and(|(a, b)| b > a))

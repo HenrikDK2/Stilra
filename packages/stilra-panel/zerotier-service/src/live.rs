@@ -173,6 +173,7 @@ impl Live {
                     self.latency.remove(node);
                 }
             }
+
             let directory = member.directory;
             let announced = self.cache.name(*node);
             list.push(Peer {

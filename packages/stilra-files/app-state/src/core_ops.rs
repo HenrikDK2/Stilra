@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use files_core::Kind;
 use stilra_app::ui::{Rect, TextEdit};
 
-use crate::App;
+use crate::{App, input::HeaderAmounts};
 
 impl<D: 'static> App<D> {
     pub fn report(&mut self, message: String) {
@@ -173,12 +173,18 @@ impl<D: 'static> App<D> {
     }
 
     #[inline]
-    pub fn header_paint_state(&mut self, now: u64) -> ([f32; 6], [f32; 6]) {
+    pub fn header_paint_state(&mut self, now: u64) -> HeaderAmounts {
         let enabled = files_dialogs::layout::HeaderButton::ALL
             .map(|button| self.header_button_enabled(button));
-        self.input
-            .header_feedback
-            .tints(now, self.settings.animations, enabled)
+        let (tints, enabled) =
+            self.input
+                .header_feedback
+                .tints(now, self.settings.animations, enabled);
+        HeaderAmounts {
+            tints,
+            enabled,
+            view_tints: self.view_pointer_tints(now),
+        }
     }
 
     #[inline]

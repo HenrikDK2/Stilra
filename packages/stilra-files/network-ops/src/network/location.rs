@@ -166,6 +166,7 @@ impl Location {
         if host.contains("%25") {
             uri = uri.replacen("%25", "%2525", 1);
         }
+
         if let Some(port) = port
             && let Err(err) = write!(uri, ":{port}")
         {
@@ -180,6 +181,7 @@ impl Location {
             if index > 0 {
                 uri.push('/');
             }
+
             uri.push_str(&uri::encode(part));
         }
         Self {

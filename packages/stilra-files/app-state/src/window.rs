@@ -32,6 +32,13 @@ pub enum Visibility {
     Suspended,
 }
 
+/// What a confirmation sheet is laid out and drawn with.
+pub struct ConfirmationContent<'a> {
+    pub layout: Layout,
+    pub text: &'a mut Text,
+    pub theme: &'a stilra_app::ui::Theme,
+}
+
 pub struct Window<D: 'static> {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
@@ -185,13 +192,15 @@ impl<D: WaylandPaint> Window<D> {
     pub fn paint_confirmations(
         &mut self,
         operations: &files_dialogs::Operations,
-        layout: Layout,
-        (text, theme): (&mut Text, &stilra_app::ui::Theme),
-        (tint, overlay): (
-            &impl Fn(files_dialogs::Target) -> f32,
-            files_dialogs::Overlay<'_>,
-        ),
+        content: ConfirmationContent<'_>,
+        tint: &impl Fn(files_dialogs::Target) -> f32,
+        overlay: files_dialogs::Overlay<'_>,
     ) -> Result<(bool, Layer), Error> {
+        let ConfirmationContent {
+            layout,
+            text,
+            theme,
+        } = content;
         self.dialog_card = operations.dialog_card(layout, text);
         self.overlay_layer = Layer::All;
 

@@ -84,6 +84,7 @@ impl View {
             }
             return;
         };
+
         let mut age_buf = stilra_os_api::StackBuf::<32>::new();
         let has_age = network
             .members_updated_at

@@ -15,9 +15,9 @@ pub mod scale;
 pub mod screen;
 pub mod screen_rail;
 
-pub use popup::Popup;
+pub use popup::{Popup, PopupShell, PopupSources};
 pub use scale::ScaleTarget;
-pub use screen::Screen;
+pub use screen::{Screen, ScreenScene};
 
 use stilra_share_protocol::client::{
     wm_share_pool_v1::WmSharePoolV1, wm_share_session_v1::WmShareSessionV1,

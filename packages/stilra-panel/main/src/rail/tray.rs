@@ -120,6 +120,7 @@ fn ask_for_token(
     let Command::Button { click, .. } = command else {
         return Some(command);
     };
+
     screen.tray.input.click = None;
     activation.request_focus(seat, click.serial, move |state: &mut State, token| {
         if let Some(screen) = state.screens.get_mut(output) {

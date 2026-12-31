@@ -2,7 +2,7 @@
 //! summary, full body, action buttons and the Mark read button. The card itself is the
 //! shared `NotificationCard`; this maps history rows onto it.
 
-use super::{CardHit, CardView, Options, Painter, Rect, Row, State};
+use super::{CardHit, CardView, Options, Painter, Rect, Row, RowFeedback, RowSlot, State};
 use panel_dashboard::details::Kind;
 use panel_dashboard::details::notices::{APP_ICON_SIZE, BODY, HEAD, INSET, TEXT, TEXT_END};
 use stilra_raster::IconKind;
@@ -21,12 +21,15 @@ const BELL_SLOT: usize = 360;
 pub(super) fn notice_row<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
+    slot: RowSlot,
     row: &Row,
-    (tint, focused): (f32, bool),
+    feedback: RowFeedback,
 ) {
+    let RowSlot { index, rect } = slot;
+    let RowFeedback { tint, focused } = feedback;
+
     if let Kind::Notice { id, has_art, .. } = row.kind {
-        paint_notice(painter, content, (index, rect), row, id, has_art);
+        paint_notice(painter, content, slot, row, id, has_art);
         return;
     }
 
@@ -69,28 +72,28 @@ pub(super) fn notice_footer<I: crate::AppIconPainter>(
 ) {
     if let Some(button) = view.card.clear_all() {
         let index = options.rows.len() - 1;
-        notice_row(
-            painter,
-            content,
-            (index, button),
-            &options.rows[index],
-            (
-                view.tint(CardHit::Row(index)),
-                options.focus == panel_dashboard::details::CardFocus::Row
-                    && index == options.selected,
-            ),
-        );
+        let slot = RowSlot {
+            index,
+            rect: button,
+        };
+        let feedback = RowFeedback {
+            tint: view.tint(CardHit::Row(index)),
+            focused: options.focus == panel_dashboard::details::CardFocus::Row
+                && index == options.selected,
+        };
+        notice_row(painter, content, slot, &options.rows[index], feedback);
     }
 }
 
 fn paint_notice<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
+    slot: RowSlot,
     row: &Row,
     id: u32,
     has_art: bool,
 ) {
+    let RowSlot { index, rect } = slot;
     let theme = content.theme;
     let mut brush = painter.widgets(content.text, theme);
     let entry = content

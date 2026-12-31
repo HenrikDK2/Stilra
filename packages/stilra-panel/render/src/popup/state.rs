@@ -283,6 +283,12 @@ impl Popup {
     }
 }
 
+/// The shared state outside the screen that its popup is painted from.
+pub struct PopupSources<'a> {
+    pub desktop: &'a panel_session::desktop::Desktop,
+    pub frost: &'a stilra_app::Frost,
+}
+
 impl Screen {
     /// Paints the open popup, reusing the screen's retained shapes.
     pub fn paint_popup<S: crate::PanelQueue>(
@@ -290,9 +296,10 @@ impl Screen {
         shm: &WlShm,
         queue: &QueueHandle<S>,
         content: &mut Content,
-        (desktop, frost): (&panel_session::desktop::Desktop, &stilra_app::Frost),
+        sources: PopupSources<'_>,
         live: &mut panel_dashboard_ui::live::Capture,
     ) -> Result<()> {
+        let PopupSources { desktop, frost } = sources;
         let Some(popup) = &mut self.popup else {
             return Ok(());
         };
@@ -312,7 +319,11 @@ impl Screen {
             zerotier: &mut self.zerotier,
         };
 
-        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))?;
+        let glass = PopupFrost {
+            shapes: &mut self.popup_shapes,
+            frost,
+        };
+        popup.paint(shm, queue, content, data, glass)?;
 
         // Once per popup frame, together for all cards: they then arrive for the next one.
         if next_frame

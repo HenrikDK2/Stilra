@@ -41,6 +41,7 @@ impl Timeline<'_> {
         if span == 0. {
             return;
         }
+
         let mut buf = crate::format::StackBuf::<32>::new();
         write_ago(span, &mut buf);
         brush.label_left(&buf, SMALL, labels, color);

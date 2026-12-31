@@ -8,14 +8,21 @@ use stilra_ui::{Painter, Rect};
 /// visual weight matches symbolic status glyphs, which carry built-in padding.
 const FULL_BLEED_INSET: i32 = 2;
 
+/// The caches a tray icon draws its image or initial from.
+pub(crate) struct TrayArt<'a> {
+    pub icons: &'a mut stilra_icons_themes::Icons,
+    pub text: &'a mut stilra_ui::Text,
+}
+
 pub(crate) fn tray_icon(
     painter: &mut Painter,
     tray: Option<&Tray>,
-    (icons, text): (&mut stilra_icons_themes::Icons, &mut stilra_ui::Text),
+    art: TrayArt<'_>,
     id: ItemId,
     tile: Rect,
     colors: &Colors,
 ) {
+    let TrayArt { icons, text } = art;
     let Some(item) = tray
         .into_iter()
         .flat_map(Tray::items)

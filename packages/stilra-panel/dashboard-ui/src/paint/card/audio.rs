@@ -1,4 +1,6 @@
-use super::{CardHit, CardView, IconKind, Options, Painter, Rect, Row, State};
+use super::{
+    CardHit, CardView, IconKind, Options, Painter, Rect, Row, RowFeedback, RowSlot, State,
+};
 use panel_dashboard::details::{CardFocus, Kind};
 use stilra_ui::text::Style;
 use stilra_ui::widgets::{Button, LevelRow, Tabs};
@@ -71,10 +73,12 @@ pub(super) fn audio_tip<I: crate::AppIconPainter>(
 pub(super) fn audio_row<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
+    slot: RowSlot,
     row: &Row,
-    (tint, focused): (f32, bool),
+    feedback: RowFeedback,
 ) {
+    let RowSlot { index, rect } = slot;
+    let RowFeedback { tint, focused } = feedback;
     let theme = content.theme;
     let mut brush = painter.widgets(content.text, theme);
 
@@ -104,15 +108,37 @@ pub(super) fn audio_row<I: crate::AppIconPainter>(
     }
 }
 
+/// What an audio row reports about its level.
+#[derive(Clone, Copy)]
+pub(super) struct LevelReading {
+    pub percent: u8,
+    pub muted: bool,
+}
+
+/// Keyboard and pointer feedback of an audio row's controls.
+#[derive(Clone, Copy)]
+pub(super) struct LevelFeedback {
+    pub focused: bool,
+    pub mute: f32,
+    pub track: f32,
+}
+
 /// Audio row with mute, name, track and numeric reading.
 pub(super) fn level_row<I: crate::AppIconPainter>(
     painter: &mut Painter,
     content: &mut crate::PaintContext<'_, I>,
-    (index, rect): (usize, Rect),
+    slot: RowSlot,
     row: &Row,
-    (percent, muted): (u8, bool),
-    (focused, mute, track_tint): (bool, f32, f32),
+    reading: LevelReading,
+    feedback: LevelFeedback,
 ) {
+    let RowSlot { index, rect } = slot;
+    let LevelReading { percent, muted } = reading;
+    let LevelFeedback {
+        focused,
+        mute,
+        track: track_tint,
+    } = feedback;
     let theme = content.theme;
     let track = panel_dashboard::drawer::level_track(rect);
     let mut label = name_bounds(rect, true);

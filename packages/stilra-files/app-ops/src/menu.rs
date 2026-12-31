@@ -120,6 +120,7 @@ pub fn new_popup_menu_with_grab<D: Host>(
             .shell
             .point_popup(&window.role, size, at, grab.map(|seat| (seat, serial)))
     };
+
     let token = next_token();
     let (role, scale) = app.create_popup(popup, Role::Menu(token));
     let area = Rect::new(0, 0, size.width as i32, size.height as i32);

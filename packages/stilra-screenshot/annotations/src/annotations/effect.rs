@@ -95,6 +95,7 @@ fn blur_line(result: &mut Vec<u32>, width: i32, radius: i32, sample: impl Fn(usi
     } else {
         0
     };
+
     let avg = |value: i32| -> u32 {
         if use_recip {
             ((value as u64 * recip) >> 32) as u32

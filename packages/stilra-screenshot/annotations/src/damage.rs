@@ -32,6 +32,7 @@ pub fn changed(before: &[u32], after: &[u32], (x, y): (i32, i32)) -> Rect {
     let Some(first) = before.iter().zip(after).position(|(a, b)| a != b) else {
         return Rect::default();
     };
+
     let Some(offset) = before[first..]
         .iter()
         .zip(&after[first..])

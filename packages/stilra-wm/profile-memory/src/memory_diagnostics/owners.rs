@@ -18,6 +18,7 @@ fn changed_generation(key: &Key, first: &Owner, last: &Owner) -> bool {
     if key.kind != "surface" {
         return false;
     }
+
     match (
         first.generations.get(&key.id),
         last.generations.get(&key.id),

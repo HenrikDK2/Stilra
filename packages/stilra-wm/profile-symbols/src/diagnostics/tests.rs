@@ -96,6 +96,7 @@ fn command_exit_precedes_pipe_joins_without_retaining_arguments_or_output() {
             .unwrap();
         assert!(joined > exited);
     }
+
     assert!(
         !String::from_utf8(output.stderr)
             .unwrap()
@@ -117,6 +118,7 @@ fn diagnostic_subprocess_fixture() {
     let Ok(case) = std::env::var("PROFILE_DIAGNOSTIC_FIXTURE") else {
         return;
     };
+
     match case.as_str() {
         "scope" => during(Stage::Finalization, || ()),
         "exit" => {

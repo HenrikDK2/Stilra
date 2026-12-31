@@ -89,11 +89,13 @@ impl Allowed {
             let Value::List(rows) = rows else {
                 return Err(PolicyError::MissingField("shares"));
             };
+
             let mut pairs = BTreeSet::new();
             for row in rows {
                 let [interface, address, length] = row.items() else {
                     return Err(PolicyError::MissingField("shares.pair"));
                 };
+
                 let iface = interface.as_str().ok_or(PolicyError::InvalidInterface)?;
                 let ip = address
                     .as_str()
@@ -111,6 +113,7 @@ impl Allowed {
             }
             allowed.shares.insert(name.as_str().into(), pairs);
         }
+
         let zerotier = root
             .get("zerotier")
             .as_dict()

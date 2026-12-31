@@ -123,11 +123,11 @@ pub enum Task {
     MeasureSources(u64, Vec<PathBuf>),
 }
 
-mod helpers;
 mod icons;
+mod jobs;
 mod save;
 
-use helpers::{flush_thumbnails, load_places};
+use jobs::{flush_thumbnails, load_places};
 
 pub use icons::{ALL_SIDES, FileArt, IconTask, LIST_SIDES, Need, TILE_SIDES, TypeArt};
 

@@ -48,6 +48,7 @@ fn main() {
             *p ^= 0x0001_0101;
         }
     }
+
     bench.run("damage/between_1080p_small", || {
         black_box(damage_between(&src_1080p, &next_1080p, size_1080p))
     });

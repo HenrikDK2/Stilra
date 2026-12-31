@@ -3,6 +3,10 @@
 use crate::status::providers::{Indicator, Status};
 use crate::status::services::Services;
 use crate::{Content, Result, State};
+use panel_render::{
+    popup::{PopupShell, PopupSources},
+    screen::ScreenScene,
+};
 use stilra_wlclient::{LayerSurface, Size};
 use wayland_client::QueueHandle;
 use wayland_protocols_wlr::layer_shell::v1::client::{
@@ -169,12 +173,12 @@ impl State {
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
                 screen.sync_zerotier(&self.zerotier);
-                screen.paint(
-                    frame,
-                    queue,
-                    content,
-                    (&self.desktop, &self.frost, output.id()),
-                )?;
+                let scene = ScreenScene {
+                    desktop: &self.desktop,
+                    frost: &self.frost,
+                    output: output.id(),
+                };
+                screen.paint(frame, queue, content, scene)?;
                 if let Some(key) = pointer.filter(|key| key.output == output.id()) {
                     cursor_changed = if key.popup {
                         screen.app_menu.is_some()
@@ -183,20 +187,18 @@ impl State {
                     };
                 }
                 screen.sync_previews(self.panel.as_ref(), output, queue);
-                screen.update_popup(
-                    output,
-                    &self.xdg,
-                    (&self.compositor, &self.scaling, content.config.dock_motion),
-                    queue,
-                    (&mut self.live, &mut content.text),
-                );
-                screen.paint_popup(
-                    &self.shm,
-                    queue,
-                    content,
-                    (&self.desktop, &self.frost),
-                    &mut self.live,
-                )
+                let shell = PopupShell {
+                    wm_base: &self.xdg,
+                    compositor: &self.compositor,
+                    scaling: &self.scaling,
+                    motion: content.config.dock_motion,
+                };
+                screen.update_popup(output, shell, queue, &mut self.live, &mut content.text);
+                let sources = PopupSources {
+                    desktop: &self.desktop,
+                    frost: &self.frost,
+                };
+                screen.paint_popup(&self.shm, queue, content, sources, &mut self.live)
             },
         );
         // The list can move under a stationary pointer without a seat event.

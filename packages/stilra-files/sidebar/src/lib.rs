@@ -113,6 +113,7 @@ impl Sidebar {
         if let Some(index) = entered {
             self.reveal(area, index, animate.then_some(now));
         }
+
         let scroll_or_section =
             self.sections.advance(now) | self.advance_scroll(area, now, animate);
         let gap_easing = self.edits.gap.advance(now);
@@ -160,6 +161,7 @@ impl Sidebar {
         if !area.contains(at.0, at.1) {
             return None;
         }
+
         self.rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
