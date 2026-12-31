@@ -36,26 +36,29 @@ impl<const N: usize> StackBuf<N> {
     }
 
     #[inline]
-    pub fn push_str(&mut self, s: &str) {
+    pub fn push_str(&mut self, text: &str) {
         let avail = N.saturating_sub(self.len);
-        let bytes = s.as_bytes();
+        let bytes = text.as_bytes();
         let copy = if bytes.len() <= avail {
             bytes.len()
         } else {
             let mut end = avail;
-            while end > 0 && !s.is_char_boundary(end) {
+            while end > 0 && !text.is_char_boundary(end) {
                 end -= 1;
             }
             end
         };
+
         self.buf[self.len..self.len + copy].copy_from_slice(&bytes[..copy]);
         self.len += copy;
     }
 
     #[inline]
     pub fn fmt(&mut self, args: fmt::Arguments<'_>) {
-        // Truncating fixed-capacity buffer never returns an error.
-        let _ = fmt::Write::write_fmt(self, args);
+        // Truncating fixed-capacity buffer never fails.
+        if fmt::Write::write_fmt(self, args).is_err() {
+            debug_assert!(false, "StackBuf::write_str is infallible");
+        }
     }
 }
 
@@ -70,8 +73,8 @@ impl<const N: usize> Deref for StackBuf<N> {
 
 impl<const N: usize> fmt::Write for StackBuf<N> {
     #[inline]
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.push_str(s);
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.push_str(text);
         Ok(())
     }
 }

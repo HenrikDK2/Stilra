@@ -41,11 +41,11 @@ pub enum Unavailable {
 }
 
 impl fmt::Display for Unavailable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Missing => f.write_str("ZeroTier metrics file is missing or unreadable"),
-            Self::Stale => f.write_str("ZeroTier metrics file is stale"),
-            Self::Invalid => f.write_str("ZeroTier metrics file is invalid"),
+            Self::Missing => formatter.write_str("ZeroTier metrics file is missing or unreadable"),
+            Self::Stale => formatter.write_str("ZeroTier metrics file is stale"),
+            Self::Invalid => formatter.write_str("ZeroTier metrics file is invalid"),
         }
     }
 }

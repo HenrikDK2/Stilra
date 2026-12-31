@@ -2599,6 +2599,7 @@ dependencies = [
 name = "task-core"
 version = "0.1.0"
 dependencies = [
+ "stilra-os-api",
  "stilra-sys",
  "stilra-test",
 ]

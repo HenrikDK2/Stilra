@@ -34,8 +34,8 @@ impl IpBuf {
 
 impl fmt::Write for IpBuf {
     #[inline]
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        let bytes = s.as_bytes();
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let bytes = text.as_bytes();
         let end = self.len.saturating_add(bytes.len());
         if end > self.buf.len() {
             return Err(fmt::Error);

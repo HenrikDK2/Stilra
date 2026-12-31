@@ -42,13 +42,13 @@ fn hex(id: &str) -> Option<u64> {
 }
 
 #[inline]
-fn cmp_ignore_case(a: &str, b: &str) -> std::cmp::Ordering {
-    if a.is_ascii() && b.is_ascii() {
-        a.bytes()
+fn cmp_ignore_case(left: &str, right: &str) -> std::cmp::Ordering {
+    if left.is_ascii() && right.is_ascii() {
+        left.bytes()
             .map(|c| c.to_ascii_lowercase())
-            .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
+            .cmp(right.bytes().map(|c| c.to_ascii_lowercase()))
     } else {
-        a.to_lowercase().cmp(&b.to_lowercase())
+        left.to_lowercase().cmp(&right.to_lowercase())
     }
 }
 
