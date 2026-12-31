@@ -23,6 +23,7 @@ const DUMB_BUFFER: Meta = Meta {
         "packages/stilra-wm/kms-heads",
         "packages/stilra-wm/kms-plan",
         "packages/stilra-wm/kms-scanout",
+        "packages/stilra-wm/kms-timing",
         "libs/platform/sys-vulkan/src/vk",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
