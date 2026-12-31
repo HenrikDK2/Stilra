@@ -35,6 +35,8 @@ fn report_modes_export_only_approved_fields() {
         "renderer: vulkan\nmonitor: {marker} 1920x1080 @ 60.000 Hz, scale 1\n\
          hdr: reference white 203 nits ({marker})\nhdr report (last saved)\n{marker}"
     );
+    stilra_log::flight::record("kms", "page_flip", 42, 16, "slow operation");
+    stilra_log::flight::record("app", "open", 7, 0, marker);
     let mut leaked = Vec::new();
     for kind in [Kind::Manual, Kind::Crash, Kind::Profile] {
         let path = write(&Request {
@@ -60,6 +62,9 @@ fn report_modes_export_only_approved_fields() {
         assert!(archive.contains("1920x1080"));
         assert!(archive.contains("msg=stalled"));
         assert!(archive.contains("1 identical rows dropped"));
+        assert!(archive.contains("dropped_logs="));
+        assert!(archive.contains("category=kms op=page_flip id=42 value=16 detail=slow operation"));
+        assert!(archive.contains("category=app op=open id=7 value=0 detail=*REDACTED*"));
         assert_eq!(
             archive.contains("recording/frames.jsonl"),
             kind == Kind::Profile

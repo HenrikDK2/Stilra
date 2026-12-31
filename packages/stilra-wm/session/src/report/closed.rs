@@ -2,68 +2,26 @@
 use super::{logs::session_rows, sign_in};
 use std::{collections::HashSet, sync::LazyLock};
 
+fn token_set(words: &'static str) -> HashSet<&'static str> {
+    words.split_ascii_whitespace().collect()
+}
+
 /// Components that write logs (process names, compile-time constants).
 static COMPONENTS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    HashSet::from([
-        "wm",
-        "stilra-session",
-        "files",
-        "files-portal",
-        "greeter-backdrop",
-        "image-viewer",
-        "launcher",
-        "lock",
-        "osd",
-        "panel",
-        "screenshot",
-        "stilra-notify",
-        "stilra-polkit",
-        "task-manager",
-        "wallpaper",
-        "wm-portal",
-    ])
+    token_set(
+        "wm stilra-session files files-portal greeter-backdrop image-viewer \
+         launcher lock osd panel screenshot stilra-notify stilra-polkit \
+         task-manager wallpaper wm-portal",
+    )
 });
 /// Static log categories (first argument of the log macros).
 static CATEGORIES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    HashSet::from([
-        "app",
-        "config",
-        "kms",
-        "logind",
-        "polkit",
-        "auth",
-        "startup",
-        "renderer",
-        "network",
-        "keyring",
-        "socket",
-        "protocol",
-        "shm",
-        "security",
-        "action",
-        "zerotier",
-        "test-control",
-        "session",
-        "privilege",
-        "monitor",
-        "launch",
-        "hdr",
-        "cleanup",
-        "chooser",
-        "xwayland",
-        "surface",
-        "output",
-        "opt",
-        "operation",
-        "input",
-        "icons",
-        "font",
-        "ctl",
-        "client",
-        "appimage",
-        "logger",
-        "frame",
-    ])
+    token_set(
+        "app config kms logind polkit auth startup renderer network keyring socket \
+         protocol shm security action zerotier test-control session privilege monitor \
+         launch hdr cleanup chooser xwayland surface output opt operation input icons \
+         font ctl client appimage logger frame flight",
+    )
 });
 /// Fixed errors logged by the WM for both protocol and SHM disconnects.
 static SHM_ERRORS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
@@ -84,28 +42,12 @@ static SHM_ERRORS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 });
 /// Closed reason codes: `std::io::ErrorKind` variant names.
 static REASONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
-    HashSet::from([
-        "NotFound",
-        "PermissionDenied",
-        "ConnectionRefused",
-        "ConnectionReset",
-        "ConnectionAborted",
-        "NotConnected",
-        "AddrInUse",
-        "AddrNotAvailable",
-        "BrokenPipe",
-        "AlreadyExists",
-        "WouldBlock",
-        "InvalidInput",
-        "InvalidData",
-        "TimedOut",
-        "WriteZero",
-        "Interrupted",
-        "Unsupported",
-        "UnexpectedEof",
-        "OutOfMemory",
-        "Other",
-    ])
+    token_set(
+        "NotFound PermissionDenied ConnectionRefused ConnectionReset ConnectionAborted \
+         NotConnected AddrInUse AddrNotAvailable BrokenPipe AlreadyExists WouldBlock \
+         InvalidInput InvalidData TimedOut WriteZero Interrupted Unsupported \
+         UnexpectedEof OutOfMemory Other",
+    )
 });
 /// Static message templates (no interpolated values).
 static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
@@ -130,10 +72,12 @@ static MESSAGES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
         "Invalid SHM buffer bounds",
         "stalled",
         "slow",
+        "slow operation",
         "stopping",
         "exiting",
         "wm-portal start failed",
         "log queue full",
+        "repeated log messages suppressed",
         "compose time exceeded refresh budget",
         "page flip rejected, repainting with a modeset",
         "wm-portal: CreateSession refused: duplicate session handle",
@@ -178,6 +122,7 @@ fn field<'a>(head: &'a str, key: &str, allowed: &HashSet<&str>) -> Option<&'a st
 const REDACTED: &str = "*REDACTED*";
 
 mod classify;
+pub(super) use classify::flight_tail;
 #[cfg(test)]
 mod events;
 

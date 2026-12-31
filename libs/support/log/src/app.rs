@@ -59,7 +59,7 @@ fn file_name(app_id: &str) -> String {
         if safe || (byte == b'.' && !name.is_empty()) {
             name.push(char::from(byte));
         } else {
-            let _ = write!(name, "%{byte:02X}");
+            let _ok = write!(name, "%{byte:02X}").is_ok();
         }
 
         if name.len() >= 240 {

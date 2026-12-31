@@ -1161,6 +1161,7 @@ dependencies = [
 name = "stilra-log"
 version = "0.1.0"
 dependencies = [
+ "stilra-sys",
  "stilra-sys-mapping",
  "stilra-sys-runtime",
 ]

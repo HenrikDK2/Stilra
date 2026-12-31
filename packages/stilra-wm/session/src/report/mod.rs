@@ -77,18 +77,17 @@ fn text(request: &Request) -> String {
         Kind::Crash => "crash",
         Kind::Profile => "profile",
     };
+    let flight = closed::flight_tail();
 
-    let mut out = format!(
+    format!(
         "stilra issue report\nkind: {kind}\ntime: {}\nbuild: {}\n\n\
-         == system\n{}\n== compositor\n{}\n",
+         == system\n{}\n== compositor\n{}\n\n== diagnostics\ndropped_logs={}\n{flight}",
         request.stamp,
         export::build(&logs::build(request.logs, elapsed(request.now))),
         facts::system(),
         export::live(request.live).trim_end(),
-    );
-    out.push('\n');
-
-    out
+        stilra_log::dropped_count(),
+    )
 }
 
 fn recording(dir: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) {

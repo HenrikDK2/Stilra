@@ -3,31 +3,47 @@
 
 /// Crates split out of a component, lowest tier first. A listed crate depends only on listed
 /// crates of a lower tier in its component; unlisted crates of the component (the composition
-/// root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
-pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
-    "stilra-wm",
-    &[
-        "wm-core-api",
-        "wm-settings",
-        "wm-core",
-        "wm-portal-picker",
-        "wm-output",
-        "wm-effects",
-        "wm-buffer",
-        "wm-gpu",
-        "wm-kms-api",
-        "wm-kms",
-        "wm-ctl",
-        "wm-capture",
-        "wm-session-api",
-        "wm-session",
-        "wm-profile-probe",
-        "wm-profile-report-api",
-        "wm-profile-report",
-        "wm-input",
-        "wm-xwayland",
-    ],
-)];
+/// root and tools) sit on top. Keeps extracted component crates from reaching back into their
+/// composition root.
+pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
+    (
+        "stilra-files",
+        &[
+            "files-core",
+            "stilra-samba-admin-api",
+            "stilra-samba-client",
+            "stilra-samba-admin",
+            "stilra-share-guard",
+            "files-ops",
+        ],
+    ),
+    ("stilra-panel", &["panel-media", "panel-system"]),
+    ("stilra-screenshot", &["stilra-screenshot-editor"]),
+    (
+        "stilra-wm",
+        &[
+            "wm-core-api",
+            "wm-settings",
+            "wm-core",
+            "wm-portal-picker",
+            "wm-output",
+            "wm-effects",
+            "wm-buffer",
+            "wm-gpu",
+            "wm-kms-api",
+            "wm-kms",
+            "wm-ctl",
+            "wm-capture",
+            "wm-session-api",
+            "wm-session",
+            "wm-profile-probe",
+            "wm-profile-report-api",
+            "wm-profile-report",
+            "wm-input",
+            "wm-xwayland",
+        ],
+    ),
+];
 
 /// Dev-dependency edges allowed for tests only: (crate, dependency, reason). They may break
 /// the layer order and the libs-only rule.

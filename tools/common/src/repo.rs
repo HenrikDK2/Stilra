@@ -4,6 +4,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 
 const ROOT_FILES: &[&str] = &[
+    ".agent.toml",
     "AGENTS.md",
     "CLAUDE.md",
     ".envrc",
@@ -85,6 +86,7 @@ mod tests {
     #[test]
     fn root_entry_points_and_owned_files_are_allowed() {
         for name in [
+            ".agent.toml",
             "README.md",
             "AGENTS.md",
             "CLAUDE.md",

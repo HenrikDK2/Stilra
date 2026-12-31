@@ -1,11 +1,13 @@
 //! `opt!` switch lifetimes: every `stilra_sys::opt!("name")` site carries an owner and a start
-//! date in a `// opt-switch: owner=NAME since=YYYY-MM-DD` comment on its line or the line
-//! above, and expires after 14 days. Then the old branch and the switch go. Sites in tests
-//! (`#[cfg(test)]` modules, `*tests.rs`, `tests/`) need no tag. Every name at every site
-//! (`opt!`, `opt_pick!`, `opt_verify!`, `opt_active!`, `with_opt`) must be in the registry
-//! `libs/platform/sys/src/opt/registry.rs`, and every registry name must have a site.
+//! date in a `// opt-switch: owner=NAME since=YYYY-MM-DD [hw-only|untested]` comment on its line
+//! or the line above. Standard switches expire after 14 days; `hw-only` and `untested` tags
+//! exempt switches that cannot be verified in CI from the 14-day expiry while still checking
+//! owner, date, and registry membership. Sites in tests (`#[cfg(test)]` modules, `*tests.rs`,
+//! `tests/`) need no tag. Every name at every site (`opt!`, `opt_pick!`, `opt_verify!`,
+//! `opt_active!`, `with_opt`) must be in `libs/platform/sys/src/opt/registry.rs`, and every
+//! registry name must have a site.
 //!
-//!   opt list    sites with owner, date and age
+//!   opt list    sites with owner, date, age and lifetime tag
 //!   opt lint    report every problem in one run; `ok N switches` when clean
 
 use super::report::finding;
@@ -26,6 +28,30 @@ const KEYS: [&str; 5] = [
     "with_opt(\"",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lifetime {
+    Standard,
+    HwOnly,
+    Untested,
+}
+
+impl Lifetime {
+    fn label(self) -> Option<&'static str> {
+        match self {
+            Self::Standard => None,
+            Self::HwOnly => Some("[hw-only]"),
+            Self::Untested => Some("[untested]"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Tag {
+    owner: String,
+    since: i64,
+    lifetime: Lifetime,
+}
+
 #[derive(Debug, PartialEq)]
 struct Site {
     file: String,
@@ -33,7 +59,7 @@ struct Site {
     name: String,
     /// Needs an owner tag: `opt!` or `opt_pick!` outside tests.
     gate: bool,
-    tag: Option<(String, i64)>,
+    tag: Option<Tag>,
 }
 
 /// Days since 1970-01-01 of a `YYYY-MM-DD` date.
@@ -58,13 +84,33 @@ fn today() -> i64 {
     (secs / 86_400) as i64
 }
 
-fn tag_of(line: &str) -> Option<(String, i64)> {
+fn tag_of(line: &str) -> Option<Tag> {
     let rest = line.split_once("//")?.1.split_once(TAG)?.1;
-    let field = |key: &str| {
-        rest.split_whitespace()
-            .find_map(|word| word.strip_prefix(key))
-    };
-    Some((field("owner=")?.to_owned(), days(field("since=")?)?))
+    let (mut owner, mut since, mut lifetime) = (None, None, Lifetime::Standard);
+
+    for token in rest.split_whitespace() {
+        if let Some(value) = token.strip_prefix("owner=") {
+            if value.is_empty() || owner.replace(value.to_owned()).is_some() {
+                return None;
+            }
+        } else if let Some(value) = token.strip_prefix("since=") {
+            if since.replace(days(value)?).is_some() {
+                return None;
+            }
+        } else if token == "hw-only" && lifetime == Lifetime::Standard {
+            lifetime = Lifetime::HwOnly;
+        } else if token == "untested" && lifetime == Lifetime::Standard {
+            lifetime = Lifetime::Untested;
+        } else {
+            return None;
+        }
+    }
+
+    Some(Tag {
+        owner: owner?,
+        since: since?,
+        lifetime,
+    })
 }
 
 /// The switch name on `line` and whether the opener is a gate (`opt!`, `opt_pick!`).
@@ -131,6 +177,7 @@ fn sites() -> Result<Vec<Site>> {
             ":!libs/platform/sys/src/opt.rs",
             ":!libs/platform/sys/src/opt/",
             ":!tools/dev/src/checks/opt.rs",
+            ":!tools/dev/src/checks/opt/",
         ],
     )?;
     let mut sites = Vec::new();
@@ -174,21 +221,23 @@ fn problems(sites: &[Site], registry: &BTreeSet<String>, today: i64) -> Vec<Stri
             None => out.push(finding(
                 &at,
                 "opt-switch-untagged",
-                &format!("opt!(\"{}\") has no owner and date", site.name),
-                "add `// opt-switch: owner=NAME since=YYYY-MM-DD` above it",
+                &format!("opt!(\"{}\") has no valid owner and date", site.name),
+                "add `// opt-switch: owner=NAME since=YYYY-MM-DD [hw-only|untested]` above it",
                 DOC,
             )),
-            Some((owner, since)) if today - since > MAX_DAYS => out.push(finding(
-                &at,
-                "opt-switch-expired",
-                &format!(
-                    "opt!(\"{}\") of {owner} is {} days old (limit {MAX_DAYS})",
-                    site.name,
-                    today - since
-                ),
-                "remove the old branch",
-                DOC,
-            )),
+            Some(tag) if tag.lifetime == Lifetime::Standard && today - tag.since > MAX_DAYS => out
+                .push(finding(
+                    &at,
+                    "opt-switch-expired",
+                    &format!(
+                        "opt!(\"{}\") of {} is {} days old (limit {MAX_DAYS})",
+                        site.name,
+                        tag.owner,
+                        today - tag.since
+                    ),
+                    "remove the old branch",
+                    DOC,
+                )),
             Some(_) => {}
         }
     }
@@ -225,20 +274,36 @@ fn lint() -> Result<String> {
     }
 }
 
+fn list_line(site: &Site, now: i64) -> String {
+    let (owner, age, suffix) = site
+        .tag
+        .as_ref()
+        .map_or(("-".into(), "-".into(), ""), |tag| {
+            (
+                tag.owner.clone(),
+                (now - tag.since).to_string(),
+                tag.lifetime.label().unwrap_or(""),
+            )
+        });
+    if suffix.is_empty() {
+        format!(
+            "{}:{}\t{}\t{owner}\t{age}d",
+            site.file, site.line, site.name
+        )
+    } else {
+        format!(
+            "{}:{}\t{}\t{owner}\t{age}d\t{suffix}",
+            site.file, site.line, site.name
+        )
+    }
+}
+
 pub fn run(args: &[String]) -> ExitCode {
     finish(match args.first().map(String::as_str) {
         Some("list") => sites().map(|sites| {
+            let now = today();
             for site in &sites {
-                let (owner, age) = site
-                    .tag
-                    .as_ref()
-                    .map_or(("-".into(), "-".into()), |(o, s)| {
-                        (o.clone(), (today() - s).to_string())
-                    });
-                println!(
-                    "{}:{}\t{}\t{owner}\t{age}d",
-                    site.file, site.line, site.name
-                );
+                println!("{}", list_line(site, now));
             }
         }),
         Some("lint") => lint().map(|ok| println!("{ok}")),
@@ -247,65 +312,4 @@ pub fn run(args: &[String]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const TEXT: &str = "fn f() {\n    // opt-switch: owner=ann since=2026-12-01\n    if stilra_sys::opt!(\"fast\") {}\n    if opt!(\"bare\") {}\n}\n";
-
-    fn names(list: &[&str]) -> BTreeSet<String> {
-        list.iter().map(|n| (*n).to_owned()).collect()
-    }
-
-    #[test]
-    fn dates_and_tags() {
-        assert_eq!(days("1970-01-02"), Some(1));
-        assert_eq!(days("2026-12-16"), Some(20_803));
-        let sites = scan("a.rs", TEXT);
-        assert_eq!(sites.len(), 2);
-        assert_eq!(
-            sites[0].tag,
-            Some(("ann".into(), days("2026-12-01").unwrap()))
-        );
-        assert_eq!(sites[1].tag, None);
-    }
-
-    #[test]
-    fn expiry_after_fourteen_days() {
-        let sites = scan("a.rs", TEXT);
-        let all = names(&["fast", "bare"]);
-        let since = days("2026-12-01").unwrap();
-        let fresh = problems(&sites[..1], &names(&["fast"]), since + 14);
-        assert!(fresh.is_empty());
-        let old = problems(&sites[..1], &names(&["fast"]), since + 15);
-        assert!(old[0].starts_with("a.rs:3 opt-switch-expired:"));
-        assert!(old[0].contains("Fix: remove the old branch"));
-        assert!(problems(&sites[1..], &all, since)[0].contains("opt-switch-untagged"));
-    }
-
-    #[test]
-    fn unknown_unused_and_all_problems_at_once() {
-        let text = "fn f() {\n    let a = opt!(\"tpyo\");\n    opt_active!(\"fast\");\n}\n";
-        let sites = scan("a.rs", text);
-        let found = problems(&sites, &names(&["fast", "idle"]), 0);
-        assert_eq!(found.len(), 3, "{found:?}");
-        assert!(found.iter().any(|f| f.contains("opt-switch-unknown")));
-        assert!(found.iter().any(|f| f.contains("opt-switch-untagged")));
-        assert!(found.iter().any(|f| f.contains("opt-switch-unused")));
-    }
-
-    #[test]
-    fn active_and_test_sites_need_no_tag() {
-        let text = "fn f() { opt_active!(\"fast\"); }\n#[cfg(test)]\nmod tests {\n    fn t() { opt!(\"fast\"); }\n    fn u() { with_opt(\"fast\", true, || ()); }\n}\n";
-        let sites = scan("a.rs", text);
-        assert_eq!(sites.len(), 3);
-        assert!(problems(&sites, &names(&["fast"]), 0).is_empty());
-        let in_tests_file = scan("x/a_tests.rs", "fn t() { opt!(\"fast\"); }\n");
-        assert!(problems(&in_tests_file, &names(&["fast"]), 0).is_empty());
-    }
-
-    #[test]
-    fn registry_lines_are_parsed() {
-        let text = "pub const KNOWN: &[&str] = &[\n    \"a\",\n    \"b-c\",\n];\nfn x() { \"z\", }";
-        assert_eq!(registry_names(text), ["a", "b-c"]);
-    }
-}
+mod tests;

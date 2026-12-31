@@ -109,3 +109,32 @@ fn import_step(message: &str) -> Option<&'static str> {
     .into_iter()
     .find(|&name| name == step)
 }
+
+fn is_safe_op(op: &str) -> bool {
+    (1..=32).contains(&op.len())
+        && op
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}
+
+/// Project flight-recorder entries through the closed vocabulary and a 16 KiB cap.
+pub(in crate::report) fn flight_tail() -> String {
+    stilra_log::flight::format_projected_tail(16 * 1024, |entry| {
+        entry.category = CATEGORIES
+            .get(entry.category.as_str())
+            .copied()
+            .unwrap_or(REDACTED)
+            .into();
+        if !is_safe_op(&entry.op) {
+            entry.op = REDACTED.into();
+        }
+
+        if !entry.detail.is_empty() {
+            entry.detail = MESSAGES
+                .get(entry.detail.as_str())
+                .copied()
+                .unwrap_or(REDACTED)
+                .into();
+        }
+    })
+}

@@ -8,27 +8,37 @@
 //! log::warn!("input", device = path, "open failed");
 //! ```
 
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(test, allow(clippy::unwrap_used, reason = "tests assert via unwrap"))]
+
 mod app;
 mod barrier;
-use barrier::crash;
-pub use barrier::{fatal, flush};
+mod emit;
+mod error_chain;
+pub mod flight;
+mod repeat;
 mod rotation;
 mod sink;
+mod stall;
 #[cfg(test)]
 mod tests;
 
 pub use app::{capture_app_output, trim_app_output};
+use barrier::crash;
+pub use barrier::{fatal, flush};
+#[doc(hidden)]
+pub use emit::record;
+pub use error_chain::ErrorChain;
+pub use stall::StallGuard;
 
 use std::{
     collections::HashMap,
-    fmt::{self, Write},
-    io::{self, Write as _},
     path::PathBuf,
     sync::{
-        OnceLock,
+        Arc, OnceLock,
+        atomic::{AtomicUsize, Ordering},
         mpsc::{self, SyncSender},
     },
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -36,7 +46,6 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// revision, space padded, so a commit never recompiles Rust (nix/packages.nix).
 const STAMPED_COMMIT: &str = env!("STILRA_BUILD_COMMIT");
 const QUEUE_SIZE: usize = 256;
-const MAX_LINE: usize = 8192;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 /// Severity used by the logging macros.
@@ -69,7 +78,8 @@ struct Logger {
     default: Level,
     overrides: HashMap<String, Level>,
     sender: Option<SyncSender<sink::Message>>,
-    dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    dropped: Arc<AtomicUsize>,
+    repeat_gate: Arc<repeat::RepeatGate>,
 }
 
 /// Revision this binary was built from.
@@ -78,6 +88,17 @@ fn commit() -> &'static str {
 }
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
+static TOTAL_DROPPED: AtomicUsize = AtomicUsize::new(0);
+
+/// Total log records or flush barriers dropped by this process due to queue backpressure.
+pub fn dropped_count() -> usize {
+    TOTAL_DROPPED.load(Ordering::Relaxed)
+}
+
+pub(crate) fn record_drop(logger: &Logger) {
+    logger.dropped.fetch_add(1, Ordering::Relaxed);
+    TOTAL_DROPPED.fetch_add(1, Ordering::Relaxed);
+}
 
 /// Environment entry inherited by processes started inside a Stilra session.
 pub const SESSION_MARKER: (&str, &str) = ("STILRA_SESSION", "1");
@@ -156,9 +177,10 @@ fn start(component: &'static str, persistent: bool) -> Guard {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         );
-        let dropped = std::sync::Arc::default();
+        let dropped = Arc::default();
+        let repeat_gate = Arc::new(repeat::RepeatGate::new());
         let sender = persistent
-            .then(|| start_writer(component, std::sync::Arc::clone(&dropped)))
+            .then(|| start_writer(component, Arc::clone(&dropped), Arc::clone(&repeat_gate)))
             .flatten();
 
         let mut default = Level::Info;
@@ -180,6 +202,7 @@ fn start(component: &'static str, persistent: bool) -> Guard {
             overrides,
             sender,
             dropped,
+            repeat_gate,
         }
     });
     info!(
@@ -195,10 +218,11 @@ fn start(component: &'static str, persistent: bool) -> Guard {
 
 fn start_writer(
     component: &'static str,
-    dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    dropped: Arc<AtomicUsize>,
+    repeat_gate: Arc<repeat::RepeatGate>,
 ) -> Option<SyncSender<sink::Message>> {
     let (sender, receiver) = mpsc::sync_channel(QUEUE_SIZE);
-    let sink = sink::Sink::new(component, directory(), dropped);
+    let sink = sink::Sink::new(component, directory(), dropped, repeat_gate);
     let worker = std::thread::Builder::new().name("stilra-log".into());
     let spawned =
         stilra_sys_mapping::event::spawn_signal_blocked(worker, move || sink.run(receiver));
@@ -216,6 +240,7 @@ fn start_writer(
         {
             return;
         }
+
         previous(panic);
     }));
 
@@ -237,86 +262,6 @@ pub fn enabled(level: Level, category: &str) -> bool {
 /// Whether process diagnostics have been initialized.
 pub fn initialized() -> bool {
     LOGGER.get().is_some()
-}
-
-struct Line(String);
-
-impl fmt::Write for Line {
-    fn write_str(&mut self, value: &str) -> fmt::Result {
-        for chunk in value.split_inclusive(['\n', '\r']) {
-            let remaining = MAX_LINE - self.0.len();
-            let end = chunk.floor_char_boundary(remaining.min(chunk.len()));
-            let text = &chunk[..end];
-
-            if let Some(body) = text.strip_suffix(['\n', '\r']) {
-                self.0.push_str(body);
-
-                if end < remaining {
-                    self.0
-                        .push_str(if text.ends_with('\n') { "\\n" } else { "\\r" });
-                }
-            } else {
-                self.0.push_str(text);
-            }
-
-            if end < chunk.len() || self.0.len() == MAX_LINE {
-                return Err(fmt::Error);
-            }
-        }
-
-        Ok(())
-    }
-}
-
-fn wall() -> std::time::Duration {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-}
-
-#[doc(hidden)]
-pub fn record(
-    level: Level,
-    category: &str,
-    fields: fmt::Arguments<'_>,
-    message: fmt::Arguments<'_>,
-) {
-    let Some(logger) = LOGGER.get() else {
-        return;
-    };
-
-    let timestamp = wall();
-    let mut line = Line(String::with_capacity(256));
-    let _ = write!(
-        line,
-        "wall={}.{:09} mono_ns={} pid={} level={level:?} component={} \
-         category={category}{fields} msg={message}",
-        timestamp.as_secs(),
-        timestamp.subsec_nanos(),
-        stilra_sys_runtime::time::monotonic_ns(),
-        std::process::id(),
-        logger.component
-    );
-    line.0.push('\n');
-
-    let Some(sender) = &logger.sender else {
-        let _ = io::stderr().write_all(line.0.as_bytes());
-        return;
-    };
-
-    match sender.try_send(sink::Message::Line(line.0, level >= Level::Warn)) {
-        Ok(()) => {}
-        Err(mpsc::TrySendError::Full(_)) => {
-            logger
-                .dropped
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-        Err(mpsc::TrySendError::Disconnected(_)) => {
-            logger
-                .dropped
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        }
-    }
 }
 
 #[doc(hidden)]

@@ -227,7 +227,7 @@ fn docs_word_limit_keeps_reference_exemptions_specific() {
 }
 
 #[test]
-fn roadmap_exemption_is_exact_and_still_checks_links() {
+fn roadmap_exemption_covers_docs_roadmaps_and_still_checks_links() {
     let repo = docs_repo("test/docs-roadmap", "docs-roadmap");
     let roadmap = "docs/roadmap.md";
     repo.write("README.md", &format!("[Roadmap]({roadmap})\n"));
@@ -241,13 +241,24 @@ fn roadmap_exemption_is_exact_and_still_checks_links() {
     assert_ne!(run.code, 0);
     assert!(run.stderr.contains("missing.md"), "{}", run.stderr);
 
-    for sibling in ["Roadmap.md", "roadmap-notes.md", "usage/roadmap.md"] {
-        let path = format!("docs/{sibling}");
-        repo.write(&path, &long);
-        let run = check(&repo, &["doc-budget", roadmap, &path]);
+    for rel in [
+        "Roadmap.md",
+        "development/refactor-roadmap.md",
+        "roadmaps/q1.md",
+        "development/roadmaps/q1.md",
+    ] {
+        let exempt = format!("docs/{rel}");
+        repo.write(&exempt, &long);
+        let run = check(&repo, &["doc-budget", roadmap, &exempt]);
         assert_eq!(run.code, 0, "{}", run.stderr);
-        assert_eq!(run.stdout.trim(), format!("{path} 401/400 (1 OVER)"));
+        assert!(run.stdout.trim().is_empty(), "{}", run.stdout);
     }
+
+    let capped = ["docs", "usage", "foo.md"].join("/");
+    repo.write(&capped, &long);
+    let run = check(&repo, &["doc-budget", roadmap, &capped]);
+    assert_eq!(run.code, 0, "{}", run.stderr);
+    assert_eq!(run.stdout.trim(), format!("{capped} 401/400 (1 OVER)"));
 }
 
 #[test]

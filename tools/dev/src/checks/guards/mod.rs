@@ -1,6 +1,6 @@
 //! `check-guards`: structural guard rails that need no build.
 //!
-//! - crate size: advisory targets; keep architectural boundaries, not forced splits
+//! - crate size: runtime crates <= 5,000 src/ lines (shrink-only caps); tools/harnesses advisory
 //! - stored files: no images, frame dumps, profile bundles or plan documents in git
 //! - sockets: product code binds Unix sockets only through `stilra_os::private_socket`
 //! - error convention: public product functions do not return `Result<_, String>` (ratchet)
@@ -112,7 +112,7 @@ fn check(args: &[String]) -> Result<()> {
 
     let mut problems = Vec::new();
 
-    size::report()?;
+    problems.extend(size::check()?);
     problems.extend(files::check()?);
     problems.extend(sockets::check()?);
     problems.extend(risk::check()?);

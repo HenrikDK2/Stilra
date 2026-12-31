@@ -1,3 +1,231 @@
-# Stilra roadmap
+# Stilra Refactor Master Plan & Live Progress Tracker
 
-No items are currently scheduled.
+Complete, resumable architecture refactor plan and live progress ledger agreed during `/grill-me`. Any fresh agent or session can resume directly from this file without prior chat context.
+
+---
+
+## 1. Header & Resume Protocol (For Any Next Agent)
+
+- **Branch:** `refactor/opt-switches-and-instant-files-sizes` (single long-running branch cut from `origin/dev` @ `abcad0f`, pushed to `origin` after every verified wave checkpoint).
+- **Primary references:** [architecture](development/architecture.md), [coding style](development/coding-style.md), [thin crates](development/thin-crates.md), [quality gates](development/quality-gates.md), [checks](development/checks.md), [performance](development/performance.md), [source map](reference/source-map.md).
+
+### How to Resume Immediately
+
+1. Verify branch state and recent commits:
+   ```sh
+   git status -s
+   git log --oneline origin/dev..HEAD
+   ```
+2. Read the [Wave-by-Wave Execution Checklist](#5-wave-by-wave-execution-checklist-live-progress-tracker) below and select the first `[~]` (in progress) or `[ ]` (pending) item.
+3. Follow the **Two-Step Wave Rule** and **Zero-Tolerance Performance Proof Bar** in [Section 2](#2-agreed-architecture--engineering-contracts-all-owner-approved) for every subsystem.
+4. Run verification before advancing:
+   - `.target/debug/stilra-dev health` (plus `check-lines`, `check-structure`, `check-dead-pub`, `check-perf`, `check-docs`, `check-crates`, `opt lint`).
+   - Targeted `cargo test` (and `--features stilra-sys/test-switches` where relevant) + `cargo clippy` with zero warnings.
+   - Before/after microbenches (median, p95, worst + `--counters`) and `CountingAlloc` zero-alloc hot-path tests.
+5. Obtain an independent review of the integrated wave diff.
+6. Update this file (`docs/roadmap.md`) with commit hashes, verified benchmark deltas, and updated crate line counts, commit locally, and push the checkpoint to `origin/refactor/opt-switches-and-instant-files-sizes`.
+
+---
+
+## 2. Agreed Architecture & Engineering Contracts (All Owner-Approved)
+
+### Runtime Crate Ceiling (`<= 5,000` `src/` Lines)
+
+- Every runtime crate in `packages/` and `libs/` must be **<= 5,000 total `src/` lines** using the exact counting method of [thin-crates](development/thin-crates.md) (all Rust lines under each workspace member's `src/`, including inline tests; deepest workspace member owns nested paths).
+- **Exclusions:** test harnesses (`stilra-journey`, `stilra-journey-boot`, `stilra-fakes`, `stilra-test`, `stilra-unit`, `stilra-unit-macros`, `stilra-wm-control`, `stilra-fixtures`) and `tools/*`.
+- **Enforcement:** Hard-enforced in `tools/dev/` via a shrink-only ledger in `tools/scripts/checks/baselines/crate-size-caps` until empty (zero new rows, zero line-count increases).
+
+### God-Struct Decomposition (Hybrid by Heat)
+
+- **Hot compositor/rendering loops:** Decompose via explicit narrow `&mut` sub-contexts.
+- **Cold UI/app features:** Decompose via pure state/action modules.
+- **Dispatch & boundary rule:** **ZERO `dyn` on hot paths**. Hot cross-crate helpers must be marked `#[inline]` or stay in-crate.
+
+### Zero-Tolerance Performance Proof Bar
+
+Every wave executes in **two bisectable commits per subsystem**:
+
+1. **Commit 1 — Audit & Optimize In Place:** Audit every line for state-of-the-art performance, simplify, deduplicate, and optimize in place. Prove with before/after microbenches (median, p95, worst + `--counters`) and `CountingAlloc` zero-alloc unit tests on hot paths.
+2. **Commit 2 — Extract `<= 5,000`-Line Crate(s):** Extract focused `<= 5,000`-line crate(s) and re-run the same microbenches and `CountingAlloc` tests to prove **zero regression** across the new crate boundaries.
+
+- Every touched line is audited for state-of-the-art performance.
+- **Zero previous optimizations may ever be removed.**
+
+### Error Handling & Panic Safety
+
+- **Zero external error crates** (no `thiserror`, no `anyhow`).
+- Use zero-dependency typed domain `Error` enums implementing `Display` + `std::error::Error` (with `source()`), plus `io::Result` at I/O edges.
+- Zero out `error-result-baseline` (`11 -> 0`) and `quality-baseline` (`27 -> 0`).
+- Audit and eliminate swallowed errors (`let _ =`, silent `.ok()`).
+- Enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` (non-test code) on every refactored crate.
+
+### Logging & Profiling Diagnostics (Zero Hot-Path Overhead)
+
+1. Structured error-chain logging + rate-limited repeat suppression in `stilra-log` + automatic slow-op/stall warnings (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
+2. Lock-free fixed-size in-memory flight-recorder ring in `stilra-log`, dumped on error/crash/report (**0 heap allocations in steady state**, proved by `CountingAlloc`).
+3. Unified app-side profiling/tracing spans and gauges (preserving all existing journey stderr trace assertions).
+4. Upgraded `stilra report` / crash bundle collecting recent error logs + flight-recorder tail + dropped-log counts + redacted config/hardware summary.
+
+### Owner-Approved Protected Tooling & Doc Policy
+
+Authorized edits in this refactor:
+
+- **`tools/dev/`:**
+  - Enforce the `<= 5,000`-line runtime crate cap with a shrink-only ledger in `tools/scripts/checks/baselines/crate-size-caps`.
+  - Add strict `COMPONENT_TIERS` for `stilra-files`, `stilra-panel`, `stilra-screenshot`, and (once split in Wave 3) `stilra-task-manager`, plus `SYS_EDGES` acyclic ordering for `sys-vulkan-*`.
+  - Add `hw-only` / `untested` `opt!` switch policy in `opt.rs`.
+  - **Exempt all roadmaps under `docs/` from the 400-word doc budget** (`docs_style.rs` + docs and tests), keeping the 400-word cap on regular guides and preserving link, reachability, and unfree checks.
+- **`tools/scripts/checks/baselines/*`:** Shrink/empty debt ledgers (`error-result-baseline`, `quality-baseline`, `crate-size-caps`).
+- **`nix/lib/audited-hashes.nix`:** Re-pin `Cargo.lock` per crate split.
+
+### Hardware Verification Boundary
+
+- The cloud VM has **no GPU, display, KVM, or Nix**.
+- CPU, allocation (`CountingAlloc`), and I/O microbenches prove **Waves 1–3** in the cloud VM.
+- **Wave 4–5+** real GPU/KMS/VRAM/pacing changes require owner `tty-check` and staging CI hardware confirmation before final sign-off.
+
+---
+
+## 3. Completed Pre-Wave Progress (Already Committed on Branch)
+
+- `[x]` **`2a52dbc`** — Retired all 24 expired (15-day) `opt!` switches preserving 100% of optimized `true` paths (`stilra-dev opt lint` green: 43 remaining); fixed `peek/tests.rs` clippy warning and `shm_holds/imports.rs` quality finding.
+- `[x]` **`a36d63b`** — Instant `stilra-files` item & folder size calculation:
+  - Frame-1 inline stat (`<= 2,048` entries) + cached folder sizes on all sort columns.
+  - Persistent non-`SCHED_IDLE` concurrent shallow-first `FolderSizePool`.
+  - Zero-alloc `openat` + `getdents64` + `statx` in `stilra_sys::stat_at::walk` with stepwise TOCTOU-safe opens & mount checks.
+  - Subtree tainting/memoization + async bounded `0o600` disk cache.
+
+### Verified `files-ops` Benchmarks (`a36d63b`)
+
+| Benchmark | Before | After | Speedup / Delta |
+| --- | ---: | ---: | --- |
+| `folder-size/large-5000` | 7.91 ms | 5.00 ms | **1.58×** |
+| `workload/first-small` (median) | 8.45 ms | 0.21 ms | **40.2×** |
+| `workload/first-small` (p95) | 10.92 ms | 0.33 ms | **33.1×** |
+| `workload/all-20-small` | 12.60 ms | 0.90 ms | **14.0×** |
+| `workload/total` | 12.60 ms | 4.83 ms | **2.61×** |
+| `listing` bench | baseline | baseline | Zero regression |
+
+---
+
+## 4. Inventory of All 15 Oversized Runtime Crates (`src/` Lines at `a36d63b` → Target `<= 5,000`)
+
+All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (total: **358,867** `src/` lines):
+
+| # | Crate Path | Lines (`a36d63b`) | Biggest Submodules | Planned Extraction Targets (`<= 5,000` Each) | Wave | Status |
+| ---: | --- | ---: | --- | --- | --- | --- |
+| 1 | `packages/stilra-wm/main` | 131,437 | `render/` 36.6k, `handlers/` 24.7k, `backend/` 18.7k, `commit/` 14.3k, `capture/` 9.7k, `testing/` 6.2k, `state/` 4.2k, `input/` 3.4k, `profile/` 2.6k, `session/` 2.5k | Focused `wm-*` crates: render sub-crates, handlers sub-crates, `backend-kms`/`headless`, `commit-shm`/`dmabuf`/`sync`, `capture-runtime`, testing harness crate, thin wiring root (`<= 5k`) | 6A–6F | `[ ]` |
+| 2 | `packages/stilra-files/main` | 41,238 | `network/` 8.6k, `ops_ui/` 6.7k, `sidebar/` 3.6k, `navigation/` 2.4k, `input/` 2.4k, `properties/` 2.3k, `menu/` 2.2k, top-level `app/` 6.7k | `files-network-ui`, `files-sharing-ui`, `files-ops-ui`, `files-dialogs`, `files-sidebar`, `files-properties`, `files-navigation`, `files-list-grid`, thin binary root (`<= 5k`) | 2 | `[ ]` |
+| 3 | `packages/stilra-wm/profile` | 32,648 | `memory_diagnostics/` 1.8k, `memory/` 1.7k, `session_segments/` 1.6k, `evaluate/` 1.5k, `proc/` 1.5k, `idle_budget/` 1.5k, `report/` 1.4k, `perf/` 1.3k, `stacks/` 1.1k, `memory_tree/` 1.1k, top-level 5.1k | Domain split: `profile-proc`, `profile-memory`, `profile-frames`, `profile-gpu`, `profile-stacks`, `profile-evaluate`, `profile-report-cli`, etc. | 5 | `[ ]` |
+| 4 | `packages/stilra-panel/main` | 27,583 | `dashboard/` 9.5k, `rail/` 5.7k, `zerotier/` 3.0k, `session/` 2.6k, `render/` 2.4k, `status/` 1.4k, `input/` 1.2k | `panel-dashboard`, `panel-dashboard-cards`, `panel-rail`, `panel-zerotier`, `panel-render`, thin root (`<= 5k`) | 3 | `[ ]` |
+| 5 | `libs/platform/sys-vulkan` | 24,970 | `vk/` 25.0k | Layered `sys-vulkan-*` crates (`sys-vulkan-device`, `sys-vulkan-memory`, `sys-vulkan-import`, `sys-vulkan-pipelines`, `sys-vulkan-effects`, `sys-vulkan-canvas`), `SYS_EDGES` acyclic ordering, `stilra-sys-vulkan` facade re-exporting public APIs | 4 | `[ ]` |
+| 6 | `packages/stilra-files/ops` | 23,417 | `fileops/` 8.2k, `devices/` 2.8k, `folder_size/` 1.7k, `thumb/` 1.7k, `lanes/` 1.7k, `network/` 1.1k, `gvfs/` 0.8k, `compress/` 0.6k | `files-fileops`, `files-transfer`, `files-thumb`, `files-folder-size`, `files-devices`, `files-network-ops`, `files-archiver`, thin `files-ops` coordinator (`<= 5k`) | 2 | `[ ]` |
+| 7 | `packages/stilra-task-manager/main` | 16,300 | `metrics/` 4.4k, `paint/` 3.0k, `runtime/` 1.4k, `performance/` 1.0k, top-level 3.8k | `task-metrics`, `task-paint`, `task-views`, thin binary root (`<= 5k`) | 3 | `[ ]` |
+| 8 | `packages/stilra-wm/portal` | 11,826 | `shortcuts/` 2.8k, `capture/` 2.6k, `dbus/` 1.6k, `compositor/` 1.1k, `screenshot/` 0.8k | `wm-portal-shortcuts`, `wm-portal-capture`, thin `wm-portal` daemon (`<= 5k`) | 5 | `[ ]` |
+| 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
+| 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
+| 11 | `packages/stilra-files/share-guard` | 7,678 | `daemon/` 2.9k, top-level 3.3k | `share-guard-policy` + `share-guard` daemon (`<= 5k`) | 2 | `[ ]` |
+| 12 | `packages/stilra-panel/system` | 6,710 | `zerotier/` 5.2k, rest 1.5k | Extract `panel-zerotier-service` (`<= 5k`), leaving `panel-system` (~1.5k) | 3 | `[ ]` |
+| 13 | `packages/stilra-screenshot/editor` | 5,449 | editor canvas / annotations | Extract `screenshot-annotations` or trim into `<= 5k` | 3 | `[ ]` |
+| 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
+| 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
+
+---
+
+## 5. Wave-by-Wave Execution Checklist (Live Progress Tracker)
+
+### Wave Status Summary
+
+| Wave | Scope | Status | Verification Env | Checkpoint Commit |
+| --- | --- | --- | --- | --- |
+| Pre-Wave | Retire 24 expired `opt!` switches + instant `stilra-files` sizes | `[x]` DONE | Cloud VM | `2a52dbc`, `a36d63b` |
+| Wave 1 | Logging/flight-recorder, tooling/policy, 14-day `opt!` switches, zero baselines | `[~]` IN PROGRESS | Cloud VM | — |
+| Wave 2 | `stilra-files` (progressive sizes, lookahead, audit + splits) | `[ ]` PENDING | Cloud VM | — |
+| Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[ ]` PENDING | Cloud VM | — |
+| Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
+| Wave 5 | `stilra-wm` peripheral crates (`profile-report`, `portal-picker`, `kms`, `portal`, `profile`) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
+| Wave 6+ | `stilra-wm/main` (`131.4k -> <= 5k` in slices 6A–6F) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
+
+---
+
+### Wave 1 — Foundation (`[~]` IN PROGRESS)
+
+- `[x]` **1A: Logging, Flight Recorder, Stall Warnings & Diagnostic Bundle** (`libs/support/log` + `packages/stilra-wm/session/src/report/`)
+  - Lock-free fixed-size flight-recorder ring in `stilra-log` (**0 heap allocs** in steady state, proved by `CountingAlloc`).
+  - Structured error-chain logging + rate-limited repeat suppression.
+  - Zero-alloc `StallGuard` slow-op warnings (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
+  - Upgraded `stilra report` bundle (recent error logs + flight-recorder tail + dropped-log counts + redacted config/hardware summary).
+- `[x]` **1B: Tooling & Policy Enforcement** (`tools/dev/`, `tools/scripts/checks/baselines/`, `docs/development/`)
+  - **Exempt all roadmaps under `docs/` from the 400-word doc budget** (`docs_style.rs` + docs and tests), keeping the 400-word cap on regular guides and preserving link, reachability, and unfree checks.
+  - Hard-enforce the `<= 5,000`-line runtime crate cap with a shrink-only ledger in `tools/scripts/checks/baselines/crate-size-caps` (14 remaining after `packages/stilra-wm/session` reached 4,994 lines).
+  - Add `hw-only` / `untested` `opt!` switch policy in `opt.rs`.
+  - Scaffold `COMPONENT_TIERS` for `stilra-files`, `stilra-panel`, and `stilra-screenshot` (`stilra-task-manager` has only `main/` until Wave 3 splits it).
+- `[ ]` **1C: Retire Accepted 14-Day `opt!` Switches**
+  - Retire ~23 accepted switches preserving 100% of fast paths.
+  - Tag ~10 untested / hardware-only switches with `hw-only` / `untested` so `stilra-dev opt lint` stays green past Jan 1.
+- `[ ]` **1D: Zero Out Debt Baselines**
+  - Replace all 11 `Result<_, String>` pub APIs with zero-dep typed `Error` enums (`error-result-baseline`: `11 -> 0`).
+  - Clear all 27 `quality-baseline` items (`27 -> 0`).
+  - Enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` (non-test code) on Wave 1 touched crates.
+- `[ ]` **Wave 1 Checkpoint:** Full tests + `CountingAlloc` + microbenches + `.target/debug/stilra-dev health` + independent review + update `docs/roadmap.md` + push `refactor/opt-switches-and-instant-files-sizes`.
+
+---
+
+### Wave 2 — `stilra-files` (`[ ]` PENDING)
+
+- `[ ]` Add ~100 ms progressive in-place running sizes for cold giant folders (no row-jumping in Size sort until final total).
+- `[ ]` Add cancellable idle lookahead pre-warming of visible subfolders.
+- `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each), deduplication, error/logging audit, and `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
+  - `packages/stilra-files/ops` (`23,417 -> <= 5,000`)
+  - `packages/stilra-files/main` (`41,238 -> <= 5,000`)
+  - `packages/stilra-files/share-guard` (`7,678 -> <= 5,000`)
+- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[ ]` **Wave 2 Checkpoint:** Before/after microbenches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push.
+
+---
+
+### Wave 3 — Desktop Apps (`[ ]` PENDING)
+
+- `[ ]` Audit, optimize, deduplicate shared code into `libs/`, wire unified app tracing & stall warnings, enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, and execute two-step splits (`<= 5,000` lines each):
+  - `packages/stilra-panel/system` (`6,710 -> <= 5,000`)
+  - `packages/stilra-panel/main` (`27,583 -> <= 5,000`)
+  - `packages/stilra-task-manager/main` (`16,300 -> <= 5,000`)
+  - `packages/stilra-screenshot/editor` (`5,449 -> <= 5,000`)
+- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[ ]` **Wave 3 Checkpoint:** Before/after microbenches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push.
+
+---
+
+### Wave 4 — `libs/platform/sys-vulkan` (`[ ]` PENDING)
+
+- `[ ]` Audit every Vulkan hot path; add `CountingAlloc` zero-alloc tests and CPU-side microbenches.
+- `[ ]` Two-step split of `libs/platform/sys-vulkan` (`24,970 -> <= 5,000` per crate) into layered `sys-vulkan-*` crates (`sys-vulkan-device`, `sys-vulkan-memory`, `sys-vulkan-import`, `sys-vulkan-pipelines`, `sys-vulkan-effects`, `sys-vulkan-canvas`) with `SYS_EDGES` acyclic ordering, `#[inline]` hot boundaries, and `stilra-sys-vulkan` facade re-exporting public APIs.
+- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[ ]` **Wave 4 Checkpoint:** Before/after benches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push. *(Requires owner `tty-check` + staging CI GPU/VRAM hardware confirmation.)*
+
+---
+
+### Wave 5 — `stilra-wm` Peripheral Crates (`[ ]` PENDING)
+
+- `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
+  - `packages/stilra-wm/session` (`5,024 -> 4,994` — `[x]` already `<= 5,000`; still audit/harden in Wave 5)
+  - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
+  - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
+  - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
+  - `packages/stilra-wm/portal` (`11,826 -> <= 5,000`)
+  - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)
+- `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
+- `[ ]` **Wave 5 Checkpoint:** Before/after benches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push. *(KMS/pacing changes require owner `tty-check` + staging CI hardware confirmation.)*
+
+---
+
+### Wave 6+ — `stilra-wm/main` (`131,437 -> <= 5,000` in Ordered Slices, `[ ]` PENDING)
+
+Each slice follows the two-step audit/optimize -> extract rule with zero `dyn` on hot paths, narrow `&mut` sub-contexts, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, and checkpoint push:
+
+- `[ ]` **Slice 6A:** `testing/` (6.2k) & `capture/` (9.7k)
+- `[ ]` **Slice 6B:** `commit/` (14.3k) — SHM, DMA-BUF, syncobj, scaled
+- `[ ]` **Slice 6C:** `backend/` (18.7k) — KMS, headless, scanout, flip timing *(hardware `tty-check` confirmation)*
+- `[ ]` **Slice 6D:** `handlers/` (24.7k) — shell, surface, seat, selection, output, panel, IME
+- `[ ]` **Slice 6E:** `render/` (36.6k) — GPU scene, HDR/PQ, effects/blur, `shm_holds`, views, animations *(hardware `tty-check` confirmation)*
+- `[ ]` **Slice 6F:** `state/` (4.2k), `input/` (3.4k), `session/` (2.5k), `profile/` (2.6k), thin wiring root (`<= 5,000` lines) + **empty `tools/scripts/checks/baselines/crate-size-caps` ledger!**

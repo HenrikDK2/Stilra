@@ -1,6 +1,6 @@
 # Stress loop
 
-Screen optimizations on a cloud machine and confirm them. Numbers there are simulated ([measuring rules](measuring.md#rules)); collect them with `--display sim` and sim counters.
+Screen and confirm optimizations on a cloud machine. Numbers are simulated ([measuring rules](measuring.md#rules)); use `--display sim` and sim counters.
 
 ## Screen and confirm
 
@@ -8,19 +8,19 @@ Screen optimizations on a cloud machine and confirm them. Numbers there are simu
 - **Batch screen:** `just stress-batch REF --switches a,b,c -- STRESS_ARGS` runs Plackett-Burman and adaptive ABBA blocks. `--metric instructions` needs `perf`. A lag p95 or PSS regression vetoes.
 - **Confirm:** full release workload, 3 runs per side in one session: `just stress BASE --runs 3`, `just stress HEAD --runs 3`, then `just stress-compare --confirm BASE_DIR -- HEAD_DIR`.
 
-Reading the result:
+Results:
 
 - `unclear` is unproven. `INCONCLUSIVE` needs more runs on both sides. Missing evidence exits nonzero.
 - `ACCEPT` can miss (3 quick runs a side) PSS +5%, middle-phase lag p95 +32% or slow round trips +17%.
-- Lag counts by the middle phase's p95 and the share of round trips over 50 ms. One phase leaves a doubt from +45% without overlapping runs. Identical runs vary 14%, 7.5% and 20% (14 runs, one machine).
+- Lag uses middle-phase p95 and round trips over 50 ms. One phase leaves +45% doubt without overlap. Identical runs vary 14%, 7.5% and 20% (14 runs, one host).
 - For slower frames read `compose p50 ms`: a full core hides them from CPU seconds.
 
-Stress runs size themselves to host RAM; pass `-- --quick` if one runs out of memory. `bench-stress` and `stress-batch` enable `test-switches`.
+Runs size to host RAM; pass `-- --quick` if memory runs out. `bench-stress` and `stress-batch` enable `test-switches`.
 
 ## Optimization switches
 
-- Guard new paths with `stilra_sys::opt!("name")` (`opt_pick!`, `opt_active!`), tagged `// opt-switch: owner=NAME since=YYYY-MM-DD`.
-- Verify with `just opt-verify` (`STILRA_OPT=all STILRA_OPT_VERIFY=all`). Switches expire after 14 days (`just opt lint`).
+- Guard new paths with `stilra_sys::opt!("name")` (`opt_pick!`, `opt_active!`), tagged `// opt-switch: owner=NAME since=YYYY-MM-DD [hw-only|untested]`.
+- Verify with `just opt-verify` (`STILRA_OPT=all STILRA_OPT_VERIFY=all`). Standard switches expire after 14 days (`just opt lint`); `hw-only` and `untested` exempt CI-unverifiable switches from expiry while still checking owner, date and registry.
 - Release builds compile `opt!` on; never push an unmeasured switch.
 
 ## Iteration speed

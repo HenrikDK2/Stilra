@@ -71,21 +71,13 @@ pub fn system() -> String {
     let mut out = String::new();
     let cpu = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let memory = fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let _ = writeln!(out, "os: {}", os_release());
-    let _ = writeln!(
+    let _ = write!(
         out,
-        "kernel: {}",
-        first_line("/proc/sys/kernel/osrelease").unwrap_or_else(|| "unknown".into())
-    );
-    let _ = writeln!(
-        out,
-        "cpu: {}",
-        field(&cpu, "model name").unwrap_or_else(|| "unknown".into())
-    );
-    let _ = writeln!(
-        out,
-        "memory: {}",
-        field(&memory, "MemTotal").unwrap_or_else(|| "unknown".into())
+        "os: {}\nkernel: {}\ncpu: {}\nmemory: {}\n",
+        os_release(),
+        first_line("/proc/sys/kernel/osrelease").unwrap_or_else(|| "unknown".into()),
+        field(&cpu, "model name").unwrap_or_else(|| "unknown".into()),
+        field(&memory, "MemTotal").unwrap_or_else(|| "unknown".into()),
     );
 
     for gpu in gpus() {

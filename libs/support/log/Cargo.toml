@@ -7,5 +7,8 @@ edition.workspace = true
 stilra-sys-mapping.workspace = true
 stilra-sys-runtime.workspace = true
 
+[dev-dependencies]
+stilra-sys.workspace = true
+
 [lints]
 workspace = true
