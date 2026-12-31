@@ -12,7 +12,7 @@ use crate::{
     slot::SlotPixels,
 };
 
-use std::io;
+use std::{io, os::fd::OwnedFd};
 use stilra_image::Image;
 
 /// Cursor mode hint for `resolve`; stills never show the cursor.
@@ -57,7 +57,10 @@ impl Screenshots {
 
                 match self.saver.start(key, image, copy) {
                     Ok(()) => Ok(()),
-                    Err(_) => self.finish(key, Outcome::Failed, env),
+                    Err(error) => {
+                        stilra_log::warn!("app", "wm-portal: screenshot not started: {error}");
+                        self.finish(key, Outcome::Failed, env)
+                    }
                 }
             }
         }
@@ -158,14 +161,10 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
                 size,
             },
         ) => {
-            const MAX_SCREENSHOT_SLOT_BYTES: usize = 256 * 1024 * 1024;
-            match SlotPixels::map(&fd, offset, stride, size, MAX_SCREENSHOT_SLOT_BYTES) {
-                Ok(pixels) => {
-                    job.slot = Some(pixels);
-
-                    Step::Continue
-                }
-                Err(_) => Step::Fail,
+            job.slot = map_slot(&fd, offset, stride, size);
+            match job.slot {
+                Some(_) => Step::Continue,
+                None => Step::Fail,
             }
         }
         (Stage::Pooling, CaptureEvent::PoolDone { .. }) => {
@@ -203,6 +202,17 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
         ) => Step::Fail,
         _ => Step::Continue,
     }
+}
+
+/// Maps the still's slot; `None` (logged) when wm's numbers do not fit it.
+fn map_slot(fd: &OwnedFd, offset: u32, stride: u32, size: u32) -> Option<SlotPixels> {
+    const MAX_SCREENSHOT_SLOT_BYTES: usize = 256 * 1024 * 1024;
+
+    SlotPixels::map(fd, offset, stride, size, MAX_SCREENSHOT_SLOT_BYTES)
+        .inspect_err(|error| {
+            stilra_log::warn!("app", "wm-portal: screenshot slot not mapped: {error}");
+        })
+        .ok()
 }
 
 /// The wm source of the picker's choice, or of the output in use without one.

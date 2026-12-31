@@ -31,7 +31,12 @@ stilra-protocols = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
 wayland-backend = "0.3"
 
+[[bench]]
+name = "hot_paths"
+harness = false
+
 [dev-dependencies]
+stilra-microbench.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-journey = { package = "wm-journey", path = "../journey" }
 stilra-share-protocol = { workspace = true, features = ["server"] }

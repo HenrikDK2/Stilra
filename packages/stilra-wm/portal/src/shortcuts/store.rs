@@ -7,14 +7,17 @@
 //! BindShortcuts of the same app and id restores that trigger instead of the
 //! app's preference. Writes replace the file atomically.
 use super::trigger::MAX_FIELD;
-use crate::permissions::grants::{escape, state_file, unescape, write_atomic};
+use crate::permissions::grants::{Escaped, fields, state_file, write_atomic};
 
-use std::{fs, io, path::PathBuf};
+use std::{fmt::Write, fs, io, path::PathBuf};
+use stilra_log::StallGuard;
 
 const HEADER: &str = "wm-share-shortcuts 1";
 
 /// Bounds on what any bus peer can make the file hold.
 const MAX_ENTRIES: usize = 1024;
+/// Typical line length, to size the file text once.
+const LINE_BYTES: usize = 64;
 
 /// One remembered trigger.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,7 +36,6 @@ pub struct Store {
 }
 
 impl Store {
-    #[cfg(test)]
     pub(super) fn in_memory() -> Self {
         Self::empty(None, false)
     }
@@ -107,12 +109,12 @@ impl Store {
         let oversized = [app_id, shortcut_id, trigger]
             .iter()
             .any(|field| field.len() > MAX_FIELD);
-        let new = self.trigger(app_id, shortcut_id).is_none();
+        let known = self.trigger(app_id, shortcut_id);
 
         if app_id.is_empty()
             || oversized
-            || (new && self.entries.len() >= MAX_ENTRIES)
-            || self.trigger(app_id, shortcut_id) == Some(trigger)
+            || (known.is_none() && self.entries.len() >= MAX_ENTRIES)
+            || known == Some(trigger)
         {
             return;
         }
@@ -145,25 +147,49 @@ impl Store {
             return;
         };
 
-        let mut text = format!("{HEADER}\n");
+        let _stall = StallGuard::start("portal", "shortcuts save", 16);
 
-        for entry in &self.entries {
-            let fields = [&entry.app_id, &entry.shortcut_id, &entry.trigger];
-            let escaped: Vec<String> = fields.iter().map(|field| escape(field)).collect();
-
-            text.push_str(&escaped.join("\t"));
-            text.push('\n');
-        }
-
-        if let Err(error) = write_atomic(path, &text) {
+        if let Err(error) = write_atomic(path, &self.encode()) {
             stilra_log::warn!("app", "wm-portal: cannot save {}: {error}", path.display());
         }
     }
+
+    /// The file text of every entry.
+    pub(crate) fn encode(&self) -> String {
+        let mut text = String::with_capacity(self.entries.len() * LINE_BYTES + HEADER.len() + 1);
+        text.push_str(HEADER);
+        text.push('\n');
+
+        for entry in &self.entries {
+            let start = text.len();
+            let mut field = Escaped(&mut text);
+            let written = field
+                .write_str(&entry.app_id)
+                .and_then(|()| field.separate())
+                .and_then(|()| field.write_str(&entry.shortcut_id))
+                .and_then(|()| field.separate())
+                .and_then(|()| field.write_str(&entry.trigger));
+
+            match written {
+                Ok(()) => text.push('\n'),
+                Err(error) => {
+                    stilra_log::warn!("app", "wm-portal: shortcut not written: {error}");
+                    text.truncate(start);
+                }
+            }
+        }
+
+        text
+    }
+}
+
+/// Number of well-formed entries after the header.
+pub(super) fn decode_lines(text: &str) -> usize {
+    text.lines().skip(1).filter_map(parse_line).count()
 }
 
 fn parse_line(line: &str) -> Option<Entry> {
-    let fields: Vec<String> = line.split('\t').map(unescape).collect::<Option<_>>()?;
-    let [app_id, shortcut_id, trigger] = <[String; 3]>::try_from(fields).ok()?;
+    let [app_id, shortcut_id, trigger] = fields::<3>(line)?;
 
     if app_id.is_empty()
         || shortcut_id.is_empty()
@@ -174,9 +200,9 @@ fn parse_line(line: &str) -> Option<Entry> {
     }
 
     Some(Entry {
-        app_id,
-        shortcut_id,
-        trigger,
+        app_id: app_id.into_owned(),
+        shortcut_id: shortcut_id.into_owned(),
+        trigger: trigger.into_owned(),
     })
 }
 

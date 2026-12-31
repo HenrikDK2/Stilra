@@ -262,7 +262,10 @@ impl GlobalShortcuts {
         let Some(owner) = self.sessions.get(session) else {
             return Ok(());
         };
-        let body = vec![Value::Path(session.into()), shortcut_array(shortcuts)];
+        let body = vec![
+            Value::Path(session.into()),
+            shortcut_array(shortcuts.iter().copied()),
+        ];
         let mut signal = Message::signal(
             crate::dbus::portal::OBJECT_PATH,
             super::INTERFACE,

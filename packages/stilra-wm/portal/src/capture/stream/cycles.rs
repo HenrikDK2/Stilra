@@ -15,6 +15,11 @@ use stilra_pipewire::link::Wake;
 
 const NSEC_PER_SEC: u64 = 1_000_000_000;
 
+/// The graph refused a cycle; the retry or keepalive deadline tries again.
+fn cycle_refused(error: &dyn std::fmt::Display) {
+    stilra_log::warn!("app", "wm-portal: PipeWire cycle refused: {error}");
+}
+
 impl Stream {
     /// Publishes the queued frame with a driver cycle when this node
     /// drives, no cycle is in flight and the consumer took the last
@@ -51,7 +56,11 @@ impl Stream {
             return;
         }
 
-        if let Ok(outcome) = node.driver_cycle(now_ns, Some(slot)) {
+        let outcome = node
+            .driver_cycle(now_ns, Some(slot))
+            .inspect_err(|error| cycle_refused(error));
+
+        if let Ok(outcome) = outcome {
             self.cycle_in_flight = true;
 
             if outcome.published() {
@@ -80,8 +89,9 @@ impl Stream {
             return;
         };
 
-        if node.driver_cycle(now_ns, None).is_ok() {
-            self.cycle_in_flight = true;
+        match node.driver_cycle(now_ns, None) {
+            Ok(_) => self.cycle_in_flight = true,
+            Err(error) => cycle_refused(&error),
         }
 
         self.retry_at = Some(now_ns + self.refresh_period_ns());
@@ -146,7 +156,11 @@ impl Stream {
             .queued()
             .filter(|_| self.running && self.buffers == Buffers::Ready);
 
-        if let Ok(Some(outcome)) = node.follower_cycle(now_ns, queued)
+        let outcome = node
+            .follower_cycle(now_ns, queued)
+            .inspect_err(|error| cycle_refused(error));
+
+        if let Ok(Some(outcome)) = outcome
             && let Some(slot) = queued
             && outcome.published()
         {
@@ -246,12 +260,15 @@ impl Stream {
             return;
         }
 
-        if let Ok(outcome) = node.driver_cycle(now_ns, Some(slot)) {
-            self.cycle_in_flight = true;
+        match node.driver_cycle(now_ns, Some(slot)) {
+            Ok(outcome) => {
+                self.cycle_in_flight = true;
 
-            if outcome.published() {
-                self.slots.published(slot, outcome.released());
+                if outcome.published() {
+                    self.slots.published(slot, outcome.released());
+                }
             }
+            Err(error) => cycle_refused(&error),
         }
     }
 

@@ -1990,6 +1990,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-image",
  "stilra-log",
+ "stilra-microbench",
  "stilra-os",
  "stilra-pipewire",
  "stilra-protocols",

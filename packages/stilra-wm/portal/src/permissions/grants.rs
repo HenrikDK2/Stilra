@@ -4,7 +4,7 @@
 //! and app key to a selection. Permanent grants also live in the grants file;
 //! session grants live in memory, so a portal restart forgets them.
 mod file;
-pub(crate) use file::{escape, state_file, unescape, write_atomic};
+pub(crate) use file::{Escaped, decode_lines, encode, fields, state_file, write_atomic};
 pub use wm_portal_picker::source;
 
 use source::Selection;
@@ -16,6 +16,7 @@ use std::{
 };
 
 use stilra_dbus::Value;
+use stilra_log::StallGuard;
 
 /// restore_data vendor and version this portal writes and accepts.
 const VENDOR: &str = "wm";
@@ -203,6 +204,7 @@ impl Grants {
 
     /// Writes the grants file; false (logged) when that failed.
     fn save(&self) -> bool {
+        let _stall = StallGuard::start("portal", "grants save", 16);
         let Some(path) = &self.path else {
             return true;
         };
@@ -238,16 +240,27 @@ fn random_id() -> io::Result<String> {
 }
 
 /// `count` kernel random bytes as lowercase hex.
-#[expect(
-    clippy::format_collect,
-    reason = "perf-ok: portal grant ids, one short string per request"
-)]
 pub fn random_hex(count: usize) -> io::Result<String> {
-    let mut bytes = vec![0; count];
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
 
-    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    let mut source = std::fs::File::open("/dev/urandom")?;
+    let mut hex = String::with_capacity(count * 2);
+    let mut bytes = [0; 32];
+    let mut left = count;
 
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    while left > 0 {
+        let chunk = &mut bytes[..left.min(32)];
+        source.read_exact(chunk)?;
+
+        for byte in &*chunk {
+            hex.push(char::from(DIGITS[usize::from(byte >> 4)]));
+            hex.push(char::from(DIGITS[usize::from(byte & 15)]));
+        }
+
+        left -= chunk.len();
+    }
+
+    Ok(hex)
 }
 
 pub fn valid_id(id: &str) -> bool {

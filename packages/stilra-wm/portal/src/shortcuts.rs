@@ -10,6 +10,8 @@
 //! later and sends `ShortcutsChanged`.
 //! v5 also supports session-only shortcuts pinned to a verified focused Wayland client.
 //! Without wm, or with a wm older than v2, nothing with a trigger binds.
+#[doc(hidden)]
+pub mod bench;
 mod bind;
 mod manage;
 mod preferences;
@@ -249,7 +251,9 @@ impl GlobalShortcuts {
         // New presses require a confirmed binding. Finish a previous press
         // even when a rebind or revocation has already removed it.
         let report = if pressed {
-            owner.bound.iter().any(|bound| bound.id == id) && owner.active.insert(id.into())
+            owner.bound.iter().any(|bound| bound.id == id)
+                && !owner.active.contains(id)
+                && owner.active.insert(id.into())
         } else {
             owner.active.remove(id)
         };
@@ -275,18 +279,16 @@ impl GlobalShortcuts {
 
 /// `(0, {shortcuts: a(sa{sv})})` for every shortcut of the session.
 fn bound_response(call: &Message, session: &Session) -> Message {
-    let all: Vec<&Bound> = session.bound.iter().collect();
-
     response(
         call,
         RESPONSE_SUCCESS,
-        vec![("shortcuts".into(), shortcut_array(&all))],
+        vec![("shortcuts".into(), shortcut_array(session.bound.iter()))],
     )
 }
 
 /// `a(sa{sv})` of id, description and trigger description.
-fn shortcut_array(shortcuts: &[&Bound]) -> Value {
-    let entries = shortcuts.iter().map(|bound| {
+fn shortcut_array<'bound>(shortcuts: impl Iterator<Item = &'bound Bound>) -> Value {
+    let entries = shortcuts.map(|bound| {
         let properties = Value::dict_sv([
             (
                 "description".into(),

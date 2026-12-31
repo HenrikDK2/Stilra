@@ -43,8 +43,10 @@ impl Finished {
     pub(super) fn publish(self) -> io::Result<PathBuf> {
         let path = self.result?.install_numbered()?;
 
-        if let Some(clipboard) = self.clipboard {
-            let _ = clipboard.send(());
+        if let Some(clipboard) = self.clipboard
+            && clipboard.send(()).is_err()
+        {
+            stilra_log::warn!("app", "wm-portal: screenshot worker gone, not copied");
         }
 
         Ok(path)
@@ -132,8 +134,10 @@ impl Saver {
                     clipboard: copy.then_some(clipboard),
                 };
 
-                if sender.send(finished).is_ok() {
-                    let _ = wake.signal(1);
+                if sender.send(finished).is_err() {
+                    stilra_log::warn!("app", "wm-portal: screenshot finished after shutdown");
+                } else if let Err(error) = wake.signal(1) {
+                    stilra_log::warn!("app", "wm-portal: screenshot result not signalled: {error}");
                 }
 
                 // Release the encode slot before blocking on clipboard paste requests.
@@ -152,7 +156,9 @@ impl Saver {
 
     /// Moves every finished write into `finished`.
     pub(super) fn take(&self, finished: &mut Vec<Finished>) {
-        let _ = self.wake.read();
+        if let Err(error) = self.wake.read() {
+            stilra_log::warn!("app", "wm-portal: screenshot wake not read: {error}");
+        }
 
         finished.extend(self.receiver.try_iter());
     }

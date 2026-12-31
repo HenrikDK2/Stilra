@@ -19,6 +19,7 @@ use std::{collections::HashMap, io, os::fd::AsFd};
 use stilra_app::profiling::milestone;
 use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
+use stilra_log::StallGuard;
 use stilra_sys::event::Poll;
 
 mod access;
@@ -222,7 +223,10 @@ impl Portal {
                 poll.interest(wm.as_fd(), WM_TOKEN, true, wm_writing)?;
             }
 
-            match poll.wait()? {
+            let token = poll.wait()?;
+            let _stall = StallGuard::start("portal", "dispatch", 16);
+
+            match token {
                 BUS_TOKEN => self.bus_ready()?,
                 WM_TOKEN if !self.wm_ready()? => return Ok(()),
                 WM_TOKEN => {}
@@ -251,8 +255,10 @@ impl Portal {
                     }
                 }
                 PROFILE_TOKEN => {
-                    if let Some(profile) = &profile {
-                        let _ = profile.dispatch_component();
+                    if let Some(profile) = &profile
+                        && let Err(error) = profile.dispatch_component()
+                    {
+                        stilra_log::warn!("app", "wm-portal: profiling request: {error}");
                     }
                 }
                 token => self.streams.ready(token),

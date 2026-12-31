@@ -13,7 +13,11 @@ use crate::{
     capture::{Key, WmRequest, reason},
 };
 
-use std::{io, os::fd::OwnedFd, path::PathBuf};
+use std::{
+    io,
+    os::fd::{BorrowedFd, OwnedFd},
+    path::PathBuf,
+};
 use stilra_pipewire::link::NodeLink;
 use stilra_pipewire::node::{Event, VideoFormat};
 use stilra_sys::event::Poll;
@@ -167,14 +171,20 @@ impl Retired {
     /// Removes the fds from `poll`; they close when `self` drops.
     pub fn unwatch(self, poll: &Poll) {
         if self.watching.socket {
-            let _ = poll.unwatch(self.node.socket());
+            unwatch(poll, self.node.socket());
         }
 
         if self.watching.cycle
             && let Some(cycle_fd) = self.node.cycle_fd()
         {
-            let _ = poll.unwatch(cycle_fd);
+            unwatch(poll, cycle_fd);
         }
+    }
+}
+
+fn unwatch(poll: &Poll, fd: BorrowedFd<'_>) {
+    if let Err(error) = poll.unwatch(fd) {
+        stilra_log::warn!("app", "wm-portal: PipeWire fd left in the loop: {error}");
     }
 }
 

@@ -9,7 +9,7 @@
 //! the portal writes metas and publishes it in the next graph cycle.
 //! Static content arms nothing new and wakes nothing.
 mod cycles;
-mod damage;
+pub(crate) mod damage;
 mod frames;
 mod graph;
 mod negotiate;
@@ -130,8 +130,9 @@ impl Producer {
         };
 
         // A deadline already past fires at once.
-        if self.timer.set_at(target).is_ok() {
-            self.timer_deadline = deadline;
+        match self.timer.set_at(target) {
+            Ok(()) => self.timer_deadline = deadline,
+            Err(error) => stilra_log::warn!("app", "wm-portal: stream timer not set: {error}"),
         }
     }
 }
@@ -200,7 +201,9 @@ impl Streams for Producer {
         let now_ns = stilra_sys::time::monotonic_ns();
 
         if token == TIMER_TOKEN {
-            let _ = self.timer.consume();
+            if let Err(error) = self.timer.consume() {
+                stilra_log::warn!("app", "wm-portal: stream timer not read: {error}");
+            }
             self.timer_deadline = None;
 
             for stream in self.streams.values_mut() {

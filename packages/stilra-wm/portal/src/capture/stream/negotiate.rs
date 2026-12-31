@@ -6,6 +6,7 @@ use super::{
 };
 
 use crate::capture::{WmRequest, memory, reason};
+use stilra_log::StallGuard;
 use stilra_pipewire::link::{NodeLink, PlaneFd, SlotPlanes};
 
 use stilra_pipewire::{
@@ -35,6 +36,7 @@ impl Stream {
             .buffers(rectangle(offered.max), &offered.formats, &offered.modifiers)
             .cursor_metadata(self.pointer.enabled);
 
+        let _stall = StallGuard::start("portal", "PipeWire connect", 16);
         let connected =
             stilra_app::profiling::stage("service:pipewire-connect", [self.key, 0, 0], || {
                 NodeLink::connect(path, &config)
