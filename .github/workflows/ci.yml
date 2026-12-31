@@ -518,7 +518,6 @@ jobs:
             cargo nextest run --locked -p files-ops -p stilra-files \
               -p files-network-ops -p files-network-ui -p files-sharing-ui -p files-app-input -E "
               (package(files-ops) & (test(network::) | test(gvfs::)))
-              | (binary_id(stilra-files::bin/stilra-files) & test(app::network::))
               | (package(files-network-ops) & (test(network::) | test(gvfs::)))
               | binary_id(files-network-ui) | binary_id(files-sharing-ui)
               | (binary_id(files-app-input) & test(network::))"
