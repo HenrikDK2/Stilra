@@ -5,12 +5,12 @@ use crate::json::Value;
 use crate::obj;
 
 // Thresholds documented in docs/reference/profiler-rules.md#episode-detection.
-pub(crate) const TYPING_KEYS_PER_S: f64 = 3.0;
-pub(crate) const POINTER_MOTION_PER_S: f64 = 8.0;
-pub(crate) const CADENCE_MIN_HZ: f64 = 24.0;
-pub(crate) const CADENCE_MAX_CV: f64 = 0.35;
-pub(crate) const IDLE_COMMITS_PER_S: f64 = 1.0;
-pub(crate) const IDLE_FRAMES_PER_S: f64 = 2.0;
+pub const TYPING_KEYS_PER_S: f64 = 3.0;
+pub const POINTER_MOTION_PER_S: f64 = 8.0;
+pub const CADENCE_MIN_HZ: f64 = 24.0;
+pub const CADENCE_MAX_CV: f64 = 0.35;
+pub const IDLE_COMMITS_PER_S: f64 = 1.0;
+pub const IDLE_FRAMES_PER_S: f64 = 2.0;
 
 pub struct Features<'a> {
     focus: Vec<i128>,

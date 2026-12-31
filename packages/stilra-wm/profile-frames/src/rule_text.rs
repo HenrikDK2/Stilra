@@ -30,7 +30,7 @@ pub const COLLECTOR_CPU_PERCENT: f64 = 1.0;
 pub const EVENTS_PER_S: f64 = 50_000.0;
 
 /// `(rule, class, fix)`.
-pub(crate) const RULES: &[(&str, &str, &str)] = &[
+pub const RULES: &[(&str, &str, &str)] = &[
     (
         "main-thread-copy",
         "per-commit CPU copy on the main thread",

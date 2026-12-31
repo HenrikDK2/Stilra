@@ -16,7 +16,7 @@ pub(super) fn miss_stage(reason: &Value) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn missed_time(frame: &Value) -> Value {
+pub fn missed_time(frame: &Value) -> Value {
     if let Some(stage) = miss_stage(&frame["miss_reason"]) {
         let time = &frame["stages_ns"][stage];
 

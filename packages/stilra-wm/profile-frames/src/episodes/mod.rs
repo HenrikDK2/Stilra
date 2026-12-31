@@ -1,7 +1,7 @@
 //! Split a capture into activity episodes and price each by stage, surface and process
 //!.
 
-pub(crate) mod classify;
+pub mod classify;
 
 use crate::diag_stats::{Context, Stats, window_stats};
 use crate::json::{Dict, Value};

@@ -159,12 +159,14 @@ fn dispatch(window: &Value) -> String {
         && !draw.is_null()
     {
         let us = draw["self_ns"].f() / 1000.;
-        let _ = write!(
+        // Writing to a `String` cannot fail.
+        write!(
             text,
             " · prepare-draw {:.2} µs/call · {:.2} µs/handler",
             us / draw["count"].f(),
             us / n as f64
-        );
+        )
+        .unwrap_or_default();
     }
     text
 }

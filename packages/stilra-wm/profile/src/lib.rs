@@ -1,14 +1,14 @@
 //! `stilra-profile`: record and analyze Stilra desktop profiles.
 
 pub use profile_symbols::addr2line;
-pub mod analysis;
+pub use profile_frames::analysis;
 pub mod attribution;
 pub mod bundle;
 pub mod cli;
-pub mod diag_stats;
+pub use profile_frames::diag_stats;
 pub use profile_symbols::diagnostics;
 pub use profile_proc::drm;
-pub mod episodes;
+pub use profile_frames::episodes;
 #[cfg(test)]
 mod evaluate;
 pub use profile_base::events;
@@ -17,7 +17,7 @@ pub mod extras;
 pub use profile_base::files;
 pub mod flows;
 pub mod gauges;
-pub mod glance;
+pub use profile_frames::glance;
 pub mod gpu_clients;
 pub mod gpu_jobs;
 pub use profile_proc::gpu_state;
@@ -45,15 +45,15 @@ pub mod repaint;
 pub mod report;
 pub use profile_proc::resources;
 pub mod rolling;
-pub mod rule_text;
-pub mod rules;
-pub mod rules_global;
+pub use profile_frames::rule_text;
+pub use profile_frames::rules;
+pub use profile_frames::rules_global;
 pub mod sandbox;
 pub mod scores;
 pub mod services;
 pub use profile_proc::session;
 pub mod session_segments;
-pub mod spanmap;
+pub use profile_frames::spanmap;
 pub mod stack_windows;
 pub mod stacks;
 pub mod surface_report;

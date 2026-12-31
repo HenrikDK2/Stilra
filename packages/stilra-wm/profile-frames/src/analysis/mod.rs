@@ -10,7 +10,7 @@ use crate::obj;
 use findings::{deadline_findings, stage_findings};
 use std::collections::HashMap;
 
-pub(crate) use findings::missed_time;
+pub use findings::missed_time;
 pub use surfaces::Source;
 
 /// A hashable stand-in for a JSON value used as a key: integral numbers (and bools)
