@@ -1,4 +1,5 @@
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::ext::workspace::v1::server::{
     ext_workspace_group_handle_v1 as group, ext_workspace_handle_v1 as space,
     ext_workspace_manager_v1 as manager,
@@ -69,7 +70,7 @@ impl Subscription {
             return false;
         };
 
-        let Ok(handle) = client.create_resource::<Group, _, State>(dh, 1, ()) else {
+        let Ok(handle) = client.create_resource::<Group, _, State>(dh, 1, Data(())) else {
             return false;
         };
 
@@ -195,11 +196,11 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, Manager, _>(1, ());
+    display.create_global::<State, Manager, _>(1, Data(()));
 }
 
-impl GlobalDispatch<Manager, ()> for State {
-    fn can_view(client: Client, _: &()) -> bool {
+impl GlobalDispatch<Manager, Data<()>> for State {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::session::security_context::unrestricted(&client)
     }
 
@@ -208,10 +209,10 @@ impl GlobalDispatch<Manager, ()> for State {
         dh: &DisplayHandle,
         client: &Client,
         new: New<Manager>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, State>,
     ) {
-        let manager = init.init(new, ());
+        let manager = init.init(new, Data(()));
         let mut sub = Subscription {
             manager: manager.clone(),
             groups: Vec::with_capacity(state.outputs.len()),
@@ -226,7 +227,8 @@ impl GlobalDispatch<Manager, ()> for State {
         };
 
         for i in 0..10 {
-            let Ok(handle) = client.create_resource::<Space, _, State>(dh, 1, (manager.clone(), i))
+            let Ok(handle) =
+                client.create_resource::<Space, _, State>(dh, 1, Data((manager.clone(), i)))
             else {
                 return;
             };
@@ -252,7 +254,7 @@ impl GlobalDispatch<Manager, ()> for State {
 requests!(group::ExtWorkspaceGroupHandleV1);
 requests!(
     space::ExtWorkspaceHandleV1,
-    (Manager, usize),
+    Data<(Manager, usize)>,
     |state, obj, req, data, _init| {
         if matches!(
             req,
@@ -265,24 +267,24 @@ requests!(
                 .panel
                 .groups
                 .iter_mut()
-                .find(|sub| sub.manager == data.0)
+                .find(|sub| sub.manager == data.0.0)
         {
             if let space::Request::Assign { workspace_group } = req {
                 let group = sub.groups.iter().find(|g| g.handle == workspace_group);
-                sub.pending.assigned = group.map(|group| (data.1, group.id));
+                sub.pending.assigned = group.map(|group| (data.0.1, group.id));
             } else {
-                sub.pending.workspace = Some(data.1);
+                sub.pending.workspace = Some(data.0.1);
             }
         }
     }
 );
-impl Dispatch<Manager, ()> for State {
+impl Dispatch<Manager, Data<()>> for State {
     fn request(
         state: &mut State,
         client: &Client,
         obj: &Manager,
         req: manager::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, State>,
     ) {
@@ -323,7 +325,12 @@ impl Dispatch<Manager, ()> for State {
         }
     }
 
-    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &Manager, _: &()) {
+    fn destroyed(
+        state: &mut State,
+        _: wayland_server::backend::ClientId,
+        obj: &Manager,
+        _: &Data<()>,
+    ) {
         state.panel.groups.retain(|sub| sub.manager != *obj);
     }
 }

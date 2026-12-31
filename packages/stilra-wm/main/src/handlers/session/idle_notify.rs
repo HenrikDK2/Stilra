@@ -3,6 +3,7 @@
 
 use crate::handlers::*;
 use crate::session::idle::Watch;
+use crate::user_data::Data;
 use wayland_protocols::ext::idle_notify::v1::server::{
     ext_idle_notification_v1 as notification, ext_idle_notifier_v1 as notifier,
 };
@@ -11,7 +12,7 @@ use wayland_protocols::ext::idle_notify::v1::server::{
 const MAX_WATCHES_PER_CLIENT: usize = 16;
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, notifier::ExtIdleNotifierV1, _>(2, ());
+    display.create_global::<State, notifier::ExtIdleNotifierV1, _>(2, Data(()));
 }
 
 // Sandboxed clients must not observe session-wide input/idle timing.
@@ -19,7 +20,7 @@ restricted!(notifier::ExtIdleNotifierV1);
 
 requests!(
     notifier::ExtIdleNotifierV1,
-    (),
+    Data<()>,
     |state, notifier, request, _data, init| {
         let (id, timeout, respects_inhibitors) = match request {
             notifier::Request::GetIdleNotification { id, timeout, .. } => (id, timeout, true),
@@ -27,7 +28,7 @@ requests!(
             _ => return,
         };
 
-        let object = init.init(id, ());
+        let object = init.init(id, Data(()));
         state.session.idle.cleanup();
 
         let count = state

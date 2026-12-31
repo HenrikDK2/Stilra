@@ -15,6 +15,8 @@ pub(super) struct Image {
     pub information: bool,
 }
 
+unbound!(Image);
+
 impl Image {
     pub fn ready(self, new: New<image::WpImageDescriptionV1>, init: &mut DataInit<'_, State>) {
         let id = self.id;
@@ -41,7 +43,7 @@ requests!(
     Image,
     |s, obj, req, data, init| {
         if let image::Request::GetInformation { information } = req {
-            let i = init.init(information, ());
+            let i = init.init(information, Data(()));
 
             if !data.information {
                 obj.post_error(image::Error::NoInformation, "client-created description");

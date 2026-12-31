@@ -1,4 +1,5 @@
 use super::*;
+use crate::user_data::Data;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
@@ -10,10 +11,18 @@ fn output_bindings_can_outlive_all_surfaces() {
     let backend = handle.backend_handle();
     let client = state.surfaces[0].obj.client().unwrap();
     let output = client
-        .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(&handle, 1, 1)
+        .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(
+            &handle,
+            1,
+            Data(1),
+        )
         .unwrap();
     let removed_output = client
-        .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(&handle, 1, 1)
+        .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(
+            &handle,
+            1,
+            Data(1),
+        )
         .unwrap();
     state
         .displays
@@ -47,7 +56,7 @@ fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
     let layer = object
         .client()
         .unwrap()
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, object.clone())
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(object.clone()))
         .unwrap();
     surface.layer_shell.role = Some(layer.clone());
     surface.mapped = true;
@@ -89,7 +98,7 @@ fn null_attachment_and_role_loss_release_scaled_images() {
         let surface = &mut state.surfaces[1];
         let client = surface.obj.client().unwrap();
         let layer = client
-            .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+            .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
             .unwrap();
         surface.layer_shell.role = Some(layer.clone());
         surface.scaling.pending.buffer_scale = 2;
@@ -172,10 +181,10 @@ fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
     let client_id = client.id();
     let layer_surface = state.surfaces[1].obj.clone();
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, layer_surface.clone())
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(layer_surface.clone()))
         .unwrap();
     let power = client
-        .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, 0)
+        .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
         .unwrap();
     state.surfaces[1].layer_shell.role = Some(layer.clone());
     state.surfaces[1].mapped = true;
@@ -190,12 +199,12 @@ fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
         &mut state,
         client_id.clone(),
         &layer,
-        &layer_surface,
+        &Data(layer_surface),
     );
     assert!(state.cleanup.destroyed);
 
     backend.destroy_object::<State>(&power.id()).unwrap();
-    <State as Dispatch<ZwlrOutputPowerV1, _>>::destroyed(&mut state, client_id, &power, &0);
+    <State as Dispatch<ZwlrOutputPowerV1, _>>::destroyed(&mut state, client_id, &power, &Data(0));
 
     state.dispatch_clients(&mut display).unwrap();
     assert!(!state.surfaces[1].mapped);
@@ -268,7 +277,7 @@ fn dispatch_clients_tracks_pure_callback_only_commits_conservatively() {
     let surface_obj = state.surfaces[1].obj.clone();
     let wl_client = surface_obj.client().unwrap();
     let layer = wl_client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface_obj)
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface_obj))
         .unwrap();
 
     let scale = state.target_scale(1);

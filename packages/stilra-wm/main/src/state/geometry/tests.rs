@@ -1,4 +1,5 @@
 use super::*;
+use crate::user_data::Data;
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::protocol::wl_surface::WlSurface;
 
@@ -12,7 +13,7 @@ fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
         .insert_client(server, Arc::new(crate::spawn::PortalPeer))
         .unwrap();
     let surface = client
-        .create_resource::<WlSurface, _, crate::State>(&handle, 6, ())
+        .create_resource::<WlSurface, _, crate::State>(&handle, 6, Data(()))
         .unwrap();
     state.new_surface(surface);
     let surface = &mut state.surfaces[0];

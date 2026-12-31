@@ -7,6 +7,7 @@
 //! is not bridged.
 use super::data_control::{ControlSource, Owner};
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
 use wayland_protocols::wp::primary_selection::zv1::server::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
@@ -42,8 +43,10 @@ struct Snapshot {
     generation: u64,
 }
 
+unbound!(Snapshot);
+
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwpPrimarySelectionDeviceManagerV1, _>(1, ());
+    display.create_global::<State, manager::ZwpPrimarySelectionDeviceManagerV1, _>(1, Data(()));
 }
 
 impl State {
@@ -58,14 +61,14 @@ global!(manager::ZwpPrimarySelectionDeviceManagerV1);
 
 requests!(
     manager::ZwpPrimarySelectionDeviceManagerV1,
-    (),
+    Data<()>,
     |s, _obj, req, _ud, init| {
         match req {
             manager::Request::CreateSource { id } => {
-                init.init(id, Mutex::new(Vec::<String>::new()));
+                init.init(id, Data(Mutex::new(Vec::<String>::new())));
             }
             manager::Request::GetDevice { id, .. } => {
-                let device = init.init(id, ());
+                let device = init.init(id, Data(()));
 
                 if super::mimes::too_many_devices(&s.selection.clipboard.primary.devices, &device) {
                     device.post_error(0u32, "too many primary selection devices");
@@ -89,7 +92,7 @@ requests!(
 
 tracked_requests!(
     source::ZwpPrimarySelectionSourceV1,
-    Mutex<Vec<String>>,
+    Data<Mutex<Vec<String>>>,
     |_s, _obj, req, mimes, _init| {
         if let source::Request::Offer { mime_type } = req {
             super::mimes::add(
@@ -104,7 +107,7 @@ tracked_requests!(
 
 tracked_requests!(
     device::ZwpPrimarySelectionDeviceV1,
-    (),
+    Data<()>,
     |s, dev, req, _ud, _init| {
         if let device::Request::SetSelection { source, .. } = req
             && !s.session.lock.locked()

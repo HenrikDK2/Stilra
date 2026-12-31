@@ -21,7 +21,7 @@ impl State {
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
     pub(crate) fn kms_compose(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
         software_cursor: bool,
         clips_damage: &mut Vec<wm_core::layout::Rect>,
@@ -134,7 +134,7 @@ impl State {
 
     pub(crate) fn recover_hold_error(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> (bool, bool) {
         self.drop_gpu_targets();
@@ -143,7 +143,7 @@ impl State {
 
     fn scan_out_with_lease_repair(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> bool {
         let client = self.scan_out(device, cursor).is_some();

@@ -23,9 +23,15 @@ pub(super) struct DragOffer {
     preferred: DndAction,
 }
 
+unbound!(std::sync::Mutex<DragOffer>);
+
 impl DragOffer {
     pub(super) fn action(object: &WlDataOffer) -> DndAction {
-        let offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+        let offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if offer.accepted {
             offer.action
@@ -58,7 +64,7 @@ impl DragOffer {
             .create_resource::<WlDataOffer, _, State>(
                 &display,
                 device.version(),
-                Mutex::new(Self {
+                Data(Mutex::new(Self {
                     source: source.clone(),
                     phase: Phase::Hover,
                     accepted: false,
@@ -69,7 +75,7 @@ impl DragOffer {
                     } else {
                         DndAction::empty()
                     },
-                }),
+                })),
             )
             .ok()?;
         device.data_offer(&offer);
@@ -91,7 +97,11 @@ impl DragOffer {
             return false;
         }
 
-        let mut offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+        let mut offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if (object.version() >= 3 && !offer.accepted) || offer.action.is_empty() {
             return false;
@@ -103,7 +113,11 @@ impl DragOffer {
     }
 
     pub(super) fn leave(object: &WlDataOffer) {
-        let mut offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+        let mut offer = object
+            .data::<Data<Mutex<DragOffer>>>()
+            .unwrap()
+            .lock()
+            .unwrap();
 
         if offer.phase == Phase::Hover {
             offer.phase = Phase::Left;
@@ -164,7 +178,11 @@ impl DragOffer {
 
     pub(super) fn modifiers(object: &WlDataOffer, modifiers: u32) {
         if object.is_alive() {
-            let mut offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+            let mut offer = object
+                .data::<Data<Mutex<DragOffer>>>()
+                .unwrap()
+                .lock()
+                .unwrap();
 
             if offer.phase == Phase::Hover && offer.source.is_alive() && object.version() >= 3 {
                 offer.negotiate(object, modifiers);
@@ -206,17 +224,17 @@ impl DragOffer {
     }
 }
 
-impl Dispatch<wl_data_offer::WlDataOffer, Mutex<DragOffer>> for State {
+impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &WlDataOffer,
         message: wl_data_offer::Request,
-        data: &Mutex<DragOffer>,
+        data: &Data<Mutex<DragOffer>>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, message.opcode());
+        crate::handlers::pending::note(state, object, data, message.opcode());
         let mut offer = data.lock().unwrap();
 
         if !offer.source.is_alive() {
@@ -271,7 +289,7 @@ impl Dispatch<wl_data_offer::WlDataOffer, Mutex<DragOffer>> for State {
         _: &mut Self,
         _: wayland_server::backend::ClientId,
         _: &WlDataOffer,
-        data: &Mutex<DragOffer>,
+        data: &Data<Mutex<DragOffer>>,
     ) {
         // An inert resource has no reliable version. Only an explicit legacy
         // Destroy request can stand in for successful completion.

@@ -13,30 +13,30 @@ mod surface_requests;
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
     // Advertised only when a render node can import timeline syncobjs.
     if let Some(device) = SyncDevice::open() {
-        display.create_global::<State, manager::WpLinuxDrmSyncobjManagerV1, _>(1, device);
+        display.create_global::<State, manager::WpLinuxDrmSyncobjManagerV1, _>(1, Data(device));
     }
 }
 
-impl GlobalDispatch<manager::WpLinuxDrmSyncobjManagerV1, SyncDevice> for State {
+impl GlobalDispatch<manager::WpLinuxDrmSyncobjManagerV1, Data<SyncDevice>> for State {
     fn bind(
         _: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         new: New<manager::WpLinuxDrmSyncobjManagerV1>,
-        device: &SyncDevice,
+        device: &Data<SyncDevice>,
         init: &mut DataInit<'_, Self>,
     ) {
-        init.init(new, device.clone());
+        init.init(new, Data(device.0.clone()));
     }
 }
 
 requests!(
     manager::WpLinuxDrmSyncobjManagerV1,
-    SyncDevice,
+    Data<SyncDevice>,
     |s, obj, req, device, init| {
         match req {
             manager::Request::GetSurface { id, surface } => {
-                let sync = init.init(id, surface.clone());
+                let sync = init.init(id, Data(surface.clone()));
 
                 let Some(target) = s.surface_mut(&surface) else {
                     return;
@@ -56,7 +56,7 @@ requests!(
             }
             manager::Request::ImportTimeline { id, fd } => {
                 let Some(client) = obj.client() else {
-                    init.init(id, None);
+                    init.init(id, Data(None));
                     return;
                 };
 
@@ -67,11 +67,11 @@ requests!(
                     .import_timeline_with(&client.id(), || device.import(fd.as_fd()))
                 {
                     Ok(timeline) => {
-                        init.init(id, Some(timeline));
+                        init.init(id, Data(Some(timeline)));
                     }
                     Err(message) => {
                         // The object exists only to be named by the fatal error.
-                        init.init(id, None);
+                        init.init(id, Data(None));
                         obj.post_error(manager::Error::InvalidTimeline, message);
                     }
                 }

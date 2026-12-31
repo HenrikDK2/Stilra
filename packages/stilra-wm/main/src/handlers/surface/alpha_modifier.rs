@@ -3,12 +3,13 @@
 //! The factor follows the buffer commit and multiplies rule and animation opacity.
 use crate::commit::hints::OPAQUE;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::alpha_modifier::v1::server::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as manager,
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpAlphaModifierV1, _>(1, ());
+    display.create_global::<State, manager::WpAlphaModifierV1, _>(1, Data(()));
 }
 
 global!(manager::WpAlphaModifierV1);
@@ -23,7 +24,7 @@ surface_extension!(
 
 requests!(
     modifier::WpAlphaModifierSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if matches!(req, modifier::Request::SetMultiplier { .. }) {

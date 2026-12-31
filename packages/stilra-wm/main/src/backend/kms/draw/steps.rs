@@ -237,10 +237,10 @@ impl Head<'_> {
         let allow = self.pointer.plane.is_some()
             && !software
             && self.buffers[self.next].matches_output(state);
-        state.direct.target = if allow {
-            |_| PresentPath::DirectCopy
+        state.direct.shm_path = if allow {
+            PresentPath::DirectCopy
         } else {
-            |_| PresentPath::Compose
+            PresentPath::Compose
         };
 
         // A dma-buf presents directly only on the primary plane; a refused plane falls

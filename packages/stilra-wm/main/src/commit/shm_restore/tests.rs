@@ -1,4 +1,5 @@
 use super::*;
+use crate::user_data::Data;
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
 use wm_buffer::{shm::Buffer, staged::Update};
@@ -218,7 +219,7 @@ fn wallpaper_layer_drops_pool_instead_of_pinning_and_requests_repaint_on_loss() 
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "wallpaper".into();

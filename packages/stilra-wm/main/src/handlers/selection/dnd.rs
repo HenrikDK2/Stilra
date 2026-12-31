@@ -16,8 +16,12 @@ pub(super) struct Source {
     pub(super) extension: Extension,
 }
 
+unbound!(std::sync::Mutex<Source>);
+
 pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
-    object.data().expect("data source state")
+    object
+        .data::<Data<Mutex<Source>>>()
+        .expect("data source state")
 }
 
 struct Target {

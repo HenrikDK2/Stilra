@@ -12,6 +12,8 @@ use wayland_server::backend::ObjectId;
 #[derive(Default)]
 pub(in crate::handlers::selection) struct SourceMimes(Mutex<Vec<String>>);
 
+unbound!(SourceMimes);
+
 impl SourceMimes {
     pub(in crate::handlers::selection) fn add(&self, mime: String) {
         super::super::mimes::add(&mut lock(&self.0), mime);
@@ -57,6 +59,8 @@ pub(in crate::handlers::selection) struct ControlOffer {
     pub(in crate::handlers::selection) generation: u64,
     pub(in crate::handlers::selection) primary: bool,
 }
+
+unbound!(ControlOffer);
 
 impl ControlOffer {
     pub(in crate::handlers::selection) fn receive(
@@ -112,7 +116,7 @@ impl Owner {
             Self::Wl(source) => lock(super::super::dnd::source(source)).mimes.clone(),
             Self::Control(source) => source.mimes(),
             Self::Primary(source) => source
-                .data::<Mutex<Vec<String>>>()
+                .data::<Data<Mutex<Vec<String>>>>()
                 .map(|mimes| lock(mimes).clone())
                 .unwrap_or_default(),
             Self::XText(_) => TEXT_MIMES.map(str::to_owned).to_vec(),
@@ -127,7 +131,7 @@ impl Owner {
                 .any(|offered| offered == mime),
             Self::Control(source) => source.offers(mime),
             Self::Primary(source) => source
-                .data::<Mutex<Vec<String>>>()
+                .data::<Data<Mutex<Vec<String>>>>()
                 .is_some_and(|mimes| lock(mimes).iter().any(|offered| offered == mime)),
             Self::XText(_) => TEXT_MIMES.contains(&mime),
         }
@@ -205,7 +209,7 @@ mod tests {
         let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let surf = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, ())
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
             .unwrap();
         let dummy = surf.id();
 

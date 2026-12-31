@@ -4,6 +4,7 @@
 use super::super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1};
 use super::*;
 use crate::testing::scene::Scene;
+use crate::user_data::Data;
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
 use wm_buffer::staged::Update;
@@ -38,7 +39,7 @@ impl BoundsRig {
                 .create_resource::<wayland_server::protocol::wl_subsurface::WlSubsurface, _, State>(
                     &scene.display.handle(),
                     1,
-                    surface_obj.clone(),
+                    Data(surface_obj.clone()),
                 )
                 .unwrap();
             scene.state.surfaces[surface_idx].sub =
@@ -52,7 +53,7 @@ impl BoundsRig {
             .create_resource::<surface::WpLinuxDrmSyncobjSurfaceV1, _, State>(
                 &scene.display.handle(),
                 1,
-                surface_obj,
+                Data(surface_obj),
             )
             .unwrap();
         scene.state.surfaces[surface_idx].sync = Some(Box::new(SurfaceSync::with_object(sync_obj)));
@@ -229,14 +230,14 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
         .create_resource::<WpLinuxDrmSyncobjTimelineV1, _, State>(
             &rig.scene.display.handle(),
             1,
-            failed_data.clone(),
+            Data(failed_data.clone()),
         )
         .unwrap();
-    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>>>::destroyed(
+    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>>>::destroyed(
         &mut rig.scene.state,
         client_id.clone(),
         &failed_obj,
-        &failed_data,
+        &Data(failed_data),
     );
     assert_eq!(
         rig.scene
@@ -255,14 +256,14 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
         .create_resource::<WpLinuxDrmSyncobjTimelineV1, _, State>(
             &rig.scene.display.handle(),
             1,
-            live_data.clone(),
+            Data(live_data.clone()),
         )
         .unwrap();
-    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>>>::destroyed(
+    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>>>::destroyed(
         &mut rig.scene.state,
         client_id,
         &live_obj,
-        &live_data,
+        &Data(live_data),
     );
     assert!(rig.scene.state.sync.release.syncobj.timelines.is_empty());
 }

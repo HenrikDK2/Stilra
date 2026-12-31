@@ -192,7 +192,7 @@ fn a_subsurface_of_the_grabbing_popup_is_inside_the_grab() {
         .create_resource::<xdg_popup::XdgPopup, _, State>(
             &display.handle(),
             1,
-            (object.clone(), placement),
+            Data((object.clone(), placement)),
         )
         .unwrap();
     state.surfaces[menu].popups.xdg = Some(Popup {

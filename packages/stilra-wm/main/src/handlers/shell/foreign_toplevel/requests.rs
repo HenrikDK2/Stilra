@@ -15,13 +15,13 @@ macro_rules! invalidate_on_destroy {
 
 macro_rules! manager_requests {
     ($module:ident::$interface:ident, $variant:ident) => {
-        impl Dispatch<$module::$interface, ()> for State {
+        impl Dispatch<$module::$interface, Data<()>> for State {
             fn request(
                 state: &mut Self,
                 _: &Client,
                 list: &$module::$interface,
                 request: $module::Request,
-                _: &(),
+                _: &Data<()>,
                 _: &DisplayHandle,
                 _: &mut DataInit<'_, Self>,
             ) {
@@ -37,7 +37,7 @@ macro_rules! manager_requests {
                 }
             }
 
-            invalidate_on_destroy!($module::$interface, ());
+            invalidate_on_destroy!($module::$interface, Data<()>);
         }
     };
 }
@@ -45,27 +45,27 @@ macro_rules! manager_requests {
 manager_requests!(ext_list::ExtForeignToplevelListV1, Ext);
 manager_requests!(wlr_list::ZwlrForeignToplevelManagerV1, Wlr);
 
-impl Dispatch<ExtHandle, Key> for State {
+impl Dispatch<ExtHandle, Data<(u32, u64)>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtHandle,
         _: ext_handle::Request,
-        _: &Key,
+        _: &Data<(u32, u64)>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
     }
-    invalidate_on_destroy!(ExtHandle, Key);
+    invalidate_on_destroy!(ExtHandle, Data<(u32, u64)>);
 }
 
-impl Dispatch<WlrHandle, Key> for State {
+impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         _: &WlrHandle,
         req: wlr_handle::Request,
-        key: &Key,
+        key: &Data<(u32, u64)>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -84,7 +84,7 @@ impl Dispatch<WlrHandle, Key> for State {
         let Some(surface) = state
             .surfaces
             .iter()
-            .find(|surface| (surface.id, surface.map_generation) == *key && listed(surface))
+            .find(|surface| (surface.id, surface.map_generation) == key.0 && listed(surface))
         else {
             return;
         };
@@ -123,7 +123,7 @@ impl Dispatch<WlrHandle, Key> for State {
             _ => {}
         }
     }
-    invalidate_on_destroy!(WlrHandle, Key);
+    invalidate_on_destroy!(WlrHandle, Data<(u32, u64)>);
 }
 
 impl State {

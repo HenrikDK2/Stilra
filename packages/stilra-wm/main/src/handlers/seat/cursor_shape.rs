@@ -3,6 +3,7 @@
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
+use crate::user_data::Data;
 use wayland_protocols::wp::cursor_shape::v1::server::{
     wp_cursor_shape_device_v1 as device, wp_cursor_shape_manager_v1 as manager,
 };
@@ -43,28 +44,31 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpCursorShapeManagerV1, _>(2, ());
+    display.create_global::<State, manager::WpCursorShapeManagerV1, _>(2, Data(()));
 }
 
 global!(manager::WpCursorShapeManagerV1);
 
 requests!(
     manager::WpCursorShapeManagerV1,
-    (),
+    Data<()>,
     |_state, _manager, req, _data, init| {
         match req {
             manager::Request::GetPointer {
                 cursor_shape_device,
                 pointer,
             } => {
-                init.init(cursor_shape_device, Some(pointer));
+                init.init(cursor_shape_device, Data(Some(pointer)));
             }
             manager::Request::GetTabletToolV2 {
                 cursor_shape_device,
                 ..
             } => {
                 // No tablet support: the device exists but never has pointer focus.
-                init.init(cursor_shape_device, Option::<wl_pointer::WlPointer>::None);
+                init.init(
+                    cursor_shape_device,
+                    Data(Option::<wl_pointer::WlPointer>::None),
+                );
             }
             _ => {}
         }
@@ -73,7 +77,7 @@ requests!(
 
 requests!(
     device::WpCursorShapeDeviceV1,
-    Option<wl_pointer::WlPointer>,
+    Data<Option<wl_pointer::WlPointer>>,
     |state, object, req, pointer, _init| {
         if let device::Request::SetShape { shape, .. } = req {
             state.request_shape(object, pointer.as_ref(), shape);

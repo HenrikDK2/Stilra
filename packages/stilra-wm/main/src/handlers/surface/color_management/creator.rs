@@ -13,6 +13,8 @@ pub(super) struct Params {
     fall: Option<u32>,
 }
 
+unbound!(std::sync::Mutex<Params>);
+
 fn set<T>(slot: &mut Option<T>, value: T) -> Result<(), Error> {
     if slot.is_some() {
         Err(Error::AlreadySet)
@@ -134,7 +136,7 @@ impl Params {
 }
 requests!(
     params::WpImageDescriptionCreatorParamsV1,
-    Mutex<Params>,
+    Data<Mutex<Params>>,
     |s, obj, req, data, init| {
         let mut p = data.lock().unwrap();
 

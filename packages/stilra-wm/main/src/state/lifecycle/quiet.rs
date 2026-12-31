@@ -84,6 +84,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
 
     #[stilra_unit::test]
@@ -127,7 +128,7 @@ mod tests {
         let handle = display.handle();
         let client = state.surfaces[0].obj.client().unwrap();
         let object = client
-            .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, 0)
+            .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
             .unwrap();
         state.session.idle.power_objects.push(object.clone());
         state.cleanup();

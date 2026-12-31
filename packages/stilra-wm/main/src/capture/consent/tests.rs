@@ -33,7 +33,7 @@ impl ConsentCase {
         let data = Bind::default();
         data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, data)
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(data))
             .unwrap();
         state.consent.share.binds.push(bind);
 
@@ -72,7 +72,7 @@ impl ConsentCase {
         let handle = self.display.handle();
         let list = self
             .client
-            .create_resource::<ExtList, _, State>(&handle, 1, ())
+            .create_resource::<ExtList, _, State>(&handle, 1, Data(()))
             .unwrap();
         let list = List::Ext(list);
         self.state.gate_list(&self.client, &handle, &list);

@@ -3,6 +3,7 @@
 //! position hints are accepted and ignored: the whole surface counts.
 
 use super::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::pointer_constraints::zv1::server::{
     zwp_confined_pointer_v1 as confined, zwp_locked_pointer_v1 as locked,
     zwp_pointer_constraints_v1 as constraints,
@@ -62,7 +63,7 @@ pub(super) struct Constraint {
 }
 
 pub(super) fn register(display: &DisplayHandle) {
-    display.create_global::<State, constraints::ZwpPointerConstraintsV1, _>(1, ());
+    display.create_global::<State, constraints::ZwpPointerConstraintsV1, _>(1, Data(()));
 }
 
 impl InputLock {
@@ -113,7 +114,7 @@ global!(constraints::ZwpPointerConstraintsV1);
 
 requests!(
     constraints::ZwpPointerConstraintsV1,
-    (),
+    Data<()>,
     |state, manager, request, _data, init| {
         let (surface, lifetime) = match &request {
             constraints::Request::LockPointer {
@@ -143,8 +144,10 @@ requests!(
         let oneshot = lifetime != WEnum::Value(constraints::Lifetime::Persistent);
 
         let object = match request {
-            constraints::Request::LockPointer { id, .. } => Object::Locked(init.init(id, ())),
-            constraints::Request::ConfinePointer { id, .. } => Object::Confined(init.init(id, ())),
+            constraints::Request::LockPointer { id, .. } => Object::Locked(init.init(id, Data(()))),
+            constraints::Request::ConfinePointer { id, .. } => {
+                Object::Confined(init.init(id, Data(())))
+            }
             _ => return,
         };
 
@@ -156,7 +159,7 @@ requests!(
 
 requests!(
     locked::ZwpLockedPointerV1,
-    (),
+    Data<()>,
     |state, object, request, _data, _init| {
         match request {
             locked::Request::Destroy => state.pointer.lock.remove_constraint(&object.id()),
@@ -174,7 +177,7 @@ requests!(
 
 requests!(
     confined::ZwpConfinedPointerV1,
-    (),
+    Data<()>,
     |state, object, request, _data, _init| {
         if let confined::Request::Destroy = request {
             state.pointer.lock.remove_constraint(&object.id());

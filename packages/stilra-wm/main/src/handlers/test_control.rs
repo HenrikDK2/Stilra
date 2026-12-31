@@ -9,6 +9,7 @@
 //! disconnects the client.
 
 use crate::state::State;
+use crate::user_data::Data;
 use ::wayland_server;
 use std::io::Write;
 use std::sync::Mutex;
@@ -88,7 +89,7 @@ pub fn register(display: &DisplayHandle) {
         resized_captures: Vec::new(),
         windows: windows::Watch::default(),
     });
-    display.create_global::<State, StilraTestControlV1, _>(1, ());
+    display.create_global::<State, StilraTestControlV1, _>(1, Data(()));
     stilra_log::info!("test-control", "test control global registered");
 }
 
@@ -190,19 +191,19 @@ fn matches(secret: &[u8], offered: &[u8]) -> bool {
             == 0
 }
 
-impl GlobalDispatch<StilraTestControlV1, ()> for State {
+impl GlobalDispatch<StilraTestControlV1, Data<()>> for State {
     fn bind(
         _: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         new: New<StilraTestControlV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
         init.init(new, Session::default());
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::security_context::unrestricted(&client)
     }
 }

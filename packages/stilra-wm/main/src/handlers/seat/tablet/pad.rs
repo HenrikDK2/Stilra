@@ -18,22 +18,30 @@ impl Pad {
     ) -> Option<Self> {
         let version = seat.version();
         let object = client
-            .create_resource::<pad_v2::ZwpTabletPadV2, _, State>(display, version, ())
+            .create_resource::<pad_v2::ZwpTabletPadV2, _, State>(display, version, Data(()))
             .ok()?;
         let group = client
-            .create_resource::<group::ZwpTabletPadGroupV2, _, State>(display, version, ())
+            .create_resource::<group::ZwpTabletPadGroupV2, _, State>(display, version, Data(()))
             .ok()?;
         let rings = [0, 1].map(|index| {
             axes.axes[index].and_then(|_| {
                 client
-                    .create_resource::<ring::ZwpTabletPadRingV2, _, State>(display, version, ())
+                    .create_resource::<ring::ZwpTabletPadRingV2, _, State>(
+                        display,
+                        version,
+                        Data(()),
+                    )
                     .ok()
             })
         });
         let strips = [2, 3].map(|index| {
             axes.axes[index].and_then(|_| {
                 client
-                    .create_resource::<strip::ZwpTabletPadStripV2, _, State>(display, version, ())
+                    .create_resource::<strip::ZwpTabletPadStripV2, _, State>(
+                        display,
+                        version,
+                        Data(()),
+                    )
                     .ok()
             })
         });

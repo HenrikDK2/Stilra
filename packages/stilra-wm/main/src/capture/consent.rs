@@ -8,6 +8,7 @@ use super::{
     policy::{Grant, List, Origin, Policy, Verdict},
     share::Share,
 };
+use crate::user_data::Data;
 
 use crate::{state::State, trace::Event};
 use stilra_protocols::server::share::{
@@ -140,7 +141,7 @@ impl State {
 
         let consent = bind
             .client()?
-            .create_resource::<WmShareConsentV1, (), State>(handle, 1, ())
+            .create_resource::<WmShareConsentV1, Data<()>, State>(handle, 1, Data(()))
             .ok()?;
 
         bind.consent_request(

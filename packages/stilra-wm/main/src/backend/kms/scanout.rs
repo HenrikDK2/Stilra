@@ -133,7 +133,7 @@ impl Scanout {
     }
 
     /// The queued request reached the screen; framebuffers it replaced may be freed.
-    pub(crate) fn flipped(&mut self, device: &mut dyn Device) {
+    pub(crate) fn flipped(&mut self, device: &mut (impl Device + ?Sized)) {
         self.imports.flip(device);
         self.gpu.flipped(device);
     }
@@ -149,7 +149,7 @@ impl State {
     /// shows its composed buffer there.
     pub(crate) fn scan_out(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> Option<u32> {
         let mut scanout = self.direct.scanout.take()?;
@@ -254,7 +254,7 @@ impl State {
     fn build_request(
         &mut self,
         scanout: &mut Scanout,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> Result<Option<u32>, Refused> {
         scanout.request.clear();

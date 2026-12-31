@@ -7,6 +7,7 @@
 
 use crate::capture::Source;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::ext::{
     foreign_toplevel_list::v1::server::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1,
     image_capture_source::v1::server::ext_foreign_toplevel_image_capture_source_manager_v1::{
@@ -18,18 +19,18 @@ use wayland_protocols::ext::{
 type ToplevelKey = (u32, u64);
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ExtForeignToplevelImageCaptureSourceManagerV1, _>(1, ());
+    display.create_global::<State, ExtForeignToplevelImageCaptureSourceManagerV1, _>(1, Data(()));
 }
 
 restricted!(ExtForeignToplevelImageCaptureSourceManagerV1);
 
-impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, ()> for State {
+impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtForeignToplevelImageCaptureSourceManagerV1,
         request: toplevel_manager::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -46,14 +47,14 @@ impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, ()> for State {
 
         init.init(
             source,
-            Source::Toplevel {
+            Data(Source::Toplevel {
                 surface,
                 generation,
-            },
+            }),
         );
     }
 }
 
 fn handle_key(handle: &ExtForeignToplevelHandleV1) -> Option<ToplevelKey> {
-    handle.data::<ToplevelKey>().copied()
+    handle.data::<Data<(u32, u64)>>().map(|d| d.0)
 }

@@ -270,6 +270,7 @@ impl State {
 mod tests {
     use super::*;
     use crate::capture::share::Bind;
+    use crate::user_data::Data;
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]
@@ -285,7 +286,7 @@ mod tests {
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Bind::default())
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Bind::default()))
             .unwrap();
         let combo = Combo {
             modifiers: wm_core::keymap::Mods::default(),

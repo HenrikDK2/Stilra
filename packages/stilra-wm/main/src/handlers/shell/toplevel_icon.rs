@@ -3,6 +3,7 @@
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
 //! client may release them at once.
 
+use crate::user_data::Data;
 mod pixels;
 
 use crate::handlers::*;
@@ -142,7 +143,7 @@ impl ToplevelIcons {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelIconManagerV1, |_state, object| {
@@ -155,18 +156,20 @@ global!(manager::XdgToplevelIconManagerV1, |_state, object| {
 
 requests!(
     manager::XdgToplevelIconManagerV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         match req {
             manager::Request::CreateIcon { id } => {
-                init.init(id, Mutex::new(IconDraft::default()));
+                init.init(id, Data(Mutex::new(IconDraft::default())));
             }
             manager::Request::SetIcon { toplevel, icon } => {
                 let Some(icon) = icon else {
                     state.set_toplevel_icon(&toplevel, None);
                     return;
                 };
-                let Some(mut draft) = icon.data::<Mutex<IconDraft>>().and_then(|d| d.lock().ok())
+                let Some(mut draft) = icon
+                    .data::<Data<Mutex<IconDraft>>>()
+                    .and_then(|d| d.lock().ok())
                 else {
                     return;
                 };
@@ -188,13 +191,13 @@ requests!(
     }
 );
 
-impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
+impl Dispatch<icon::XdgToplevelIconV1, Data<Mutex<IconDraft>>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         object: &icon::XdgToplevelIconV1,
         req: icon::Request,
-        data: &Mutex<IconDraft>,
+        data: &Data<Mutex<IconDraft>>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
