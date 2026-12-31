@@ -109,7 +109,11 @@ impl Dispatch<WlDataSource, ()> for Handlers {
         if let wl_data_source::Event::Send { fd, .. } = event {
             // The compositor on this thread reads a long text only after this returns.
             let text = state.clipboard.text.clone();
-            std::thread::spawn(move || std::fs::File::from(fd).write_all(&text));
+            std::thread::spawn(move || {
+                if let Err(error) = std::fs::File::from(fd).write_all(&text) {
+                    stilra_log::warn!("test client clipboard write failed: {error}");
+                }
+            });
         }
     }
 }
