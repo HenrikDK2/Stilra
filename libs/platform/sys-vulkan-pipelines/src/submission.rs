@@ -45,10 +45,6 @@ pub struct Submission {
     pub retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
     /// A failed export leaves the binary semaphore signalled after completion.
     replace_signal: bool,
-    /// Unit tests only: make the next submit report a failed export.
-    pub fail_export: bool,
-    /// Unit tests only: make the next pending `wait()` report `VK_TIMEOUT`.
-    pub fail_next_wait: std::cell::Cell<bool>,
 }
 
 impl Submission {
@@ -63,14 +59,12 @@ impl Submission {
             state: FenceState::Idle,
             retired_outputs: Default::default(),
             replace_signal: false,
-            fail_export: false,
             timing: None,
             queries: None,
             profile_gpu: false,
             job_timing: None,
             probe_wait: None,
             unfinished_read: None,
-            fail_next_wait: std::cell::Cell::new(false),
         };
 
         slot.allocate()?;
@@ -329,10 +323,6 @@ impl Submission {
 
             self.state = FenceState::Submitted;
             self.replace_signal = true;
-            if std::mem::take(&mut self.fail_export) {
-                return Err(Error::other("injected export failure"));
-            }
-
             if let Some(probe) = &self.probe_wait {
                 probe.signal(self.job_timing.as_mut())?;
             }

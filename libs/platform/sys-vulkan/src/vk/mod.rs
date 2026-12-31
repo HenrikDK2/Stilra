@@ -74,6 +74,9 @@ pub use scanout::ScanoutImage;
 pub use screen::Screen;
 pub use shadow::SteppedColor;
 mod target;
+#[cfg(test)]
+#[path = "../../tests/support/test_hooks.rs"]
+mod test_hooks;
 mod timestamps;
 
 use std::io::Result;

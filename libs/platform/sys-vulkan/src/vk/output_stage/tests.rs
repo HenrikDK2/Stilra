@@ -1,6 +1,6 @@
 use super::*;
 use crate::shaders::Color;
-use crate::vk::{Device, sim_counters};
+use crate::vk::{Device, test_hooks};
 
 fn full(width: u32, height: u32) -> Area {
     Area {
@@ -34,9 +34,11 @@ fn open_with(
     height: u32,
     pipelines: impl FnOnce(Rc<Device>) -> Result<QuadPipelines>,
 ) -> Option<Canvas> {
-    sim_counters::arm_test_hooks();
-    let device = Rc::new(Device::open(0).ok()?);
-    let graphics = Rc::new(pipelines(device).unwrap());
+    let mut device = Device::open(0).ok()?;
+    test_hooks::hook_device(&mut device);
+    let mut graphics = pipelines(Rc::new(device)).unwrap();
+    test_hooks::hook_pipelines(&mut graphics);
+    let graphics = Rc::new(graphics);
     Some(Canvas::new(graphics, width, height).unwrap())
 }
 
@@ -79,12 +81,12 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
     assert_eq!(canvas.hdr.as_ref().unwrap().frame_sets.len(), 2);
 
     // Subsequent rotations between the two views perform zero vkUpdateDescriptorSets.
-    sim_counters::take();
+    test_hooks::take();
     for index in [0, 1, 0, 1] {
         canvas.select(index);
         run_hdr_frame(&mut canvas, true);
     }
-    let stats = sim_counters::take();
+    let stats = test_hooks::take();
     assert_eq!(stats.descriptor_updates, 0);
 
     // Dropping a non-current cached target removes its descriptor set cleanly.
@@ -198,7 +200,7 @@ fn consecutive_same_pipeline_quads_skip_redundant_binds() {
     drop(fence);
 
     // Three opaque fills + three identical blits should bind only 2 pipelines total.
-    sim_counters::take();
+    test_hooks::take();
     let uploads = canvas.uploads().unwrap();
     let mut paint = uploads.paint().unwrap();
     for x in [0, 8, 16] {
@@ -214,7 +216,7 @@ fn consecutive_same_pipeline_quads_skip_redundant_binds() {
     canvas.reap_completed().unwrap();
     drop(fence);
 
-    let stats = sim_counters::take();
+    let stats = test_hooks::take();
     assert_eq!(stats.draws, 6);
     assert_eq!(stats.pipeline_binds, 2);
 }

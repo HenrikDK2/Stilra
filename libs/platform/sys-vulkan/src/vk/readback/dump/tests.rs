@@ -1,5 +1,5 @@
 //! A dump whose fence times out must not free the staging buffer the device writes.
-use crate::vk::{Canvas, Device, QuadPipelines};
+use crate::vk::{Canvas, Device, QuadPipelines, test_hooks};
 use std::rc::Rc;
 
 #[test]
@@ -11,14 +11,16 @@ fn timed_out_dump_parks_its_staging_until_the_fence_signals() {
             return;
         }
     };
-    let graphics = Rc::new(QuadPipelines::new(device).unwrap());
+    let mut graphics = QuadPipelines::new(device).unwrap();
+    test_hooks::hook_pipelines(&mut graphics);
+    let graphics = Rc::new(graphics);
     let mut canvas = Canvas::new(graphics, 32, 32).unwrap();
     drop(canvas.begin().unwrap().submit().unwrap());
     canvas.reap_completed().unwrap();
 
     // The pre-submit wait is a no-op on a confirmed slot; the post-submit wait in
     // `await_dump` hits the injected timeout while the transfer is in flight.
-    canvas.slot.fail_next_wait.set(true);
+    test_hooks::fail_next_wait();
     let error = canvas
         .dump()
         .expect_err("dump must report the fence timeout");

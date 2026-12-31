@@ -59,13 +59,17 @@ type SetViewport = unsafe extern "system" fn(Handle, u32, u32, *const Viewport);
 type SetScissor = unsafe extern "system" fn(Handle, u32, u32, *const Rect2D);
 
 /// The loader's entry points, as addresses, in `instrument` order.
+#[cfg(not(test))]
 static REAL: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
 
 #[inline]
 fn with_slot<T>(slot: usize, run: impl FnOnce(&AtomicUsize) -> T) -> T {
-    if super::test_hooks() {
+    #[cfg(test)]
+    {
         super::fixtures::REAL.with(|entries| run(&entries[slot]))
-    } else {
+    }
+    #[cfg(not(test))]
+    {
         run(&REAL[slot])
     }
 }
@@ -110,19 +114,6 @@ unsafe extern "system" fn barrier(
     if image_count != 0 {
         // SAFETY: `image_count` valid barriers per the Vulkan contract.
         let images = unsafe { std::slice::from_raw_parts(images, image_count as usize) };
-        for barrier in images.iter().filter(|_| super::test_hooks()) {
-            if barrier.old_layout == crate::constants::VK_IMAGE_LAYOUT_UNDEFINED
-                && barrier.new_layout == crate::constants::VK_IMAGE_LAYOUT_GENERAL
-            {
-                super::fixtures::IMAGE_EVENTS
-                    .with_borrow_mut(|events| events.push((barrier.image, "initialize")));
-            }
-
-            if barrier.dst_queue_family_index == crate::constants::VK_QUEUE_FAMILY_FOREIGN_EXT {
-                super::fixtures::IMAGE_EVENTS
-                    .with_borrow_mut(|events| events.push((barrier.image, "release")));
-            }
-        }
         let changes = images.iter().filter(|b| b.old_layout != b.new_layout);
         add(Counter::Transitions, changes.count() as u64);
     }
@@ -166,9 +157,6 @@ unsafe extern "system" fn download(
     count: u32,
     copies: *const BufferImageCopy,
 ) {
-    if super::test_hooks() {
-        super::fixtures::IMAGE_EVENTS.with_borrow_mut(|events| events.push((image, "download")));
-    }
     add(Counter::CopyBytes, texels(copies, count));
     // SAFETY: forwards the caller's arguments.
     unsafe { real::<Download>(4)(command, image, layout, buffer, count, copies) }
