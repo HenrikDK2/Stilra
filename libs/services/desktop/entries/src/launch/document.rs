@@ -5,7 +5,8 @@ use std::{
 };
 
 use super::{Launch, default_terminal};
-use crate::{Applications, DesktopEntry, MimeGlobs, MimeHandlers};
+use crate::{Applications, DesktopEntry, MimeGlobs, MimeHandlers, is_executable};
+use stilra_desktop_launch::is_app_image_file;
 
 const XDG_CACHE_TTL: Duration = Duration::from_secs(30);
 
@@ -44,8 +45,9 @@ impl DesktopEntry {
 }
 
 impl Launch {
-    /// Resolve the file type and its XDG default app. If a glob or handler is
-    /// unavailable, delegate to GIO for content-based detection and opening.
+    /// Resolve the file type and its XDG default app. An executable AppImage without
+    /// a handler runs itself, whatever its name. Anything else unknown goes to GIO
+    /// for content-based detection and opening. Reads files and the app catalog.
     ///
     /// ```no_run
     /// use std::path::Path;
@@ -54,15 +56,40 @@ impl Launch {
     /// # Ok::<(), std::io::Error>(())
     /// ```
     pub fn open_document(path: &Path) -> Self {
-        if let Some(launch) = default_handler(path) {
+        if let Some(launch) = default_handler(path, None) {
             return launch;
+        }
+
+        if is_executable(path) && is_app_image_file(path) {
+            return Self::program(path);
         }
 
         Self::new("gio").arg("open").arg("--").arg(path)
     }
+
+    /// Starts an app the user picked by its file, the same way from the dock and
+    /// from search: an AppImage through the app registered for AppImages, if any,
+    /// else the file itself. Reads files and the app catalog.
+    ///
+    /// ```no_run
+    /// use std::path::Path;
+    /// use stilra_desktop_entries::Launch;
+    /// Launch::program(Path::new("/home/sam/Editor")).spawn_independent()?;
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn program(path: &Path) -> Self {
+        if is_app_image_file(path)
+            && let Some(launch) = default_handler(path, Some("application/vnd.appimage"))
+        {
+            return launch;
+        }
+
+        Self::file(path)
+    }
 }
 
-fn default_handler(path: &Path) -> Option<Launch> {
+/// The handler for `mime`, or for the type the file's name says.
+fn default_handler(path: &Path, mime: Option<&str>) -> Option<Launch> {
     XDG_CACHE.with(|cell| {
         let mut cache = cell.borrow_mut();
         let now = stilra_sys::time::instant();
@@ -74,10 +101,10 @@ fn default_handler(path: &Path) -> Option<Launch> {
         }
         let (_, globs, applications) = cache.as_ref().expect("cache populated");
 
-        let mime = if path.is_dir() {
-            "inode/directory"
-        } else {
-            globs.lookup(path.file_name()?.to_str()?)?
+        let mime = match mime {
+            Some(mime) => mime,
+            None if path.is_dir() => "inode/directory",
+            None => globs.lookup(path.file_name()?.to_str()?)?,
         };
         let (handlers, fallback) = MimeHandlers::for_file(applications, mime);
 

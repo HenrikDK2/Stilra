@@ -2,6 +2,8 @@
 //! settles back when the launch times out. Launched again with a window that maps on cue,
 //! the tile shows its running indicator until the window closes.
 
+use std::os::unix::fs::PermissionsExt;
+
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control, xdg};
 use stilra_journey::{BUTTON_LEFT, Control, Journey, Meta, Options};
@@ -124,4 +126,85 @@ fn dock_launch() {
     });
 }
 
-stilra_journey::catalog!(DOCK_LAUNCH);
+const DOCK_PIN_FILE: Meta = Meta {
+    name: "dock_pin_file",
+    risk: "a pinned app whose file is removed vanishes or keeps looking usable, its tile gives \
+           no reason and no Unpin, it does not recover when the file returns, or a rename in \
+           its folder breaks the pin",
+    doc: "docs/usage/panel.md#dock",
+    paths: &[
+        "packages/stilra-panel/main/src/rail",
+        "libs/services/desktop/entries/src",
+    ],
+    replaces: "no earlier check of a pin whose file changes while the panel runs",
+    ..Meta::DEFAULT
+};
+
+#[test]
+fn dock_pin_file() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&DOCK_PIN_FILE, options, |journey: &mut Journey| {
+        let settings = xdg("XDG_CONFIG_HOME").join("stilra");
+        std::fs::create_dir_all(&settings).expect("create the config directory");
+        let apps = journey.home().join("Apps");
+        std::fs::create_dir_all(&apps).expect("create the app folder");
+        let ran = journey.home().join("ran");
+        let original = apps.join("Editor.AppImage");
+        let renamed = apps.join("Editor");
+        let script = format!("#!/bin/sh\necho >'{}'\n", ran.display());
+        let write = |path: &std::path::Path| {
+            std::fs::write(path, &script).expect("write the app");
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(path, mode).expect("make it executable");
+        };
+        write(&original);
+        let key = stilra_desktop::DroppedApp::prepare(&original)
+            .expect("prepare the pin")
+            .install()
+            .expect("install the pin");
+        std::fs::write(
+            settings.join("config"),
+            format!("panel {{\n dock = {key}\n}}\n"),
+        )
+        .expect("pin the app in the dock");
+
+        journey.launch(env!("CARGO_BIN_EXE_stilra-panel"), &[]);
+        journey.until("the panel", |j| j.layer("panel").is_some());
+        let present = journey.until_frame("the dock tile", |f| f.rgb(30, 102) != f.rgb(3, 102));
+
+        std::fs::rename(&original, &renamed).expect("rename the app");
+        let entry = xdg("XDG_DATA_HOME").join(format!("applications/{key}.desktop"));
+        journey.until("the pin to follow the rename", |_| {
+            std::fs::read_to_string(&entry).is_ok_and(|text| text.contains("Apps/Editor\""))
+        });
+        click(journey, TILE, BUTTON_LEFT);
+        journey.until("the renamed app to run", |_| ran.exists());
+        journey.pointer_to(640.0, 400.0);
+
+        std::fs::remove_file(&renamed).expect("remove the app");
+        std::fs::remove_file(&ran).expect("forget the run");
+        journey.until_frame("the tile to dim", |f| {
+            frame::max_difference(f, &present, FILL) > 8
+        });
+        journey.shot("missing");
+        click(journey, TILE, BUTTON_LEFT);
+        journey.until_frame("the menu that says why", |f| {
+            f.rgb(150, 102) != present.rgb(150, 102)
+        });
+        journey.shot("why");
+        journey.key("Escape");
+
+        write(&renamed);
+        journey.pointer_to(640.0, 400.0);
+        journey.until("the pin to recover", |j| {
+            click(j, TILE, BUTTON_LEFT);
+            ran.exists()
+        });
+    });
+}
+
+stilra_journey::catalog!(DOCK_LAUNCH, DOCK_PIN_FILE);

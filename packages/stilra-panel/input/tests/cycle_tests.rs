@@ -25,6 +25,7 @@ fn fixture() -> (Desktop, Rail) {
         name: "Browser".into(),
         ids: vec!["browser".into()],
         installed: false,
+        missing: None,
         bookmarked: false,
     };
     let rail = Rail::new(

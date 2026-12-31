@@ -46,7 +46,7 @@ impl DroppedApp {
             )
         };
 
-        if !path.is_absolute() || !crate::is_app_image(path) || app_id.trim().is_empty() {
+        if !path.is_absolute() || !crate::is_app_image_file(path) || app_id.trim().is_empty() {
             return Err(invalid());
         }
 
@@ -127,7 +127,7 @@ impl DroppedApp {
             return Err(invalid());
         }
 
-        let remembered_class = (app_id.is_none() && crate::is_app_image(&path))
+        let remembered_class = (app_id.is_none() && crate::is_app_image_file(&path))
             .then(|| DesktopEntry::load(&entry, &Locale::default()))
             .flatten()
             .and_then(|desktop| desktop.startup_wm_class);
@@ -143,14 +143,10 @@ impl DroppedApp {
             };
             home.join("icons").join(format!("{id}.{extension}"))
         });
-        let escaped_path = path
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('%', "%%");
         let mut text = format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec={}\nIcon={}\n",
+            "[Desktop Entry]\nType=Application\nName={}\n{}\nIcon={}\n",
             escape(name),
-            escape(&format!("\"{escaped_path}\"")),
+            exec_line(path),
             escape(
                 artwork_path
                     .as_deref()
@@ -218,6 +214,35 @@ fn remember_source_id(text: &mut String, desktop: &DesktopEntry) {
             return;
         }
     }
+}
+
+fn exec_line(path: &str) -> String {
+    let quoted = path
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
+
+    format!("Exec={}", escape(&format!("\"{quoted}\"")))
+}
+
+/// Points the generated launcher `id` at the file that was renamed from `from` to
+/// `to`. The ID stays, so the dock keeps the pin.
+pub(crate) fn retarget(id: &str, from: &Path, to: &Path) -> io::Result<()> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "not a generated pin");
+    let home = xdg::data_home().ok_or_else(invalid)?;
+    let entry = home.join("applications").join(format!("{id}.desktop"));
+    let mut text = String::new();
+    stilra_sys::fs::open_regular(&entry)?
+        .take(1024 * 1024)
+        .read_to_string(&mut text)?;
+    let old = exec_line(from.to_str().ok_or_else(invalid)?);
+
+    if !text.lines().any(|line| line == old) {
+        return Err(invalid());
+    }
+
+    let text = text.replacen(&old, &exec_line(to.to_str().ok_or_else(invalid)?), 1);
+    AtomicWrite::new(entry).write(text.as_bytes())
 }
 
 fn escape(value: &str) -> String {

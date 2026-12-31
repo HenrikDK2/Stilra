@@ -1,7 +1,7 @@
 mod details;
 pub use details::AppDetails;
 
-use crate::{Applications, Launch};
+use crate::{Applications, DesktopEntry};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -23,6 +23,8 @@ pub struct AppGroup {
     pub bookmarked: bool,
     /// An installed entry exists, so a click can start the app.
     pub installed: bool,
+    /// Why a pinned app cannot start now. The tile stays, dimmed.
+    pub missing: Option<String>,
 }
 
 /// Resolves installed entries, groups running apps and owns detached launches.
@@ -40,12 +42,14 @@ pub struct AppGroups {
     entries: HashMap<String, Entry>,
     /// Keep a visible saved tile removable across catalog rescans.
     bookmarks: HashMap<String, AppGroup>,
+    /// Keys whose file is gone, as last checked off the UI thread.
+    gone: HashMap<String, PathBuf>,
 }
 
 struct Entry {
     name: String,
     startup_class: Option<String>,
-    executable: Option<PathBuf>,
+    target: Option<PathBuf>,
     program: Option<String>,
     plays_sound: bool,
     terminal: bool,
@@ -64,6 +68,7 @@ impl AppGroups {
             resolved: HashMap::new(),
             entries: HashMap::new(),
             bookmarks: HashMap::new(),
+            gone: HashMap::new(),
         }
     }
 
@@ -86,29 +91,35 @@ impl AppGroups {
     ) -> Vec<AppGroup> {
         let saved: Vec<_> = bookmarks
             .iter()
-            .filter_map(|id| {
+            .map(|id| {
                 let id = id.as_ref();
                 let resolved = self.resolve(id);
                 let installed = resolved.is_some();
-                let key = resolved.or_else(|| {
+                let key = resolved.unwrap_or_else(|| {
                     self.bookmarks
                         .get(id)
-                        .map(|app| app.key.clone())
-                        // perf-ok: small bounded `running`; linear scan beats building an index
-                        .or_else(|| running.contains(&id).then(|| id.to_owned()))
-                })?;
+                        .map_or_else(|| id.to_owned(), |app| app.key.clone())
+                });
 
-                Some((id, key, installed))
+                (id, key, installed)
             })
             .collect();
 
-        let slots = self.group(
+        let mut slots = self.group(
             saved
                 .iter()
                 .map(|(_, key, installed)| (key.clone(), *installed)),
             running,
             image,
         );
+        for slot in slots.iter_mut().filter(|slot| slot.bookmarked) {
+            if let Some(path) = self.gone.get(&slot.key) {
+                slot.installed = false;
+                slot.missing = Some(format!("{} is missing", path.display()));
+            } else if !slot.installed && slot.ids.is_empty() {
+                slot.missing = Some(format!("{} is not installed", slot.key));
+            }
+        }
         self.bookmarks = saved
             .into_iter()
             .filter_map(|(id, key, _)| {
@@ -161,6 +172,7 @@ impl AppGroups {
                     ids: Vec::new(),
                     bookmarked: true,
                     installed,
+                    missing: None,
                 });
             }
         }
@@ -174,7 +186,7 @@ impl AppGroups {
                         && self
                             .entries
                             .get(&slot.key)
-                            .and_then(|entry| entry.executable.as_deref())
+                            .and_then(|entry| entry.target.as_deref())
                             == Some(path)
                 })
             });
@@ -203,6 +215,7 @@ impl AppGroups {
                     key,
                     ids: vec![app_id.to_string()],
                     bookmarked: false,
+                    missing: None,
                 }),
             }
         }
@@ -210,9 +223,28 @@ impl AppGroups {
         slots
     }
 
-    /// Prepare a dock launch from its desktop entry.
-    pub fn launch(&self, key: &str) -> Option<Launch> {
-        self.applications.find(key)?.launch(&[])
+    /// The entry behind dock tile `key`, to [open](DesktopEntry::open) on a worker.
+    pub fn entry(&self, key: &str) -> Option<DesktopEntry> {
+        self.applications.find(key)
+    }
+
+    /// Each bookmark that runs one file, with that file.
+    pub fn pin_targets(&mut self, bookmarks: &[impl AsRef<str>]) -> Vec<(String, PathBuf)> {
+        bookmarks
+            .iter()
+            .filter_map(|id| {
+                let key = self.resolve(id.as_ref())?;
+                let target = self.entries.get(&key)?.target.clone()?;
+                Some((key, target))
+            })
+            .collect()
+    }
+
+    /// Marks the keys whose file is gone. `true` when that changes a tile.
+    pub fn set_missing(&mut self, gone: HashMap<String, PathBuf>) -> bool {
+        let changed = self.gone != gone;
+        self.gone = gone;
+        changed
     }
 
     /// Resolves an app ID or WM_CLASS to its dock key.
@@ -248,6 +280,7 @@ impl AppGroups {
             ids: Vec::new(),
             bookmarked: false,
             installed,
+            missing: None,
         });
     }
 
@@ -270,11 +303,7 @@ impl AppGroups {
         let key = entry.as_ref().map(|entry| entry.id.clone());
 
         if let Some(entry) = entry {
-            let executable = entry
-                .command(&[])
-                .and_then(|command| command.into_iter().next())
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute() && crate::is_app_image(path));
+            let target = entry.program_file();
             let (plays_sound, terminal) = (entry.plays_sound(), entry.is_terminal_emulator());
             self.entries.insert(
                 entry.id.clone(),
@@ -284,7 +313,7 @@ impl AppGroups {
                     terminal,
                     name: entry.name,
                     startup_class: entry.startup_wm_class,
-                    executable,
+                    target,
                 },
             );
         }
@@ -305,6 +334,12 @@ impl AppGroups {
                     .find(|app| app.key == key)
                     .map(|app| app.name.clone())
             })
-            .unwrap_or_else(|| key.to_string())
+            .unwrap_or_else(|| {
+                if crate::open::is_pin(key) {
+                    "Missing app".to_owned()
+                } else {
+                    key.to_string()
+                }
+            })
     }
 }

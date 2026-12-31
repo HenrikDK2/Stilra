@@ -235,6 +235,9 @@ pub fn rail(
                 i,
                 colors.icon,
             );
+            if app.missing.is_some() {
+                Badge::dim(brush.painter, tile, radius, theme.glass);
+            }
         }
 
         if let Kind::Tray(id) = widget.kind {

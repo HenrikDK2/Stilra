@@ -1,0 +1,107 @@
+//! Pinned apps start the way the same file starts elsewhere, and a missing one stays visible.
+
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+};
+
+use stilra_desktop::{AppGroups, Applications, DroppedApp, Launch, OpenError, PinFiles};
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("launch-paths-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn file(path: &Path, bytes: &[u8], mode: u32) {
+    fs::write(path, bytes).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// A dock whose only installed entry is a pin that runs `target`.
+fn dock(dir: &Path, target: &Path) -> AppGroups {
+    let text = format!(
+        "[Desktop Entry]\nType=Application\nName=Editor\nExec=\"{}\"\n",
+        target.display()
+    );
+    fs::write(dir.join("stilra-pin-0000000000000001.desktop"), text).unwrap();
+    AppGroups::with_applications(Applications::scan(&[dir.to_owned()]))
+}
+
+#[test]
+fn a_pinned_appimage_that_lost_its_executable_bit_still_starts() {
+    let dir = scratch("mode");
+    let target = dir.join("Editor.AppImage");
+    file(&target, b"#!/bin/sh\nexit 0\n", 0o644);
+
+    let mut launch = dock(&dir, &target)
+        .entry("stilra-pin-0000000000000001")
+        .expect("the pin resolves")
+        .open()
+        .expect("the pinned file is there");
+
+    launch.spawn().expect("the pinned AppImage starts");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_bookmark_missing_at_startup_keeps_its_tile() {
+    let dir = scratch("gone");
+    let mut apps = AppGroups::with_applications(Applications::scan(std::slice::from_ref(&dir)));
+
+    let tiles = apps.plan(&["stilra-pin-00000000000000ff"], &[]);
+
+    assert_eq!(tiles.len(), 1, "the pin must not vanish");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_executable_appimage_without_the_extension_can_be_pinned_from_its_window() {
+    let dir = scratch("magic");
+    let target = dir.join("Editor");
+    file(&target, b"\x7fELF\x02\x01\x01\x00AI\x02\0\0\0\0\0", 0o755);
+
+    DroppedApp::prepare_app_image(&target, "org.example.Editor").expect("recognised by content");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_pin_whose_file_is_gone_says_so_and_recovers() {
+    let dir = scratch("return");
+    let target = dir.join("Editor.AppImage");
+    let key = "stilra-pin-0000000000000001";
+    let mut apps = dock(&dir, &target);
+    let mut files = PinFiles::default();
+
+    assert_eq!(
+        apps.entry(key).unwrap().open().err(),
+        Some(OpenError::Missing(target.clone()))
+    );
+    let check = files.check(&apps.pin_targets(&[key]));
+    assert_eq!(check.watch, std::slice::from_ref(&dir));
+    assert!(apps.set_missing(check.missing));
+    let tile = apps.plan(&[key], &[]).remove(0);
+    assert!(!tile.installed && tile.missing.unwrap().contains("Editor.AppImage"));
+
+    file(&target, b"#!/bin/sh\n", 0o755);
+    let back = files.check(&apps.pin_targets(&[key])).missing;
+    assert!(apps.set_missing(back));
+    assert!(apps.plan(&[key], &[]).remove(0).installed);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_ordinary_document_without_an_extension_is_never_started() {
+    let dir = scratch("document");
+    let plain = dir.join("notes");
+    file(&plain, b"\x7fELF\x02\x01\x01\x00AI\x02\0\0\0\0\0", 0o644);
+    let mut launch = Launch::open_document(&plain);
+
+    assert_eq!(launch.command_mut().get_program(), "gio");
+    fs::set_permissions(&plain, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut launch = Launch::open_document(&plain);
+    assert_eq!(launch.command_mut().get_program(), plain.as_os_str());
+    fs::remove_dir_all(dir).unwrap();
+}

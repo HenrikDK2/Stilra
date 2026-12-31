@@ -9,6 +9,7 @@ use std::{
     sync::mpsc::Sender,
 };
 
+use panel_rail_tray::pin_watch::Pins;
 use stilra_desktop::DroppedApp;
 use stilra_icons::PixelIcon;
 use stilra_wlclient::{Globals, data_transfer::Transfers, monotonic_ns};
@@ -90,6 +91,7 @@ impl State {
         globals: &Globals,
         motion: Option<crate::config::DockMotion>,
     ) -> Result<()> {
+        self.pins = Some(Pins::watch(runtime, |state: &mut Self| &mut state.pins)?);
         let queue = runtime.queue();
         let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(&queue, 3..=3) else {
             return Ok(());
@@ -184,6 +186,11 @@ impl State {
         path: Option<&Path>,
         monotonic_now_ns: u64,
     ) -> Option<u64> {
+        if let Some(pins) = &mut self.pins {
+            let bookmarks = content.config.dock.as_deref().unwrap_or_default();
+            self.desktop.changed |= pins.sync(&mut content.dock, bookmarks);
+        }
+
         if let Some(drop) = &mut self.dock_drop {
             drop.motion = path.map(|_| content.config.dock_motion);
         }

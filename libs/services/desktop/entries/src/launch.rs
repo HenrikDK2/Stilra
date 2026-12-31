@@ -12,9 +12,11 @@ use std::{
 use stilra_sys::inherit::new_session;
 
 use super::{AppChild, DesktopEntry};
+pub use report::report_launch_failure;
 
 mod document;
 mod independent;
+mod report;
 
 use stilra_desktop_launch::{default_terminal, is_app_image};
 

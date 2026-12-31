@@ -57,6 +57,7 @@ pub(crate) struct State {
         Option<wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager>,
     pub(crate) text_clipboard: Option<stilra_app::text_field::Clipboard>,
     pub(crate) dock_drop: Option<crate::rail::drop::DockDrop>,
+    pub(crate) pins: Option<panel_rail_tray::pin_watch::Pins>,
     pub(crate) field_text: Option<stilra_ui::Text>,
     seat_name: Option<u32>,
 }
@@ -106,6 +107,7 @@ impl State {
             clipboard_poll: std::sync::Arc::new(stilra_wlclient::Poll::new()?),
             clipboard_manager: None,
             dock_drop: None,
+            pins: None,
             field_text: None,
             seat_name: None,
         };

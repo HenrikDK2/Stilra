@@ -1,22 +1,17 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
 use crate::{Content, State, rail::app_menu::MenuAction, rail::pin::Edit};
+use panel_rail_tray::pin_watch::start_app;
 pub use panel_rail_tray::rail_actions::{RailAction, primary};
 use std::path::{Path, PathBuf};
-use stilra_desktop::{AppGroups, Launch};
-use stilra_sys::event::Signals;
+use stilra_desktop::AppGroups;
 use stilra_wlclient::panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
 use wayland_client::Proxy;
 
 impl State {
     /// Runs the queued rail actions of every screen. `config` is the config file that
     /// pinning rewrites.
-    pub fn apply_rail_actions(
-        &mut self,
-        content: &mut Content,
-        config: Option<&Path>,
-        signals: &Signals,
-    ) {
+    pub fn apply_rail_actions(&mut self, content: &mut Content, config: Option<&Path>) {
         let queued: Vec<(u32, RailAction)> = self
             .screens
             .iter_mut()
@@ -32,7 +27,7 @@ impl State {
             match action {
                 RailAction::Workspace(number) => self.desktop.switch_workspace(number, output),
                 RailAction::Launch(key) => {
-                    self.launch_dock(&content.dock, &key, signals);
+                    self.launch_dock(output, &content.dock, &key, config.is_some());
                 }
                 RailAction::Activate(ids, origin) => {
                     self.desktop.cycle_app(&ids, true, origin);
@@ -62,9 +57,7 @@ impl State {
                         self.open_tray_settings(output, index, serial, keyboard, content);
                     }
                 }
-                RailAction::Menu(action) => {
-                    self.run_menu_action(output, action, content, config, signals)
-                }
+                RailAction::Menu(action) => self.run_menu_action(output, action, content, config),
             }
         }
     }
@@ -75,11 +68,10 @@ impl State {
         action: MenuAction,
         content: &mut Content,
         config: Option<&Path>,
-        signals: &Signals,
     ) {
         match action {
             MenuAction::NewWindow(key) | MenuAction::Launch(key) => {
-                self.launch_dock(&content.dock, &key, signals);
+                self.launch_dock(output, &content.dock, &key, config.is_some());
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
             MenuAction::Minimize(handle) => handle.set_minimized(),
@@ -105,21 +97,36 @@ impl State {
         }
     }
 
-    fn launch_dock(&self, dock: &AppGroups, key: &str, signals: &Signals) {
-        let Some(mut launch) = dock.launch(key) else {
+    fn launch_dock(&mut self, output: u32, dock: &AppGroups, key: &str, writable: bool) {
+        // A pin that cannot start opens its menu: why, and Unpin.
+        if let Some(index) = self.screens.get_mut(output).and_then(|screen| {
+            let rail = screen.rail.as_ref()?;
+            let row = rail
+                .plan
+                .apps
+                .iter()
+                .position(|app| app.key == key && app.missing.is_some())?;
+            Some(rail.dock_start() + row)
+        }) {
+            self.open_app_menu(output, index, self.seat.press_serial(), writable);
+            return;
+        }
+
+        let Some(entry) = dock.entry(key) else {
+            stilra_desktop::report_launch_failure(key, "it is not installed");
             return;
         };
 
-        signals.restore_in_child(launch.command_mut());
-
         // The dock queues launches on release. Activation must name the initiating press.
         let serial = self.seat.press_serial();
-        let app_image = launch.app_image().map(Path::to_owned);
+        let app_image = entry
+            .launch(&[])
+            .and_then(|launch| launch.app_image().map(Path::to_owned));
 
         if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat())
             && serial != 0
         {
-            let app_id = launch.id().to_owned();
+            let app_id = entry.id.clone();
             let local = self
                 .panel
                 .as_ref()
@@ -130,10 +137,10 @@ impl State {
                 serial,
                 None,
                 (&app_id, app_image.as_deref()),
-                move |_, token| start(launch.activation_token(token), feedback),
+                move |_, token| start_app(entry, Some(token.to_owned()), feedback),
             );
         } else {
-            start(launch, self.dock_launch_feedback(true, app_image));
+            start_app(entry, None, self.dock_launch_feedback(true, app_image));
         }
     }
 
@@ -152,11 +159,5 @@ impl State {
                 stilra_log::warn!("app", "panel: dock launch feedback: {error}");
             }
         }
-    }
-}
-
-fn start(launch: Launch, started: impl FnOnce(&str) + Send + 'static) {
-    if let Err(error) = launch.spawn_independent_background(started) {
-        stilra_log::warn!("app", "panel: launch: {error}");
     }
 }
