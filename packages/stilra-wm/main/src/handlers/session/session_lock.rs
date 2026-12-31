@@ -99,7 +99,7 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
                 surface,
                 output,
             } => {
-                let role = init.init(id, surface.clone());
+                let role = init.init(id, Data(surface.clone()));
 
                 if state.session.lock.owns(object) {
                     state.attach_lock_surface(

@@ -73,7 +73,7 @@ requests!(
         } = req
         {
             if !stilra_sys_net::socket::is_unix_listener(&listen_fd).unwrap_or(false) {
-                init.init(id, Mutex::new(Pending::default()));
+                init.init(id, Data(Mutex::new(Pending::default())));
                 object.post_error(manager::Error::InvalidListenFd, "invalid listening socket");
                 return;
             }
@@ -83,14 +83,14 @@ requests!(
                 ..Pending::default()
             };
 
-            init.init(id, Mutex::new(pending));
+            init.init(id, Data(Mutex::new(pending)));
         }
     }
 );
 
 requests!(
     context::WpSecurityContextV1,
-    Mutex<Pending>,
+    Data<Mutex<Pending>>,
     |state, object, req, data, _init| {
         let mut pending = data.lock().unwrap_or_else(|e| e.into_inner());
 

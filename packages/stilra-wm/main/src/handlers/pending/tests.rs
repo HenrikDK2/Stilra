@@ -10,6 +10,7 @@ use wayland_server::protocol::wl_callback::WlCallback;
 /// User data that binds an object to a surface; `bound_surface` resolves each.
 const SURFACE_DATA: &[&str] = &[
     "WlSurface",
+    "Data<WlSurface>",
     "(WlSurface,Positioner)",
     "Toplevel",
     "XdgToplevel",
@@ -37,6 +38,7 @@ const OTHER_DATA: &[&str] = &[
     "Mutex<IconDraft>",
     "Mutex<Params>",
     "Mutex<Pending>",
+    "Data<Mutex<Pending>>",
     "Mutex<Pool>",
     "Mutex<Positioner>",
     "Mutex<Source>",

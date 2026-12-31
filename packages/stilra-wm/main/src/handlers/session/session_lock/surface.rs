@@ -57,13 +57,13 @@ impl LockSurface {
     }
 }
 
-impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for State {
+impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &lock_surface::ExtSessionLockSurfaceV1,
         request: lock_surface::Request,
-        data: &wl_surface::WlSurface,
+        data: &Data<wl_surface::WlSurface>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -74,7 +74,7 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for 
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         _: &lock_surface::ExtSessionLockSurfaceV1,
-        _: &wl_surface::WlSurface,
+        _: &Data<wl_surface::WlSurface>,
     ) {
         state.note_resource_loss();
         state.arrange();
