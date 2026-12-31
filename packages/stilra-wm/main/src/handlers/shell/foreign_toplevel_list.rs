@@ -56,5 +56,5 @@ impl Dispatch<ExtForeignToplevelImageCaptureSourceManagerV1, Data<()>> for State
 }
 
 fn handle_key(handle: &ExtForeignToplevelHandleV1) -> Option<ToplevelKey> {
-    handle.data::<ToplevelKey>().copied()
+    handle.data::<Data<ToplevelKey>>().map(|d| d.0)
 }

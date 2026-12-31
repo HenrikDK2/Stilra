@@ -47,7 +47,7 @@ requests!(
         let secret = registry.keys.hash_one((registry.count, surface.id()));
         let handle = format!("wm-fg-{secret:016x}-{}", registry.count);
 
-        let object = init.init(id, handle.clone());
+        let object = init.init(id, Data(handle.clone()));
         object.handle(handle.clone());
         registry.exports.push(Export {
             handle,
@@ -59,7 +59,7 @@ requests!(
 
 requests!(
     exported::ZxdgExportedV2,
-    String,
+    Data<String>,
     |state, _object, req, handle, _init| {
         if matches!(req, exported::Request::Destroy) {
             state.unexport(handle);
@@ -75,7 +75,7 @@ requests!(
             return;
         };
 
-        let object = init.init(id, handle.clone());
+        let object = init.init(id, Data(handle.clone()));
         let exists = state.shell.links.exports.iter().any(|export| {
             export.handle == handle && export.object.is_alive() && export.surface.is_alive()
         });
@@ -94,7 +94,7 @@ requests!(
 
 requests!(
     imported::ZxdgImportedV2,
-    String,
+    Data<String>,
     |state, object, req, handle, _init| {
         match req {
             imported::Request::SetParentOf { surface } => {

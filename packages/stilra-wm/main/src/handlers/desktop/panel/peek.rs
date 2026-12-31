@@ -11,7 +11,7 @@ impl State {
                 let handle = client
                     .object_from_protocol_id::<wlr::ZwlrForeignToplevelHandleV1>(display, toplevel)
                     .ok()?;
-                let &(surface, generation) = handle.data::<(u32, u64)>()?;
+                let &Data((surface, generation)) = handle.data::<Data<(u32, u64)>>()?;
 
                 self.surfaces
                     .iter()

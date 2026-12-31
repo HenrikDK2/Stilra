@@ -45,27 +45,27 @@ macro_rules! manager_requests {
 manager_requests!(ext_list::ExtForeignToplevelListV1, Ext);
 manager_requests!(wlr_list::ZwlrForeignToplevelManagerV1, Wlr);
 
-impl Dispatch<ExtHandle, Key> for State {
+impl Dispatch<ExtHandle, Data<Key>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &ExtHandle,
         _: ext_handle::Request,
-        _: &Key,
+        _: &Data<Key>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
     }
-    invalidate_on_destroy!(ExtHandle, Key);
+    invalidate_on_destroy!(ExtHandle, Data<Key>);
 }
 
-impl Dispatch<WlrHandle, Key> for State {
+impl Dispatch<WlrHandle, Data<Key>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         _: &WlrHandle,
         req: wlr_handle::Request,
-        key: &Key,
+        key: &Data<Key>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -84,7 +84,7 @@ impl Dispatch<WlrHandle, Key> for State {
         let Some(surface) = state
             .surfaces
             .iter()
-            .find(|surface| (surface.id, surface.map_generation) == *key && listed(surface))
+            .find(|surface| (surface.id, surface.map_generation) == key.0 && listed(surface))
         else {
             return;
         };
@@ -123,7 +123,7 @@ impl Dispatch<WlrHandle, Key> for State {
             _ => {}
         }
     }
-    invalidate_on_destroy!(WlrHandle, Key);
+    invalidate_on_destroy!(WlrHandle, Data<Key>);
 }
 
 impl State {

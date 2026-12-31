@@ -29,7 +29,7 @@ impl Manager {
             Self::Ext(list) => {
                 let handle = list
                     .client()?
-                    .create_resource::<ExtHandle, _, State>(display, 1, key)
+                    .create_resource::<ExtHandle, _, State>(display, 1, Data(key))
                     .ok()?;
                 list.toplevel(&handle);
                 handle.identifier(format!("{:08x}{:016x}", key.0, key.1));
@@ -38,7 +38,7 @@ impl Manager {
             Self::Wlr(list) => {
                 let handle = list
                     .client()?
-                    .create_resource::<WlrHandle, _, State>(display, list.version(), key)
+                    .create_resource::<WlrHandle, _, State>(display, list.version(), Data(key))
                     .ok()?;
                 list.toplevel(&handle);
                 Some(Handle::Wlr(handle))

@@ -160,7 +160,7 @@ requests!(
                     return;
                 }
 
-                let role = init.init(id, surface.clone());
+                let role = init.init(id, Data(surface.clone()));
 
                 if let Some(surf) = _s.surface_mut(&surface) {
                     surf.xdg = Some(role);
@@ -169,7 +169,7 @@ requests!(
                 }
             }
             xdg_wm_base::Request::CreatePositioner { id } => {
-                init.init(id, Mutex::new(Positioner::default()));
+                init.init(id, Data(Mutex::new(Positioner::default())));
             }
             _ => {}
         }

@@ -15,7 +15,7 @@ requests!(
         else {
             return;
         };
-        let decoration = init.init(id, toplevel.clone());
+        let decoration = init.init(id, Data(toplevel.clone()));
 
         let already = toplevel
             .data::<Toplevel>()
@@ -35,7 +35,7 @@ requests!(
 
 requests!(
     zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
-    xdg_toplevel::XdgToplevel,
+    Data<xdg_toplevel::XdgToplevel>,
     |_s, decoration, req, toplevel, _init| {
         match req {
             zxdg_toplevel_decoration_v1::Request::SetMode { .. }

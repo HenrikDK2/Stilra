@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::user_data::Data;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wm_buffer::shm::Buffer;
 
@@ -21,7 +22,7 @@ fn oversized_pool_is_not_pinned_and_requests_repaint_on_loss() {
     let client = surface.obj.client().unwrap();
 
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "panel".into();

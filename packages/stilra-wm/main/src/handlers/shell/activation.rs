@@ -172,7 +172,7 @@ requests!(
             && !path.contains(&0)
             && stilra_desktop::is_app_image(Path::new(OsStr::from_bytes(&path)))
             && object.id().same_client_as(&token.id())
-            && let Some(data) = token.data::<Mutex<TokenRequest>>()
+            && let Some(data) = token.data::<Data<Mutex<TokenRequest>>>()
             && let Ok(mut request) = data.lock()
             && !request.committed
         {
@@ -187,7 +187,7 @@ requests!(
     |state, _object, req, _data, init| {
         match req {
             activation::Request::GetActivationToken { id } => {
-                init.init(id, Mutex::new(TokenRequest::default()));
+                init.init(id, Data(Mutex::new(TokenRequest::default())));
             }
             activation::Request::Activate { token, surface } => {
                 state.activate_with(&token, &surface);
@@ -199,7 +199,7 @@ requests!(
 
 requests!(
     token::XdgActivationTokenV1,
-    Mutex<TokenRequest>,
+    Data<Mutex<TokenRequest>>,
     |state, object, req, data, _init| {
         let Ok(mut request) = data.lock() else {
             return;

@@ -28,7 +28,7 @@ requests!(
             return;
         };
 
-        init.init(id, toplevel.clone());
+        init.init(id, Data(toplevel.clone()));
 
         let already = toplevel
             .data::<Toplevel>()
@@ -60,7 +60,7 @@ impl Surface {
 
 requests!(
     dialog::XdgDialogV1,
-    xdg_toplevel::XdgToplevel,
+    Data<xdg_toplevel::XdgToplevel>,
     |state, _object, req, toplevel, _init| {
         let modal = match req {
             dialog::Request::SetModal => true,

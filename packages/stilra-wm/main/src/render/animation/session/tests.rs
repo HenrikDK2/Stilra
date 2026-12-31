@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::user_data::Data;
 
 fn state() -> State {
     let (harness, _client) = crate::testing::PassHarness::new(false);
@@ -94,7 +95,11 @@ fn panel_state() -> (crate::testing::scene::Scene, u32, Rect) {
     let wl_surface = scene.state.surfaces[idx].obj.clone();
     let role = scene.clients[0]
         .0
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&scene.display.handle(), 4, wl_surface)
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(
+            &scene.display.handle(),
+            4,
+            Data(wl_surface),
+        )
         .unwrap();
     let output_id = scene.state.outputs[0].id;
     scene.state.render.anim.settings = Settings::default();

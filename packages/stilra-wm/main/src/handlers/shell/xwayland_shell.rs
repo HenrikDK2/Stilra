@@ -39,13 +39,13 @@ requests!(
             }
 
             target.xwayland.role = true;
-            init.init(id, surface);
+            init.init(id, Data(surface));
         }
     }
 );
 requests!(
     surface::XwaylandSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |s, obj, req, wl, _init| {
         if let surface::Request::SetSerial {
             serial_lo,

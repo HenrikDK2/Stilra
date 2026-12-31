@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::user_data::Data;
 use stilra_sys::memory::anonymous_file;
 
 fn resident_kib(map_len: usize) -> usize {
@@ -181,7 +182,7 @@ fn idle_row_scratch_is_released_after_quiet_sweep_and_kept_while_active() {
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
         .unwrap();
     surface.layer_shell.role = Some(layer);
 

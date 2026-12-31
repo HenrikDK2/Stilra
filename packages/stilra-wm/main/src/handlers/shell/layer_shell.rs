@@ -38,7 +38,7 @@ requests!(
                 return;
             }
 
-            let role = init.init(id, surface.clone());
+            let role = init.init(id, Data(surface.clone()));
             // A null output means the focused one.
             let output_id = output
                 .as_ref()
@@ -67,7 +67,7 @@ requests!(
 );
 tracked_requests!(
     zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |s, _obj, req, surface, _init| {
         use zwlr_layer_surface_v1::Request::GetPopup;
 
@@ -126,8 +126,8 @@ fn adopt_popup(
         return;
     };
 
-    let (child, placement) = popup
-        .data::<(wl_surface::WlSurface, super::positioner::Positioner)>()
+    let Data((child, placement)) = popup
+        .data::<Data<(wl_surface::WlSurface, super::positioner::Positioner)>>()
         .unwrap();
     if child == parent
         || state.surface_mut(child).is_some_and(|w| {
