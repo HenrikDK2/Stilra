@@ -12,13 +12,11 @@ mod save;
 mod saver;
 mod stage;
 
-use crate::{
-    capture::{Key, WmRequest, reason},
-    dbus::bus::Bus,
-    permissions::grants::source::Selection,
-    picker::{PickOutcome, Picker},
-    screencast::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response},
-};
+use crate::permissions::grants::source::Selection;
+use crate::picker::{PickOutcome, Picker};
+use crate::screencast::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response};
+use wm_portal_core::bus::Bus;
+use wm_portal_core::capture::{Key, WmRequest, reason};
 
 use job::{Job, Origin, Stage};
 use saver::Saver;

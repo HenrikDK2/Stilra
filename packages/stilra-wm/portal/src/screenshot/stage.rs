@@ -5,12 +5,10 @@ use super::{
     job::{Origin, Stage},
 };
 
-use crate::{
-    capture::stream::resolve,
-    capture::{CaptureEvent, CaptureSource, Key, Topology, WmRequest, memory},
-    permissions::grants::source::{Options, Selection, Source},
-    slot::SlotPixels,
-};
+use crate::permissions::grants::source::{Options, Selection, Source};
+use crate::slot::SlotPixels;
+use wm_portal_capture::resolve;
+use wm_portal_core::capture::{CaptureEvent, CaptureSource, Key, Topology, WmRequest, memory};
 
 use std::{io, os::fd::OwnedFd};
 use stilra_image::Image;

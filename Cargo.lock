@@ -1999,11 +1999,12 @@ dependencies = [
  "stilra-sys-profiling",
  "stilra-time",
  "stilra-wlclient",
- "wayland-backend",
  "wayland-client",
- "wayland-server",
  "wm-journey",
+ "wm-portal-capture",
+ "wm-portal-core",
  "wm-portal-picker",
+ "wm-portal-shortcuts",
 ]
 
 [[package]]
@@ -2975,6 +2976,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-portal-capture"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-pipewire",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "wm-portal-core",
+ "wm-portal-picker",
+]
+
+[[package]]
+name = "wm-portal-core"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-os-api",
+ "stilra-protocols",
+ "stilra-share-protocol",
+ "wayland-client",
+ "wm-portal-picker",
+]
+
+[[package]]
 name = "wm-portal-picker"
 version = "0.1.0"
 dependencies = [
@@ -2990,6 +3018,21 @@ dependencies = [
  "stilra-wlclient",
  "wayland-client",
  "wm-core",
+]
+
+[[package]]
+name = "wm-portal-shortcuts"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "wayland-client",
+ "wayland-server",
+ "wm-portal-core",
+ "wm-portal-picker",
 ]
 
 [[package]]

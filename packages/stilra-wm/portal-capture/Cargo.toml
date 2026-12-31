@@ -1,0 +1,21 @@
+[package]
+name = "wm-portal-capture"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "wm_portal_capture"
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app.workspace = true
+stilra-log.workspace = true
+stilra-os-api = { workspace = true }
+stilra-pipewire = { workspace = true, features = ["node-link"] }
+stilra-share-protocol = { workspace = true, features = ["client"] }
+stilra-sys = { workspace = true }
+wm-portal-core.workspace = true
+wm-portal-picker.workspace = true

@@ -4,12 +4,10 @@ use super::{
     job::{Origin, Stage},
 };
 
-use crate::{
-    capture::Key,
-    permissions::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW},
-    picker::{PickKind, PickRequest},
-    screencast::{REQUEST, response_other},
-};
+use crate::permissions::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW};
+use crate::picker::{PickKind, PickRequest};
+use crate::screencast::{REQUEST, response_other};
+use wm_portal_core::capture::Key;
 
 use std::io;
 use stilra_dbus::{Message, Value};

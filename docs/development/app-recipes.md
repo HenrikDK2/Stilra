@@ -9,7 +9,7 @@ Start with a working caller. Check its Cargo features against your app and follo
 | Show a prompt or menu | [Seek](../../packages/stilra-launcher/main/src/main.rs) uses `Overlay::dialog`. The [power menu](../../packages/stilra-osd/main/src/power.rs) uses `Overlay::menu`. |
 | Manage a scaled window and popups | [Files](../../packages/stilra-files/main/src/app/window.rs) pairs each `DesktopShell` role with its scale. Its [runtime](../../packages/stilra-files/main/src/app/services.rs) watches configuration. |
 | Draw on multiple outputs | The [screenshot editor](../../packages/stilra-screenshot/editor/src/lib.rs) binds `LayerViews` and completes an initial roundtrip. |
-| Handle output changes | Compare the [live picker](../../packages/stilra-wm/portal-picker/src/feed.rs) and [one-shot topology query](../../packages/stilra-wm/portal/src/compositor/wm/topology.rs). Each owns its response to `Done`. |
+| Handle output changes | Compare the [live picker](../../packages/stilra-wm/portal-picker/src/feed.rs) and [one-shot topology query](../../packages/stilra-wm/portal-core/src/compositor/wm/topology.rs). Each owns its response to `Done`. |
 
 `DesktopShell::bind_seat` handles pointer and key repeat (zero rate disarms held keys). `shell.frost` enables effects. [Task Manager](../../packages/stilra-task-manager/main/src/runtime.rs) uses `Clipboard::watched`. Replaced selections finish accepted transfers within their deadlines.
 

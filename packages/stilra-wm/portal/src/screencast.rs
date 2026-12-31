@@ -4,22 +4,20 @@
 mod lifecycle;
 mod session;
 
-use crate::{
-    capture::streams::{StreamRequest, Streams},
-    dbus::bus::Bus,
-    permissions::grants::{Grant, Grants, Persist, source::Source},
-    picker::{PickKind, PickRequest, Picker},
-};
+use crate::permissions::grants::{Grant, Grants, Persist, source::Source};
+use crate::picker::{PickKind, PickRequest, Picker};
+use wm_portal_capture::streams::{StreamRequest, Streams};
+use wm_portal_core::bus::Bus;
 
 use session::{PendingStart, Phase, Session, SourceRequest};
-pub use session::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response};
+pub use wm_portal_core::reply::{
+    REQUEST, RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, SESSION, response,
+};
 
 use std::{collections::BTreeMap, io};
 use stilra_dbus::{Message, Value};
 
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.ScreenCast";
-pub const REQUEST: &str = "org.freedesktop.impl.portal.Request";
-pub const SESSION: &str = "org.freedesktop.impl.portal.Session";
 
 /// Monitor and window; virtual follows multi-output.
 pub const SOURCE_TYPES: u32 = 3;

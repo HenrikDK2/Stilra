@@ -123,7 +123,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 5 | `libs/platform/sys-vulkan` | 24,970 | `vk/` 25.0k | Layered `sys-vulkan-*` crates (`sys-vulkan-device`, `sys-vulkan-memory`, `sys-vulkan-import`, `sys-vulkan-pipelines`, `sys-vulkan-effects`, `sys-vulkan-canvas`), `SYS_EDGES` acyclic ordering, `stilra-sys-vulkan` facade re-exporting public APIs | 4 | `[ ]` |
 | 6 | `packages/stilra-files/ops` | 23,417 → **3,833** | `lanes/` 2.0k, `properties/` 0.7k, `loader/` 0.5k, `listing/` 0.3k, `places/` 0.2k | Extracted `files-folder-size` (**1,740**), `files-archiver` (**1,752**), `files-thumb` (**2,111**), `files-network-ops` (**2,280**), `files-devices` (**3,055**), `files-transfer` (**3,942**), `files-fileops` (**4,747**), thin `files-ops` coordinator (**3,833**); removed from `crate-size-caps` | 2 | `[x]` |
 | 7 | `packages/stilra-task-manager/main` | 16,300 → **4,290** | `runtime/` 1.7k, `tests/` 2.0k, `bin/` 0.2k | Extracted `task-core` (**829**), `task-metrics` (**4,366**), `task-views` (**4,370**), `task-paint` (**3,316**), leaving thin `stilra-task-manager` root (**4,290**); removed from `crate-size-caps` | 3 | `[x]` |
-| 8 | `packages/stilra-wm/portal` | 11,826 | `shortcuts/` 2.8k, `capture/` 2.6k, `dbus/` 1.6k, `compositor/` 1.1k, `screenshot/` 0.8k | `wm-portal-shortcuts`, `wm-portal-capture`, thin `wm-portal` daemon (`<= 5k`) | 5 | `[ ]` |
+| 8 | `packages/stilra-wm/portal` | 11,826 → **4,622** | `shortcuts/`, `capture/`, `dbus/`, `compositor/`, `screenshot/` | Extracted `wm-portal-core` (**1,525**), `wm-portal-capture` (**2,741**) and `wm-portal-shortcuts` (**3,310**), leaving the `stilra-portal` daemon (**4,622**); removed from `crate-size-caps` | 5 | `[x]` |
 | 9 | `packages/stilra-wm/kms` | 10,707 | `plan/` 3.9k, `heads/` 1.4k, `scanout/` 1.0k, `timing/` 0.8k, `keeper/` 0.6k, `planes/` 0.5k | `wm-kms-plan`, `wm-kms-heads`, `wm-kms-timing`, thin `wm-kms` (`<= 5k`) | 5 | `[ ]` |
 | 10 | `packages/stilra-wm/portal-picker` | 8,675 | `host/` 1.7k, `bind/` 1.3k, top-level 4.8k | `wm-portal-picker-ui` + `wm-portal-picker` (`<= 5k`) | 5 | `[ ]` |
 | 11 | `packages/stilra-files/share-guard` | 7,678 → **4,544** | `daemon/` 2.9k, top-level 1.6k | Extracted `stilra-share-guard-policy` (**3,569** lines) + `stilra-share-guard` (**4,544** lines); removed from `crate-size-caps` | 2 | `[x]` |
@@ -216,7 +216,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)
-  - `packages/stilra-wm/portal` (`11,826 -> <= 5,000`)
+  - `packages/stilra-wm/portal` (`11,826 -> 4,622` — `[x]` split into `wm-portal-core`, `wm-portal-capture`, `wm-portal-shortcuts`; *(staging CI journeys and owner `tty-check` pending)*)
   - `packages/stilra-wm/profile` (`32,648 -> <= 5,000`)
 - `[ ]` Re-pin `nix/lib/audited-hashes.nix` for new workspace crates.
 - `[ ]` **Wave 5 Checkpoint:** Before/after benches + `CountingAlloc` + full tests + `stilra-dev health` + independent review + update `docs/roadmap.md` + push. *(KMS/pacing changes require owner `tty-check` + staging CI hardware confirmation.)*

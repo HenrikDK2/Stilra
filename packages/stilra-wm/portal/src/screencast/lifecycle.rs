@@ -4,11 +4,9 @@ use super::{
     SESSION, ScreenCast, Services, response,
 };
 
-use crate::{
-    capture::streams::{StreamEvent, StreamInfo, StreamRequest},
-    permissions::grants::{self, Grant, Persist, source::Selection},
-    picker::PickOutcome,
-};
+use crate::permissions::grants::{self, Grant, Persist, source::Selection};
+use crate::picker::PickOutcome;
+use wm_portal_capture::streams::{StreamEvent, StreamInfo, StreamRequest};
 
 use std::io;
 use stilra_dbus::{Message, Type, Value, notification::error_notice};

@@ -1,14 +1,12 @@
 //! Portal reactions to wm requests and to finished picker and stream work.
 use super::Portal;
-use crate::{
-    compositor::wm::WmEvent,
-    dbus::bus::Awaiting,
-    permissions::grants::Persist,
-    permissions::revoke::{self, Revoked},
-    screencast::GrantNotice,
-    session::environment,
-    session::scope,
-};
+use crate::permissions::grants::Persist;
+use crate::permissions::revoke::{self, Revoked};
+use crate::screencast::GrantNotice;
+use crate::session::environment;
+use crate::session::scope;
+use wm_portal_core::bus::Awaiting;
+use wm_portal_core::compositor::wm::WmEvent;
 
 use std::io;
 use stilra_dbus::{Kind, Message};

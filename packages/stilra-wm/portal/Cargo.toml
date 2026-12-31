@@ -25,11 +25,13 @@ stilra-wlclient = { workspace = true }
 stilra-pipewire = { workspace = true, features = ["node-link"] }
 stilra-sys = { workspace = true }
 stilra-sys-profiling = { workspace = true }
+wm-portal-capture.workspace = true
+wm-portal-core.workspace = true
 wm-portal-picker.workspace = true
+wm-portal-shortcuts.workspace = true
 stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
 stilra-protocols = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
-wayland-backend = "0.3"
 
 [[bench]]
 name = "hot_paths"
@@ -40,4 +42,3 @@ stilra-microbench.workspace = true
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-journey = { package = "wm-journey", path = "../journey" }
 stilra-share-protocol = { workspace = true, features = ["server"] }
-wayland-server = "0.31"

@@ -3,7 +3,7 @@
 //! Run with `cargo bench -p stilra-portal --bench hot_paths -- --counters`.
 
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use wm_portal::bench_api::{FrameCycle, GrantsFile, ShortcutReply, ShortcutStore, random_hex};
+use wm_portal::bench_api::{FrameCycle, GrantsFile, ShortcutReply, ShortcutStore, random_id};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -27,7 +27,7 @@ fn main() {
     bench.run("permissions/grants_decode_64", || {
         black_box(grants.decode())
     });
-    bench.run("permissions/random_hex_16", || black_box(random_hex(16)));
+    bench.run("permissions/random_hex_16", || black_box(random_id()));
 
     let mut store = ShortcutStore::new(256);
     bench.run("shortcuts/store_encode_256", || black_box(store.encode()));

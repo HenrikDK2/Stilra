@@ -4,13 +4,13 @@
 //! and app key to a selection. Permanent grants also live in the grants file;
 //! session grants live in memory, so a portal restart forgets them.
 mod file;
-pub(crate) use file::{Escaped, decode_lines, encode, fields, state_file, write_atomic};
+pub(crate) use file::{decode_lines, encode};
 pub use wm_portal_picker::source;
 
 use source::Selection;
 use std::{
     collections::BTreeMap,
-    io::{self, Read},
+    io,
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -235,32 +235,8 @@ pub fn now() -> u64 {
 }
 
 /// 32 lowercase hex digits from 128 kernel random bits.
-fn random_id() -> io::Result<String> {
-    random_hex(ID_BYTES)
-}
-
-/// `count` kernel random bytes as lowercase hex.
-pub fn random_hex(count: usize) -> io::Result<String> {
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
-
-    let mut source = std::fs::File::open("/dev/urandom")?;
-    let mut hex = String::with_capacity(count * 2);
-    let mut bytes = [0; 32];
-    let mut left = count;
-
-    while left > 0 {
-        let chunk = &mut bytes[..left.min(32)];
-        source.read_exact(chunk)?;
-
-        for byte in &*chunk {
-            hex.push(char::from(DIGITS[usize::from(byte >> 4)]));
-            hex.push(char::from(DIGITS[usize::from(byte & 15)]));
-        }
-
-        left -= chunk.len();
-    }
-
-    Ok(hex)
+pub fn random_id() -> io::Result<String> {
+    stilra_os::random::hex(ID_BYTES)
 }
 
 pub fn valid_id(id: &str) -> bool {

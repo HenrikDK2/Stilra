@@ -9,12 +9,10 @@ use super::{
     job::{Origin, Stage},
 };
 
-use crate::{
-    capture::{Key, WmRequest, reason},
-    permissions::grants::source::{Options, Selection, Source},
-    picker::{PickKind, PickRequest},
-    screencast::response_other,
-};
+use crate::permissions::grants::source::{Options, Selection, Source};
+use crate::picker::{PickKind, PickRequest};
+use crate::screencast::response_other;
+use wm_portal_core::capture::{Key, WmRequest, reason};
 
 use std::io;
 use stilra_color::Rgba;
