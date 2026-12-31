@@ -58,14 +58,17 @@ requests!(
                 cursor_shape_device,
                 pointer,
             } => {
-                init.init(cursor_shape_device, Some(pointer));
+                init.init(cursor_shape_device, Data(Some(pointer)));
             }
             manager::Request::GetTabletToolV2 {
                 cursor_shape_device,
                 ..
             } => {
                 // No tablet support: the device exists but never has pointer focus.
-                init.init(cursor_shape_device, Option::<wl_pointer::WlPointer>::None);
+                init.init(
+                    cursor_shape_device,
+                    Data(Option::<wl_pointer::WlPointer>::None),
+                );
             }
             _ => {}
         }
@@ -74,7 +77,7 @@ requests!(
 
 requests!(
     device::WpCursorShapeDeviceV1,
-    Option<wl_pointer::WlPointer>,
+    Data<Option<wl_pointer::WlPointer>>,
     |state, object, req, pointer, _init| {
         if let device::Request::SetShape { shape, .. } = req {
             state.request_shape(object, pointer.as_ref(), shape);

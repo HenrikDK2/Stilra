@@ -45,6 +45,7 @@ const OTHER_DATA: &[&str] = &[
     "Option<Arc<Timeline>>",
     "Option<Owner>",
     "Option<WlPointer>",
+    "Data<Option<WlPointer>>",
     "Planes",
     "PoolData",
     "RegionData",
