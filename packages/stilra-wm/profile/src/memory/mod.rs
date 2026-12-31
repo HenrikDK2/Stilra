@@ -11,7 +11,7 @@ mod series;
 use crate::json::{Dict, Value};
 use crate::{num, obj};
 use owners::Owners;
-use series::{Series, part};
+use series::{Series, part, write_part};
 use std::collections::{HashMap, HashSet};
 
 pub use markdown::markdown;
@@ -25,11 +25,31 @@ const DIAGNOSTICS: [&str; 4] = [
 ];
 
 fn key(parts: &[&Value]) -> String {
-    parts
-        .iter()
-        .map(|value| part(value))
-        .collect::<Vec<_>>()
-        .join("\u{1f}")
+    let mut out = String::new();
+    write_key(&mut out, parts);
+
+    out
+}
+
+/// [`key`] into a buffer the caller reuses row after row.
+fn write_key(out: &mut String, parts: &[&Value]) {
+    out.clear();
+
+    for (index, value) in parts.iter().enumerate() {
+        if index > 0 {
+            out.push('\u{1f}');
+        }
+
+        write_part(out, value);
+    }
+}
+
+/// Whether two values render to the same [`part`]; equal integers need no rendering.
+fn same_part(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Int(left), Value::Int(right)) => left == right,
+        _ => part(left) == part(right),
+    }
 }
 
 #[derive(Default)]
@@ -80,13 +100,20 @@ impl State {
             component.set(name, value.clone());
         }
 
-        let series = sources.entry(identity.to_owned()).or_default();
-        let mut seen = HashSet::new();
+        if !sources.contains_key(identity) {
+            sources.insert(identity.to_owned(), Series::default());
+        }
+
+        let Some(series) = sources.get_mut(identity) else {
+            return;
+        };
+        // Which rows of `series` this sample maps, by position.
+        let mut seen = vec![false; series.rows.len()];
+        let mut slot = String::new();
 
         for row in rows.items() {
             let (source, detail) = (&row["source"], &row["detail"]);
-            let slot = key(&[source, detail]);
-            seen.insert(slot.clone());
+            write_key(&mut slot, &[source, detail]);
             let pss = num::mul(&row["pss_kib"], &Value::Int(1024));
             let total = num::add(totals.get(source.s()).unwrap_or(&Value::Int(0)), &pss);
             totals.insert(source.s(), total);
@@ -119,13 +146,19 @@ impl State {
                 peak
             };
             current.set("peak_mapped_kib", larger);
+
+            if let Some(position) = series.position(&slot) {
+                seen.resize(series.rows.len(), false);
+                seen[position] = true;
+            }
         }
 
         let stale: Vec<String> = series
             .rows
             .iter()
-            .map(|row| key(&[&row["source"], &row["detail"]]))
-            .filter(|slot| !seen.contains(slot))
+            .zip(&seen)
+            .filter(|(_, mapped)| !**mapped)
+            .map(|(row, _)| key(&[&row["source"], &row["detail"]]))
             .collect();
 
         for slot in stale {
@@ -150,7 +183,7 @@ impl State {
 
             match generations
                 .iter_mut()
-                .find(|(started, _)| part(started) == part(&process["started"]))
+                .find(|(started, _)| same_part(started, &process["started"]))
             {
                 Some(row) => row.1 = process["name"].clone(),
                 None => generations.push((process["started"].clone(), process["name"].clone())),

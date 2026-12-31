@@ -3,12 +3,24 @@
 use crate::json::{Dict, Value};
 use crate::{num, py};
 use std::collections::HashMap;
+use std::fmt::Write;
 
 /// Hashable rendering of one key member (`1` equals `1.0`).
 pub fn part(value: &Value) -> String {
+    let mut out = String::new();
+    write_part(&mut out, value);
+
+    out
+}
+
+/// [`part`] appended to `out`, for keys built in a reused buffer.
+pub fn write_part(out: &mut String, value: &Value) {
     match value.as_i128() {
-        Some(number) if value.is_number() => number.to_string(),
-        _ => py::repr(value),
+        Some(number) if value.is_number() => {
+            // Writing to a `String` cannot fail.
+            out.write_fmt(format_args!("{number}")).unwrap_or_default();
+        }
+        _ => out.push_str(&py::repr(value)),
     }
 }
 
@@ -24,6 +36,11 @@ impl Series {
         self.index.get(key).map(|position| &self.rows[*position])
     }
 
+    /// Where the row of `key` sits in `rows`.
+    pub fn position(&self, key: &str) -> Option<usize> {
+        self.index.get(key).copied()
+    }
+
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
         self.index
             .get(key)
@@ -33,7 +50,11 @@ impl Series {
     /// Record `value` in the row of `key`; returns the row.
     pub fn update(&mut self, key: &str, value: &Value, labels: &[(&str, Value)]) -> &mut Value {
         let next = self.rows.len();
-        let position = *self.index.entry(key.to_owned()).or_insert(next);
+        // A known row costs no copy of its key.
+        let position = self.position(key).unwrap_or_else(|| {
+            self.index.insert(key.to_owned(), next);
+            next
+        });
 
         if position == next {
             let mut row: Dict = labels
