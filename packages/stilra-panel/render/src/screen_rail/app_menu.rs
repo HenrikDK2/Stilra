@@ -45,6 +45,7 @@ impl Screen {
         let (Some(popup), Some(menu)) = (&mut self.popup, &mut self.app_menu) else {
             return;
         };
+
         popup.dirty |= menu.hover_popup(position);
     }
 
@@ -52,6 +53,7 @@ impl Screen {
         let (Some(menu), Some(popup)) = (&mut self.app_menu, &mut self.popup) else {
             return;
         };
+
         popup.dirty |= menu.scroll_popup(position, event);
     }
 
@@ -59,6 +61,7 @@ impl Screen {
         let Some(menu) = &mut self.app_menu else {
             return;
         };
+
         let (changed, row) = menu.button_popup(position, pressed);
         if let Some(popup) = &mut self.popup {
             popup.dirty |= changed;
@@ -72,6 +75,7 @@ impl Screen {
         let Some(menu) = &mut self.app_menu else {
             return;
         };
+
         match menu.handle_key(key, &mut self.tray.commands) {
             KeyOutcome::RunRow(row) => self.run_menu_row(row),
             KeyOutcome::Close => self.close_app_menu(),

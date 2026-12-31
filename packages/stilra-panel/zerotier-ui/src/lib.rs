@@ -63,6 +63,7 @@ impl Service {
         if *self.current != snapshot {
             self.current = Rc::new(snapshot);
         }
+
         if self.pending.is_none()
             && let Some(next) = self.queued.pop_front()
         {

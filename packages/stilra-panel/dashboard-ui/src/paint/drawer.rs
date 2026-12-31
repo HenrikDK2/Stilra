@@ -56,6 +56,7 @@ pub fn drawer<I: crate::AppIconPainter>(
     } else {
         theme.panel_popover()
     };
+
     painter.widgets(content.text, theme).shadowed_panel_glass(
         layout.glass,
         drawer::POPOVER_RADIUS,
@@ -191,6 +192,7 @@ fn wide_row<I: crate::AppIconPainter>(
     } else {
         (value, title)
     };
+
     let theme = content.theme;
     let mut brush = painter.widgets(content.text, theme);
 

@@ -163,11 +163,13 @@ fn properties(dict: &Value) -> Option<String> {
                 if !first {
                     out.push(' ');
                 }
+
                 out.push_str(name);
                 first = false;
             }
         }
     }
+
     out.push('\n');
     Some(out)
 }

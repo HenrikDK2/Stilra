@@ -33,6 +33,7 @@ fn build_status_json() -> Vec<u8> {
         if i > 0 {
             status.push(',');
         }
+
         if write!(
             status,
             "{{\"nwid\":\"8056c2e21c00{:04x}\",\"name\":\"Net {i}\",\"status\":\"OK\",\"portDeviceName\":\"zt{i}\",\"assignedAddresses\":[\"10.147.{i}.1/24\"]}}",
@@ -43,6 +44,7 @@ fn build_status_json() -> Vec<u8> {
             break;
         }
     }
+
     status.push_str("]}");
     status.into_bytes()
 }
@@ -121,6 +123,7 @@ impl BenchFixture {
             if !append_peer_metrics(&mut prom, &id, i) {
                 break;
             }
+
             let ip = IpAddr::from([10, 147, (i / 250) as u8, (i % 250 + 2) as u8]);
             let mac_addr = stilra_network_api::zerotier::mac(node, nwid);
             neighbors_vec.push(Seen {

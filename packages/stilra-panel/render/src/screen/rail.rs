@@ -29,6 +29,7 @@ impl Screen {
             *feedback = DrawerFeedback::default();
             return false;
         }
+
         let view = content.services.view();
         let targets = CONTROLS.map(|control| control.active(view));
         let active = feedback

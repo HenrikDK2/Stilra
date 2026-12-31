@@ -92,11 +92,13 @@ fn panel_hot_paths_allocate_zero() {
                 if widget.invisible() {
                     continue;
                 }
+
                 let (cx, cy) = widget.rect.center();
                 if rail.hit(cx, cy).is_some() {
                     hits += 1;
                 }
             }
+
             assert!(hits > 0);
             let mut painter = stilra_ui::Painter::new(&mut pixels, (width, height), 1, &mut shapes);
             panel_rail::paint::rail(

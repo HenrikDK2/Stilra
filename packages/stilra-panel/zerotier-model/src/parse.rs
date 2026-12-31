@@ -37,6 +37,7 @@ fn memberships(value: &Value, health: Health) -> Option<Vec<Network>> {
     let Value::List(items) = value else {
         return None;
     };
+
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         out.push(network(item, health)?);
@@ -69,6 +70,7 @@ fn network(value: &Value, health: Health) -> Option<Network> {
         "AUTHENTICATION_REQUIRED" => "Sign-in required",
         _ => "Unknown",
     };
+
     let assigned = value.get("assignedAddresses").items();
     let mut addresses = Vec::with_capacity(assigned.len());
     for item in assigned {

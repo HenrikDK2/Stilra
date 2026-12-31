@@ -211,6 +211,7 @@ impl Popup {
         } else {
             0
         };
+
         let mut fit = crate::drawer::Expand::default();
         fit.snap(0, height - shadow);
         fit
@@ -227,6 +228,7 @@ impl Popup {
         if !self.repaint_due() {
             return Ok(());
         }
+
         let _stall = stilra_log::StallGuard::start("panel-render", "popup_paint", 16);
 
         let (width, height) = self.size;

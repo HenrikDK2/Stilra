@@ -28,6 +28,7 @@ pub fn set_page(menu: &mut AppMenu, tray: Option<&Tray>, config: &Config, page: 
     if !menu.is_tray_settings() {
         return false;
     }
+
     menu.rows = rows(tray, config, page);
     menu.stack.replace(menu_view(&menu.rows));
     true

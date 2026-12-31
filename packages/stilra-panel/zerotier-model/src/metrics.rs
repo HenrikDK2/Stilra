@@ -122,11 +122,13 @@ pub fn parse_into(bytes: &[u8], metrics: &mut Metrics) -> Result<(), Unavailable
         ) {
             continue;
         }
+
         let Some(node) =
             label(labels, "node_id").and_then(stilra_network_api::zerotier::parse_node_id)
         else {
             continue;
         };
+
         if metrics.peers.len() >= MAX_PEERS && !metrics.peers.contains_key(&node) {
             return Err(Unavailable::Invalid);
         }
@@ -160,6 +162,7 @@ fn sample(line: &str) -> Option<(&str, &str, u64)> {
     } else {
         ("", rest)
     };
+
     let token = rest.split_ascii_whitespace().next()?;
     let count = parse_nonneg_u64(token)?;
     Some((name, labels, count))
@@ -174,6 +177,7 @@ fn parse_nonneg_u64(token: &str) -> Option<u64> {
     {
         return Some(value);
     }
+
     let value: f64 = token.parse().ok()?;
     (value.is_finite() && value >= 0.0).then_some(value as u64)
 }
