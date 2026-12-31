@@ -54,9 +54,9 @@ fn class(
     if vma.inode != 0
         && let Some(pid) = owners.get(&vma.inode)
     {
-        let comm = comms.entry(*pid).or_insert_with(|| {
-            std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default()
-        });
+        let comm = comms
+            .entry(*pid)
+            .or_insert_with(|| super::read_proc(&format!("/proc/{pid}/comm")));
 
         return format!("shm:client pid {pid} {}", comm.trim()).into();
     }
@@ -281,7 +281,7 @@ fn write_sites(out: &mut impl Write) -> io::Result<Window> {
 }
 
 /// Appends `,"kernel":…,"allocator":…,"heap_sites":…` members to an open JSON object.
-pub fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Window; 3]> {
+pub(crate) fn write_process(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<[Window; 3]> {
     out.write_all(b",")?;
     write_kernel(out, maps)?;
     let start = stilra_sys::time::monotonic_ns();

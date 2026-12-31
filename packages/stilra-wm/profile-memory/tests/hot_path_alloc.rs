@@ -2,9 +2,7 @@
 
 use stilra_microbench::CountingAlloc;
 use stilra_sys::bench_host::{allocation_totals, count_allocations};
-use wm_profile_memory::{
-    BeforeCopy, ProcessMaps, Window, kib, write_allocator, write_process, write_windows,
-};
+use wm_profile_memory::{BeforeCopy, ProcessMaps, Window, write_allocator, write_snapshot};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
@@ -32,8 +30,6 @@ fn memory_writers_stay_within_their_allocation_bounds() {
         before.write_identity(&mut out).unwrap();
         window.write(&mut out).unwrap();
         write_allocator(&mut out, None).unwrap();
-        write_windows(&mut out, &[("gauges", Some(window)), ("kernel", None)]).unwrap();
-        std::hint::black_box(kib("Rss: 12 kB\n", "Rss"));
     });
     assert_eq!(allocs, 0, "fixed-size writers");
 
@@ -50,9 +46,11 @@ fn memory_writers_stay_within_their_allocation_bounds() {
         })
         .collect::<Vec<_>>();
     let maps = ProcessMaps::read();
+    let recording = stilra_trace::profile::Snapshot::default();
+    let types = std::collections::BTreeMap::new();
     out.clear();
     let allocs = count_allocs(|| {
-        write_process(&mut out, &maps).unwrap();
+        write_snapshot(&mut out, &recording, &maps, None, &before, &types).unwrap();
     });
     gate.wait();
     for thread in parked {

@@ -41,10 +41,12 @@ pub(super) fn parse(text: &str) -> Vec<Vma> {
     for line in text.lines() {
         let mut words = line.split_ascii_whitespace();
         let first = words.next().unwrap_or("");
-        // Counter lines (25 of each mapping's 26) start upper case; only headers hold a range.
-        let range = first
-            .split_once('-')
-            .filter(|_| !first.starts_with(|c: char| c.is_ascii_uppercase()));
+        // Counter lines (most of each mapping's lines) start upper case; skip the '-' scan there.
+        let range = if first.starts_with(|c: char| c.is_ascii_uppercase()) {
+            None
+        } else {
+            first.split_once('-')
+        };
 
         if let Some((start, end)) = range
             && let (Ok(start), Ok(end)) =

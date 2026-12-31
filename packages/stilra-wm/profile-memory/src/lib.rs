@@ -12,9 +12,11 @@ mod process;
 mod smaps;
 mod snapshot;
 
-pub use kernel::{ProcessMaps, write_process};
+pub use kernel::ProcessMaps;
+use kernel::write_process;
 pub use observe::observe;
-pub use process::{BeforeCopy, Window, kib, write_allocator, write_windows};
+pub use process::{BeforeCopy, Window, write_allocator};
+use process::{kib, write_windows};
 pub use snapshot::write as write_snapshot;
 
 /// A procfs report file. A failed read is logged and yields an empty text, which the writers
