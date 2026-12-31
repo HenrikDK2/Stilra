@@ -140,16 +140,11 @@ impl Timing {
         client_wait: Option<u64>,
         gpu_duration_ns: Option<u64>,
     ) {
-        // opt-switch: owner=lead since=2026-12-16
-        let wait = client_wait.filter(|_| stilra_sys::opt!("lead-excl-client-wait"));
-        if wait.is_some() {
-            stilra_sys::opt_active!("lead-excl-client-wait");
-        }
         let Some(frame) = self.gpu.take() else {
             return;
         };
         let end = now.max(frame.done);
-        let after_client = match wait {
+        let after_client = match client_wait {
             Some(signal) => end - signal.clamp(frame.done, end).saturating_sub(frame.done),
             None => end,
         };
@@ -189,10 +184,10 @@ impl Timing {
         self.sample(ready - deadline);
     }
 
-    /// A flip landing a refresh late means the lead was too short, whatever we
-    /// measured. With `kms-lead-tail` only a frame whose own compose or GPU time
-    /// ran up to the blanking counts; a frame the compositor finished in time was
-    /// held back by a client, GFX-ring contention or a buffer that was not ready.
+    /// A flip landing a refresh late means the lead was too short, provided the
+    /// frame's own compose or GPU time ran up to the blanking; a frame the
+    /// compositor finished in time was held back by a client, GFX-ring contention
+    /// or a buffer that was not ready.
     pub fn flip_landed(&mut self, timestamp: u64) {
         // The fence report never arrived (it signals before the flip); keep the CPU
         // part. The GPU time is unknown, so the frame still counts as self-caused.
@@ -206,20 +201,14 @@ impl Timing {
         if let Some(expected) = self.expected.take()
             && timestamp > expected.saturating_add(self.period / 2)
         {
-            // opt-switch: owner=lead since=2026-12-16
-            let tail = stilra_sys::opt!("kms-lead-tail");
-            if tail {
-                stilra_sys::opt_active!("kms-lead-tail");
-            }
             let latch = expected.saturating_sub(if self.variable { 0 } else { self.blank });
-            let own = !tail
-                || ready.is_none_or(|ready| {
-                    if contended {
-                        ready > latch
-                    } else {
-                        ready.saturating_add(MARGIN_NS) > latch
-                    }
-                });
+            let own = ready.is_none_or(|ready| {
+                if contended {
+                    ready > latch
+                } else {
+                    ready.saturating_add(MARGIN_NS) > latch
+                }
+            });
             if own {
                 self.lead
                     .get_or_insert_with(Lead::new)

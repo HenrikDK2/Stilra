@@ -135,7 +135,7 @@ fn scratch_shrinks_after_a_crowd() {
 }
 
 /// What a client sees across a flip, a failed flip (retry) and a GPU-lost pass.
-fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
+fn passes() -> Vec<Vec<(usize, u32)>> {
     let mut scene = Scene::new(2);
     let (shown, free, queued, retained, gone) = (
         scene.test_buffer(0),
@@ -153,11 +153,7 @@ fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
     scene.destroy(&gone);
 
     let release = |scene: &mut Scene| {
-        if once {
-            scene.state.finish_dma_release_once();
-        } else {
-            scene.state.finish_dma_release_old();
-        }
+        scene.state.finish_dma_release();
         scene.released()
     };
     let mut seen = Vec::new();
@@ -187,56 +183,40 @@ fn passes(once: bool) -> Vec<Vec<(usize, u32)>> {
 }
 
 #[stilra_unit::test]
-fn old_and_once_release_the_same_buffers_in_every_pass() {
-    let old = passes(false);
-    assert_eq!(passes(true), old);
+fn release_passes_emit_each_buffer_once_for_its_own_client() {
+    let seen = passes();
     // Client 1 never sees a release for client 0's buffer ids, and nothing twice.
-    let flat: Vec<_> = old.iter().flatten().collect();
+    let flat: Vec<_> = seen.iter().flatten().collect();
     assert!(!flat.is_empty());
 
     for (index, id) in &flat {
         assert_eq!(flat.iter().filter(|e| **e == &(*index, *id)).count(), 1);
     }
-
-    // Verify mode compares both branches itself.
-    // opt-switch: owner=lead since=2026-12-16
-    let seen = stilra_sys::opt_pick!("dma-release-holds-once", passes(true), passes(false));
-    assert_eq!(seen, old);
 }
 
 /// A client that disconnects mid-flip gets no release, neither now nor on a repeat.
 #[stilra_unit::test]
 fn destroyed_client_gets_no_release_and_live_ones_only_one() {
-    for once in [false, true] {
-        let mut scene = Scene::new(2);
-        let (live, dead) = (scene.test_buffer(0), scene.test_buffer(1));
-        scene.state.sync.release.retire(Some(live.clone()));
-        scene.state.sync.release.retire(Some(dead.clone()));
-        scene.state.sync.release.submit();
-        scene.display.handle().backend_handle().kill_client(
-            scene.clients[1].0.id(),
-            wayland_server::backend::DisconnectReason::ConnectionClosed,
-        );
-        scene.display.dispatch_clients(&mut scene.state).unwrap();
-        assert!(!dead.is_alive());
+    let mut scene = Scene::new(2);
+    let (live, dead) = (scene.test_buffer(0), scene.test_buffer(1));
+    scene.state.sync.release.retire(Some(live.clone()));
+    scene.state.sync.release.retire(Some(dead.clone()));
+    scene.state.sync.release.submit();
+    scene.display.handle().backend_handle().kill_client(
+        scene.clients[1].0.id(),
+        wayland_server::backend::DisconnectReason::ConnectionClosed,
+    );
+    scene.display.dispatch_clients(&mut scene.state).unwrap();
+    assert!(!dead.is_alive());
 
-        for _ in 0..2 {
-            if once {
-                scene.state.finish_dma_release_once();
-            } else {
-                scene.state.finish_dma_release_old();
-            }
-        }
-
-        assert_eq!(
-            scene.released(),
-            [(0, live.id().protocol_id())],
-            "once={once}"
-        );
-        // A dead buffer cannot be retired again.
-        scene.state.sync.release.retire(Some(dead));
-        assert!(!scene.state.sync.release.pending());
+    for _ in 0..2 {
+        scene.state.finish_dma_release();
     }
+
+    assert_eq!(scene.released(), [(0, live.id().protocol_id())]);
+    // A dead buffer cannot be retired again.
+    scene.state.sync.release.retire(Some(dead));
+    assert!(!scene.state.sync.release.pending());
 }
 
 /// Submitting again before `finish_dma_release` (e.g. after abandoning a pending flip)

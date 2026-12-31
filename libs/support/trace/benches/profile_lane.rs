@@ -27,38 +27,33 @@ fn main() {
 
     for switch in ["profile-lane-packed", "profile-dump-freeze"] {
         let name = format!("record-dump/{switch}");
-        // Both need the mapped store (`profile-lane-mmap`) to take effect.
-        with_opt("profile-lane-mmap", true, || {
-            bench.run_switch(
-                &name,
-                if switch == "profile-lane-packed" {
-                    "profile-lane-packed"
-                } else {
-                    "profile-dump-freeze"
-                },
-                || {
-                    profile::start();
-                    burst();
-                    let pending = profile::snapshot_deferred();
-                    black_box(pending.finish());
-                    profile::stop();
-                },
-            );
-        });
+        bench.run_switch(
+            &name,
+            if switch == "profile-lane-packed" {
+                "profile-lane-packed"
+            } else {
+                "profile-dump-freeze"
+            },
+            || {
+                profile::start();
+                burst();
+                let pending = profile::snapshot_deferred();
+                black_box(pending.finish());
+                profile::stop();
+            },
+        );
     }
 
     for on in [false, true] {
-        with_opt("profile-lane-mmap", true, || {
-            with_opt("profile-lane-packed", on, || {
-                profile::start();
-                let before = rss::read();
-                burst();
-                eprintln!(
-                    "rss/profile-lane-packed={on}: {} for {EVENTS} events",
-                    rss::delta(before, rss::read())
-                );
-                profile::stop();
-            });
+        with_opt("profile-lane-packed", on, || {
+            profile::start();
+            let before = rss::read();
+            burst();
+            eprintln!(
+                "rss/profile-lane-packed={on}: {} for {EVENTS} events",
+                rss::delta(before, rss::read())
+            );
+            profile::stop();
         });
     }
 }

@@ -4,7 +4,7 @@
 //! Format and modifiers come from the primary plane (`IN_FORMATS`), intersected with
 //! what Vulkan exports for color attachments. Two images rotate per output (one on
 //! screen, one queued or rendering); a third grows only when a frame found both busy
-//! and is freed after a quiet period (`scanout-double-buffer`; otherwise three always). A frame repaints the damage of
+//! and is freed after a quiet period. A frame repaints the damage of
 //! every frame since its image was last rendered (buffer age). The plane waits on the
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
 use super::scanout::Device;
@@ -18,7 +18,7 @@ use wm_core_api::layout::Rect;
 /// Most images per output.
 pub const SWAPCHAIN: usize = 3;
 
-/// Images kept in steady state with `scanout-double-buffer`.
+/// Images kept in steady state.
 pub const STEADY: usize = 2;
 
 /// Frames without a busy image before a grown third image is freed.
@@ -26,8 +26,7 @@ const QUIET_FRAMES: u32 = 1200;
 
 /// Images allocated up front.
 pub fn initial() -> usize {
-    // opt-switch: owner=lead since=2026-12-16
-    stilra_sys::opt_pick!("scanout-double-buffer", STEADY, SWAPCHAIN)
+    STEADY
 }
 
 /// Composed frame formats, preferred first. The renderer writes opaque pixels, so the

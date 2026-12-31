@@ -1,4 +1,4 @@
-//! `early-frame-callbacks`: `done` at flip-queue time, exactly once, never for hidden surfaces.
+//! Early frame callbacks: `done` at flip-queue time, exactly once, never for hidden surfaces.
 use super::{complete, submit, submit_composed, tests::cursor_state};
 use stilra_sys_display::drm::FlipEvent;
 
@@ -13,20 +13,14 @@ fn flip(seq: u64) -> FlipEvent {
     }
 }
 
-fn early() -> bool {
-    // opt-switch: owner=lead since=2026-12-16
-    stilra_sys::opt!("early-frame-callbacks")
-}
-
 #[stilra_unit::test]
 fn done_is_sent_when_the_frame_is_queued_and_not_again_at_the_flip() {
     let (mut display, mut state, mut client) = cursor_state();
     submit_composed(&mut state);
 
     // Surface 0 is the pointer image (visible); surface 1 stays throttled.
-    let expected: &[usize] = if early() { &[0] } else { &[] };
-    client.assert_done(&mut display, expected);
-    assert_eq!(state.surfaces[0].frames.committed, usize::from(!early()));
+    client.assert_done(&mut display, &[0]);
+    assert_eq!(state.surfaces[0].frames.committed, 0);
     assert_eq!(state.surfaces[1].frames.committed, 1);
     assert_eq!(state.surfaces[1].frames.submitted, 0);
 

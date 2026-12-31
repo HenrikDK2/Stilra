@@ -148,14 +148,8 @@ fn client_dependency_wait_does_not_raise_the_lead() {
 }
 
 #[test]
-fn floor_switch_lowers_only_the_floor_and_misses_still_widen() {
-    // opt-switch: owner=lead since=2026-12-16
-    let expected = if stilra_sys::opt!("kms-lead-floor-1ms") {
-        1_000_000
-    } else {
-        2_000_000
-    };
-    assert_eq!(floor(), expected);
+fn floor_is_1ms_and_misses_still_widen() {
+    assert_eq!(floor(), 1_000_000);
 
     let mut timing = Timing::new(120_000);
     for _ in 0..200 {
@@ -189,10 +183,6 @@ fn armed() -> (Timing, u64) {
 
 #[test]
 fn client_late_frame_does_not_bump_the_lead() {
-    // opt-switch: owner=lead since=2026-12-16
-    if !stilra_sys::opt!("kms-lead-tail") {
-        return;
-    }
     let (mut timing, deadline) = armed();
     let before = timing.lead();
     // Composed in 0.1 ms; the flip still lands a refresh late (client or buffer).
@@ -258,10 +248,7 @@ fn decay_converges_to_the_floor_and_respects_it() {
         lead.push(430_000, PERIOD_120);
         assert_eq!(lead.get(PERIOD_120), floor());
     }
-    // opt-switch: owner=lead since=2026-12-16
-    if stilra_sys::opt!("kms-lead-tail") {
-        assert!(frames < 100, "{frames} frames to the floor");
-    }
+    assert!(frames < 100, "{frames} frames to the floor");
 }
 
 #[test]

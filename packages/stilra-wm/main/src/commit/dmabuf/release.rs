@@ -165,48 +165,10 @@ impl State {
         }
     }
 
+    /// Releases submitted buffers and syncobj points using one surface snapshot shared
+    /// by both passes. Nothing mutates the surfaces or release state between its build
+    /// and last query.
     pub(crate) fn finish_dma_release(&mut self) {
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("dma-release-holds-once") {
-            stilra_sys::opt_active!("dma-release-holds-once");
-            return self.finish_dma_release_once();
-        }
-
-        self.finish_dma_release_old();
-    }
-
-    pub(super) fn finish_dma_release_old(&mut self) {
-        let mut held = held::SurfaceHolds::new(&self.surfaces);
-
-        let mut submitted = std::mem::take(&mut self.sync.release.queue.submitted);
-
-        for b in submitted.drain(..) {
-            if b.is_alive()
-                && !held.holds(&b)
-                // perf-ok: small bounded `orphans`; linear scan beats building an index
-                && !self
-                    // perf-ok: small bounded `orphans`; linear scan beats building an index
-                    .sync.release
-                    // perf-ok: small bounded `orphans`; linear scan beats building an index
-                    .orphans
-                    .iter()
-                    .any(|(_, buffer)| buffer == &b)
-                // perf-ok: small bounded `next`; linear scan beats building an index
-                && !self.sync.release.queue.next.contains(&b)
-                && !self.sync.release.waits_elsewhere(&b)
-            {
-                b.release()
-            }
-        }
-
-        self.sync.release.queue.submitted = submitted;
-        self.sync.release.queue.submitted_shm.clear();
-        self.signal_release_points();
-    }
-
-    /// `finish_dma_release` with one surface snapshot shared by the buffer and syncobj
-    /// passes. Nothing mutates the surfaces or release state between its build and last query.
-    pub(super) fn finish_dma_release_once(&mut self) {
         let mut scratch = std::mem::take(&mut self.sync.release.holds_scratch);
         let mut held = held::Snapshot::new(&self.surfaces, &mut scratch);
 

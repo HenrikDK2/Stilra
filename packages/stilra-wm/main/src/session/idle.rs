@@ -186,13 +186,7 @@ impl Idle {
 
     /// Releases dead protocol resources without changing activity or timer deadlines.
     pub(crate) fn cleanup(&mut self) {
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("wm-cleanup-skip-empty")
-            && self.watches.is_empty()
-            && self.inhibitors.is_empty()
-            && self.power_objects.is_empty()
-        {
-            stilra_sys::opt_active!("wm-cleanup-skip-empty");
+        if self.watches.is_empty() && self.inhibitors.is_empty() && self.power_objects.is_empty() {
             return;
         }
         self.watches.retain(|watch| watch.object.is_alive());

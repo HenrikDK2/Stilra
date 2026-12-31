@@ -50,12 +50,12 @@ mod tests {
     #[test]
     fn rows_carry_active_fields() {
         stilra_sys::test_only!({
-            let _ = stilra_sys::opt!("keymap-worker");
-            stilra_sys::opt_active!("keymap-worker");
+            let _ = stilra_sys::opt!("motion-with-callbacks");
+            stilra_sys::opt_active!("motion-with-callbacks");
             let mut out = Vec::new();
             write_array(&mut out).unwrap();
             let text = String::from_utf8(out).unwrap();
-            assert!(text.contains(r#""name":"keymap-worker""#));
+            assert!(text.contains(r#""name":"motion-with-callbacks""#));
             assert!(text.contains(r#""active":"#) && text.contains(r#""active_startup":"#));
         });
     }

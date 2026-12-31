@@ -168,12 +168,8 @@ fn in_order(mut samples: Vec<Sample>) -> Box<[Sample]> {
     });
 
     let samples = samples.into_boxed_slice();
-    // opt-switch: owner=lead since=2026-12-16
-    if stilra_sys::opt!("profile-dump-trim") {
-        stilra_sys::opt_active!("profile-dump-trim");
-        // PERF: box first so freed merge slack is returned to the OS by malloc_trim.
-        stilra_sys::memory::release_unused_heap();
-    }
+    // PERF: box first so freed merge slack is returned to the OS by malloc_trim.
+    stilra_sys::memory::release_unused_heap();
 
     samples
 }
@@ -231,15 +227,10 @@ impl Drop for ReadsRings {
 
 /// After a stop with no dump pending the snapshot owns the samples: unmap the shared lanes.
 pub(super) fn release_rings() {
-    // opt-switch: owner=lead since=2026-12-16
-    if stilra_sys::opt!("profile-lane-mmap") && READERS.load(Relaxed) == 0 {
-        stilra_sys::opt_active!("profile-lane-mmap");
+    if READERS.load(Relaxed) == 0 {
         for ring in RINGS.get().into_iter().flatten() {
             ring.samples.lock().unwrap().clear();
         }
-    }
-
-    if READERS.load(Relaxed) == 0 {
         super::session::capture::end();
     }
 }

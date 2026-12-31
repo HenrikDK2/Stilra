@@ -54,16 +54,12 @@ impl Drop for Snapshot {
         let bytes = self.samples.len().saturating_mul(size_of::<Sample>());
         if bytes >= MIB && Arc::strong_count(&self.samples) == 1 {
             self.samples = Arc::default();
-            // opt-switch: owner=lead since=2026-12-16
-            if stilra_sys::opt!("profile-dump-trim") {
-                stilra_sys::opt_active!("profile-dump-trim");
-                #[cfg(test)]
-                TRIM_EVENTS.with(|cell| {
-                    let (count, _) = cell.get();
-                    cell.set((count + 1, Some(!CONTROL_HELD.get())));
-                });
-                stilra_sys::memory::release_unused_heap();
-            }
+            #[cfg(test)]
+            TRIM_EVENTS.with(|cell| {
+                let (count, _) = cell.get();
+                cell.set((count + 1, Some(!CONTROL_HELD.get())));
+            });
+            stilra_sys::memory::release_unused_heap();
         }
     }
 }
@@ -107,7 +103,6 @@ impl Snapshot {
 mod tests {
     use super::*;
     use crate::profile::recorder::{CONTROL, begin, stop};
-    use stilra_sys::opt::with_opt;
 
     fn make_snapshot(count: usize) -> Snapshot {
         let samples: Vec<Sample> = (0..count)
@@ -135,37 +130,25 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_drop_trims_only_large_last_ref_when_opt_enabled() {
+    fn snapshot_drop_trims_only_large_last_ref() {
         let large_count = (MIB / size_of::<Sample>()) + 16;
 
-        // Opt disabled: never calls release_unused_heap even for last large ref.
+        // Small snapshot (< 1 MiB): never trims.
         reset_trim_events();
-        with_opt("profile-dump-trim", false, || {
-            let snap = make_snapshot(large_count);
-            drop(snap);
-        });
-        assert_eq!(TRIM_EVENTS.get(), (0, None));
-
-        // Small snapshot (< 1 MiB): never trims even when opt is enabled.
-        reset_trim_events();
-        with_opt("profile-dump-trim", true, || {
-            let snap = make_snapshot(8);
-            drop(snap);
-        });
+        let snap = make_snapshot(8);
+        drop(snap);
         assert_eq!(TRIM_EVENTS.get(), (0, None));
 
         // Large snapshot with a clone alive: trims only when the final handle drops.
         reset_trim_events();
-        with_opt("profile-dump-trim", true, || {
-            let snap = make_snapshot(large_count);
-            let weak = Arc::downgrade(&snap.samples);
-            let cloned = snap.clone();
-            drop(snap);
-            assert_eq!(TRIM_EVENTS.get(), (0, None));
-            assert!(weak.upgrade().is_some());
-            drop(cloned);
-            assert!(weak.upgrade().is_none());
-        });
+        let snap = make_snapshot(large_count);
+        let weak = Arc::downgrade(&snap.samples);
+        let cloned = snap.clone();
+        drop(snap);
+        assert_eq!(TRIM_EVENTS.get(), (0, None));
+        assert!(weak.upgrade().is_some());
+        drop(cloned);
+        assert!(weak.upgrade().is_none());
         assert_eq!(TRIM_EVENTS.get(), (1, Some(true)));
     }
 
@@ -176,26 +159,22 @@ mod tests {
 
         // Test begin() drops previous large snapshot after releasing CONTROL lock.
         reset_trim_events();
-        with_opt("profile-dump-trim", true, || {
-            {
-                let mut control = CONTROL.lock().unwrap();
-                control.snapshot = make_snapshot(large_count);
-            }
-            begin();
-            let _ = stop();
-        });
+        {
+            let mut control = CONTROL.lock().unwrap();
+            control.snapshot = make_snapshot(large_count);
+        }
+        begin();
+        let _ = stop();
         assert_eq!(TRIM_EVENTS.get(), (1, Some(true)));
 
         // Test stop() drops previous large snapshot after releasing CONTROL lock.
         reset_trim_events();
-        with_opt("profile-dump-trim", true, || {
-            begin();
-            {
-                let mut control = CONTROL.lock().unwrap();
-                control.snapshot = make_snapshot(large_count);
-            }
-            let _ = stop();
-        });
+        begin();
+        {
+            let mut control = CONTROL.lock().unwrap();
+            control.snapshot = make_snapshot(large_count);
+        }
+        let _ = stop();
         assert_eq!(TRIM_EVENTS.get(), (1, Some(true)));
     }
 }

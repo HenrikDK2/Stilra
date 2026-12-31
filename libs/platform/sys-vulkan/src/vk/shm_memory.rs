@@ -38,9 +38,8 @@ pub(super) fn import_order(bits: u32, flags: &[u32]) -> Vec<u32> {
 }
 
 impl QuadPipelines {
-    /// Imports the dma-buf of `chain` as memory. Without `shm-import-retry` only the
-    /// first allowed type is tried, as before; with it every compatible type is, in
-    /// [`import_order`], and the failure of the last one is returned.
+    /// Imports the dma-buf of `chain` as memory, trying every compatible type in
+    /// [`import_order`] and returning the failure of the last one.
     pub(super) fn allocate_imported(
         &self,
         requirements: MemoryRequirements,
@@ -58,15 +57,7 @@ impl QuadPipelines {
             .iter()
             .map(|kind| kind.property_flags)
             .collect();
-        let mut tries = import_order(requirements.memory_type_bits, &flags);
-
-        // opt-switch: owner=lead since=2026-12-16
-        if !stilra_sys::opt!("shm-import-retry") {
-            tries.sort_unstable();
-            tries.truncate(1);
-        } else {
-            stilra_sys::opt_active!("shm-import-retry");
-        }
+        let tries = import_order(requirements.memory_type_bits, &flags);
 
         let mut failure = ShmFailure {
             cause: Cause::new(Step::MemoryType, EINVAL),

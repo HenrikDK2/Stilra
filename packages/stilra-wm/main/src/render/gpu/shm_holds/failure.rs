@@ -13,14 +13,10 @@ pub(super) enum Verdict {
     Device,
 }
 
-/// The verdict on `cause`. Without `retry` every failure refuses the buffer for good. With it,
-/// a failure of a device-wide step (a capability probe) is the device latch's, a transient
-/// errno of any other step waits, per buffer, never longer than the cap (`backoff` is the wait it had), and the rest refuses.
-pub(super) fn judge(retry: bool, cause: Cause, backoff: Option<u64>, now: u64) -> Verdict {
-    if !retry {
-        return Verdict::Refused;
-    }
-
+/// The verdict on `cause`: a failure of a device-wide step (a capability probe) is the
+/// device latch's, a transient errno of any other step waits, per buffer, never longer than
+/// the cap (`backoff` is the wait it had), and the rest refuses.
+pub(super) fn judge(cause: Cause, backoff: Option<u64>, now: u64) -> Verdict {
     if cause.step.device_wide() {
         return Verdict::Device;
     }
@@ -45,15 +41,15 @@ pub(super) struct Failures {
 }
 
 impl Failures {
-    /// The device-wide failure still in force, when retries are on.
-    pub(super) fn blocked(&self, retry: bool, now: u64) -> Option<Cause> {
-        retry.then(|| self.latches.blocked(now)).flatten()
+    /// The device-wide failure still in force, if any.
+    pub(super) fn blocked(&self, now: u64) -> Option<Cause> {
+        self.latches.blocked(now)
     }
 
     /// Records a failed import of a `width`x`height` buffer pinning `len` bytes. The
     /// first of each (step, errno) class is logged, with sizes only.
-    pub(super) fn failed(&mut self, retry: bool, cause: Cause, size: (u32, u32, u64), now: u64) {
-        if retry && cause.step.device_wide() {
+    pub(super) fn failed(&mut self, cause: Cause, size: (u32, u32, u64), now: u64) {
+        if cause.step.device_wide() {
             self.latches.failed(cause, now);
         }
 
@@ -71,10 +67,8 @@ impl Failures {
     }
 
     /// An import went through every step.
-    pub(super) fn succeeded(&mut self, retry: bool) {
-        if retry {
-            self.latches.succeeded();
-        }
+    pub(super) fn succeeded(&mut self) {
+        self.latches.succeeded();
     }
 }
 
@@ -100,36 +94,26 @@ mod tests {
     }
 
     #[stilra_unit::test]
-    fn without_the_switch_every_failure_refuses() {
-        for cause in [cause(Step::Allocate, 12), cause(Step::Cachestat, 11)] {
-            assert_eq!(judge(false, cause, None, 0), Verdict::Refused);
-        }
-    }
-
-    #[stilra_unit::test]
     fn transient_buffer_failures_retry_with_doubling_waits() {
         let busy = cause(Step::UdmabufCreate, 16);
 
         assert_eq!(
-            judge(true, busy, None, 100),
+            judge(busy, None, 100),
             Verdict::Retry {
                 retry_at: 100 + latch::RETRY_NS,
                 backoff: latch::RETRY_NS
             }
         );
         assert_eq!(
-            judge(true, busy, Some(latch::RETRY_NS), 0),
+            judge(busy, Some(latch::RETRY_NS), 0),
             Verdict::Retry {
                 retry_at: 2 * latch::RETRY_NS,
                 backoff: 2 * latch::RETRY_NS
             }
         );
+        assert_eq!(judge(cause(Step::Reopen, 13), None, 0), Verdict::Refused);
         assert_eq!(
-            judge(true, cause(Step::Reopen, 13), None, 0),
-            Verdict::Refused
-        );
-        assert_eq!(
-            judge(true, cause(Step::UdmabufCreate, 22), None, 0),
+            judge(cause(Step::UdmabufCreate, 22), None, 0),
             Verdict::Refused
         );
     }
@@ -139,19 +123,10 @@ mod tests {
         let mut failures = Failures::default();
         let denied = cause(Step::VkCaps, 22);
 
-        assert_eq!(judge(true, denied, None, 0), Verdict::Device);
-        assert_eq!(failures.blocked(true, 0), None);
-        failures.failed(true, denied, (800, 600, 1 << 21), 0);
-        assert_eq!(failures.blocked(true, 1 << 40), Some(denied));
-        assert_eq!(
-            failures.blocked(false, 1 << 40),
-            None,
-            "switch off: no latch"
-        );
-
-        let mut off = Failures::default();
-        off.failed(false, denied, (800, 600, 1 << 21), 0);
-        assert_eq!(off.blocked(true, 0), None);
+        assert_eq!(judge(denied, None, 0), Verdict::Device);
+        assert_eq!(failures.blocked(0), None);
+        failures.failed(denied, (800, 600, 1 << 21), 0);
+        assert_eq!(failures.blocked(1 << 40), Some(denied));
     }
 
     #[stilra_unit::test]
@@ -168,11 +143,11 @@ mod tests {
             for errno in [22_i32, 5, 12] {
                 let failed = cause(step, errno);
 
-                failures.failed(true, failed, (8000, 8000, 1 << 28), 0);
-                assert_eq!(failures.blocked(true, 0), None, "{step:?} errno {errno}");
-                assert_eq!(failures.blocked(true, 1 << 40), None);
+                failures.failed(failed, (8000, 8000, 1 << 28), 0);
+                assert_eq!(failures.blocked(0), None, "{step:?} errno {errno}");
+                assert_eq!(failures.blocked(1 << 40), None);
 
-                match judge(true, failed, None, 0) {
+                match judge(failed, None, 0) {
                     Verdict::Refused => assert!(!transient(errno as u16)),
                     Verdict::Retry { retry_at, backoff } => {
                         assert!(transient(errno as u16));
@@ -190,7 +165,7 @@ mod tests {
         let mut backoff = None;
 
         for _ in 0..40 {
-            let Verdict::Retry { backoff: next, .. } = judge(true, nomem, backoff, 0) else {
+            let Verdict::Retry { backoff: next, .. } = judge(nomem, backoff, 0) else {
                 panic!("ENOMEM retries");
             };
 
@@ -213,7 +188,7 @@ mod tests {
             let refused = stilra_sys_dmabuf::shm_dmabuf::check_pool(pool.as_fd()).unwrap_err();
             assert_eq!(wrap_cause(&refused), cause(step, 0));
             // A name of its own must not change what the failure leads to.
-            assert_eq!(judge(true, cause(step, 0), None, 0), Verdict::Refused);
+            assert_eq!(judge(cause(step, 0), None, 0), Verdict::Refused);
         }
     }
 }

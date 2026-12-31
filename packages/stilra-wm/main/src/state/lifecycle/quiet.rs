@@ -62,18 +62,12 @@ impl QuietScan {
 }
 
 impl State {
-    /// Whether this poll's tracked-object scan runs; always without the switch.
+    /// Whether this poll's tracked-object scan runs.
     pub(super) fn tracked_scan_due(&mut self) -> bool {
-        // opt-switch: owner=lead since=2026-12-16
-        let quiet = stilra_sys::opt!("wm-cleanup-quiet-poll");
-        if quiet {
-            stilra_sys::opt_active!("wm-cleanup-quiet-poll");
-        }
-        !quiet
-            || self.cleanup.scan.due(
-                stilra_sys::time::monotonic_ns(),
-                DISCONNECTS.load(Ordering::Relaxed),
-            )
+        self.cleanup.scan.due(
+            stilra_sys::time::monotonic_ns(),
+            DISCONNECTS.load(Ordering::Relaxed),
+        )
     }
 
     /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
@@ -111,8 +105,7 @@ mod tests {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
         assert!(state.tracked_scan_due(), "first poll scans");
         let idle = state.tracked_scan_due();
-        // opt-switch: owner=lead since=2026-12-16
-        assert_eq!(idle, !stilra_sys::opt!("wm-cleanup-quiet-poll"));
+        assert!(!idle);
         note_disconnect();
         assert!(
             state.tracked_scan_due(),

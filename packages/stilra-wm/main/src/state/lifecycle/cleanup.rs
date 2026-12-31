@@ -74,11 +74,8 @@ impl State {
             self.pointer.motion.note_client_event();
         }
 
-        // opt-switch: owner=lead since=2026-12-16
-        if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.consents_empty()) {
+        if !self.consents_empty() {
             self.forget_dead_consents();
-        } else {
-            stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
 
         if check_tracked {
@@ -92,11 +89,8 @@ impl State {
         }
 
         self.activation_cleanup();
-        // opt-switch: owner=lead since=2026-12-16
-        if !(stilra_sys::opt!("wm-cleanup-skip-empty") && self.foreign_links_empty()) {
+        if !self.foreign_links_empty() {
             self.cleanup_foreign_links();
-        } else {
-            stilra_sys::opt_active!("wm-cleanup-skip-empty");
         }
 
         let mut changed = false;

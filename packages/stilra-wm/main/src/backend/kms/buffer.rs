@@ -66,18 +66,10 @@ impl Buffer {
         Ok(buffer)
     }
 
-    /// The two scanout buffers. Slot 1 waits until a dumb frame needs it when
-    /// `kms-dumb-lazy` is on; slot 0 stays eager because the modeset request needs it.
+    /// The two scanout buffers. Slot 1 waits until a dumb frame needs it;
+    /// slot 0 stays eager because the modeset request needs it.
     pub(super) fn pair(plan: &Plan, format: u32) -> Result<[Self; 2]> {
-        // opt-switch: owner=lead since=2026-12-16
-        let second = if stilra_sys::opt!("kms-dumb-lazy") {
-            stilra_sys::opt_active!("kms-dumb-lazy");
-            Self::empty(plan, format)
-        } else {
-            Self::new(plan, format)?
-        };
-
-        Ok([Self::new(plan, format)?, second])
+        Ok([Self::new(plan, format)?, Self::empty(plan, format)])
     }
 
     fn empty(plan: &Plan, format: u32) -> Self {

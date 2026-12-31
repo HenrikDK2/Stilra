@@ -40,11 +40,11 @@ impl<S: Clone> Imports<S> {
         &mut self,
         key: ObjectId,
         cause: Cause,
-        (retry, backoff): (bool, Option<u64>),
+        backoff: Option<u64>,
         size: (u32, u32, u64),
         now: u64,
     ) -> Miss {
-        self.failures.failed(retry, cause, size, now);
+        self.failures.failed(cause, size, now);
         LABELS.with_borrow(|(format, driver)| {
             shm_routes::record(shm_routes::Key {
                 step: cause.step.name(),
@@ -57,7 +57,7 @@ impl<S: Clone> Imports<S> {
             });
         });
 
-        match judge(retry, cause, backoff, now) {
+        match judge(cause, backoff, now) {
             Verdict::Refused => {
                 self.slots.insert(key, Slot::Refused(cause));
             }

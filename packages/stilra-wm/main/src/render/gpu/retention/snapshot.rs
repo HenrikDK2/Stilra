@@ -158,7 +158,6 @@ impl State {
             gpu.core.damage.remove(&surface.id);
             surface.install_downscale_snapshot(pixels);
             storage::backing(surface, storage::Change::Scale);
-            stilra_sys::opt_active!("wm-downscale-scaled");
         }
         self.render.gpu = Some(gpu);
     }

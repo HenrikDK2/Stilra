@@ -25,12 +25,7 @@ pub(super) fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
 /// nothing waits on the buffer's implicit fence again: a write fence a client attaches
 /// later is its own corruption, and must not stall the shared queue.
 pub(crate) fn gate_passed() -> bool {
-    // opt-switch: owner=lead since=2026-12-16
-    let passed = stilra_sys::opt!("gpu-implicit-fence") && !NO_EXPORT.load(Ordering::Relaxed);
-    if passed {
-        stilra_sys::opt_active!("gpu-implicit-fence");
-    }
-    passed
+    !NO_EXPORT.load(Ordering::Relaxed)
 }
 
 /// The kernel lacks `export_sync_file` (before 6.0): no gate ever observed a fence, so
@@ -76,15 +71,8 @@ pub(super) fn pending_acquire(
     acquire: Acquire,
     image: Option<&Image>,
     poll: &Poll,
-    gpu_reader: bool,
 ) -> (io::Result<Option<OwnedFd>>, ShownAcquire<OwnedFd>) {
-    let waiter = if gpu_reader {
-        FenceWaiter::Reader
-    } else {
-        FenceWaiter::Compositor
-    };
-
-    match acquire.wait(waiter, poll) {
+    match acquire.wait(FenceWaiter::Compositor, poll) {
         Ok(Some(explicit)) => (Ok(explicit.wait), explicit.shown),
         Ok(None) => (implicit_fence(image, poll), ShownAcquire::Implicit),
         Err(error) => (Err(error), ShownAcquire::Implicit),
@@ -261,14 +249,9 @@ pub(super) fn implicit_fence(
     poll: &stilra_sys::event::Poll,
 ) -> io::Result<Option<OwnedFd>> {
     // GPU dma-bufs gate the commit on the implicit write fence too.
-    // opt-switch: owner=lead since=2026-12-16
-    let gpu = stilra_sys::opt!("gpu-implicit-fence");
-    let Some(image) = image.filter(|image| gpu || image.map.is_some()) else {
+    let Some(image) = image else {
         return Ok(None);
     };
-    if gpu && image.map.is_none() {
-        stilra_sys::opt_active!("gpu-implicit-fence");
-    }
 
     let watched = wait_or(
         || {

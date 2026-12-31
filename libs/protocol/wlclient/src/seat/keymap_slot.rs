@@ -19,23 +19,17 @@ pub(super) enum KeymapSlot {
 impl KeymapSlot {
     /// Compile `bytes` on a worker, or here when no thread can start.
     pub(super) fn compile(bytes: Vec<u8>) -> Self {
-        // opt-switch: owner=startup since=2026-12-16
-        if stilra_sys::opt!("keymap-worker") {
-            stilra_sys::opt_active!("keymap-worker");
-            let bytes: Arc<[u8]> = bytes.into();
-            let shared = bytes.clone();
-            let worker = std::thread::Builder::new().name("keymap".into());
+        let bytes: Arc<[u8]> = bytes.into();
+        let shared = bytes.clone();
+        let worker = std::thread::Builder::new().name("keymap".into());
 
-            return match worker.spawn(move || compile(&shared)) {
-                Ok(handle) => Self::Compiling(handle),
-                Err(error) => {
-                    stilra_log::debug!("seat", "keymap worker unavailable: {error}");
-                    Self::from(compile(&bytes))
-                }
-            };
+        match worker.spawn(move || compile(&shared)) {
+            Ok(handle) => Self::Compiling(handle),
+            Err(error) => {
+                stilra_log::debug!("seat", "keymap worker unavailable: {error}");
+                Self::from(compile(&bytes))
+            }
         }
-
-        Self::from(compile(&bytes))
     }
 
     /// The compiled keymap, waiting for the worker the first time.

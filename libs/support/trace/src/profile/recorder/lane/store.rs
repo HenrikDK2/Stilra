@@ -81,8 +81,6 @@ impl Store {
             Some(Mapped::Packed(_)) => size_of::<Packed>(),
             None if self.heap.is_empty()
                 // opt-switch: owner=lead since=2026-12-17
-                && stilra_sys::opt!("profile-lane-mmap")
-                // opt-switch: owner=lead since=2026-12-17
                 && stilra_sys::opt!("profile-lane-packed") =>
             {
                 size_of::<Packed>()

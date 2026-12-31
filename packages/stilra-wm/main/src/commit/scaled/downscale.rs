@@ -95,11 +95,6 @@ impl Surface {
     }
 }
 
-fn enabled() -> bool {
-    // opt-switch: owner=lead since=2026-12-16
-    stilra_sys::opt!("wm-downscale-scaled")
-}
-
 impl State {
     /// A complete native image that permits texture-only or compact snapshot storage.
     pub(crate) fn can_park_downscaled(&self, surface: &Surface, now: u64) -> bool {
@@ -128,7 +123,6 @@ impl State {
             && placement.crop == (0, 0, image.width, image.height)
             && surface.native_pixels_held()
             && self.texture_gate_with_upload(surface, true) == 0
-            && enabled()
     }
 
     /// Whether a commit placing `buffer` per `placement` should downscale on the GPU.
@@ -136,16 +130,11 @@ impl State {
         let now = stilra_sys::time::monotonic_ns();
         let surface = &mut self.surfaces[index];
         let busy = surface.scaling.downscale.busy(now);
-        let scaled = enabled()
-            && surface.scaling.downscale.snapshot_buffer.is_none()
+        surface.scaling.downscale.snapshot_buffer.is_none()
             && !busy
             && !placement.fractional()
             && !surface.captured
-            && pays(buffer, placement.physical);
-        if scaled {
-            stilra_sys::opt_active!("wm-downscale-scaled");
-        }
-        scaled
+            && pays(buffer, placement.physical)
     }
 
     /// Before importing a buffer: keeps, enters or leaves downscaling. A kept

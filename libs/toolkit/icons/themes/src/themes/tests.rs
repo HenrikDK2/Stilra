@@ -24,18 +24,14 @@ fn duplicate_batches_resume_after_failed_candidates() {
         "<svg width='1' height='1'><rect width='1' height='1' fill='red'/></svg>",
     )
     .unwrap();
-    for on in [false, true] {
-        let mut themes = Themes::with_chain(Vec::new(), vec![dir.path().to_owned()]);
-        let attempts = AtomicUsize::new(0);
-        let images = stilra_sys::opt::with_opt("icon-parallel-decode", on, || {
-            themes.batch(&[("a", 16); 12], &|p, side| {
-                attempts.fetch_add(1, Ordering::Relaxed);
-                load::load_stamped(p, side)
-            })
-        });
-        assert_eq!(attempts.into_inner(), 2);
-        for image in images {
-            assert_eq!(image.unwrap().pixels, [0xffff0000; 256]);
-        }
+    let mut themes = Themes::with_chain(Vec::new(), vec![dir.path().to_owned()]);
+    let attempts = AtomicUsize::new(0);
+    let images = themes.batch(&[("a", 16); 12], &|p, side| {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        load::load_stamped(p, side)
+    });
+    assert_eq!(attempts.into_inner(), 2);
+    for image in images {
+        assert_eq!(image.unwrap().pixels, [0xffff0000; 256]);
     }
 }

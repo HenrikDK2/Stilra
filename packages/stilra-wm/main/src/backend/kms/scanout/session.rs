@@ -165,12 +165,6 @@ impl Head<'_> {
     /// flip that just landed and the one it replaced both showed GPU targets), so their
     /// memory goes. A dumb frame, modeset or lost GPU target allocates them again.
     fn release_idle_dumb(&mut self) {
-        // opt-switch: owner=lead since=2026-12-16
-        if !stilra_sys::opt!("kms-dumb-lazy") {
-            return;
-        }
-        stilra_sys::opt_active!("kms-dumb-lazy");
-
         let idle = self.shown.gpu && !self.shown.client && !self.modeset && self.pending.is_none();
 
         if self.shown.gpu_flips.landed(idle) {

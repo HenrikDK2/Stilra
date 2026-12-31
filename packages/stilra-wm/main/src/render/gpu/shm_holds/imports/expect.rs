@@ -16,7 +16,6 @@ pub(super) struct Offer {
     pub(super) client: ClientId,
     pub(super) len: u64,
     pub(super) crowding: Option<ClientId>,
-    pub(super) retry: bool,
     pub(super) backoff: Option<u64>,
 }
 
@@ -114,13 +113,7 @@ impl<S: Clone> Imports<S> {
             _ => (None, None),
         };
 
-        // opt-switch: owner=lead since=2026-12-16
-        let retry = stilra_sys::opt!("shm-import-retry");
-        if retry {
-            stilra_sys::opt_active!("shm-import-retry");
-        }
-
-        if let Some(cause) = self.failures.blocked(retry, now) {
+        if let Some(cause) = self.failures.blocked(now) {
             return Err(self.refused(cause));
         }
 
@@ -152,7 +145,6 @@ impl<S: Clone> Imports<S> {
             client,
             len,
             crowding,
-            retry,
             backoff,
         }))
     }

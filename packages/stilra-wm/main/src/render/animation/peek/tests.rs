@@ -40,7 +40,7 @@ fn peek_lift_and_fade_follow_the_whole_subsurface_tree() {
         let surface = &mut scene.state.surfaces[index];
         surface.mapped = true;
         surface.rect = Some(Rect::new(x, 0, 40, 40));
-        if index % 2 == 0 {
+        if index.is_multiple_of(2) {
             surface.x.window = Some(id);
         }
     }

@@ -218,11 +218,7 @@ pub(super) fn encodes_directly(
         )
     });
 
-    let direct = !icc && !over_codes && !blends(layers, pq);
-    if direct {
-        stilra_sys::opt_active!("hdr-direct-encode");
-    }
-    direct
+    !icc && !over_codes && !blends(layers, pq)
 }
 
 /// Whether native alpha or a foreground over native HDR needs blending in `pq`.

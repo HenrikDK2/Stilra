@@ -74,8 +74,6 @@ impl State {
         };
 
         let surface = &mut self.surfaces[index];
-        // opt-switch: owner=lead since=2026-12-16
-        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
         let (timing_blocked, plain) = timing_state(surface, tree.is_some());
 
         let acquire = if timing_blocked {
@@ -103,15 +101,9 @@ impl State {
         });
         let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
-        // Vulkan samples a GPU buffer in place when the commit applies now: it waits on
-        // a pending acquire fence itself.
-        // With `gpu-implicit-fence` the commit waits for the fence instead, so the output
-        // submit never waits on a client's unfinished GPU work.
-        let gpu_reader = idle
-            && gpu_image.is_none()
-            && image.is_some_and(|image| image.map.is_none())
-            && !gpu_fence;
-        let (fence, shown) = pending_acquire(acquire, image, &self.sync.poll, gpu_reader);
+        // The commit waits for the acquire fence so the output submit never
+        // waits on a client's unfinished GPU work.
+        let (fence, shown) = pending_acquire(acquire, image, &self.sync.poll);
 
         let fenceable = surface.mapped && surface.staged.buffer.as_set().is_some();
         let fence = match delayed_acquire(fence, self.clock.fake_kms && fenceable, &self.sync.poll)
@@ -204,11 +196,7 @@ impl State {
 
         // A pending fence queues the commit instead: KMS would wait for it with no
         // timeout, and a stuck fence stalls the plane.
-        // opt-switch: owner=lead since=2026-12-16
-        let gpu_fence = stilra_sys::opt!("gpu-implicit-fence");
-
-        if gpu_fence && self.latch_fence_pending(index, &acquire) {
-            stilra_sys::opt_active!("gpu-implicit-fence");
+        if self.latch_fence_pending(index, &acquire) {
             return Some(acquire);
         }
 

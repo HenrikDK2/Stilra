@@ -202,19 +202,17 @@ fn tied_events_remain_chronological_through_wrap_and_freeze() {
 #[test]
 fn packed_capacity_survives_freeze_and_new_tail() {
     use stilra_sys::opt::with_opt;
-    with_opt("profile-lane-mmap", true, || {
-        with_opt("profile-lane-packed", true, || {
-            let mut lane = Lane::new(128);
-            lane.push(sample(1, 1));
-            let slot = lane.samples.slot_bytes();
-            assert!(slot < size_of::<Sample>());
-            let expected = slot * 128;
-            assert!(lane.freeze());
-            assert_eq!(lane.reserved_bytes(), expected);
-            assert_eq!(lane.occupied_bytes(), slot);
-            lane.push(sample(2, 2));
-            assert_eq!(lane.reserved_bytes(), expected);
-            assert_eq!(lane.occupied_bytes(), slot * 2);
-        })
+    with_opt("profile-lane-packed", true, || {
+        let mut lane = Lane::new(128);
+        lane.push(sample(1, 1));
+        let slot = lane.samples.slot_bytes();
+        assert!(slot < size_of::<Sample>());
+        let expected = slot * 128;
+        assert!(lane.freeze());
+        assert_eq!(lane.reserved_bytes(), expected);
+        assert_eq!(lane.occupied_bytes(), slot);
+        lane.push(sample(2, 2));
+        assert_eq!(lane.reserved_bytes(), expected);
+        assert_eq!(lane.occupied_bytes(), slot * 2);
     });
 }

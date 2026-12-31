@@ -218,23 +218,24 @@ mod tests {
             names.windows(2).all(|w| w[0] < w[1]),
             "sorted, no duplicates"
         );
-        assert!(super::registry::known("kms-lead-tail"));
-        assert!(!super::registry::known("kms-lead-tial"));
+        assert!(super::registry::known("motion-with-callbacks"));
+        assert!(!super::registry::known("motion-with-callbakcs"));
     }
 
     #[cfg(feature = "test-switches")]
     #[test]
     fn with_opt_forces_one_thread_and_restores() {
-        let gate = || crate::opt!("icon-disk-cache");
+        let gate = || crate::opt!("motion-with-callbacks");
         assert!(gate());
-        super::with_opt("icon-disk-cache", false, || {
+        super::with_opt("motion-with-callbacks", false, || {
             assert!(!gate());
-            super::with_opt("icon-disk-cache", true, || assert!(gate()));
+            super::with_opt("motion-with-callbacks", true, || assert!(gate()));
             assert!(!gate());
             assert!(std::thread::spawn(gate).join().unwrap());
         });
         assert!(gate());
-        let typo = std::panic::catch_unwind(|| super::with_opt("icon-disk-cahce", true, || ()));
+        let typo =
+            std::panic::catch_unwind(|| super::with_opt("motion-with-callbakcs", true, || ()));
         assert!(typo.is_err());
     }
 }

@@ -39,11 +39,6 @@ pub(crate) fn use_unified_hdr_scene(state: &State) -> bool {
         return false;
     }
 
-    // opt-switch: owner=lead since=2026-12-16
-    if !stilra_sys::opt!("hdr-direct-encode") {
-        return true;
-    }
-
     output.needs_icc_pass()
         || state.render.anim.overview.visible()
         || has_visible_hdr_content(state)

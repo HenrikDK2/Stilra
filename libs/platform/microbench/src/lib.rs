@@ -375,8 +375,9 @@ mod tests {
     fn switch_arms_see_the_gate_off_then_on() {
         let mut bench = bench(&["--iters", "2", "--samples", "2"]);
         let seen = std::cell::RefCell::new(Vec::new());
-        bench.run_switch("s", "icon-disk-cache", || {
-            seen.borrow_mut().push(stilra_sys::opt!("icon-disk-cache"));
+        bench.run_switch("s", "motion-with-callbacks", || {
+            seen.borrow_mut()
+                .push(stilra_sys::opt!("motion-with-callbacks"));
         });
         let seen = seen.into_inner();
         // Per arm: one warm-up batch and two samples of two iterations.

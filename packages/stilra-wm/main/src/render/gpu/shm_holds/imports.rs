@@ -60,8 +60,8 @@ enum Slot<S> {
     /// The kernel or the device refused it, for this reason; it copies on the CPU for good.
     Refused(Cause),
     InvalidLayout,
-    /// A transient errno stopped its import (`shm-import-retry`): tried again from
-    /// `retry_at`, waiting longer after each failure.
+    /// A transient errno stopped its import: tried again from `retry_at`,
+    /// waiting longer after each failure.
     Backoff {
         retry_at: u64,
         backoff: u64,
@@ -137,7 +137,6 @@ impl<S: Clone> Imports<S> {
             client,
             len,
             crowding,
-            retry,
             backoff,
         } = match self.admit(&key, candidate, now, false)? {
             Admission::Imported(imported) => return Ok(imported),
@@ -159,7 +158,7 @@ impl<S: Clone> Imports<S> {
             }
         }
 
-        let (source, offset, len) = match attempt(&layout, self.limit) {
+        let imported = match attempt(&layout, self.limit) {
             Ok(imported) => imported,
             // The client may still draw the missing pages: try again later.
             Err((true, _)) => {
@@ -177,11 +176,15 @@ impl<S: Clone> Imports<S> {
             Err((false, cause)) => {
                 let size = (layout.width, layout.height, len);
 
-                return Err(self.import_failed(key, cause, (retry, backoff), size, now));
+                return Err(self.import_failed(key, cause, backoff, size, now));
             }
         };
 
-        self.failures.succeeded(retry);
+        let source = imported.0;
+        let offset = imported.1;
+        let len = imported.2;
+
+        self.failures.succeeded();
 
         if !self.budget.charge(&client, len) {
             return Err(Miss::Limits);

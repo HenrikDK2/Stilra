@@ -208,13 +208,7 @@ impl OutputColor {
     }
 
     pub fn cleanup(&mut self) {
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("wm-cleanup-skip-empty")
-            && self.pending_done.is_empty()
-            && self.outputs.is_empty()
-            && self.feedback.is_empty()
-        {
-            stilra_sys::opt_active!("wm-cleanup-skip-empty");
+        if self.pending_done.is_empty() && self.outputs.is_empty() && self.feedback.is_empty() {
             return;
         }
 

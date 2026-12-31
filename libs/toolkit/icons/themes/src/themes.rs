@@ -61,12 +61,6 @@ impl Themes {
     fn disk(&mut self) -> Option<&mut Disk> {
         self.disk
             .get_or_insert_with(|| {
-                // opt-switch: owner=icons since=2026-12-16
-                if !stilra_sys::opt!("icon-disk-cache") {
-                    return None;
-                }
-                stilra_sys::opt_active!("icon-disk-cache");
-
                 let requested: Vec<&str> = self.requested.iter().map(String::as_str).collect();
                 let mut disk = Disk::open(&requested, &self.icon_dirs, &self.pixmaps)?;
 
@@ -214,15 +208,6 @@ impl Themes {
     }
 
     fn decode_unique(&mut self, wanted: &[(&str, u32)], decode: &Decode) -> Vec<Option<Raster>> {
-        // opt-switch: owner=icons since=2026-12-16
-        if !stilra_sys::opt!("icon-parallel-decode") {
-            return wanted
-                .iter()
-                .map(|&(name, side)| self.lookup(name, side, decode))
-                .collect();
-        }
-        stilra_sys::opt_active!("icon-parallel-decode");
-
         let mut found = Vec::with_capacity(wanted.len());
         let mut misses = Vec::new();
         let keys: Vec<String> = wanted

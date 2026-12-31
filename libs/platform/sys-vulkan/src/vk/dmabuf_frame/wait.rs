@@ -47,9 +47,7 @@ impl DmabufFrame {
             return Ok(());
         }
 
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("lead-excl-client-wait") && self.client_waits.len() < 8 {
-            stilra_sys::opt_active!("lead-excl-client-wait");
+        if self.client_waits.len() < 8 {
             self.client_waits.extend(fence.try_clone().ok());
         }
 

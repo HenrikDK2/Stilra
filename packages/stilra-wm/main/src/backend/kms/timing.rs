@@ -6,17 +6,11 @@ pub(super) fn submit(state: &mut State, hidden: Option<Vec<u32>>) {
     submit_with(state, false, hidden);
 }
 
-/// A composed frame was queued: its content is latched, so with `early-frame-callbacks`
-/// the visible surfaces get `done` now instead of at the flip. Only the frame that
-/// carries the commits may do this; cursor-plane and vblank-only submits use `submit`.
+/// A composed frame was queued: its content is latched, so visible surfaces get
+/// `done` now instead of at the flip. Only the frame that carries the commits may
+/// do this; cursor-plane and vblank-only submits use `submit`.
 pub(super) fn submit_composed(state: &mut State) {
-    // opt-switch: owner=lead since=2026-12-16
-    let early = stilra_sys::opt!("early-frame-callbacks");
-    if early {
-        stilra_sys::opt_active!("early-frame-callbacks");
-    }
-
-    submit_with(state, early, None);
+    submit_with(state, true, None);
 }
 
 fn submit_with(state: &mut State, early: bool, hidden: Option<Vec<u32>>) {

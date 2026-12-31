@@ -94,9 +94,7 @@ impl NativeImages {
             return Ok(changed);
         };
 
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("hdr-gpu-skip-swap") && image.is_gpu() {
-            stilra_sys::opt_active!("hdr-gpu-skip-swap");
+        if image.is_gpu() {
             return Ok(changed);
         }
 
@@ -241,14 +239,12 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         });
 
         // Opaque sources only: write PQ codes directly, without the light image.
-        // opt-switch: owner=lead since=2026-12-16
-        let direct = stilra_sys::opt!("hdr-direct-encode")
-            && super::hdr_direct::encodes_directly(
-                &scratch.layers,
-                &scratch.pq,
-                &scratch.shown,
-                icc.is_some(),
-            );
+        let direct = super::hdr_direct::encodes_directly(
+            &scratch.layers,
+            &scratch.pq,
+            &scratch.shown,
+            icc.is_some(),
+        );
         let mut light = if direct {
             paint.light_encoded()?
         } else {

@@ -30,12 +30,8 @@ fn trim_app_output() {
 
 impl State {
     pub(super) fn run_idle_stage(&mut self, stage: Stage, now: u64) {
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("idle-lib-zap") {
-            stilra_sys::opt_active!("idle-lib-zap");
-            // Idle stage timer, never the frame path: refaults on the first frame after wake.
-            stilra_sys_proc::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
-        }
+        // Idle stage timer, never the frame path: refaults on the first frame after wake.
+        stilra_sys_proc::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
 
         if matches!(stage, Stage::Dim | Stage::Lock) {
             stilra_sys::memory::release_unused_heap();

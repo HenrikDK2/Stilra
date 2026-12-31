@@ -59,14 +59,11 @@ impl State {
     }
 
     pub(crate) fn refresh_virtual_input(&mut self, reason: Refresh) {
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("wm-cleanup-skip-empty")
-            && self.seat.handlers.ownership.keys.is_empty()
+        if self.seat.handlers.ownership.keys.is_empty()
             && self.seat.handlers.ownership.buttons.is_empty()
             && self.seat.handlers.virtual_input.modifiers.is_none()
             && self.seat.handlers.virtual_input.keymap.is_none()
         {
-            stilra_sys::opt_active!("wm-cleanup-skip-empty");
             return;
         }
         let seen = self.session.idle.input_seen;

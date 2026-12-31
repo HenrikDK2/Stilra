@@ -253,14 +253,8 @@ fn adaptive_selection_reacquires_if_the_next_slot_is_retired() {
 }
 
 #[stilra_unit::test]
-fn switch_picks_two_initial_images_or_three() {
-    // opt-switch: owner=lead since=2026-12-16
-    let expected = if stilra_sys::opt!("scanout-double-buffer") {
-        2
-    } else {
-        3
-    };
-    assert_eq!(gpu_target::initial(), expected);
+fn initial_allocates_two_images() {
+    assert_eq!(gpu_target::initial(), 2);
 }
 
 #[stilra_unit::test]

@@ -18,32 +18,19 @@ unsafe extern "C" {
 
 /// Release `libLLVM` mappings; returns resident KiB of those mappings before and after.
 ///
-/// `vk-llvm-dontneed` pins `libLLVM*` with `RTLD_NODELETE` and issues `MADV_DONTNEED` on
-/// verified read-only `PT_LOAD` segments via `clean_maps::release_pinned`.
+/// Pins `libLLVM*` with `RTLD_NODELETE` and issues `MADV_DONTNEED` on verified read-only
+/// `PT_LOAD` segments via `clean_maps::release_pinned`, then advises `MADV_PAGEOUT` on
+/// remaining `libLLVM` ranges.
 pub(super) fn release(driver: &str) -> (u64, u64) {
-    // opt-switch: owner=lead since=2026-12-16
-    let pageout = stilra_sys::opt!("vk-llvm-pageout");
-    // opt-switch: owner=lead since=2026-12-16
-    let dontneed = stilra_sys::opt!("vk-llvm-dontneed");
-
-    if !(pageout || dontneed) || driver.contains("llvmpipe") {
+    if driver.contains("llvmpipe") {
         return (0, 0);
-    }
-
-    if pageout {
-        stilra_sys::opt_active!("vk-llvm-pageout");
-    }
-    if dontneed {
-        stilra_sys::opt_active!("vk-llvm-dontneed");
     }
 
     let before = resident_kib();
 
-    if dontneed {
-        stilra_sys_proc::clean_maps::release_pinned(is_llvm_path);
-    }
+    stilra_sys_proc::clean_maps::release_pinned(is_llvm_path);
 
-    if pageout && let Ok(maps) = fs::read_to_string("/proc/self/maps") {
+    if let Ok(maps) = fs::read_to_string("/proc/self/maps") {
         for (start, end) in llvm_ranges(&maps) {
             // SAFETY: the range is a live mapping of this process; PAGEOUT never alters contents.
             unsafe {
@@ -57,12 +44,10 @@ pub(super) fn release(driver: &str) -> (u64, u64) {
 
 /// Release cold `libvulkan_radeon.so` read-only segments after static pipeline creation.
 pub(super) fn release_radeon(driver: &str) -> usize {
-    // opt-switch: owner=lead since=2026-12-16
-    if !stilra_sys::opt!("vk-llvm-dontneed") || driver.contains("llvmpipe") {
+    if driver.contains("llvmpipe") {
         return 0;
     }
 
-    stilra_sys::opt_active!("vk-llvm-dontneed");
     stilra_sys_proc::clean_maps::release_pinned(is_radeon_path)
 }
 

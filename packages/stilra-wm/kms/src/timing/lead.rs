@@ -1,7 +1,6 @@
 //! Adaptive repaint lead window and GPU contention baseline filter.
 
 pub(super) const INITIAL_LEAD_NS: u64 = 4_000_000;
-pub(super) const MIN_LEAD_NS: u64 = 2_000_000;
 pub(super) const SHORT_LEAD_NS: u64 = 1_000_000;
 pub(super) const MARGIN_NS: u64 = 500_000;
 pub(super) const MISS_BUMP_NS: u64 = 1_000_000;
@@ -18,16 +17,9 @@ const GPU_MIN_SAMPLES: usize = 4;
 const CONTENTION_FACTOR: u64 = 3;
 const CONTENTION_SLACK_NS: u64 = 1_000_000;
 
-/// The repaint-lead floor. Measured demand plus margin is about 1 ms, so the
-/// 2 ms floor binds on every frame. Misses still widen the lead above it.
+/// The repaint-lead floor (1 ms). Misses still widen the lead above it.
 pub(super) fn floor() -> u64 {
-    // opt-switch: owner=lead since=2026-12-16
-    if stilra_sys::opt!("kms-lead-floor-1ms") {
-        stilra_sys::opt_active!("kms-lead-floor-1ms");
-        SHORT_LEAD_NS
-    } else {
-        MIN_LEAD_NS
-    }
+    SHORT_LEAD_NS
 }
 
 /// Leave at least 30% of the period for new commits unless the floor wins.
@@ -55,18 +47,12 @@ impl Lead {
         }
     }
 
-    /// Rises at once, decays by `DECAY_NS` per frame, or with `kms-lead-tail` by a
-    /// quarter of the excess over the target (at least `DECAY_NS`).
+    /// Rises at once, decays by a quarter of the excess over the target (at least `DECAY_NS`).
     pub(super) fn push(&mut self, demand: u64, period: u64) {
         self.replace(self.next, demand);
         self.next = (self.next + 1) % WINDOW;
         let target = self.target(period);
-        let mut step = DECAY_NS;
-        // opt-switch: owner=lead since=2026-12-16
-        if stilra_sys::opt!("kms-lead-tail") {
-            stilra_sys::opt_active!("kms-lead-tail");
-            step = step.max(self.held.saturating_sub(target) / 4);
-        }
+        let step = DECAY_NS.max(self.held.saturating_sub(target) / 4);
         self.held = target.max(self.held.saturating_sub(step));
     }
 
