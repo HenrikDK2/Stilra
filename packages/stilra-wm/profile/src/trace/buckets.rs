@@ -35,44 +35,40 @@ impl Export<'_> {
         let compositor = self.name == "wm.trace.json";
         merged.work.observe(compositor, name, &event);
         let analyzer = compositor && self.analyzer_kinds.contains(name);
-        // `None` stands for the event's own name, read back once the event is kept.
-        let mut targets: Vec<Option<&'static str>> = Vec::new();
 
-        if event["ph"].s() == "C" && name.starts_with("memory:") {
-            targets.push(Some("memory"));
-        }
+        if compositor && name == "surface-applied" {
+            let args = &event["args"];
 
-        if compositor {
-            if diag_stats::is_kind(name) && event["ph"].s() != "M" {
-                targets.push(Some("diagnosis"));
-            }
-
-            if repaint_event(name) {
-                targets.push(Some("repaint"));
-            }
-
-            if NAMED.contains(&name) || crate::attribution::FRAME_KINDS.contains(&name) {
-                targets.push(None);
-            }
-
-            if FLOW.contains(&name) {
-                targets.push(Some("flow"));
-            }
-
-            if name == "surface-applied" {
-                let args = &event["args"];
-
-                if let (Value::Int(surface), Value::Int(_)) = (&args["arg0"], &args["arg1"]) {
-                    merged.applied.add(*surface);
-                }
-            }
-
-            if gpu_clients::observed(&event) {
-                targets.push(Some("gpu_clients"));
+            if let (Value::Int(surface), Value::Int(_)) = (&args["arg0"], &args["arg1"]) {
+                merged.applied.add(*surface);
             }
         }
 
-        if targets.is_empty() && !analyzer {
+        // Which buckets take the event, in push order. `None` stands for the event's own name,
+        // read back once the event is kept.
+        let targets: [(bool, Option<&'static str>); 6] = [
+            (
+                event["ph"].s() == "C" && name.starts_with("memory:"),
+                Some("memory"),
+            ),
+            (
+                compositor && diag_stats::is_kind(name) && event["ph"].s() != "M",
+                Some("diagnosis"),
+            ),
+            (compositor && repaint_event(name), Some("repaint")),
+            (
+                compositor
+                    && (NAMED.contains(&name) || crate::attribution::FRAME_KINDS.contains(&name)),
+                None,
+            ),
+            (compositor && FLOW.contains(&name), Some("flow")),
+            (
+                compositor && gpu_clients::observed(&event),
+                Some("gpu_clients"),
+            ),
+        ];
+
+        if !analyzer && !targets.iter().any(|(wanted, _)| *wanted) {
             return;
         }
 
@@ -86,7 +82,7 @@ impl Export<'_> {
                 .push(event["name"].s(), Rc::clone(&event));
         }
 
-        for target in targets {
+        for (_, target) in targets.into_iter().filter(|(wanted, _)| *wanted) {
             let target = target.unwrap_or_else(|| event["name"].s());
             merged.events.push(target, Rc::clone(&event));
         }
