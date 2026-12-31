@@ -1,10 +1,11 @@
 //! `wp_color_management_v1` state of a surface: the description its buffers are in.
 
 use super::{Event, State, Surface, Trace};
-use std::{fmt, sync::LazyLock};
-use stilra_color::{ColorDescription, Primaries, Transfer};
+use std::sync::LazyLock;
+use stilra_color::{ColorDescription, Primaries};
 use wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1::Primaries as P;
 use wm_buffer::staged::Update;
+pub use wm_trace_model::ColorChange;
 
 /// The named primaries offered to clients.
 pub(crate) const PRIMARIES: &[(P, Primaries)] = &[
@@ -136,32 +137,5 @@ impl Surface {
         }
 
         changed
-    }
-}
-
-pub struct ColorChange(u32, Option<P>, Transfer, f32);
-
-impl fmt::Display for ColorChange {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let p = match self.1 {
-            Some(P::Srgb) => "srgb",
-            Some(P::Bt2020) => "bt2020",
-            Some(P::DisplayP3) => "display-p3",
-            _ => "custom",
-        };
-
-        let t = match self.2 {
-            Transfer::Gamma22 => "gamma22",
-            Transfer::Pq => "pq",
-            Transfer::Hlg => "hlg",
-            Transfer::Srgb => "srgb",
-            Transfer::Linear => "ext_linear",
-        };
-
-        write!(
-            out,
-            "color surface={} primaries={p} tf={t} max={}",
-            self.0, self.3
-        )
     }
 }

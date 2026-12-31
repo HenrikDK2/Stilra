@@ -62,6 +62,7 @@ wm-capture = { workspace = true }
 wm-session = { workspace = true }
 wm-input = { workspace = true }
 wm-xwayland = { workspace = true }
+wm-trace-model = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }

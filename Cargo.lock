@@ -2815,6 +2815,7 @@ dependencies = [
  "wm-session",
  "wm-session-api",
  "wm-testkit",
+ "wm-trace-model",
  "wm-xwayland",
 ]
 
@@ -3464,6 +3465,21 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-trace-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-microbench",
+ "stilra-sys",
+ "wayland-protocols",
+ "wm-buffer",
+ "wm-capture",
+ "wm-core-api",
+ "wm-input",
+ "wm-kms-scanout",
 ]
 
 [[package]]

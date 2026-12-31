@@ -1,73 +1,10 @@
-//! Compositor trace. Event vocabulary and sink live in `wm_core::trace`; this file
-//! binds the compositor payload types and keeps the State-reading frame instants.
+//! Compositor trace. Event vocabulary and sink live in `wm_core::trace` and the payload types
+//! in `wm_trace_model`; this file keeps the State-reading frame instants.
 
-pub(crate) mod protocol;
-
-use std::{
-    fs::File,
-    io::{self, BufWriter, Write},
-};
+pub(crate) use wm_trace_model::protocol;
+pub use wm_trace_model::{Event, Trace};
 
 use wayland_server::Resource;
-
-pub type Event = wm_core::trace::Event<Detail>;
-pub type Trace = wm_core::trace::Trace<Detail>;
-
-/// Compositor payload types carried by trace events.
-pub(crate) enum Detail {}
-
-impl wm_core::trace::Detail for Detail {
-    type Present = crate::render::direct::PresentPath;
-    type Planes = crate::render::planes::Plan;
-    type ColorRepresentation = crate::commit::representation::RepresentationChange;
-    type Color = crate::commit::color::ColorChange;
-    type VulkanStages = crate::diagnostics::VulkanStages;
-    type Capture = crate::capture::CaptureEvent;
-    type Protocol = crate::trace::protocol::ProtocolEvent;
-
-    fn write(out: &mut BufWriter<File>, ns: u64, event: &Event) -> io::Result<()> {
-        match event {
-            Event::Present(path) => {
-                use crate::render::direct::PresentPath::*;
-                writeln!(
-                    out,
-                    "{ns} present path={}",
-                    match path {
-                        Direct | DirectCopy => "direct",
-                        Compose => "compose",
-                    }
-                )
-            }
-            Event::Planes(plan) => writeln!(out, "{ns} planes {plan}"),
-            Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}"),
-            Event::Color(change) => writeln!(out, "{ns} {change}"),
-            Event::Capture(event) => writeln!(out, "{ns} {event}"),
-            Event::Protocol(event) => writeln!(out, "{ns} {event}"),
-            Event::VulkanCompose(stage, rects) => writeln!(
-                out,
-                "{ns} gpu-compose-stages upload_ns={} blur_ns={} draw_ns={} submit_ns={} fence_export_ns={} wait_ns={} blur_rects={rects}",
-                stage.upload, stage.blur, stage.draw, stage.submit, stage.fence_export, stage.wait,
-            ),
-            _ => Ok(()),
-        }
-    }
-
-    fn profile(event: &Event) -> Option<(&'static str, [u64; 4])> {
-        match event {
-            Event::Capture(crate::capture::CaptureEvent::Frame {
-                id,
-                seq,
-                copy_ns,
-                worker_ns,
-                ..
-            }) => Some((
-                "capture-frame",
-                [u64::from(*id), *seq, *copy_ns, *worker_ns],
-            )),
-            _ => None,
-        }
-    }
-}
 
 impl crate::State {
     pub(crate) fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool) {

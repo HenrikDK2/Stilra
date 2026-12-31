@@ -1,12 +1,12 @@
 //! `wp_color_representation_v1` state of a surface: alpha mode, YUV coefficients and range.
 
 use super::{Event, Resource, Surface, Trace};
-use std::fmt;
 use wayland_protocols::wp::color_representation::v1::server::wp_color_representation_surface_v1 as repr;
 use wm_buffer::representation::{
     AlphaMode, ChromaLocation, Coefficients, Range, SurfaceRepresentation,
 };
 use wm_buffer::staged::Update;
+pub use wm_trace_model::RepresentationChange;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PendingRepresentation {
@@ -134,38 +134,5 @@ impl Surface {
         }
 
         changed
-    }
-}
-
-pub struct RepresentationChange(u32, SurfaceRepresentation);
-
-impl fmt::Display for RepresentationChange {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self(id, r) = self;
-
-        let alpha = match r.alpha_mode {
-            AlphaMode::PremultipliedElectrical => "premultiplied-electrical",
-            AlphaMode::Straight => "straight",
-            _ => unreachable!(),
-        };
-
-        let coefficients = match r.coefficients {
-            Coefficients::Identity => "identity",
-            Coefficients::Bt601 => "bt601",
-            Coefficients::Bt709 => "bt709",
-            Coefficients::Bt2020 => "bt2020",
-            _ => unreachable!(),
-        };
-
-        let range = match r.range {
-            Range::Full => "full",
-            Range::Limited => "limited",
-            _ => unreachable!(),
-        };
-
-        write!(
-            out,
-            "color-repr surface={id} alpha={alpha} coeffs={coefficients} range={range}"
-        )
     }
 }

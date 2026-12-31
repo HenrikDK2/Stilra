@@ -46,6 +46,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/core/api/src/damage.rs", RENDERING),
     ("packages/stilra-wm/core/api/src/trace.rs", TRACE),
     ("packages/stilra-wm/input", INPUT),
+    ("packages/stilra-wm/trace-model", TRACE),
     ("packages/stilra-wm/xwayland", &[WINDOWING]),
     ("packages/stilra-wm/session", SESSION),
     ("packages/stilra-wm/output", RENDERING),

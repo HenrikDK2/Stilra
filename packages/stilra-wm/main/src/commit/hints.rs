@@ -1,44 +1,11 @@
 //! What a client says about its content: kind, tearing and transparency. Each hint follows the
 //! commit boundaries of the surface's buffer.
 use crate::state::{State, Surface};
-use wayland_protocols::wp::content_type::v1::server::wp_content_type_v1 as content;
 
 /// `wp_alpha_modifier_v1` multiplier meaning "no change": the full 32-bit range.
 pub const OPAQUE: u32 = u32::MAX;
 
-/// What a surface shows. A `game` surface may present with async flips without a
-/// tearing-control object (`State::prepare_present`), and a `photo` or `video` surface does not
-/// turn on adaptive sync (`backend/kms/draw.rs`).
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub enum ContentKind {
-    #[default]
-    None,
-    Photo,
-    Video,
-    Game,
-}
-
-impl ContentKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Photo => "photo",
-            Self::Video => "video",
-            Self::Game => "game",
-        }
-    }
-}
-
-impl From<content::Type> for ContentKind {
-    fn from(kind: content::Type) -> Self {
-        match kind {
-            content::Type::Photo => Self::Photo,
-            content::Type::Video => Self::Video,
-            content::Type::Game => Self::Game,
-            _ => Self::None,
-        }
-    }
-}
+pub use wm_trace_model::ContentKind;
 
 /// Whether the client wants its frames shown without waiting for the display.
 #[derive(Default)]
