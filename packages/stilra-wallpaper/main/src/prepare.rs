@@ -194,9 +194,11 @@ fn prepare_image(pictures: &mut Pictures, stash: &mut Stash, job: Job) -> Ready 
         "service:wallpaper-prepare",
         [job.generation, u64::from(job.id), 0],
         || {
-            playlist.next(job.size, job.resume, pictures, job.shared, |path, error| {
-                stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
-            })
+            playlist
+                .next(job.size, job.resume, pictures, job.shared, |path, error| {
+                    stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
+                })
+                .map_err(|error| error.to_string())
         },
     );
     profiling::phase("wallpaper:placed");

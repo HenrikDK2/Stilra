@@ -168,62 +168,67 @@ pub(crate) use shell::toplevel_icon;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use surface::color_management;
 
-pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
+pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
-        output::drm_lease::register(d);
+        output::drm_lease::register(display);
     }
 
-    seat::pointer_gestures::register(d);
-    seat::tablet::register(d);
+    seat::pointer_gestures::register(display);
+    seat::tablet::register(display);
 
     if headless {
-        seat::virtual_pointer::register(d);
+        seat::virtual_pointer::register(display);
     }
 
-    shell::activation::register(d);
-    surface::alpha_modifier::register(d);
-    surface::background_effect::register(d);
-    surface::content_type::register(d);
-    surface::color_management::register(d);
-    surface::linux_dmabuf::register(d)?;
-    surface::linux_drm_syncobj::register(d);
-    surface::color_representation::register(d);
-    seat::cursor_shape::register(d);
-    surface::presentation::register(d);
-    surface::commit_timing::register(d);
-    selection::toplevel_drag::register(d);
-    surface::tearing_control::register(d);
-    session::idle_notify::register(d);
-    session::idle_inhibit::register(d);
-    output::output_power::register(d);
-    surface::viewporter::register(d);
-    shell::toplevel_icon::register(d);
-    desktop::panel::register(d);
-    desktop::workspace::register(d);
-    shell::xdg_dialog::register(d);
-    shell::xdg_foreign::register(d);
-    shell::xwayland_shell::register(d);
-    shell::foreign_toplevel::register(d);
-    capture::image_capture_source::register(d);
-    seat::input_lock::register(d);
-    seat::input_method::register(d);
-    shell::foreign_toplevel_list::register(d);
-    capture::image_copy_capture::register(d);
-    capture::wlr_screencopy::register(d);
-    selection::ext_data_control::register(d);
-    selection::wlr_data_control::register(d);
-    selection::primary_selection::register(d);
-    capture::share::register(d);
-    capture::share_launcher::register(d);
-    session::session_lock::register(d);
-    desktop::panel::primary::register(d);
-    surface::single_pixel_buffer::register(d);
-    session::security_context::register(d);
-    session::system_bell::register(d);
-    shell::toplevel_tag::register(d);
+    shell::activation::register(display);
+    surface::alpha_modifier::register(display);
+    surface::background_effect::register(display);
+    surface::content_type::register(display);
+    surface::color_management::register(display);
+    surface::linux_dmabuf::register(display)?;
+    surface::linux_drm_syncobj::register(display);
+    surface::color_representation::register(display);
+    surface::presentation::register(display);
+    surface::commit_timing::register(display);
+    surface::tearing_control::register(display);
+
+    surface::viewporter::register(display);
+    surface::single_pixel_buffer::register(display);
+    seat::cursor_shape::register(display);
+    seat::input_lock::register(display);
+    seat::input_method::register(display);
+    selection::toplevel_drag::register(display);
+    selection::ext_data_control::register(display);
+    selection::wlr_data_control::register(display);
+    selection::primary_selection::register(display);
+
+    session::idle_notify::register(display);
+    session::idle_inhibit::register(display);
+    session::session_lock::register(display);
+    session::security_context::register(display);
+    session::system_bell::register(display);
+    output::output_power::register(display);
+    desktop::panel::register(display);
+    desktop::panel::primary::register(display);
+    desktop::workspace::register(display);
+
+    shell::toplevel_icon::register(display);
+    shell::xdg_dialog::register(display);
+    shell::xdg_foreign::register(display);
+    shell::xwayland_shell::register(display);
+    shell::foreign_toplevel::register(display);
+    shell::foreign_toplevel_list::register(display);
+    shell::toplevel_tag::register(display);
+
+    capture::image_capture_source::register(display);
+    capture::image_copy_capture::register(display);
+    capture::wlr_screencopy::register(display);
+    capture::share::register(display);
+    capture::share_launcher::register(display);
+
     #[cfg(feature = "testing")]
-    test_control::register(d);
-    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
+    test_control::register(display);
+    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,());)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>6,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 
     Ok(())

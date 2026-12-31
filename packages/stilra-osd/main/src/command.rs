@@ -27,6 +27,26 @@ pub enum Command {
     Power,
 }
 
+/// Failure while parsing `stilra-osd` command words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CommandError {
+    ControlCharactersInLayout,
+    Unknown(String),
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ControlCharactersInLayout => {
+                out.write_str("layout name cannot contain control characters")
+            }
+            Self::Unknown(command) => write!(out, "unknown command {command:?}"),
+        }
+    }
+}
+
+impl std::error::Error for CommandError {}
+
 impl Command {
     /// Resolve device and layout policy; defer audio until its snapshot arrives.
     pub fn indicator(
@@ -47,7 +67,7 @@ impl Command {
     }
 
     /// Parses the words after the program name.
-    pub fn parse(words: &[String]) -> Result<Self, String> {
+    pub fn parse(words: &[String]) -> Result<Self, CommandError> {
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
 
         match words.as_slice() {
@@ -63,12 +83,12 @@ impl Command {
             ["layout", name @ ..] if !name.is_empty() => {
                 let joined = name.join(" ");
                 if joined.chars().any(char::is_control) {
-                    return Err("layout name cannot contain control characters".into());
+                    return Err(CommandError::ControlCharactersInLayout);
                 }
                 Ok(Self::Layout(joined))
             }
             ["power"] => Ok(Self::Power),
-            _ => Err(format!("unknown command {:?}", words.join(" "))),
+            _ => Err(CommandError::Unknown(words.join(" "))),
         }
     }
 }
@@ -92,9 +112,9 @@ impl std::fmt::Display for Command {
 }
 
 impl std::str::FromStr for Command {
-    type Err = String;
+    type Err = CommandError;
 
-    fn from_str(line: &str) -> Result<Self, String> {
+    fn from_str(line: &str) -> Result<Self, CommandError> {
         let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
 
         Self::parse(&words)

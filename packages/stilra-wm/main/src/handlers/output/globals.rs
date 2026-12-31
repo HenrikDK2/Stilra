@@ -21,7 +21,7 @@ pub fn register(display: &DisplayHandle, state: &mut State) {
 
 impl GlobalDispatch<wl_output::WlOutput, u32> for State {
     fn bind(
-        s: &mut State,
+        state: &mut State,
         _: &DisplayHandle,
         _: &Client,
         new: New<wl_output::WlOutput>,
@@ -30,8 +30,8 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
     ) {
         let out = init.init(new, *id);
 
-        s.displays.wl.retain(Resource::is_alive);
-        let count = s
+        state.displays.wl.retain(Resource::is_alive);
+        let count = state
             .displays
             .wl
             .iter()
@@ -43,11 +43,11 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         }
 
         // A client can bind a global the compositor removed a moment ago.
-        let Some(output) = s.outputs.iter().find(|output| output.id == *id) else {
+        let Some(output) = state.outputs.iter().find(|output| output.id == *id) else {
             return;
         };
 
-        let client_output = client_output(s, output, &out);
+        let client_output = client_output(state, output, &out);
         send_geometry(output, &out, client_output.position);
         send_mode(output, &out);
 
@@ -61,10 +61,10 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
             out.done()
         }
 
-        s.panel.output_enter(&out);
-        s.enter_bound_output(&out);
-        s.displays.wl.push(out);
-        s.shell.foreign.changed();
+        state.panel.output_enter(&out);
+        state.enter_bound_output(&out);
+        state.displays.wl.push(out);
+        state.shell.foreign.changed();
     }
 }
 tracked_requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});

@@ -10,7 +10,9 @@ impl Head<'_> {
     /// says why.
     pub(crate) fn recommit_max_fall(&mut self, white: u16) -> Result<(), String> {
         let hdr = self.plan.color.hdr.as_ref().ok_or("output is not in HDR")?;
-        let bytes = hdr.metadata_with_white(white)?;
+        let bytes = hdr
+            .metadata_with_white(white)
+            .map_err(|error| error.to_string())?;
         let id = self
             .plan
             .props

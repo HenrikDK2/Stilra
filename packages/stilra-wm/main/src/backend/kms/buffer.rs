@@ -262,9 +262,9 @@ impl Buffer {
 
     /// Copies the presented client buffer in, then draws the veil, share indicator and
     /// `cursor` sprite over it (no plane carries them).
-    pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
+    pub(super) fn paint(&mut self, state: &mut State, cursor: Option<Rect>) -> Result<()> {
         self.live().gauge.painted();
-        let Some(frame) = &s.direct.presented else {
+        let Some(frame) = &state.direct.presented else {
             return Err("a dumb buffer copies only a presented client buffer".into());
         };
 
@@ -274,28 +274,30 @@ impl Buffer {
         } else {
             self.copy_shm(frame)
         };
-        let indicator = !s.capture.indicator.strips.is_empty();
+
+        let indicator = !state.capture.indicator.strips.is_empty();
         self.neutral
             .end(base, complete, indicator || cursor.is_some());
 
-        if s.veil_active() {
-            self.shade(s);
+        if state.veil_active() {
+            self.shade(state);
         }
 
-        self.paint_indicator(s);
+        self.paint_indicator(state);
         self.damage.clear();
         let cursor = cursor.filter(|pointer| {
-            !s.veil_active()
-                || s.veil_areas(Rect::new(pointer.x, pointer.y, 1, 1))
+            !state.veil_active()
+                || state
+                    .veil_areas(Rect::new(pointer.x, pointer.y, 1, 1))
                     .all(|(_, alpha)| alpha != 255)
         });
         let Some(pointer) = cursor else { return Ok(()) };
 
-        let image = s.pointer.cursor.image();
-        let sprite = s.on_monitor(sprite_rect(pointer, image));
-        let area = s.on_monitor(s.drawn_area());
+        let image = state.pointer.cursor.image();
+        let sprite = state.on_monitor(sprite_rect(pointer, image));
+        let area = state.on_monitor(state.drawn_area());
         let shown = sprite.clip(area);
-        let ten_bit = s.render.output_color.is_some() || self.format == drm::XR30;
+        let ten_bit = state.render.output_color.is_some() || self.format == drm::XR30;
 
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
@@ -314,7 +316,7 @@ impl Buffer {
             let first = row * image.width as usize + column;
             let colors = &image.pixels[first..first + shown.w as usize];
 
-            match &s.render.output_color {
+            match &state.render.output_color {
                 Some(output) => {
                     blend_xr30_row(colors, pixels, &|from, to| output.encode(from, to));
                 }

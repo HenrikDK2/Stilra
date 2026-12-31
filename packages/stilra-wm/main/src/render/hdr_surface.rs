@@ -153,15 +153,17 @@ pub(crate) fn hdr_content(source: &ColorDescription) -> bool {
 /// protocol) overlaps `area`, the canvas of one output. Read from the description,
 /// not the converted image, so it holds in SDR signalling and for dmabuf clients.
 /// A locked session shows none: the lock covers it.
-pub(crate) fn content_on(s: &State, area: Rect) -> bool {
-    !s.session.lock.locked()
-        && s.surfaces.iter().any(|w| {
+pub(crate) fn content_on(state: &State, area: Rect) -> bool {
+    !state.session.lock.locked()
+        && state.surfaces.iter().any(|w| {
             if w.rect.is_none() || !w.mapped || w.x.client.is_some() {
                 return false;
             }
 
             let overlap = image_rect(w).clip(area);
-            !overlap.is_empty() && hdr_content(s.surface_color(w)) && !s.occluded_on(w, overlap)
+            !overlap.is_empty()
+                && hdr_content(state.surface_color(w))
+                && !state.occluded_on(w, overlap)
         })
 }
 
@@ -179,15 +181,15 @@ impl State {
     }
 }
 
-pub(crate) fn import(s: &mut State, index: usize) {
-    import_with(s, index, ReadWhite::Clear);
+pub(crate) fn import(state: &mut State, index: usize) {
+    import_with(state, index, ReadWhite::Clear);
 }
 
-pub(crate) fn import_with(s: &mut State, index: usize, read_white: ReadWhite) {
-    let w = &s.surfaces[index];
+pub(crate) fn import_with(state: &mut State, index: usize, read_white: ReadWhite) {
+    let w = &state.surfaces[index];
 
-    if crate::gpu::dmabuf::samples_current(&s.render.gpu, w) {
-        gpu::sampled(s, index);
+    if crate::gpu::dmabuf::samples_current(&state.render.gpu, w) {
+        gpu::sampled(state, index);
         return;
     }
 
@@ -200,10 +202,10 @@ pub(crate) fn import_with(s: &mut State, index: usize, read_white: ReadWhite) {
 
     // The conversion below reads `Surface::pixels`; a textured-only surface has none.
     if w.image.upload.lazy {
-        s.materialize_pixels(index, crate::profile::storage::Read::Hdr);
+        state.materialize_pixels(index, crate::profile::storage::Read::Hdr);
     }
 
-    let w = &s.surfaces[index];
+    let w = &state.surfaces[index];
 
     let src = if w.x.client.is_some() {
         ColorDescription::default()
@@ -212,22 +214,22 @@ pub(crate) fn import_with(s: &mut State, index: usize, read_white: ReadWhite) {
         *crate::gpu::dmabuf::pixels_color(w)
     };
 
-    let white = shadow_white(s, w);
-    let pool = s.shm.pool.as_ref();
-    let surface = &mut s.surfaces[index];
+    let white = shadow_white(state, w);
+    let pool = state.shm.pool.as_ref();
+    let surface = &mut state.surfaces[index];
     surface.materialize_scaled_pixels();
     surface.scaling.gpu_pixels = None;
-    finish(surface, src, white, read_white, &mut s.hdr.active, pool);
+    finish(surface, src, white, read_white, &mut state.hdr.active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.
-pub(crate) fn begin(s: &mut Surface) {
-    if let Some(h) = &mut s.image.hdr {
+pub(crate) fn begin(surface: &mut Surface) {
+    if let Some(h) = &mut surface.image.hdr {
         if h.is_gpu() {
             return;
         }
 
-        h.swap(&mut s.image.pixels, &mut s.image.solid_rows);
+        h.swap(&mut surface.image.pixels, &mut surface.image.solid_rows);
     }
 }
 
@@ -251,31 +253,31 @@ pub(crate) fn park(surface: &mut Surface) {
 }
 
 fn finish(
-    s: &mut Surface,
+    surface: &mut Surface,
     src: ColorDescription,
     white: f32,
     read_white: ReadWhite,
     active: &mut bool,
     pool: Option<&Pool>,
 ) {
-    if !s.mapped {
-        s.image.hdr = None;
+    if !surface.mapped {
+        surface.image.hdr = None;
         return;
     }
 
-    let full = Rect::new(0, 0, s.image.w, s.image.h);
+    let full = Rect::new(0, 0, surface.image.w, surface.image.h);
 
-    if !s.image.ten_bit && src == ColorDescription::default() {
-        if s.image.hdr.take().is_some() {
-            s.damage.add(full);
+    if !surface.image.ten_bit && src == ColorDescription::default() {
+        if surface.image.hdr.take().is_some() {
+            surface.damage.add(full);
         }
 
         return;
     }
 
-    let was_gpu = s.image.hdr.as_ref().is_some_and(|image| image.gpu);
-    let image = s.image.hdr.get_or_insert_with(|| {
-        s.damage.add(full);
+    let was_gpu = surface.image.hdr.as_ref().is_some_and(|image| image.gpu);
+    let image = surface.image.hdr.get_or_insert_with(|| {
+        surface.damage.add(full);
         Box::new(Image::new(src))
     });
     // Pixels read back from a buffer the renderer converted until now.
@@ -294,49 +296,49 @@ fn finish(
 
         image.source = src;
         image.fallback = None;
-        s.damage.add(full);
+        surface.damage.add(full);
     }
 
-    image.swap(&mut s.image.pixels, &mut s.image.solid_rows);
-    let stride = s.image.w as usize;
+    image.swap(&mut surface.image.pixels, &mut surface.image.solid_rows);
+    let stride = surface.image.w as usize;
 
-    if s.image.pixels.len() != image.raw.len() {
-        s.image.pixels = PixelStorage::new(image.raw.len());
-        s.damage.add(full);
+    if surface.image.pixels.len() != image.raw.len() {
+        surface.image.pixels = PixelStorage::new(image.raw.len());
+        surface.damage.add(full);
     }
 
-    s.image.solid_rows.resize(image.raw_rows.len(), None);
+    surface.image.solid_rows.resize(image.raw_rows.len(), None);
     let white = image.shadow_white_for(white);
 
-    if !hdr_content(&src) || image.shadow.get() || s.captured {
-        if image.stale || image.shadow_mismatch(s.image.ten_bit, white) {
+    if !hdr_content(&src) || image.shadow.get() || surface.captured {
+        if image.stale || image.shadow_mismatch(surface.image.ten_bit, white) {
             let shadow = Shadow {
-                pixels: &mut s.image.pixels,
-                solid_rows: &mut s.image.solid_rows,
+                pixels: &mut surface.image.pixels,
+                solid_rows: &mut surface.image.solid_rows,
                 stride,
-                ten_bit: s.image.ten_bit,
-                alpha: s.image.alpha,
+                ten_bit: surface.image.ten_bit,
+                alpha: surface.image.alpha,
                 white,
             };
 
             mirror(image, shadow, full, pool);
             image.stale = false;
-            s.damage.add(full);
+            surface.damage.add(full);
         } else {
-            for area in s.damage.iter() {
+            for area in surface.damage.iter() {
                 let shadow = Shadow {
-                    pixels: &mut s.image.pixels,
-                    solid_rows: &mut s.image.solid_rows,
+                    pixels: &mut surface.image.pixels,
+                    solid_rows: &mut surface.image.solid_rows,
                     stride,
-                    ten_bit: s.image.ten_bit,
-                    alpha: s.image.alpha,
+                    ten_bit: surface.image.ten_bit,
+                    alpha: surface.image.alpha,
                     white,
                 };
 
                 mirror(image, shadow, area.clip(full), pool);
             }
         }
-    } else if !s.damage.is_empty() {
+    } else if !surface.damage.is_empty() {
         image.stale = true;
     }
 

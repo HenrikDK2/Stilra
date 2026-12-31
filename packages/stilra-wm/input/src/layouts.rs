@@ -30,11 +30,57 @@ pub struct PreparedLayouts {
     level_three: u32,
 }
 
+/// Failure while loading or validating configured keyboard layouts.
+#[derive(Debug)]
+pub enum LayoutsError {
+    KeymapWithoutLayouts,
+    ReadKeymap {
+        path: std::path::PathBuf,
+        source: io::Error,
+    },
+    Compile(stilra_keymap::CompileLayoutsError),
+    Parse(stilra_keymap::Error),
+    GroupCountMismatch,
+    InvalidOrDuplicateLayout(String),
+}
+
+impl std::fmt::Display for LayoutsError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::KeymapWithoutLayouts => {
+                out.write_str("keyboard-keymap requires keyboard-layouts")
+            }
+            Self::ReadKeymap { path, source } => write!(out, "{}: {source}", path.display()),
+            Self::Compile(source) => write!(out, "{source}"),
+            Self::Parse(source) => write!(out, "{source}"),
+            Self::GroupCountMismatch => {
+                out.write_str("compiled keyboard keymap has a different number of layout groups")
+            }
+            Self::InvalidOrDuplicateLayout(name) => {
+                write!(out, "invalid or duplicate keyboard layout {name}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for LayoutsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ReadKeymap { source, .. } => Some(source),
+            Self::Compile(source) => Some(source),
+            Self::Parse(source) => Some(source),
+            Self::KeymapWithoutLayouts
+            | Self::GroupCountMismatch
+            | Self::InvalidOrDuplicateLayout(_) => None,
+        }
+    }
+}
+
 impl PreparedLayouts {
-    pub fn load(config: &mut Config, path: Option<&Path>) -> Result<Option<Self>, String> {
+    pub fn load(config: &mut Config, path: Option<&Path>) -> Result<Option<Self>, LayoutsError> {
         if config.keyboard_layouts.is_empty() {
             if config.keyboard_keymap.is_some() {
-                return Err("keyboard-keymap requires keyboard-layouts".into());
+                return Err(LayoutsError::KeymapWithoutLayouts);
             }
 
             let system = std::env::var("XKB_DEFAULT_LAYOUT").unwrap_or_default();
@@ -52,15 +98,16 @@ impl PreparedLayouts {
             let directory = path.and_then(Path::parent).unwrap_or(Path::new("."));
             let file = directory.join(file);
             std::fs::read_to_string(&file)
-                .map_err(|error| format!("{}: {error}", file.display()))?
+                .map_err(|source| LayoutsError::ReadKeymap { path: file, source })?
         } else {
-            compile_layouts(&config.keyboard_layouts)?
+            compile_layouts(&config.keyboard_layouts).map_err(LayoutsError::Compile)?
         };
-        let keymap = Keymap::parse(&source).map_err(|error| error.to_string())?;
+
+        let keymap = Keymap::parse(&source).map_err(LayoutsError::Parse)?;
         let groups = keymap.group_count();
 
         if !custom && groups as usize != config.keyboard_layouts.len() {
-            return Err("compiled keyboard keymap has a different number of layout groups".into());
+            return Err(LayoutsError::GroupCountMismatch);
         }
 
         let level_three = keymap.modifier_mask(Modifier::LevelThree);
@@ -71,7 +118,7 @@ impl PreparedLayouts {
 
             // perf-ok: small fixed list (keyboard layout groups)
             if group >= groups || choices.iter().any(|layout: &Layout| layout.name == *name) {
-                return Err(format!("invalid or duplicate keyboard layout {name}"));
+                return Err(LayoutsError::InvalidOrDuplicateLayout(name.clone()));
             }
 
             let state = ModifierState {

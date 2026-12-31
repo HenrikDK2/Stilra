@@ -130,11 +130,33 @@ pub struct MonitorState {
     pub notes: Vec<String>,
 }
 
+/// Failure while parsing a per-monitor state file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MonitorStateError {
+    TooLarge,
+    MissingEquals { line: usize },
+    BadValue { line: usize, key: String },
+    UnknownKey { line: usize, key: String },
+}
+
+impl std::fmt::Display for MonitorStateError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge => out.write_str("file too large"),
+            Self::MissingEquals { line } => write!(out, "line {line}: expected key = value"),
+            Self::BadValue { line, key } => write!(out, "line {line}: bad {key} value"),
+            Self::UnknownKey { line, key } => write!(out, "line {line}: unknown key {key}"),
+        }
+    }
+}
+
+impl std::error::Error for MonitorStateError {}
+
 impl MonitorState {
     /// Parse a state file; any unknown key, bad value or overlong file is an error.
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse(text: &str) -> Result<Self, MonitorStateError> {
         if text.len() > MAX_STATE_BYTES {
-            return Err("file too large".into());
+            return Err(MonitorStateError::TooLarge);
         }
 
         let mut state = Self::default();
@@ -150,8 +172,11 @@ impl MonitorState {
             let (key, value) = line
                 .split_once('=')
                 .map(|(key, value)| (key.trim(), value.trim()))
-                .ok_or_else(|| format!("line {at}: expected key = value"))?;
-            let bad = || format!("line {at}: bad {key} value");
+                .ok_or(MonitorStateError::MissingEquals { line: at })?;
+            let bad = || MonitorStateError::BadValue {
+                line: at,
+                key: key.to_owned(),
+            };
 
             match key {
                 "white" => {
@@ -172,7 +197,12 @@ impl MonitorState {
                 }
                 "note" => state.notes.push(value.chars().take(MAX_NOTE).collect()),
                 "gamut" | "metadata" => return Err(bad()),
-                _ => return Err(format!("line {at}: unknown key {key}")),
+                _ => {
+                    return Err(MonitorStateError::UnknownKey {
+                        line: at,
+                        key: key.to_owned(),
+                    });
+                }
             }
         }
 
@@ -181,12 +211,13 @@ impl MonitorState {
 
     /// The text [`parse`](Self::parse) reads back.
     pub fn render(&self) -> String {
-        use std::fmt::Write as _;
-
         let mut text = String::from("# stilra per-monitor state; written by the brightness keys\n");
         let mut line = |key: &str, value: Option<String>| {
             if let Some(value) = value {
-                let _ = writeln!(text, "{key} = {value}");
+                text.push_str(key);
+                text.push_str(" = ");
+                text.push_str(&value);
+                text.push('\n');
             }
         };
 

@@ -10,35 +10,37 @@ use std::{
     path::Path,
 };
 
-pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
+pub fn dump(path: &Path, state: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     if let Some(spec) =
         stilra_sys::fixture_var!("WM_TEST_STRESS").and_then(|s| s.into_string().ok())
     {
-        stress::write(&mut out, s, &spec)?;
+        stress::write(&mut out, state, &spec)?;
         out.flush()?;
         return std::fs::rename(tmp, path);
     }
-    let (w, h) = (s.w, s.h);
+
+    let (w, h) = (state.w, state.h);
     let mut rgb = Vec::new();
 
-    if s.outputs
+    if state
+        .outputs
         .iter()
         .any(|output| output.transform != stilra_scale::Transform::Normal)
     {
-        rotated::dump(&mut out, s)?;
-    } else if let Some(frame) = s.direct.presented.clone() {
-        dump_presented(&mut out, s, &frame, &mut rgb)?;
-    } else if s.render.output_color.is_some() {
+        rotated::dump(&mut out, state)?;
+    } else if let Some(frame) = state.direct.presented.clone() {
+        dump_presented(&mut out, state, &frame, &mut rgb)?;
+    } else if state.render.output_color.is_some() {
         write!(out, "P6\n{w} {h}\n1023\n")?;
         // The Vulkan renderer keeps its PQ frame on the GPU.
-        let bytes = s.dump_gpu()?.ok_or_else(no_frame)?;
+        let bytes = state.dump_gpu()?.ok_or_else(no_frame)?;
         let words = bytes.as_chunks::<4>().0.iter();
         write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
-        let pixels = s.dump_gpu()?.ok_or_else(no_frame)?;
+        let pixels = state.dump_gpu()?.ok_or_else(no_frame)?;
 
         for row in pixels.chunks_exact(w as usize * 4) {
             write_rgb(&mut out, row, &mut rgb)?;
@@ -53,11 +55,11 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
 /// The client buffer shown without composition, as it would scan out.
 fn dump_presented(
     out: &mut impl Write,
-    s: &mut crate::state::State,
+    state: &mut crate::state::State,
     frame: &crate::render::direct::DirectPresent,
     rgb: &mut Vec<u8>,
 ) -> io::Result<()> {
-    let (w, h) = (s.w, s.h);
+    let (w, h) = (state.w, state.h);
     let ten_bit = frame.ten_bit();
     let mut row = vec![0; w as usize * 4];
     writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;
@@ -65,7 +67,7 @@ fn dump_presented(
     // A GPU dma-buf on a KMS plane has no CPU view; the dump copies it on the GPU.
     let gpu = frame
         .is_gpu()
-        .then(|| s.read_lease(frame.buffer()).unwrap_or_default());
+        .then(|| state.read_lease(frame.buffer()).unwrap_or_default());
     let source = frame.source();
     let mut readable = true;
 

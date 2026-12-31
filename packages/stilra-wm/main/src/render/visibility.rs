@@ -168,14 +168,15 @@ fn visible(
     dirty.add(rect);
 }
 
-pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
-    if !s.image.alpha {
+pub(super) fn opaque_image(surface: &Surface, image: Rect) -> bool {
+    if !surface.image.alpha {
         return true;
     }
 
-    let b = s.buffer_rect();
+    let b = surface.buffer_rect();
 
-    s.regions
+    surface
+        .regions
         .opaque
         .covers(Rect::new(image.x - b.x, image.y - b.y, image.w, image.h))
 }

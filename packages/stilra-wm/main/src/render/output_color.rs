@@ -43,8 +43,8 @@ fn starting(state: &mut State, settings: Settings, hdr: bool) -> Settings {
     control.overriding(settings, hdr)
 }
 
-pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
-    let settings = starting(s, settings, true);
+pub(crate) fn start_with_target(state: &mut State, settings: Settings, pixels: Pixels) {
+    let settings = starting(state, settings, true);
 
     let description = description(&settings);
     let night = settings.tuning.night.clone();
@@ -55,13 +55,13 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     let source = settings.resolved_white().1;
     let mut native = settings.native_gamut();
     // An unchanged night config skips `night_configure`: keep the shown tint.
-    let temperature = s.night_temperature();
+    let temperature = state.night_temperature();
     let rows = kernel(
         white,
         options(&settings.tuning, temperature, display, native.ok()),
         &mut native,
     );
-    s.render.output_color = Some(Box::new(OutputColor {
+    state.render.output_color = Some(Box::new(OutputColor {
         description,
         rows,
         frame_average: settings.frame_average,
@@ -72,12 +72,12 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         icc: profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max)),
         temperature,
         tuning: settings.tuning,
-        scratch: vec![0; s.w as usize],
+        scratch: vec![0; state.w as usize],
         pixels,
     }));
-    super::sdr_output::configure(s, &tuning);
-    crate::gpu::dmabuf::restore_color_pixels(s);
-    s.set_output_color(description);
+    super::sdr_output::configure(state, &tuning);
+    crate::gpu::dmabuf::restore_color_pixels(state);
+    state.set_output_color(description);
     stilra_log::info!(
         "hdr",
         "SDR reference white {white} nits (source {}), peak {} nits, gamut {}",
@@ -85,12 +85,12 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         description.luminance.max,
         gamut_text(&native)
     );
-    s.trace.push(Event::OutputColor(white, source.as_str()));
-    super::hdr_surface::invalidate_shadows(s);
-    s.refresh_indicator_colors();
-    s.capture.invalidate_frame();
-    s.dirty.add(s.bounds());
-    s.night_configure(night);
+    state.trace.push(Event::OutputColor(white, source.as_str()));
+    super::hdr_surface::invalidate_shadows(state);
+    state.refresh_indicator_colors();
+    state.capture.invalidate_frame();
+    state.dirty.add(state.bounds());
+    state.night_configure(night);
 }
 
 /// Ends the HDR output stage and invalidates cached HDR shadows.
@@ -130,11 +130,11 @@ pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
 }
 
 /// Applies `settings` to the running output.
-pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
+pub(super) fn apply(state: &mut State, settings: Settings, runtime: bool) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
     let tuning = settings.tuning.clone();
-    if let Some(output) = &s.render.output_color
+    if let Some(output) = &state.render.output_color
         && matches!(output.pixels, Pixels::Pending)
     {
         description.luminance.max = output.description.luminance.max;
@@ -145,19 +145,23 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
     // the validated result (including a rejected profile) until a reload or
     // target change. The mixed-output SDR stage has no HDR white input.
     let reuse = runtime
-        && s.render.output_color.as_ref().is_some_and(|output| {
+        && state.render.output_color.as_ref().is_some_and(|output| {
             output.tuning == tuning
                 && output.description.luminance.max.to_bits() == description.luminance.max.to_bits()
                 && output.edid_primaries == settings.edid_primaries
                 && output.frame_average == settings.frame_average
         });
-    let profile = if !reuse && s.render.output_color.is_some() {
+    let profile = if !reuse && state.render.output_color.is_some() {
         load_profile(&tuning)
     } else {
         None
     };
     let display = if reuse {
-        s.render.output_color.as_ref().and_then(|out| out.display)
+        state
+            .render
+            .output_color
+            .as_ref()
+            .and_then(|out| out.display)
     } else {
         profile.as_ref().map(stilra_color::IccProfile::primaries)
     };
@@ -166,11 +170,11 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
     let source = settings.resolved_white().1;
     let mut native = settings.native_gamut();
 
-    if let Some(output) = &mut s.render.output_color {
+    if let Some(output) = &mut state.render.output_color {
         output.white_source = source;
     }
 
-    if let Some(output) = &mut s.render.output_color
+    if let Some(output) = &mut state.render.output_color
         && (output.description != description
             || output.tuning != settings.tuning
             || output.native != native
@@ -197,24 +201,25 @@ pub(super) fn apply(s: &mut State, settings: Settings, runtime: bool) {
         output.frame_average = settings.frame_average;
         output.edid_primaries = settings.edid_primaries;
         output.tuning = settings.tuning;
-        s.refresh_indicator_colors();
-        s.capture.invalidate_frame();
-        s.dirty.add(s.bounds());
+        state.refresh_indicator_colors();
+        state.capture.invalidate_frame();
+        state.dirty.add(state.bounds());
 
         if white_changed {
-            super::hdr_surface::invalidate_shadows(s);
+            super::hdr_surface::invalidate_shadows(state);
         }
 
         if described {
-            s.set_output_color(description);
-            s.trace.push(Event::OutputColor(white, source.as_str()));
+            state.set_output_color(description);
+            state.trace.push(Event::OutputColor(white, source.as_str()));
         }
     }
 
     if !reuse {
-        super::sdr_output::configure(s, &tuning);
+        super::sdr_output::configure(state, &tuning);
     }
-    s.night_configure(night);
+
+    state.night_configure(night);
 }
 
 #[cfg(feature = "unit-tests")]

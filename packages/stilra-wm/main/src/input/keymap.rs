@@ -63,9 +63,9 @@ impl State {
         self.ime_grab_modifiers();
     }
 
-    pub fn init_keyboard(&self, k: &WlKeyboard) {
+    pub fn init_keyboard(&self, keyboard: &WlKeyboard) {
         self.seat
-            .init_keyboard(k, self.serial, self.focused.as_ref());
+            .init_keyboard(keyboard, self.serial, self.focused.as_ref());
     }
 
     pub fn set_keymap(&mut self, file: File, size: u32) {

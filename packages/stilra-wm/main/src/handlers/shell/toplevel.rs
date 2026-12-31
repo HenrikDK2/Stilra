@@ -103,11 +103,11 @@ impl Surface {
     }
 }
 
-fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
-    let bounds = s.bounds();
-    let top = &mut s.surfaces[index];
+fn request_fullscreen(state: &mut State, index: usize, role: &Toplevel, on: bool) {
+    let bounds = state.bounds();
+    let top = &mut state.surfaces[index];
     let id = top.id;
-    s.trace.push(Event::Number(
+    state.trace.push(Event::Number(
         if on { "fullscreen" } else { "unfullscreen" },
         id.into(),
     ));
@@ -116,20 +116,20 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
         role.initial_fullscreen.store(on, Relaxed);
 
         if top.configures.sent.is_some() || top.configures.next.is_some() {
-            top.queue_initial_toplevel_configure(&s.model, bounds, &s.style.apps);
+            top.queue_initial_toplevel_configure(&state.model, bounds, &state.style.apps);
         }
 
         return;
     }
 
-    s.model.set_fullscreen(id, on);
+    state.model.set_fullscreen(id, on);
 
-    if on && s.model.current() != Some(id) {
-        s.model.focus(id);
+    if on && state.model.current() != Some(id) {
+        state.model.focus(id);
     }
 
-    s.arrange();
-    let top = &mut s.surfaces[index];
+    state.arrange();
+    let top = &mut state.surfaces[index];
     // A client request needs a configure even when the effective state is unchanged.
     top.configures.sent = None;
 

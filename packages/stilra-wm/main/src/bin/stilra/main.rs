@@ -25,6 +25,36 @@ use std::{
 mod report;
 mod shortcuts;
 
+/// Failure returned by `stilra` CLI subcommands.
+#[derive(Debug)]
+pub(crate) enum CliError {
+    Message(&'static str),
+    Io(Option<&'static str>, std::io::Error),
+    Portal(String, String),
+}
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Message(text) => out.write_str(text),
+            Self::Io(Some(ctx), source) => write!(out, "{ctx}: {source}"),
+            Self::Io(None, source) => write!(out, "{source}"),
+            Self::Portal(name, text) => {
+                out.write_str(format!("{name} {text} (is the portal running?)").trim())
+            }
+        }
+    }
+}
+
+impl std::error::Error for CliError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(_, source) => Some(source),
+            _ => None,
+        }
+    }
+}
+
 const USAGE: &str = concat!(
     "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
     "       stilra hdr status [OUTPUT]\n",
@@ -104,8 +134,12 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         [word, rest @ ..] if word == "config" => config(rest),
-        [word, rest @ ..] if word == "report" => report::run(rest, request),
-        [word, rest @ ..] if word == "shortcuts" => shortcuts::run(rest),
+        [word, rest @ ..] if word == "report" => {
+            report::run(rest, request).map_err(|error| error.to_string())
+        }
+        [word, rest @ ..] if word == "shortcuts" => {
+            shortcuts::run(rest).map_err(|error| error.to_string())
+        }
         _ => Err(USAGE.into()),
     }
 }

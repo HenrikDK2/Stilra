@@ -113,19 +113,19 @@ pub struct Plan {
     pub props: Vec<(u32, String, u32, u64)>,
 }
 
-pub(crate) fn valid_mode(m: &Mode) -> bool {
-    m.hdisplay > 0 && m.vdisplay > 0 && m.clock > 0 && m.htotal > 0 && m.vtotal > 0
+pub(crate) fn valid_mode(mode: &Mode) -> bool {
+    mode.hdisplay > 0 && mode.vdisplay > 0 && mode.clock > 0 && mode.htotal > 0 && mode.vtotal > 0
 }
 
-pub(crate) fn hz(m: &Mode) -> f64 {
-    if !valid_mode(m) {
+pub(crate) fn hz(mode: &Mode) -> f64 {
+    if !valid_mode(mode) {
         return 0.0;
     }
 
-    f64::from(m.clock) * 1000.0 / f64::from(m.htotal) / f64::from(m.vtotal)
-        * if m.flags & 16 != 0 { 2.0 } else { 1.0 }
-        / if m.flags & 32 != 0 { 2.0 } else { 1.0 }
-        / f64::from(m.vscan.max(1))
+    f64::from(mode.clock) * 1000.0 / f64::from(mode.htotal) / f64::from(mode.vtotal)
+        * if mode.flags & 16 != 0 { 2.0 } else { 1.0 }
+        / if mode.flags & 32 != 0 { 2.0 } else { 1.0 }
+        / f64::from(mode.vscan.max(1))
 }
 
 /// `--mode` names a mode the monitor does not have.
@@ -264,7 +264,7 @@ pub fn plan_white(hdr: &mut hdr::HdrPlan, connector: &str) {
     hdr.known_white(state);
 }
 
-fn connector_name(c: &Connector) -> String {
+fn connector_name(connector: &Connector) -> String {
     let types = [
         "Unknown",
         "VGA",
@@ -290,8 +290,8 @@ fn connector_name(c: &Connector) -> String {
     ];
     format!(
         "{}-{}",
-        types.get(c.kind as usize).unwrap_or(&"Unknown"),
-        c.index
+        types.get(connector.kind as usize).unwrap_or(&"Unknown"),
+        connector.index
     )
 }
 

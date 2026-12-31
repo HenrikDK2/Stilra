@@ -6,6 +6,15 @@
 //! (bindings, overview, drag and drop, IME) stay in `wm` around these calls.
 
 #![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap"
+    )
+)]
 
 pub mod cursor;
 pub mod cursor_theme;

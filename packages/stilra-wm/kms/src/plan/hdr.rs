@@ -83,7 +83,7 @@ impl ConnectorPlan {
             .then(|| HdrPlan::select(caps, props, formats, overrides, brightness, force))
         {
             Some(Ok((plan, warnings))) => (Some(plan), None, warnings),
-            Some(Err(reason)) => (None, Some(reason), Vec::new()),
+            Some(Err(reason)) => (None, Some(reason.to_string()), Vec::new()),
             None => (None, None, Vec::new()),
         };
         let sdr_bpc = props

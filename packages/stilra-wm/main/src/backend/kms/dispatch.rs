@@ -29,17 +29,17 @@ fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize,
 }
 
 impl Session<'_> {
-    pub fn dispatch(&mut self, token: u64, s: &mut State) -> Result<()> {
+    pub fn dispatch(&mut self, token: u64, state: &mut State) -> Result<()> {
         if token == 6 {
-            return self.drm_events(s);
+            return self.drm_events(state);
         }
 
         if let Some(head) = self.heads_mut().find(|head| head.repaint == token) {
-            return s.in_view(head.output, |s| head.repaint_wake(s));
+            return state.in_view(head.output, |state| head.repaint_wake(state));
         }
 
         if token == super::hotplug::TOKEN {
-            return self.input_nodes_changed(s);
+            return self.input_nodes_changed(state);
         }
 
         if token == super::connectors::TOKEN {
@@ -61,6 +61,6 @@ impl Session<'_> {
             return Ok(());
         };
 
-        self.seat.read_input(slot, s)
+        self.seat.read_input(slot, state)
     }
 }

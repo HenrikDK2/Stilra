@@ -79,7 +79,7 @@ impl Device {
                 }
                 Err(error) => error.to_string(),
             },
-            Err(reason) => reason,
+            Err(reason) => reason.to_string(),
         };
 
         // Enumeration maps every installed ICD (lavapipe pulls in LLVM, ~80 MiB resident).

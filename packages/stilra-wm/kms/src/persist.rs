@@ -41,32 +41,80 @@ pub fn load(id: &MonitorId) -> MonitorState {
     }
 }
 
-fn read(path: &std::path::Path) -> Result<Option<MonitorState>, String> {
+/// Failure while reading or writing a per-monitor state file.
+#[derive(Debug)]
+pub enum PersistError {
+    MissingStateDir,
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    NotUtf8(std::string::FromUtf8Error),
+    Parse(stilra_display::MonitorStateError),
+}
+
+impl std::fmt::Display for PersistError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingStateDir => {
+                out.write_str("no $XDG_STATE_HOME or $HOME to keep monitor state in")
+            }
+            Self::Io { path, source } => write!(out, "{}: {source}", path.display()),
+            Self::NotUtf8(_) => out.write_str("not UTF-8"),
+            Self::Parse(source) => write!(out, "{source}"),
+        }
+    }
+}
+
+impl std::error::Error for PersistError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io { source, .. } => Some(source),
+            Self::NotUtf8(source) => Some(source),
+            Self::Parse(source) => Some(source),
+            Self::MissingStateDir => None,
+        }
+    }
+}
+
+fn read(path: &std::path::Path) -> Result<Option<MonitorState>, PersistError> {
     use std::io::Read;
 
+    let io_error = |source| PersistError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.to_string()),
+        Err(error) => return Err(io_error(error)),
     };
 
     let mut bytes = Vec::new();
     file.take(MAX_STATE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+        .map_err(io_error)?;
 
-    let text = String::from_utf8(bytes).map_err(|_| "not UTF-8".to_owned())?;
+    let text = String::from_utf8(bytes).map_err(PersistError::NotUtf8)?;
 
-    MonitorState::parse(&text).map(Some)
+    MonitorState::parse(&text)
+        .map(Some)
+        .map_err(PersistError::Parse)
 }
 
 /// Read-modify-write the state of `id`; returns the file written. A corrupt file is replaced.
-pub fn update(id: &MonitorId, change: impl FnOnce(&mut MonitorState)) -> Result<PathBuf, String> {
-    let path = path(id).ok_or("no $XDG_STATE_HOME or $HOME to keep monitor state in")?;
+pub fn update(
+    id: &MonitorId,
+    change: impl FnOnce(&mut MonitorState),
+) -> Result<PathBuf, PersistError> {
+    let path = path(id).ok_or(PersistError::MissingStateDir)?;
     let mut state = read(&path).ok().flatten().unwrap_or_default();
     change(&mut state);
     let text = state.render();
-    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+    let failed = |source: std::io::Error| PersistError::Io {
+        path: path.clone(),
+        source,
+    };
 
     std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(failed)?;
     stilra_os_api::AtomicWrite::private(&path)

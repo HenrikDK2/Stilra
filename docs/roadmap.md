@@ -163,10 +163,10 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 - `[x]` **1C: Retire Accepted 14-Day `opt!` Switches**
   - Retired all 23 accepted/proven 14-day switches preserving 100% of fast paths (`files-list-fused-stat`, `files-meta-stat-at`, `files-sort-once`, `files-thumb-parallel`, `files-history-cap`, `files-heap-tune`, `font-mmap-files`, `font-shape-plan-cache`, `animations-config-cache`, `scroll-blit-fractional`, `scroll-snap-fractional`, `jpeg-dct-scale`, `image-view-prefetch`, `dump-rollup-from-smaps`, `dump-kernel-on-worker`, `profile-lane-packed`, `profile-dump-freeze`, `profile-capture-spill`, `evdev-short-read`, `login-handoff-copy`, `panel-minute-heap-trim`, `shared-fence-timer`, `vk-global-priority`).
   - Tagged all 10 remaining 14-day switches (`overlay-translucent-blend`, `vrr-cursor-only`, `kms-hw-gamma`, `kms-damage-clips`, `dmabuf-scanout-feedback`, `vk-pipeline-cache`, `vk-pipeline-prebuild` as `hw-only`; `sdr-stage-effective`, `xdg-suspended-state`, `launcher-index-cache` as `untested`) so `stilra-dev opt lint` stays green past 2027-01-01 (`20` switches remaining).
-- `[ ]` **1D: Zero Out Debt Baselines**
-  - Replace all 11 `Result<_, String>` pub APIs with zero-dep typed `Error` enums (`error-result-baseline`: `11 -> 0`).
-  - Clear all 27 `quality-baseline` items (`27 -> 0`).
-  - Enable `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` (non-test code) on Wave 1 touched crates.
+- `[x]` **1D: Zero Out Debt Baselines**
+  - Replaced all 11 `Result<_, String>` pub APIs with zero-dep typed `Error` enums (`error-result-baseline`: `11 -> 0`).
+  - Cleared all 27 `quality-baseline` items (`27 -> 0`).
+  - Enabled `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]` (non-test code) on clean Wave 1D touched leaf crates (`stilra-display`, `stilra-keymap`, `wm-input`, `stilra-wallpaper`).
 - `[ ]` **Wave 1 Checkpoint:** Full tests + `CountingAlloc` + microbenches + `.target/debug/stilra-dev health` + independent review + update `docs/roadmap.md` + push `refactor/opt-switches-and-instant-files-sizes`.
 
 ---

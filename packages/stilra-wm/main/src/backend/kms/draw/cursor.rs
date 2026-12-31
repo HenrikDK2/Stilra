@@ -18,8 +18,8 @@ impl Head<'_> {
     /// Whether moving the cursor plane alone shows this frame: the scene is unchanged,
     /// the currently shown swapchain image is current and the shown frame is a GPU frame
     /// that needs neither the cursor, HDR output stage nor a capture composed into it.
-    pub(super) fn cursor_only(&self, s: &State, variable: bool) -> bool {
-        let only = self.cursor_refusal(s, variable).is_none();
+    pub(super) fn cursor_only(&self, state: &State, variable: bool) -> bool {
+        let only = self.cursor_refusal(state, variable).is_none();
 
         if only && variable && crate::render::planes::hardware_unverified() {
             stilra_sys::opt_active!("vrr-cursor-only");
@@ -74,14 +74,14 @@ impl Head<'_> {
 
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
     /// swapchain acquire or render fence. `false` leaves the frame to the full path.
-    pub(super) fn commit_cursor(&mut self, s: &mut State) -> Result<bool> {
-        let target = Target::of(&self.pointer, self.plan.crtc, false, s);
+    pub(super) fn commit_cursor(&mut self, state: &mut State) -> Result<bool> {
+        let target = Target::of(&self.pointer, self.plan.crtc, false, state);
         let Some(plane) = &mut self.pointer.plane else {
             return Ok(false);
         };
 
-        plane.stage_alone(&target, &s.pointer.cursor)?;
-        let seq = s.clock.seq + 1;
+        plane.stage_alone(&target, &state.pointer.cursor)?;
+        let seq = state.clock.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {
             plane
@@ -95,14 +95,14 @@ impl Head<'_> {
             return Ok(false);
         }
 
-        s.clock.seq = seq;
+        state.clock.seq = seq;
         stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
         motion::cursor_path(motion::PATH_PLANE);
         frame_trace::planes(seq, false, true);
         self.pace.timing.cursor_only();
         self.pointer.moved = false;
-        s.trace_frame(Some(s.drawn_output().id), seq, true);
-        timing::submit(s, None);
+        state.trace_frame(Some(state.drawn_output().id), seq, true);
+        timing::submit(state, None);
         self.pending = Some(seq);
         self.pointer.flip = Some(seq);
 

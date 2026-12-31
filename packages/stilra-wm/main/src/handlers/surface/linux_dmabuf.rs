@@ -11,9 +11,9 @@ use wm_buffer::dmabuf::{Account, FORMATS, Image};
 
 mod parameters;
 
-pub(in crate::handlers) fn register(d: &DisplayHandle) -> io::Result<()> {
+pub(in crate::handlers) fn register(display: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
-    d.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
+    display.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
 
     Ok(())
 }

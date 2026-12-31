@@ -18,7 +18,7 @@ pub mod shown;
 #[cfg(feature = "slideshow")]
 pub use pictures::Pictures;
 #[cfg(feature = "slideshow")]
-pub use playlist::Playlist;
+pub use playlist::{Playlist, PlaylistError};
 #[cfg(feature = "slideshow")]
 pub mod transition;
 #[cfg(feature = "slideshow")]

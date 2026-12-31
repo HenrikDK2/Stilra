@@ -14,8 +14,8 @@ mod description;
 mod surface;
 use description::Image;
 
-pub fn register(d: &DisplayHandle) {
-    d.create_global::<State, manager::WpColorManagerV1, _>(1, ());
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, manager::WpColorManagerV1, _>(1, ());
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
     use manager::{Feature::*, RenderIntent};

@@ -11,6 +11,16 @@
 //! group handling in keymaps compositors send, except: a level with several
 //! keysyms reports its first, and Control does not turn letters into C0 codes.
 
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap"
+    )
+)]
+
 mod compile;
 mod keysym;
 pub mod keysyms;
@@ -27,15 +37,58 @@ pub const US_XKB: &str = include_str!("us.xkb");
 /// Compiled keymap with US and German groups in that order.
 pub const US_DE_XKB: &str = include_str!("us-de.xkb");
 
+/// Failure while compiling named XKB layouts with `xkbcli`.
+#[derive(Debug)]
+pub enum CompileLayoutsError {
+    InvalidName,
+    Spawn {
+        layout: String,
+        source: std::io::Error,
+    },
+    Failed {
+        layout: String,
+        stderr: String,
+    },
+    InvalidUtf8(std::string::FromUtf8Error),
+}
+
+impl fmt::Display for CompileLayoutsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidName => formatter.write_str("invalid keyboard layout name"),
+            Self::Spawn { layout, source } => {
+                write!(formatter, "could not run xkbcli for {layout}: {source}")
+            }
+            Self::Failed { layout, stderr } => {
+                write!(
+                    formatter,
+                    "could not compile keyboard layouts {layout}: {stderr}"
+                )
+            }
+            Self::InvalidUtf8(source) => write!(formatter, "invalid xkbcli output: {source}"),
+        }
+    }
+}
+
+impl std::error::Error for CompileLayoutsError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Spawn { source, .. } => Some(source),
+            Self::InvalidUtf8(source) => Some(source),
+            Self::InvalidName | Self::Failed { .. } => None,
+        }
+    }
+}
+
 /// Compile named XKB layouts to a single Wayland v1 keymap with `xkbcli`.
 ///
 /// Run at startup or on a worker because this waits for the compiler.
 ///
 /// ```no_run
 /// let keymap = stilra_keymap::compile_layouts(&["dk".into(), "us".into()])?;
-/// # Ok::<(), String>(())
+/// # Ok::<(), stilra_keymap::CompileLayoutsError>(())
 /// ```
-pub fn compile_layouts(layouts: &[String]) -> Result<String, String> {
+pub fn compile_layouts(layouts: &[String]) -> Result<String, CompileLayoutsError> {
     if layouts.is_empty()
         || layouts.iter().any(|name| {
             name.is_empty()
@@ -43,24 +96,24 @@ pub fn compile_layouts(layouts: &[String]) -> Result<String, String> {
                 || name.chars().any(|ch| ch.is_control() || ch.is_whitespace())
         })
     {
-        return Err("invalid keyboard layout name".into());
+        return Err(CompileLayoutsError::InvalidName);
     }
     let layout = layouts.join(",");
     let layout_arg = format!("--layout={layout}");
     let output = std::process::Command::new("xkbcli")
         .args(["compile-keymap", "--format", "1", &layout_arg])
         .output()
-        .map_err(|error| format!("could not run xkbcli for {layout}: {error}"))?;
+        .map_err(|source| CompileLayoutsError::Spawn {
+            layout: layout.clone(),
+            source,
+        })?;
 
     if !output.status.success() {
-        let error = String::from_utf8_lossy(&output.stderr);
-        return Err(format!(
-            "could not compile keyboard layouts {layout}: {}",
-            error.trim()
-        ));
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(CompileLayoutsError::Failed { layout, stderr });
     }
 
-    String::from_utf8(output.stdout).map_err(|error| format!("invalid xkbcli output: {error}"))
+    String::from_utf8(output.stdout).map_err(CompileLayoutsError::InvalidUtf8)
 }
 
 /// Real modifier bit of Lock (Caps Lock) in wl_keyboard modifier masks.

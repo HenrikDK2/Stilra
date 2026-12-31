@@ -79,6 +79,23 @@ fn random_seed() -> u64 {
     u64::from_ne_bytes(seed).max(1)
 }
 
+/// Failure while placing or rendering the next wallpaper frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaylistError {
+    Place(crate::Error),
+    RenderSolid(crate::Error),
+}
+
+impl std::fmt::Display for PlaylistError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Place(error) | Self::RenderSolid(error) => out.write_str(error),
+        }
+    }
+}
+
+impl std::error::Error for PlaylistError {}
+
 impl Playlist {
     pub fn new(path: Option<&Path>, mode: Mode, color: u32, sorted: bool) -> Self {
         let mut files = match path {
@@ -159,7 +176,7 @@ impl Playlist {
         pictures: &mut Pictures,
         keep: bool,
         mut skipped: impl FnMut(&Path, &str),
-    ) -> Result<Vec<u32>, String> {
+    ) -> Result<Vec<u32>, PlaylistError> {
         while !self.files.is_empty() {
             self.choose_index(resume.take());
             let path = &self.files[self.index];
@@ -174,7 +191,7 @@ impl Playlist {
                     };
                     let pixels = pictures
                         .place(picture, keep, placement)
-                        .map_err(String::from)?;
+                        .map_err(PlaylistError::Place)?;
                     self.last = Some(path.clone());
                     self.index += 1;
                     return Ok(pixels);
@@ -186,8 +203,8 @@ impl Playlist {
             }
         }
 
-        let pixels =
-            crate::render(None, size.0, size.1, Mode::Solid, self.color).map_err(String::from)?;
+        let pixels = crate::render(None, size.0, size.1, Mode::Solid, self.color)
+            .map_err(PlaylistError::RenderSolid)?;
         self.last = None;
         Ok(pixels)
     }

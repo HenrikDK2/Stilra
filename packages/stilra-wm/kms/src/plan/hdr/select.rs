@@ -48,6 +48,37 @@ pub struct HdrPlan {
     brightness: u8,
 }
 
+/// Failure while selecting an HDR connector plan or building its InfoFrame metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HdrPlanError {
+    NoHdrEdid,
+    MissingStaticMetadata,
+    MissingBt2020Colorimetry,
+    InvalidOverride(&'static str),
+    MissingProperty(&'static str),
+    MissingBt2020Colorspace,
+    MaxBpcLacks10,
+    NoXr30Format,
+    Metadata(&'static str),
+}
+
+impl std::fmt::Display for HdrPlanError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoHdrEdid => out.write_str("no HDR EDID block"),
+            Self::MissingStaticMetadata => out.write_str("EDID lacks PQ static metadata type 1"),
+            Self::MissingBt2020Colorimetry => out.write_str("EDID lacks BT2020RGB colorimetry"),
+            Self::InvalidOverride(reason) | Self::Metadata(reason) => out.write_str(reason),
+            Self::MissingProperty(key) => write!(out, "missing {key}"),
+            Self::MissingBt2020Colorspace => out.write_str("missing BT2020_RGB"),
+            Self::MaxBpcLacks10 => out.write_str("max bpc lacks 10 bpc"),
+            Self::NoXr30Format => out.write_str("no XR30 primary plane format"),
+        }
+    }
+}
+
+impl std::error::Error for HdrPlanError {}
+
 impl HdrPlan {
     /// Enum value of `BT2020_RGB` the plan requests.
     #[cfg(test)]
@@ -81,14 +112,14 @@ impl HdrPlan {
 
     /// The metadata blob of the configured levels at SDR white `white`. `average` with an
     /// EDID value is static: it does not follow the white or the brightness.
-    pub fn metadata_with_white(&self, white: u16) -> Result<[u8; 32], String> {
+    pub fn metadata_with_white(&self, white: u16) -> Result<[u8; 32], HdrPlanError> {
         let peak = self.peak.unwrap_or(DEFAULT_PEAK_NITS);
         let min = self.min.unwrap_or(DEFAULT_MIN_NITS);
         let fall = Self::max_fall(white, self.brightness);
 
-        Ok(match self.levels {
-            Levels::Unknown => drm::pq_metadata(peak, min, 0, 0)?,
-            Levels::Content => drm::pq_metadata(peak, min, peak.round() as u16, fall)?,
+        let result = match self.levels {
+            Levels::Unknown => drm::pq_metadata(peak, min, 0, 0),
+            Levels::Content => drm::pq_metadata(peak, min, peak.round() as u16, fall),
             Levels::Average => {
                 let average = self
                     .frame_average
@@ -104,9 +135,11 @@ impl HdrPlan {
                     min,
                     average,
                     average,
-                )?
+                )
             }
-        })
+        };
+
+        result.map_err(HdrPlanError::Metadata)
     }
 
     /// A remembered white beats the EDID estimate (never the config), so the renderer
@@ -136,10 +169,10 @@ impl HdrPlan {
         overrides: &Overrides,
         brightness: u8,
         force: bool,
-    ) -> Result<(Self, Vec<String>), String> {
-        let caps = caps.ok_or("no HDR EDID block")?;
+    ) -> Result<(Self, Vec<String>), HdrPlanError> {
+        let caps = caps.ok_or(HdrPlanError::NoHdrEdid)?;
         let lacking = [
-            (caps.hdr.eotfs.is_none(), "no HDR EDID block"),
+            (caps.hdr.eotfs.is_none(), HdrPlanError::NoHdrEdid),
             (
                 !caps.hdr.supports(2)
                     || !caps
@@ -147,14 +180,14 @@ impl HdrPlan {
                         .static_descriptors
                         .as_ref()
                         .is_some_and(|v| v.value & 1 != 0),
-                "EDID lacks PQ static metadata type 1",
+                HdrPlanError::MissingStaticMetadata,
             ),
             (
                 !caps
                     .colorimetry
                     .as_ref()
                     .is_some_and(|c| c.value.0 & BT2020_RGB_BIT != 0),
-                "EDID lacks BT2020RGB colorimetry",
+                HdrPlanError::MissingBt2020Colorimetry,
             ),
         ];
         let mut warnings = Vec::new();
@@ -162,16 +195,17 @@ impl HdrPlan {
         for (missing, reason) in lacking {
             match (missing, force) {
                 (true, true) => warnings.push(format!("hdr = yes forces PQ: {reason}")),
-                (true, false) => return Err(reason.into()),
+                (true, false) => return Err(reason),
                 _ => {}
             }
         }
 
-        caps.apply(overrides)?;
+        caps.apply(overrides)
+            .map_err(HdrPlanError::InvalidOverride)?;
 
         for key in [drm::HDR_OUTPUT_METADATA, drm::COLORSPACE, drm::MAX_BPC] {
             if !props.contains_key(key) {
-                return Err(format!("missing {key}"));
+                return Err(HdrPlanError::MissingProperty(key));
             }
         }
 
@@ -179,14 +213,14 @@ impl HdrPlan {
             .enums
             .iter()
             .find(|(_, name)| name == "BT2020_RGB")
-            .ok_or("missing BT2020_RGB")?
+            .ok_or(HdrPlanError::MissingBt2020Colorspace)?
             .0;
         if !matches!(props[drm::MAX_BPC].values.as_slice(), [lo, hi] if *lo <= 10 && *hi >= 10) {
-            return Err("max bpc lacks 10 bpc".into());
+            return Err(HdrPlanError::MaxBpcLacks10);
         }
 
         if !formats.contains(&drm::XR30) {
-            return Err("no XR30 primary plane format".into());
+            return Err(HdrPlanError::NoXr30Format);
         }
 
         let (white, white_source) = caps.reference_white();

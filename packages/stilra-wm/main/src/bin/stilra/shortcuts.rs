@@ -29,27 +29,28 @@ struct Entry {
     trigger: String,
 }
 
-fn call(member: &str, args: &[&str]) -> Result<Vec<Value>, String> {
+fn call(member: &str, args: &[&str]) -> Result<Vec<Value>, crate::CliError> {
     let body = args
         .iter()
         .map(|arg| Value::String((*arg).into()))
         .collect();
-    let mut bus = Connection::session().map_err(|error| format!("session bus: {error}"))?;
+    let mut bus =
+        Connection::session().map_err(|source| crate::CliError::Io(Some("session bus"), source))?;
     let request = MANAGE.call(PORTAL, member, body);
     let reply = wait_reply(&mut bus, request, TIMEOUT_NS, |serial, messages| {
         messages
             .into_iter()
             .find(|message| message.reply_serial == Some(serial))
     })
-    .map_err(|error| match error.kind() {
-        io::ErrorKind::TimedOut => "the portal did not answer".to_owned(),
-        _ => format!("portal: {error}"),
+    .map_err(|source| match source.kind() {
+        io::ErrorKind::TimedOut => crate::CliError::Message("the portal did not answer"),
+        _ => crate::CliError::Io(Some("portal"), source),
     })?;
 
     reply_body(reply)
 }
 
-fn reply_body(reply: Message) -> Result<Vec<Value>, String> {
+fn reply_body(reply: Message) -> Result<Vec<Value>, crate::CliError> {
     if reply.kind != Kind::Error {
         return Ok(reply.body);
     }
@@ -57,19 +58,17 @@ fn reply_body(reply: Message) -> Result<Vec<Value>, String> {
     let name = reply.error_name.unwrap_or_default();
 
     let text = match reply.body.first() {
-        Some(Value::String(text)) => text.as_str(),
-        _ => "",
+        Some(Value::String(text)) => text.clone(),
+        _ => String::new(),
     };
 
-    Err(format!("{name} {text} (is the portal running?)")
-        .trim()
-        .to_owned())
+    Err(crate::CliError::Portal(name, text))
 }
 
-fn entries() -> Result<Vec<Entry>, String> {
+fn entries() -> Result<Vec<Entry>, crate::CliError> {
     let body = call("List", &[])?;
     let Some(Value::Array(_, rows)) = body.into_iter().next() else {
-        return Err("unexpected List reply".into());
+        return Err(crate::CliError::Message("unexpected List reply"));
     };
 
     let text = |value: Option<&Value>| match value {
@@ -118,7 +117,7 @@ fn apps(entries: &[Entry]) -> Vec<&str> {
     apps
 }
 
-pub fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), crate::CliError> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
 
     match words.as_slice() {
@@ -133,11 +132,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 [app] => call("Manage", &[app]).map(drop),
                 _ => {
                     print(&all);
-                    Err("pick one: stilra shortcuts manage APP".into())
+                    Err(crate::CliError::Message(
+                        "pick one: stilra shortcuts manage APP",
+                    ))
                 }
             }
         }
         ["manage", app] => call("Manage", &[app]).map(drop),
-        _ => Err(USAGE.into()),
+        _ => Err(crate::CliError::Message(USAGE)),
     }
 }

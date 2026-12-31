@@ -13,22 +13,24 @@ pub(crate) mod startup;
 
 pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
+pub struct KmsReload<'a, 'b> {
+    pub parts: Option<crate::backend::kms::hdr_switch::Parts<'a, 'b>>,
+    pub options: &'a mut crate::backend::kms::Options,
+}
+
 pub fn apply_saved(
     reload: &mut Reload,
-    s: &mut State,
+    state: &mut State,
     commands: &impl Fn(&Config, &mut ExecutableSearch) -> (String, String),
     starts: &mut crate::autostart::Autostart,
     xserver: Option<&mut crate::xwayland::Server>,
-    (kms, options): (
-        Option<crate::backend::kms::hdr_switch::Parts<'_, '_>>,
-        &mut crate::backend::kms::Options,
-    ),
+    kms: KmsReload<'_, '_>,
 ) -> io::Result<()> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
         stilra_sys_profiling::heap_profile::Subsystem::Config,
     );
 
-    let Some((path, result)) = reload.ready(s.seat.binding()) else {
+    let Some((path, result)) = reload.ready(state.seat.binding()) else {
         return Ok(());
     };
 
@@ -41,7 +43,7 @@ pub fn apply_saved(
             warnings: mut problems,
         }) => {
             // The keyboard keeps its layout; the rest of the config still applies.
-            if let Err(error) = s.configure_keyboard_layouts(keyboard) {
+            if let Err(error) = state.configure_keyboard_layouts(keyboard) {
                 stilra_log::warn!("config", "keyboard layout: {error}");
                 problems.push(format!("The keyboard layout did not change: {error}"));
             }
@@ -52,35 +54,36 @@ pub fn apply_saved(
             let notifications = c.notifications;
             let mut search = ExecutableSearch::default();
             let (term, launch) = commands(&c, &mut search);
-            s.session
+            state
+                .session
                 .programs
                 .configure_reload(&term, &launch, &c, &mut search);
-            s.configure_bell_flash(c.bell_flash.unwrap_or_default());
-            s.overlays.notice.configure(term, launch, path);
-            s.diagnostics.capture.config_saved();
+            state.configure_bell_flash(c.bell_flash.unwrap_or_default());
+            state.overlays.notice.configure(term, launch, path);
+            state.diagnostics.capture.config_saved();
 
             // KMS re-plans `hdr`, peak, min and `hdr-metadata` before the color settings apply.
-            if let Some(mut parts) = kms {
-                crate::backend::kms::hdr_switch::reload(&mut parts, options, s, &c);
+            if let Some(mut parts) = kms.parts {
+                crate::backend::kms::hdr_switch::reload(&mut parts, kms.options, state, &c);
             }
 
-            s.reload(c);
-            problems.extend(s.displays.dark_outputs());
-            s.show_errors(&problems)?;
-            starts.configure(s)?;
-            s.configure_wallpaper(args, wallpaper_off, path);
-            s.configure_notifications(notifications, path);
-            s.configure_panel(panel, path);
+            state.reload(c);
+            problems.extend(state.displays.dark_outputs());
+            state.show_errors(&problems)?;
+            starts.configure(state)?;
+            state.configure_wallpaper(args, wallpaper_off, path);
+            state.configure_notifications(notifications, path);
+            state.configure_panel(panel, path);
             ("ok", "config ok\n")
         }
         Err(errors) => {
             stilra_log::warn!("config", "{}", errors.join("\n"));
-            s.show_errors(&errors)?;
+            state.show_errors(&errors)?;
             ("error", "config error\n")
         }
     };
 
-    s.trace.push(crate::trace::Event::Config(status));
+    state.trace.push(crate::trace::Event::Config(status));
     stilra_log::info!(
         "config",
         result = status,
@@ -254,7 +257,7 @@ impl State {
 }
 
 pub fn commands(
-    c: &Config,
+    config: &Config,
     terminal: &Option<String>,
     launcher: &Option<String>,
     search: Option<&mut ExecutableSearch>,
@@ -262,7 +265,7 @@ pub fn commands(
     (
         terminal
             .as_ref()
-            .or(c.terminal.as_ref())
+            .or(config.terminal.as_ref())
             .cloned()
             .unwrap_or_else(|| {
                 search
@@ -274,7 +277,7 @@ pub fn commands(
             }),
         launcher
             .as_ref()
-            .or(c.launcher.as_ref())
+            .or(config.launcher.as_ref())
             .cloned()
             .unwrap_or_else(default_launcher),
     )

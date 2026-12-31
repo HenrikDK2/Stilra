@@ -7,8 +7,8 @@ use wp_presentation_feedback::WpPresentationFeedback;
 /// Most uncommitted presentation feedback objects queued on one surface.
 const MAX_PENDING_FEEDBACK: usize = 64;
 
-pub fn register(d: &DisplayHandle) {
-    d.create_global::<State, wp_presentation::WpPresentation, _>(2, ());
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, wp_presentation::WpPresentation, _>(2, ());
 }
 
 global!(wp_presentation::WpPresentation, |_s, obj| {

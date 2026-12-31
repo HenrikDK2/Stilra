@@ -22,8 +22,8 @@ impl Image {
     }
 }
 
-fn coordinates(p: Primaries) -> [i32; 8] {
-    match p {
+fn coordinates(primaries: Primaries) -> [i32; 8] {
+    match primaries {
         Primaries::Srgb => [
             640000, 330000, 300000, 600000, 150000, 60000, 312700, 329000,
         ],

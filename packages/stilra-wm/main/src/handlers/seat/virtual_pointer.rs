@@ -111,9 +111,10 @@ requests!(
         }
     }
 );
-pub fn register(d: &DisplayHandle) {
-    d.create_global::<State, zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, _>(
-        1,
-        (),
-    );
+pub fn register(display: &DisplayHandle) {
+    display
+        .create_global::<State, zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, _>(
+            1,
+            (),
+        );
 }

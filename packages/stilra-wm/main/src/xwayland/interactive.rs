@@ -18,23 +18,26 @@ impl FixedAxis {
     }
 }
 
-pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
-    if s.session.lock.locked() {
+pub(super) fn request(state: &mut State, id: u32, direction: u32, button: u32) {
+    if state.session.lock.locked() {
         return;
     }
 
     if direction == 11 {
-        s.cancel_window_drag(id);
+        state.cancel_window_drag(id);
         return;
     }
 
     let keyboard = matches!(direction, 9 | 10);
 
-    if direction > 10 || s.drag.is_some() {
+    if direction > 10 || state.drag.is_some() {
         return;
     }
 
-    let pressed = s.seat.pressed_button.filter(|&(owner, _, _)| owner == id);
+    let pressed = state
+        .seat
+        .pressed_button
+        .filter(|&(owner, _, _)| owner == id);
 
     let button = match (button, pressed) {
         (_, None) if keyboard => 272,
@@ -47,26 +50,26 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
 
     // The existing tile already excludes X frame extents. Keep it as the
     // resize baseline when converting a tiled window to floating.
-    let initial = s.model.rect(id).filter(|_| !s.model.fullscreen(id));
-    s.start_interactive(id, button, direction <= 7 || direction == 9, false);
+    let initial = state.model.rect(id).filter(|_| !state.model.fullscreen(id));
+    state.start_interactive(id, button, direction <= 7 || direction == 9, false);
 
     if direction <= 7
-        && s.drag.is_some()
+        && state.drag.is_some()
         && let Some(rect) = initial
-        && s.model.rect(id) != initial
+        && state.model.rect(id) != initial
     {
-        s.model.place(id, rect);
-        s.arrange();
+        state.model.place(id, rect);
+        state.arrange();
     }
 
     if direction <= 7
-        && let Some(drag) = &mut s.drag
+        && let Some(drag) = &mut state.drag
     {
-        if let Some(rect) = s.model.rect(id) {
+        if let Some(rect) = state.model.rect(id) {
             drag.geometry.rebase(
                 (
-                    s.pointer.hover.position.0 as i32,
-                    s.pointer.hover.position.1 as i32,
+                    state.pointer.hover.position.0 as i32,
+                    state.pointer.hover.position.1 as i32,
                 ),
                 rect,
             );
@@ -75,8 +78,8 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         drag.geometry.left = matches!(direction, 0 | 6 | 7);
         drag.geometry.top = direction <= 2;
         drag.edge = match direction {
-            1 | 5 => FixedAxis::X(s.pointer.hover.position.0 as i32),
-            3 | 7 => FixedAxis::Y(s.pointer.hover.position.1 as i32),
+            1 | 5 => FixedAxis::X(state.pointer.hover.position.0 as i32),
+            3 | 7 => FixedAxis::Y(state.pointer.hover.position.1 as i32),
             _ => FixedAxis::None,
         };
     }

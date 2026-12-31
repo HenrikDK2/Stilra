@@ -49,10 +49,11 @@ fn write(
     recording: Option<&Path>,
     facts: Option<String>,
     now: SystemTime,
-) -> Result<PathBuf, String> {
-    let home = directory("HOME", "").ok_or("HOME is not set")?;
-    let logs = stilra_log::directory().ok_or("no log directory")?;
-    let config = directory("XDG_CONFIG_HOME", ".config").ok_or("no config directory")?;
+) -> Result<PathBuf, crate::CliError> {
+    let home = directory("HOME", "").ok_or(crate::CliError::Message("HOME is not set"))?;
+    let logs = stilra_log::directory().ok_or(crate::CliError::Message("no log directory"))?;
+    let config = directory("XDG_CONFIG_HOME", ".config")
+        .ok_or(crate::CliError::Message("no config directory"))?;
     let live = facts.unwrap_or_else(|| {
         let saved = fs::read_to_string(logs.join("hdr-report.txt")).unwrap_or_default();
         format!("compositor unreachable; last saved hdr report follows\n{saved}")
@@ -68,7 +69,7 @@ fn write(
         live: &live,
         recording,
     })
-    .map_err(|error| error.to_string())
+    .map_err(|source| crate::CliError::Io(None, source))
 }
 
 /// One crash report per burst: later crashes inside the debounce join the first.
@@ -94,7 +95,10 @@ fn debounced(logs: &Path) -> bool {
     recent
 }
 
-pub fn run(args: &[String], request: fn(&str) -> Result<String, String>) -> Result<(), String> {
+pub(crate) fn run(
+    args: &[String],
+    request: fn(&str) -> Result<String, String>,
+) -> Result<(), crate::CliError> {
     match args {
         [] => {
             let path = match request("issue-report") {
@@ -142,6 +146,6 @@ pub fn run(args: &[String], request: fn(&str) -> Result<String, String>) -> Resu
             notify(&format!("Profile zip: {}", path.display()));
             Ok(())
         }
-        _ => Err(USAGE.into()),
+        _ => Err(crate::CliError::Message(USAGE)),
     }
 }

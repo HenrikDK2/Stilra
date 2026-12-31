@@ -292,15 +292,15 @@ impl Live<'_, '_> {
             &commands,
             self.starts,
             self.xserver.as_mut(),
-            (
-                Parts::new(
+            config::KmsReload {
+                parts: Parts::new(
                     self.devices.as_ref(),
                     self.kms,
                     self.poll,
                     self.watchdog.as_ref(),
                 ),
-                self.kms_options,
-            ),
+                options: self.kms_options,
+            },
         )?;
 
         Ok(())

@@ -230,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn reasons() {
+    fn auto_hdr_reports_reason_for_each_state() {
         let mut auto = Auto::default();
         assert_eq!(auto.reason(false, at(0)), "no hdr content");
 

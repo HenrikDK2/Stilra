@@ -19,8 +19,8 @@ const COEFFICIENTS: [Coefficients; 4] = [
 
 const RANGES: [Range; 2] = [Range::Full, Range::Limited];
 
-pub fn register(d: &DisplayHandle) {
-    d.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, ());
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, ());
 }
 
 global!(manager::WpColorRepresentationManagerV1, |_s, obj| {

@@ -17,6 +17,15 @@
 //! }
 //! ```
 #![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap"
+    )
+)]
 
 mod cta;
 mod displayid;
@@ -34,7 +43,9 @@ mod timings;
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 pub use displayid::{DynamicRange, Luminance};
 pub use gamut::native_gamut;
-pub use identity::{EdidIdentity, MAX_STATE_BYTES, MonitorId, MonitorState, WhiteInputs};
+pub use identity::{
+    EdidIdentity, MAX_STATE_BYTES, MonitorId, MonitorState, MonitorStateError, WhiteInputs,
+};
 pub use metadata::{
     DEFAULT_WHITE_NITS, Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
     resolve_reference_white, resolve_white,
