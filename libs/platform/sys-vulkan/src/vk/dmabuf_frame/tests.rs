@@ -1,8 +1,15 @@
-use super::*;
-use crate::vk::{
-    Area, Canvas, Device, Format,
-    external::{ImageSize, Plane},
-};
+use std::io::Result;
+use std::os::fd::AsFd;
+use std::rc::Rc;
+use stilra_sys_vulkan_device::{Device, Format};
+use stilra_sys_vulkan_effects::prelude::*;
+use stilra_sys_vulkan_frame::canvas::{Area, Canvas};
+use stilra_sys_vulkan_frame::dmabuf_frame::*;
+use stilra_sys_vulkan_frame::profile_fences::Dependency;
+use stilra_sys_vulkan_hdr::prelude::*;
+use stilra_sys_vulkan_import::external::{ImageSize, Plane};
+use stilra_sys_vulkan_pipelines::QuadPipelines;
+use stilra_sys_vulkan_resources::dmabuf_texture::DmabufTexture;
 
 #[test]
 fn completed_images_release_without_clearing_profiler_dependencies() {
@@ -35,7 +42,8 @@ fn imported() -> Result<ImportedFrame> {
 
 fn import_on(device: Device) -> Result<ImportedFrame> {
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device))?);
-    let mut producer = Canvas::new(graphics.clone(), 32, 16)?;
+    // SAFETY: the canvas is private to this function or test.
+    let mut producer = unsafe { Canvas::new(graphics.clone(), 32, 16) }?;
     producer.make_scanout(Format::AR24, Some(&[0]), 1)?;
     let mut paint = producer.begin()?;
     paint.overwrite(
@@ -59,7 +67,8 @@ fn import_on(device: Device) -> Result<ImportedFrame> {
     drop(paint.submit()?);
     producer.reap_completed()?;
     let source = producer.export(0)?;
-    let canvas = Canvas::new(graphics, 32, 16)?;
+    // SAFETY: the canvas is private to this function or test.
+    let canvas = unsafe { Canvas::new(graphics, 32, 16) }?;
     let planes: Vec<_> = source
         .planes
         .iter()
@@ -99,7 +108,8 @@ fn the_last_frame_import_reference_drops_at_confirmed_completion() {
             return;
         }
     };
-    let weak = Rc::downgrade(&texture.0);
+
+    let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .dmabuf(
@@ -162,7 +172,8 @@ fn shared_dmabuf_across_multiple_surfaces_deduplicates_barriers() {
             return;
         }
     };
-    let weak = Rc::downgrade(&texture.0);
+
+    let weak = texture.downgrade();
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .dmabuf(

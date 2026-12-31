@@ -13,10 +13,14 @@ stilra-sys-vulkan-device.workspace = true
 stilra-sys-vulkan-import.workspace = true
 stilra-sys-vulkan-memory.workspace = true
 stilra-sys-vulkan-pipelines.workspace = true
+stilra-sys-vulkan-resources.workspace = true
+stilra-sys-vulkan-frame.workspace = true
+stilra-sys-vulkan-commit.workspace = true
+stilra-sys-vulkan-effects.workspace = true
+stilra-sys-vulkan-hdr.workspace = true
 stilra-sys-vulkan-ffi.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
-stilra-sys-proc = { workspace = true }
 
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).
@@ -29,3 +33,13 @@ name = "all"
 [[test]]
 name = "vk_hdr_scene"
 
+
+[[test]]
+name = "hot_path_alloc"
+
+[[bench]]
+name = "hot_paths"
+harness = false
+
+[dev-dependencies]
+stilra-microbench.workspace = true

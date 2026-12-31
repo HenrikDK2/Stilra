@@ -2377,15 +2377,20 @@ version = "0.1.0"
 name = "stilra-sys-vulkan"
 version = "0.1.0"
 dependencies = [
+ "stilra-microbench",
  "stilra-sys",
  "stilra-sys-dmabuf",
- "stilra-sys-proc",
  "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-commit",
  "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-effects",
  "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-frame",
+ "stilra-sys-vulkan-hdr",
  "stilra-sys-vulkan-import",
  "stilra-sys-vulkan-memory",
  "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
 ]
 
 [[package]]
@@ -2393,6 +2398,21 @@ name = "stilra-sys-vulkan-api"
 version = "0.1.0"
 dependencies = [
  "stilra-sys-dmabuf",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-commit"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-frame",
+ "stilra-sys-vulkan-memory",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
 ]
 
 [[package]]
@@ -2406,6 +2426,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-sys-vulkan-effects"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-frame",
+ "stilra-sys-vulkan-memory",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
+]
+
+[[package]]
 name = "stilra-sys-vulkan-ffi"
 version = "0.1.0"
 dependencies = [
@@ -2413,6 +2446,39 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-proc",
  "stilra-sys-vulkan-api",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-frame"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-import",
+ "stilra-sys-vulkan-memory",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-hdr"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-commit",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-effects",
+ "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-frame",
+ "stilra-sys-vulkan-import",
+ "stilra-sys-vulkan-memory",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
 ]
 
 [[package]]
@@ -2449,6 +2515,18 @@ dependencies = [
  "stilra-sys-vulkan-api",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-ffi",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-resources"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-ffi",
+ "stilra-sys-vulkan-import",
+ "stilra-sys-vulkan-memory",
+ "stilra-sys-vulkan-pipelines",
 ]
 
 [[package]]

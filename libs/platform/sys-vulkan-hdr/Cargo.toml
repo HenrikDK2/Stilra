@@ -1,0 +1,23 @@
+[package]
+name = "stilra-sys-vulkan-hdr"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys.workspace = true
+stilra-sys-dmabuf.workspace = true
+stilra-sys-vulkan-api.workspace = true
+stilra-sys-vulkan-ffi.workspace = true
+stilra-sys-vulkan-device.workspace = true
+stilra-sys-vulkan-memory.workspace = true
+stilra-sys-vulkan-pipelines.workspace = true
+stilra-sys-vulkan-resources.workspace = true
+stilra-sys-vulkan-frame.workspace = true
+stilra-sys-vulkan-effects.workspace = true
+stilra-sys-vulkan-commit.workspace = true
+
+[dev-dependencies]
+stilra-sys-vulkan-import.workspace = true

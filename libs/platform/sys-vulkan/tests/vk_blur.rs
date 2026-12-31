@@ -6,6 +6,8 @@ mod frosted;
 mod pool;
 #[path = "vk_blur/texture.rs"]
 mod texture;
+#[path = "vk_blur/tokens.rs"]
+mod tokens;
 
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, BlurSpec, Canvas, CapturePlanes, Device, QuadPipelines};

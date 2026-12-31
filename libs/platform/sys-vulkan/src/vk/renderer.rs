@@ -1,5 +1,6 @@
 //! Static adapters for the device and canvas operations used outside the Vulkan owner.
 use super::{Canvas, Device, Paint, QuadPipelines, Uploads};
+use super::{DetachedRows, RowsTarget};
 use std::io::Result;
 use std::os::fd::BorrowedFd;
 use std::rc::Rc;
@@ -172,5 +173,34 @@ impl ProbePaint for Paint<'_> {
     #[inline]
     fn fill(&mut self, area: Area, rgba: [f32; 4]) -> Result<()> {
         self.fill(area, rgba)
+    }
+}
+
+impl stilra_sys_vulkan_api::vk::CopyPool for Canvas {
+    type Rows = DetachedRows;
+    type Target = RowsTarget;
+
+    fn commit_detach(&mut self, surface: u32, len: usize) -> std::io::Result<DetachedRows> {
+        self.commit_detach(surface, len)
+    }
+
+    fn commit_return(&mut self, surface: u32, rows: DetachedRows) {
+        self.commit_return(surface, rows);
+    }
+
+    fn reserved_bytes(rows: &DetachedRows) -> usize {
+        rows.bytes_len()
+    }
+
+    fn target(rows: &mut DetachedRows) -> Option<RowsTarget> {
+        rows.target()
+    }
+
+    fn target_len(target: &RowsTarget) -> usize {
+        target.bytes_len()
+    }
+
+    fn target_bytes(target: &mut RowsTarget) -> &mut [u8] {
+        target.bytes()
     }
 }

@@ -2,88 +2,76 @@
 //! keeps implicit layers out before any threads start, without mutating the
 //! process environment from safe, potentially multithreaded Rust callers.
 //! No display, surface, or swapchain extensions are enabled.
+pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
 pub use stilra_sys_vulkan_api::vk::Category;
+pub use stilra_sys_vulkan_api::vk::ScanoutImage;
+pub use stilra_sys_vulkan_commit::commit_copy::download::timing::TextureReadTiming;
+pub use stilra_sys_vulkan_commit::commit_detach::{DetachedRows, RowsTarget};
+pub use stilra_sys_vulkan_commit::shm_source::ShmFailure;
 pub use stilra_sys_vulkan_device::alloc_tag::{
     SIMULATED as MEMORY_SIMULATED, Tally, memory_peak_growth, memory_tallies, register_bench_probe,
     reset_memory_peak, tagged_memory, write_sim_json as write_memory_gauges,
 };
-mod blur;
-mod blur_kernel;
-mod blur_passes;
-mod canvas;
-mod capture_patch;
-mod commit_copy;
-pub use commit_copy::TextureReadTiming;
-mod commit_detach;
-pub use commit_detach::{DetachedRows, RowsTarget};
-mod dmabuf_frame;
-pub use dmabuf_frame::{DmabufDraw, WriteFence};
-mod dmabuf_texture;
-pub use dmabuf_texture::DmabufTexture;
-mod effect_pool;
-mod hdr_capture;
-mod hdr_scene;
-pub use hdr_scene::{ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit};
-mod host_pixels;
-mod layers;
-mod shm_probe;
-pub use shm_probe::ProbeFailure;
-mod shm_source;
-pub use shm_source::{ShmFailure, ShmSource};
-mod display_codes;
-mod shm_memory;
-pub use display_codes::Shown;
-mod output_encode;
-mod output_stage;
-pub use output_stage::Light;
-pub use stilra_sys_vulkan_memory::texture::MAX_TEXTURE_EDGE;
-mod upload;
-pub use blur::{BlurSpec, Blurred, FrostedClient, Layer, LayerImage};
-pub use canvas::{Area, Canvas, Paint};
-pub use stilra_sys_vulkan_memory::commit_stats::CommitStats;
-pub use upload::Uploads;
-mod display_overlay;
 pub use stilra_sys_vulkan_device::{Device, Format, Modifier};
-use stilra_sys_vulkan_device::{alloc_tag, host_import};
+pub use stilra_sys_vulkan_effects::blur::{BlurSpec, Blurred};
+pub use stilra_sys_vulkan_effects::downscale::{Downscale, DownscaleSource};
+pub use stilra_sys_vulkan_effects::hdr_draw::ColorQuad;
 pub use stilra_sys_vulkan_ffi::global_priority::Outcome as GlobalPriority;
 pub use stilra_sys_vulkan_ffi::{DevT, privileged_env_blocker};
-use stilra_sys_vulkan_ffi::{constants, ffi};
+pub use stilra_sys_vulkan_frame::canvas::Area;
+pub use stilra_sys_vulkan_frame::dmabuf_frame::{DmabufDraw, WriteFence};
+pub use stilra_sys_vulkan_frame::memory::{CanvasMemory, HeapMemory, TextureMemory};
+pub use stilra_sys_vulkan_frame::readback_state::{CapturePlanes, LayerImage};
+pub use stilra_sys_vulkan_frame::screen::Screen;
+pub use stilra_sys_vulkan_frame::shm_buffer::ShmSource;
+pub use stilra_sys_vulkan_frame::timestamps::{GpuSubmitTiming, GpuTiming};
+pub use stilra_sys_vulkan_hdr::display_codes::Shown;
+pub use stilra_sys_vulkan_hdr::hdr_scene::{HdrPostCapture, HdrSceneParams, HdrSceneSubmit};
+pub use stilra_sys_vulkan_hdr::shm_probe::ProbeFailure;
 pub use stilra_sys_vulkan_import::external;
-use stilra_sys_vulkan_memory::{
-    commit_pool, commit_stats, device_image, staging, texture, upload_region,
-};
+pub use stilra_sys_vulkan_memory::commit_stats::CommitStats;
+pub use stilra_sys_vulkan_memory::texture::MAX_TEXTURE_EDGE;
+pub use stilra_sys_vulkan_pipelines::QuadPipelines;
+pub use stilra_sys_vulkan_pipelines::pipeline_timing::{PipelineTiming, profile_pipelines};
 pub use stilra_sys_vulkan_pipelines::sim_counters;
-use stilra_sys_vulkan_pipelines::{hdr_pipelines, hdr_scene_pipelines, pipeline_timing};
-use stilra_sys_vulkan_pipelines::{pipelines, submission, ycbcr};
-mod memory;
-pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
-mod mirror;
-mod pq_read;
-mod quad;
-use stilra_sys_vulkan_ffi::result::check;
-mod readback;
+pub use stilra_sys_vulkan_pipelines::ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
+pub use stilra_sys_vulkan_resources::dmabuf_texture::DmabufTexture;
+pub use stilra_sys_vulkan_resources::downscale_math::inner as downscale_inner;
+pub use stilra_sys_vulkan_resources::stepped::SteppedColor;
+pub use stilra_sys_vulkan_resources::target::OutputTarget;
+
+#[doc(hidden)]
+pub mod bench_api;
+mod canvas;
+mod handles;
+mod paint;
 mod renderer;
-pub use readback::CapturePlanes;
-mod downscale;
-mod scanout;
-mod screen;
-mod sdr;
-mod shadow;
-pub use downscale::{Downscale, DownscaleSource, inner as downscale_inner};
-pub use scanout::ScanoutImage;
-pub use screen::Screen;
-pub use shadow::SteppedColor;
-mod target;
-#[cfg(test)]
-mod test_hooks;
-mod timestamps;
+mod uploads;
+
+pub use canvas::Canvas;
+pub use handles::{FrostedClient, Layer, Light};
+pub use paint::Paint;
+pub use uploads::Uploads;
 
 use std::io::Result;
-pub use stilra_sys_vulkan_pipelines::QuadPipelines;
-pub use target::OutputTarget;
-pub use timestamps::{GpuSubmitTiming, GpuTiming};
-mod profile_fences;
-pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
-mod profile_wait;
-pub use pipeline_timing::{PipelineTiming, profile_pipelines};
-pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
+use std::os::fd::{BorrowedFd, OwnedFd};
+use std::rc::Rc;
+use stilra_sys::memory::{PixelMemory, PixelPin};
+use stilra_sys_dmabuf::dmabuf::Udmabuf;
+use stilra_sys_vulkan_pipelines::shaders;
+use stilra_sys_vulkan_pipelines::shaders::Color;
+
+/// The implementation types the public canvas types wrap.
+mod inner {
+    pub use stilra_sys_vulkan_effects::blur::Layer;
+    pub use stilra_sys_vulkan_effects::blur::frosted::FrostedClient;
+    pub use stilra_sys_vulkan_frame::canvas::{Canvas, Paint};
+    pub use stilra_sys_vulkan_frame::upload::Uploads;
+    pub use stilra_sys_vulkan_hdr::light::Light;
+}
+
+/// Dma-buf frames, through the crates the facade is built from.
+#[cfg(test)]
+mod dmabuf_frame {
+    mod tests;
+}
