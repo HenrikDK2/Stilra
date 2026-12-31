@@ -1,5 +1,14 @@
 use super::State;
 
+/// Test time scale; only the headless backend honors it.
+pub(crate) fn for_backend(backend: &str) -> u32 {
+    if backend == "headless" {
+        stilra_os::time::scale()
+    } else {
+        1
+    }
+}
+
 impl State {
     /// Speeds up every product timeout by `scale` (`WM_TEST_TIME_SCALE`).
     pub fn set_time_scale(&mut self, scale: u32) {

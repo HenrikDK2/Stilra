@@ -1,5 +1,6 @@
 pub(crate) mod autostart;
 pub(crate) mod idle;
+mod notice;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 mod state;

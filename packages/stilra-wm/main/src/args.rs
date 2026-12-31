@@ -52,15 +52,6 @@ pub fn stall_watchdog(
     Ok(Some(watchdog))
 }
 
-/// Test time scale; only the headless backend honors it.
-pub fn time_scale(backend: &str) -> u32 {
-    if backend == "headless" {
-        stilra_os::time::scale()
-    } else {
-        1
-    }
-}
-
 type ParseResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 impl Options {
