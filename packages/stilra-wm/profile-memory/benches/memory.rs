@@ -1,12 +1,10 @@
 //! Memory dump writers against a process with a compositor-like mapping count.
-//! Run with `cargo bench -p wm-profile-report --bench memory -- --counters`.
+//! Run with `cargo bench -p wm-profile-memory --bench memory -- --counters`.
 
 use std::collections::BTreeMap;
 
 use stilra_microbench::{Bench, CountingAlloc, black_box};
-use wm_profile_report::memory::{
-    BeforeCopy, ProcessMaps, Window, observe, write_process, write_snapshot,
-};
+use wm_profile_memory::{BeforeCopy, ProcessMaps, Window, observe, write_process, write_snapshot};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;

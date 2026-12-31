@@ -7,4 +7,3 @@ packages/stilra-wm/main 131500 500 compositor root still being split into wm-* c
 packages/stilra-wm/portal 11900 300 compositor xdg-desktop-portal backend pending split below 5,000 lines
 packages/stilra-wm/portal-picker 8800 300 portal picker UI pending split below 5,000 lines
 packages/stilra-wm/profile 32700 500 compositor profiling engine pending analysis module split; cap follows each extraction
-packages/stilra-wm/profile-report 5300 200 profiler report crate pending trim below 5,000 lines

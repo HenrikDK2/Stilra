@@ -7,7 +7,7 @@ use std::{
 use stilra_log::StallGuard;
 use stilra_trace::profile::{Snapshot, json_string};
 
-use crate::gauges::clients::{self, Reading};
+use crate::clients::{self, Reading};
 
 type Gauges = BTreeMap<(&'static str, u64), [u64; 4]>;
 type Holders = BTreeMap<u64, (Vec<&'static str>, u64)>;

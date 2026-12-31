@@ -2,7 +2,7 @@
 
 use stilra_microbench::CountingAlloc;
 use stilra_sys::bench_host::{allocation_totals, count_allocations};
-use wm_profile_report::memory::{
+use wm_profile_memory::{
     BeforeCopy, ProcessMaps, Window, kib, write_allocator, write_process, write_windows,
 };
 

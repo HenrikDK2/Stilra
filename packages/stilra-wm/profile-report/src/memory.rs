@@ -1,22 +1,9 @@
-//! Process memory snapshot: smaps regions, allocator statistics and sample windows.
+//! `wm-profile-memory`'s snapshot writers, plus their queueing on the dump worker.
 
-mod kernel;
-mod libraries;
-mod observe;
-mod process;
-mod smaps;
-mod snapshot;
+mod queued;
 
-pub use kernel::{ProcessMaps, write_process};
-pub use observe::{Kernel, observe, observe_queued};
-pub use process::{BeforeCopy, Window, kib, write_allocator, write_windows};
-pub use snapshot::write as write_snapshot;
-
-/// A procfs report file. A failed read is logged and yields an empty text, which the writers
-/// report as unknown values.
-fn read_proc(path: &str) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|error| {
-        stilra_log::warn!("profile", path = path, error = error, "procfs read failed");
-        String::new()
-    })
-}
+pub use queued::{Kernel, observe_queued};
+pub use wm_profile_memory::{
+    BeforeCopy, ProcessMaps, Window, kib, observe, write_allocator, write_process, write_snapshot,
+    write_windows,
+};

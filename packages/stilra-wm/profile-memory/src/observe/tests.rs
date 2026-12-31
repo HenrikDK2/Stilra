@@ -1,5 +1,5 @@
 use super::observe;
-use crate::memory::{BeforeCopy, process::Window};
+use crate::{BeforeCopy, process::Window};
 
 fn heap(before: &BeforeCopy) -> String {
     let mut out = Vec::new();
@@ -19,20 +19,6 @@ fn gauges_run_once_and_every_read_finishes() {
     });
     assert_eq!((value, runs), (7, 1));
     assert!(maps.is_read(), "smaps was read");
-}
-
-#[test]
-fn queued_reads_finish_before_later_writer_jobs() {
-    let writer = crate::offload::Writer::start().unwrap();
-    let (value, kernel) = super::observe_queued(&writer, || 3);
-    assert_eq!(value, 3);
-    let later = std::sync::Arc::clone(&kernel);
-    writer.job(move || {
-        let (_, maps) = later.get().expect("kernel reads ran first");
-        assert!(maps.is_read());
-        Ok(())
-    });
-    writer.finish().unwrap();
 }
 
 #[test]
@@ -58,7 +44,7 @@ fn rollup_from_smaps_sums_every_mapping_and_keeps_missing_fields_unknown() {
 
 #[test]
 fn rollup_from_live_smaps_matches_the_kernel_rollup() {
-    let maps = crate::memory::ProcessMaps::read();
+    let maps = crate::ProcessMaps::read();
     let (text, window) = maps.text();
     let mut summed = BeforeCopy::read_without_rollup();
     summed.rollup_from_smaps(text, window);
