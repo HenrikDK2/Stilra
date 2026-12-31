@@ -1,5 +1,4 @@
-//! The short-lived banner that tells the user about a problem. It sits below launching and
-//! configuration, which both raise it.
+//! The problem banner, below launching and configuration, which both raise it.
 
 use crate::state::State;
 use std::io;

@@ -1,12 +1,10 @@
 //! Headless stand-in for a pair of KMS dumb buffers (`Fixture::dumb_buffers`): each
 //! mirrored frame is copied into the next buffer by that buffer's own damage, the way
-//! `Session::draw` copies into its dumb buffers. Holds the renderer's other in-process
-//! switch too, so product code never calls into `testing/`.
+//! `Session::draw` copies into its dumb buffers. Also the renderer's other test switch.
 use crate::gpu::DumbTarget;
 use crate::render::Damage;
 
-/// While set, HDR frames include the pointer, as `WM_TEST_FRAMES_CURSOR` does for a
-/// session (a plane-less output: the light pass draws it).
+/// While set, HDR frames include the pointer, as with `WM_TEST_FRAMES_CURSOR`.
 pub(crate) static FRAMES_CURSOR: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 

@@ -20,8 +20,7 @@ pub fn launch() -> Launch {
     }
 }
 
-/// `Xwayland` replacement for every later start in this process (a glamor that fails),
-/// set by an in-process case.
+/// A case's `Xwayland` replacement for later starts in this process (a glamor that fails).
 #[cfg(feature = "testing")]
 pub(crate) static GLAMOR_STUB: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
