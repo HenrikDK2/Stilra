@@ -1,6 +1,6 @@
 # How agents work here. They start with: agent task
 # Must pass before work reaches dev. Any command. {files} becomes the changed files, deleted ones too.
-check = "cargo test --quiet --no-fail-fast"
+check = "cargo run --locked -p stilra-dev -- health"
 # A larger check of everything. It runs once a day in the background, without an agent. What it finds becomes a task.
 daily = ""
 # Workers at the same time.
