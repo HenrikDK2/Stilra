@@ -165,7 +165,7 @@ fn rejected_scanout_growth_keeps_the_chain_and_mirror_precedes_release() {
     let Some(mut canvas) = open_canvas(8, 8) else {
         return eprintln!("skipped: no Vulkan device");
     };
-    if canvas.device().modifier_fns.is_none() {
+    if canvas.device().modifier_fns().is_none() {
         return eprintln!("skipped: no DRM modifiers");
     }
 

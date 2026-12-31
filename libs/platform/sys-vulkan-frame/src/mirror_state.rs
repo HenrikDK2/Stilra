@@ -33,7 +33,7 @@ impl Canvas {
     pub fn drop_mirror(&mut self) {
         let mirror = std::mem::take(&mut self.mirror);
         if self.slot.queued() && !self.slot.confirmed() && mirror.ready {
-            self.slot.retired_outputs.get_mut().push(Box::new(mirror));
+            self.slot.retire(Box::new(mirror));
         }
     }
 }

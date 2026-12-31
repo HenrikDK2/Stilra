@@ -111,7 +111,7 @@ impl CanvasHdrScene for Canvas {
         }
 
         let pass = graphics.hdr_scene_pass()?;
-        let command = self.slot.command;
+        let command = self.slot.command();
         let framebuffer = {
             let stage = self.hdr.as_mut().expect("created above");
             if stage.scene.hdr_scene.is_none() {
@@ -128,7 +128,7 @@ impl CanvasHdrScene for Canvas {
             unsafe {
                 scene.barrier(command, before(stage.scene.hdr_scene_written));
             };
-            scene.storage.framebuffer
+            scene.storage.framebuffer()
         };
 
         let render_area = Rect2D {

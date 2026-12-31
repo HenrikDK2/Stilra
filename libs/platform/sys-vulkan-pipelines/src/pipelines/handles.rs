@@ -2,6 +2,43 @@
 use super::*;
 
 impl QuadPipelines {
+    #[inline]
+    pub fn device(&self) -> &Rc<Device> {
+        &self.device
+    }
+
+    #[inline]
+    pub fn functions(&self) -> &GraphicsFns {
+        &self.functions
+    }
+
+    /// The table every draw of these pipelines records through.
+    ///
+    /// # Safety
+    ///
+    /// Each replaced entry must behave as the Vulkan command it stands for.
+    #[inline]
+    pub unsafe fn functions_mut(&mut self) -> &mut GraphicsFns {
+        &mut self.functions
+    }
+
+    /// Whether `sim_counters` hooks and accounting are active.
+    #[inline]
+    pub fn instrumented(&self) -> bool {
+        self.instrumented
+    }
+
+    /// Render pass and pipelines of the HDR output stage.
+    #[inline]
+    pub fn hdr(&self) -> &HdrPipelines {
+        &self.hdr
+    }
+
+    #[inline]
+    pub fn hdr_scene(&self) -> &HdrScenePipelines {
+        &self.hdr_scene
+    }
+
     /// The `pass` handle. Owned by `self`: do not destroy it.
     #[inline]
     pub fn pass(&self) -> Handle {
@@ -54,12 +91,6 @@ impl QuadPipelines {
     #[inline]
     pub fn float_blur(&self) -> Handle {
         self.float_blur
-    }
-
-    /// The `cache` handle. Owned by `self`: do not destroy it.
-    #[inline]
-    pub fn cache(&self) -> Handle {
-        self.cache
     }
 
     /// Puts `pipeline` in slot `index` and returns the one it held, which the caller now owns.

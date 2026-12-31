@@ -11,9 +11,12 @@ use super::readback_state::Readback;
 use super::{Area, Canvas, OutputTarget, layers::EffectImage};
 use std::borrow::Cow;
 use std::io::Result;
+use stilra_sys_vulkan_device::lease::Lease;
 
 /// The images of a monitor that is not being drawn.
 pub struct Screen {
+    /// First: it waits before the images drop.
+    lease: Lease,
     /// Desktop coordinate of its top-left pixel.
     origin: (i32, i32),
     extent: Extent2D,
@@ -41,6 +44,7 @@ impl Canvas {
         let extent = validate_extent(area.width, area.height)?;
 
         Ok(Screen {
+            lease: self.lease.share(),
             origin: (area.x, area.y),
             extent,
             target: None,
@@ -59,6 +63,7 @@ impl Canvas {
     pub fn swap_screen(&mut self, screen: &mut Screen) {
         use std::mem::swap;
 
+        screen.lease.hold(&self.lease);
         swap(&mut self.origin, &mut screen.origin);
         swap(&mut self.extent, &mut screen.extent);
         swap(&mut self.target, &mut screen.target);
@@ -72,12 +77,11 @@ impl Canvas {
     }
 
     /// Frees the images of a monitor that is gone, once no frame uses them.
-    pub fn drop_screen(&self, screen: Screen) -> Result<()> {
+    pub fn drop_screen(&self, mut screen: Screen) -> Result<()> {
+        screen.lease.settle(&self.lease);
+
         if let Err(error) = self.slot.wait() {
-            self.slot
-                .retired_outputs
-                .borrow_mut()
-                .push(Box::new(screen));
+            self.slot.retire(Box::new(screen));
             return Err(error);
         }
         drop(screen);

@@ -78,12 +78,18 @@ fn install<F: Copy>(slot: &'static std::thread::LocalKey<Cell<Option<F>>>, field
 
 /// Before the device is shared: lets a test fail its sync_file exports.
 pub fn hook_device(device: &mut Device) {
-    install(&EXPORT, &mut device.functions.export, export);
+    // SAFETY: the hook forwards to the entry point it replaces.
+    install(
+        &EXPORT,
+        unsafe { &mut device.functions_mut().export },
+        export,
+    );
 }
 
 /// Before the pipelines are shared: records their commands and lets a test time out a wait.
 pub fn hook_pipelines(graphics: &mut QuadPipelines) {
-    let functions = &mut graphics.functions;
+    // SAFETY: every hook forwards to the entry point it replaces.
+    let functions = unsafe { graphics.functions_mut() };
     install(&WAIT, &mut functions.wait, wait);
     install(&CREATE_BUFFER, &mut functions.create_buffer, create_buffer);
     install(&BIND, &mut functions.bind_pipeline, bind);

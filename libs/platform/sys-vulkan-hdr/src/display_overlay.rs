@@ -86,13 +86,13 @@ impl PaintDisplayOverlay for Paint<'_> {
             color,
         };
 
-        let functions = &self.canvas.graphics.functions;
+        let functions = &self.canvas.graphics.functions();
 
         // SAFETY: active pass has one color attachment and layer; the nonempty
         // rectangles are within its render area. Both records have Vulkan's C layout.
         unsafe {
             (functions.clear_attachments)(
-                self.canvas.slot.command,
+                self.canvas.slot.command(),
                 1,
                 std::ptr::from_ref(&attachment).cast(),
                 rects.len() as u32,
@@ -119,7 +119,7 @@ impl PaintDisplayOverlay for Paint<'_> {
         let canvas = self.canvas;
 
         // SAFETY: the previous paint entered one inline pass.
-        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions().end_pass)(canvas.slot.command()) };
         canvas.slot.gpu_boundary("gpu-scene");
         canvas.record_capture();
         let mut paint = canvas.begin_pass()?;
@@ -150,7 +150,7 @@ impl PaintDisplayOverlay for Paint<'_> {
         let canvas = paint.canvas;
 
         // SAFETY: begin_pass entered one inline pass.
-        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions().end_pass)(canvas.slot.command()) };
         canvas.slot.gpu_boundary("gpu-display-overlay");
         canvas.submit_recorded_frame()
     }

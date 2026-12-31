@@ -81,7 +81,7 @@ impl CanvasHdrCapture for Canvas {
         }
 
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let extent = self.extent;
 
         let (capture_stage, first_capture) = {
@@ -132,7 +132,7 @@ impl CanvasHdrCapture for Canvas {
             .as_ref()
             .expect("created above")
             .storage
-            .image;
+            .image();
         let copies = self.local_copies(&self.capture.copies);
         let staging = self.capture.staging.as_ref().expect("checked above");
         // SAFETY: the code image is this canvas's, in GENERAL, and staging was sized for the copies.
@@ -153,7 +153,7 @@ impl CanvasHdrCapture for Canvas {
         first_capture: bool,
     ) -> Result<()> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let extent = self.extent;
         let stage = self.hdr.as_ref().expect("HDR scene stage exists");
         let scene_set = stage
@@ -162,14 +162,14 @@ impl CanvasHdrCapture for Canvas {
             .as_ref()
             .expect("HDR scene exists")
             .storage
-            .set;
+            .set();
         let capture_fb = stage
             .scene
             .sdr_capture
             .as_ref()
             .expect("created above")
             .storage
-            .framebuffer;
+            .framebuffer();
         let render_area = Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -185,7 +185,11 @@ impl CanvasHdrCapture for Canvas {
         // samples `hdr_scene` in `GENERAL` after its `Stage::Written` barrier, and
         // `scene_color` matches `HDR_TO_SDR`'s 128-byte fragment push constants.
         unsafe {
-            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            (graphics.functions().bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline,
+            );
             graphics.bind_sets(command, graphics.layout(), &[scene_set]);
             graphics.push_fragment(command, graphics.layout(), &scene_color);
         }
@@ -210,7 +214,7 @@ impl CanvasHdrCapture for Canvas {
                     continue;
                 }
 
-                let (patch_set, patch_area) = (image.storage.set, patch.area());
+                let (patch_set, patch_area) = (image.storage.set(), patch.area());
                 let mut patch_color = *color;
                 patch_color.rows[2][3] = (patch_area.x - origin.0) as f32;
                 patch_color.dst[3] = (patch_area.y - origin.1) as f32;
@@ -229,7 +233,7 @@ impl CanvasHdrCapture for Canvas {
         }
 
         // SAFETY: `begin` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         self.capture.copies = copies;
         self.capture.patches = patches;
         drawn

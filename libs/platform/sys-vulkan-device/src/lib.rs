@@ -16,6 +16,7 @@ pub mod device_extensions;
 pub mod device_selection;
 pub mod format;
 pub mod host_import;
+pub mod lease;
 pub mod memory;
 pub mod profile_wait;
 mod render_device;

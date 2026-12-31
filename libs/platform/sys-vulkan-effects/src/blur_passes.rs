@@ -84,7 +84,7 @@ impl UploadsBlurPasses for Uploads<'_> {
             canvas
                 .effects
                 .acquire(&graphics, Kind::Float, size[0] as u32, size[1] as u32)?;
-        let source = canvas.effects.get(horizontal).storage.set;
+        let source = canvas.effects.get(horizontal).storage.set();
         let push = vertical(
             first,
             first,
@@ -156,7 +156,7 @@ impl UploadsBlurPasses for Uploads<'_> {
         let horizontal = self.horizontal(layer, first, size, spec)?;
 
         let canvas = &mut *self.canvas;
-        let source = canvas.effects.get(horizontal).storage.set;
+        let source = canvas.effects.get(horizontal).storage.set();
         let base = push(spec, 1, &mut canvas.effects.kernels);
         let cache = canvas
             .effects
@@ -250,7 +250,7 @@ impl UploadsBlurPasses for Uploads<'_> {
                 canvas,
                 image_ref(canvas, image),
                 origin_area(rows),
-                canvas.effects.get(source).storage.set,
+                canvas.effects.get(source).storage.set(),
                 &push,
                 Stage::Discard,
             )
@@ -283,7 +283,11 @@ impl UploadsBlurPasses for Uploads<'_> {
                         [area.width as i32, area.height as i32],
                     ));
                 }
-                (canvas.effects.get(layer.image()).storage.set, area, [0; 2])
+                (
+                    canvas.effects.get(layer.image()).storage.set(),
+                    area,
+                    [0; 2],
+                )
             }
             Input::Texture { set, area, offset } => (set, area, offset),
         };

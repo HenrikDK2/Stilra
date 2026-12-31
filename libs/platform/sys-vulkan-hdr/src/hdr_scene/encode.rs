@@ -45,10 +45,10 @@ impl PaintEncode for Paint<'_> {
 
         let Paint { canvas, extent, .. } = self;
         let graphics = canvas.graphics.clone();
-        let command = canvas.slot.command;
+        let command = canvas.slot.command();
 
         // SAFETY: `begin_hdr_scene` entered exactly one inline subpass.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-hdr-scene");
         // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
         unsafe {
@@ -80,7 +80,7 @@ impl PaintEncode for Paint<'_> {
         let (region, count) = area::damage_region(
             canvas,
             extent,
-            graphics.hdr.granularity,
+            graphics.hdr().granularity(),
             preserved,
             &mut damage,
             &mut clips,
@@ -94,7 +94,7 @@ impl PaintEncode for Paint<'_> {
             submit.dither,
         )?;
         // SAFETY: `begin_codes` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-hdr-code");
 
         canvas.direct_codes = Some(true);
@@ -136,7 +136,7 @@ impl CanvasEncode for Canvas {
         dither: bool,
     ) -> Result<()> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let scene_set = self
             .hdr
             .as_ref()
@@ -146,7 +146,7 @@ impl CanvasEncode for Canvas {
             .as_ref()
             .expect("HDR scene exists")
             .storage
-            .set;
+            .set();
         let cube = icc
             .map(|id| {
                 self.textures
@@ -159,7 +159,7 @@ impl CanvasEncode for Canvas {
         let (pipeline, layout, sets, count) = match cube {
             Some(cube) => (
                 graphics.hdr_scene_pipeline(HdrScenePipeline::Icc)?,
-                graphics.hdr.two_set_layout,
+                graphics.hdr().two_set_layout(),
                 [scene_set, cube],
                 2,
             ),
@@ -179,7 +179,11 @@ impl CanvasEncode for Canvas {
         // SAFETY: the active code pass matches `pipeline`; sets sample `hdr_scene`
         // (and optional ICC cube) in `GENERAL` through submission.
         unsafe {
-            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            (graphics.functions().bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline,
+            );
             graphics.bind_sets(command, layout, &sets[..count]);
             graphics.push_fragment(command, layout, &push);
         }
@@ -204,7 +208,7 @@ impl CanvasEncode for Canvas {
         }
 
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let render_area = Rect2D {
             offset: Offset2D::default(),
             extent,
@@ -226,7 +230,7 @@ impl CanvasEncode for Canvas {
                 unsafe {
                     scene.barrier(command, Stage::Preserve);
                 };
-                scene.storage.framebuffer
+                scene.storage.framebuffer()
             };
             // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
             unsafe { begin(self, pass, scene_fb, render_area) };
@@ -241,7 +245,7 @@ impl CanvasEncode for Canvas {
             }
 
             // SAFETY: `begin` entered one inline subpass above.
-            unsafe { (graphics.functions.end_pass)(command) };
+            unsafe { (graphics.functions().end_pass)(command) };
             // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
             unsafe {
                 self.hdr
@@ -261,7 +265,7 @@ impl CanvasEncode for Canvas {
             self.transition_image(code_image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL)
         };
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
-        unsafe { begin(self, graphics.hdr.pass, framebuffer, render_area) };
+        unsafe { begin(self, graphics.hdr().pass(), framebuffer, render_area) };
 
         if reencode {
             self.encode_hdr_scene(params, post.reencoded(), submit.icc, submit.dither)?;
@@ -276,7 +280,7 @@ impl CanvasEncode for Canvas {
         }
 
         // SAFETY: `begin` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         self.slot.gpu_boundary("gpu-display-overlay");
         Ok(())
     }

@@ -260,7 +260,7 @@ impl Canvas {
     /// Records a queue family ownership transfer: from the foreign family to this queue
     /// (`acquire`), or the release back.
     fn ownership(&self, image: Handle, old_layout: u32, new_layout: u32, acquire: bool) {
-        let family = self.graphics.device.family;
+        let family = self.graphics.device().family();
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let (source, destination) = if acquire {
@@ -284,6 +284,6 @@ impl Canvas {
         // SAFETY: recorded outside render passes on the owning queue; `old_layout` is
         // the layout the previous frame left, and the foreign family is valid because
         // the device enables VK_EXT_queue_family_foreign with DRM format modifiers.
-        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command(), &barrier) };
     }
 }

@@ -27,15 +27,37 @@ pub enum OutputPipeline {
 #[derive(Default)]
 pub struct HdrPipelines {
     /// Single-subpass GENERAL render pass for the ten-bit PQ image.
-    pub pass: Handle,
-    pub granularity: Extent2D,
+    pub(crate) pass: Handle,
+    pub(crate) granularity: Extent2D,
     /// Two sampled images for SDR transforms, ICC output or a client over blur.
-    pub two_set_layout: Handle,
-    pub display_layout: Handle,
+    pub(crate) two_set_layout: Handle,
+    pub(crate) display_layout: Handle,
     pipelines: [Cell<Handle>; 10],
 }
 
 impl HdrPipelines {
+    /// Single-subpass GENERAL render pass for the ten-bit PQ image.
+    #[inline]
+    pub fn pass(&self) -> Handle {
+        self.pass
+    }
+
+    #[inline]
+    pub fn granularity(&self) -> Extent2D {
+        self.granularity
+    }
+
+    /// Two sampled images for SDR transforms, ICC output or a client over blur.
+    #[inline]
+    pub fn two_set_layout(&self) -> Handle {
+        self.two_set_layout
+    }
+
+    #[inline]
+    pub fn display_layout(&self) -> Handle {
+        self.display_layout
+    }
+
     /// # Safety
     ///
     /// No pending command may use the handles, and `device` created them.
@@ -53,7 +75,7 @@ impl HdrPipelines {
 }
 
 impl QuadPipelines {
-    pub fn create_output_layouts(&mut self) -> Result<()> {
+    pub(crate) fn create_output_layouts(&mut self) -> Result<()> {
         self.hdr.pass =
             self.render_pass(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
         // SAFETY: this device owns the live pass just created and the output is writable.
@@ -147,13 +169,17 @@ impl QuadPipelines {
             Shadow => (shaders::SHADOW, self.layer_pass, self.layout, false),
             ShadowPq => (shaders::SHADOW, hdr.pass, self.layout, false),
         };
-        let vertex = self.module(shaders::QUAD)?;
-        let result = self.module(code).and_then(|fragment| {
+
+        // SAFETY: checked-in SPIR-V.
+        let vertex = unsafe { self.module(shaders::QUAD) }?;
+        // SAFETY: as above.
+        let result = unsafe { self.module(code) }.and_then(|fragment| {
             let pipeline = self.build_pipeline(vertex, fragment, pass, layout, blend);
             // SAFETY: creation returned and consumed the module synchronously.
             unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
             pipeline
         });
+
         // SAFETY: the module was created above and is no longer in use.
         unsafe { (self.functions.destroy_shader)(self.device.device(), vertex, null()) };
 

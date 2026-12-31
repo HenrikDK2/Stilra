@@ -18,7 +18,7 @@ use stilra_sys_vulkan_pipelines::{QuadPipelines, submission};
 use upload::Uploads;
 pub mod commit_copy;
 pub mod commit_detach;
-pub mod shm_memory;
+mod shm_memory;
 pub mod shm_source;
 
 /// Extension traits carrying the canvas methods of this crate.

@@ -27,7 +27,7 @@ impl PaintHdrBlur for Paint<'_> {
         client: Option<(Handle, f32, f32)>,
     ) -> Result<()> {
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).storage.set,
+            Cells::Pool(index) => self.canvas.effects.get(index).storage.set(),
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id).filter(|cache| {
                     cache.complete() && cache.cells == blurred.cells && cache.size == blurred.size
@@ -36,14 +36,14 @@ impl PaintHdrBlur for Paint<'_> {
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image
                     .storage
-                    .set
+                    .set()
             }
         };
 
         let graphics = &self.canvas.graphics;
         if let Some((client_set, opacity, client_opacity)) = client {
             let pipeline = graphics.hdr_scene_pipeline(HdrScenePipeline::Frosted)?;
-            let layout = graphics.hdr.two_set_layout;
+            let layout = graphics.hdr().two_set_layout();
             let push = shaders::FrostedHdr {
                 sdr_to_hdr: params.sdr_to_hdr,
                 dst_origin: [self.origin.0, self.origin.1],
@@ -57,14 +57,14 @@ impl PaintHdrBlur for Paint<'_> {
             // SAFETY: `hdr_scene_pass` is active; sets sample blurred backdrop + SDR client.
             unsafe {
                 self.bind_pipeline(pipeline);
-                let command = self.canvas.slot.command;
+                let command = self.canvas.slot.command();
                 self.canvas
                     .graphics
                     .bind_sets(command, layout, &[set, client_set]);
                 self.invalidate_sets();
                 let graphics = &self.canvas.graphics;
                 graphics.push_fragment(command, layout, &push);
-                (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+                (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
             }
         } else {
             let pipeline = graphics.hdr_scene_pipeline(HdrScenePipeline::Blur)?;
@@ -83,9 +83,9 @@ impl PaintHdrBlur for Paint<'_> {
                 self.bind_pipeline(pipeline);
                 self.bind_set(layout, set);
                 let graphics = &self.canvas.graphics;
-                let command = self.canvas.slot.command;
+                let command = self.canvas.slot.command();
                 graphics.push_fragment(command, layout, &push);
-                (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+                (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
             }
         }
         Ok(())

@@ -54,13 +54,13 @@ impl<'a> PaintLight<'a> for Paint<'a> {
         self.canvas.ensure_sdr_pass("light")?;
 
         let canvas = self.canvas;
-        let command = canvas.slot.command;
+        let command = canvas.slot.command();
 
         if canvas.scene_pass {
             canvas.end_scene();
         } else {
             // SAFETY: the canvas pass began exactly one inline subpass.
-            unsafe { (canvas.graphics.functions.end_pass)(command) };
+            unsafe { (canvas.graphics.functions().end_pass)(command) };
             canvas.slot.gpu_boundary("gpu-hdr-scene");
         }
 
@@ -72,7 +72,7 @@ impl<'a> PaintLight<'a> for Paint<'a> {
             .sdr
             .as_ref()
             .filter(|_| canvas.scene_pass)
-            .map(|scene| scene.storage.set);
+            .map(|scene| scene.storage.set());
         let target_view = canvas.target.as_ref().map(|target| target.view());
         let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
@@ -107,7 +107,7 @@ impl<'a> PaintLight<'a> for Paint<'a> {
             unsafe {
                 light.barrier(command, before(stage.lit));
             };
-            let framebuffer = light.storage.framebuffer;
+            let framebuffer = light.storage.framebuffer();
             let render_area = Rect2D {
                 offset: Offset2D::default(),
                 extent,
@@ -190,10 +190,10 @@ impl Light<'_> {
             self.paint.bind_pipeline(pipeline);
             self.paint.bind_set(layout, set);
             let graphics = &self.paint.canvas.graphics;
-            let command = self.paint.canvas.slot.command;
+            let command = self.paint.canvas.slot.command();
             let transform = super::shadow::seen_from(*transform, self.paint.canvas.origin);
             graphics.push_fragment(command, layout, &transform);
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())

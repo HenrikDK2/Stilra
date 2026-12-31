@@ -50,20 +50,25 @@ impl Canvas {
             return Ok(Some(retry_ns));
         }
 
-        self.uploads.trim_completed();
-        self.commits.complete();
+        // SAFETY: the slot is ready, so no frame uses the ring or the pool.
+        unsafe {
+            self.uploads.trim_completed();
+            self.commits.complete();
+        }
         // PERF: P-effect-idle — release pooled Vulkan effect images when idle at 0 FPS
         // after GPU completion (`slot.ready()?`); see effect_pool_tests & staging tests.
         self.effects.release_all_pooled();
 
-        Ok(self.commits.trim(stilra_sys::time::monotonic_ns()))
+        // SAFETY: as above.
+        Ok(unsafe { self.commits.trim(stilra_sys::time::monotonic_ns()) })
     }
 
     /// After a KMS flip or headless completion, unmap one stale upload chunk
     /// that neither the previous nor the submitted frame needs.
     #[inline]
     pub fn release_unused_upload(&mut self) {
-        self.uploads.release_unused();
+        // SAFETY: chunks expire only after `rewind`, which follows the previous frame.
+        unsafe { self.uploads.release_unused() };
     }
 
     /// Makes this frame's texture copies visible to the passes after it.
@@ -126,8 +131,8 @@ impl Canvas {
         // SAFETY: recorded outside render passes on the owning graphics queue;
         // one memory barrier and no buffer or image barriers.
         unsafe {
-            (self.graphics.functions.barrier)(
-                self.slot.command,
+            (self.graphics.functions().barrier)(
+                self.slot.command(),
                 src_stage,
                 dst_stage,
                 0,
@@ -255,9 +260,10 @@ impl Uploads<'_> {
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
         let same = |texture: &Rc<Texture>| {
-            texture.dimensions == (width, height, alpha)
-                && texture.format == format.raw()
-                && texture.linear == linear
+            texture.size() == [width, height]
+                && texture.has_alpha() == alpha
+                && texture.format() == format.raw()
+                && texture.linear() == linear
                 && texture.downscaled().is_none()
         };
 
@@ -271,7 +277,7 @@ impl Uploads<'_> {
         let graphics = canvas.graphics.clone();
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
         // SAFETY: the slot's command buffer is recording and no render pass is open.
-        unsafe { texture.initialize(canvas.slot.command, canvas.recording) };
+        unsafe { texture.initialize(canvas.slot.command(), canvas.recording) };
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -309,7 +315,7 @@ impl Uploads<'_> {
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height) = texture.logical_size();
 
-        let pixel_bytes = texture.pixel_bytes;
+        let pixel_bytes = texture.pixel_bytes();
         let stride = stride.unwrap_or(width as usize * pixel_bytes);
 
         if !upload_region_valid(rect, (width, height), pixels, stride, pixel_bytes) {
@@ -321,9 +327,9 @@ impl Uploads<'_> {
 
         let row = rect.width as usize * pixel_bytes;
         let size = row * rect.height as usize;
-        let (chunk, offset, grew) = canvas
-            .uploads
-            .reserve(&canvas.graphics, size, pixel_bytes)?;
+        let ring = &mut canvas.uploads;
+        // SAFETY: the chunk is only written below, never moved.
+        let (chunk, offset, grew) = unsafe { ring.reserve(&canvas.graphics, size, pixel_bytes) }?;
         // A hit fits an existing chunk; a miss had to allocate one.
         canvas.commits.stats.written(id, size, !grew);
 
@@ -337,11 +343,13 @@ impl Uploads<'_> {
         };
 
         if size <= MAX_PACKED_UPLOAD_BYTES && row == stride && solids.is_empty() {
-            chunk.write_pixels(offset, &pixels[start..start + size], None);
+            // SAFETY: reserved for this recording, not submitted yet.
+            unsafe { chunk.write_pixels(offset, &pixels[start..start + size], None) };
         } else {
             for (row_index, source_row) in pixels[start..].chunks(stride).take(height).enumerate() {
                 let solid = solids.get(row_index).copied().flatten();
-                chunk.write_pixels(offset + row_index * row, &source_row[..row], solid);
+                // SAFETY: as above.
+                unsafe { chunk.write_pixels(offset + row_index * row, &source_row[..row], solid) };
             }
         }
 
@@ -351,9 +359,9 @@ impl Uploads<'_> {
 
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
-            (canvas.graphics.functions.upload)(
-                canvas.slot.command,
-                chunk.buffer,
+            (canvas.graphics.functions().upload)(
+                canvas.slot.command(),
+                chunk.buffer(),
                 texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
                 1,

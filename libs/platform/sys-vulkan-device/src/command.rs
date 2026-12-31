@@ -11,13 +11,19 @@ const USAGE_SIMULTANEOUS_USE: u32 = 0x4;
 
 /// Sync objects of one `Device::submit`: the exported semaphore and its completion fence.
 pub struct Slot {
-    pub semaphore: Handle,
-    pub fence: Handle,
+    pub(crate) semaphore: Handle,
+    pub(crate) fence: Handle,
 }
 
 impl Device {
     /// Fetches the queue and creates its shared command pool.
-    pub fn init_commands(&mut self, family: u32) -> Result<()> {
+    ///
+    /// ```compile_fail,E0624
+    /// fn probe(device: &mut stilra_sys_vulkan_device::Device) {
+    ///     device.init_commands(u32::MAX).ok();
+    /// }
+    /// ```
+    pub(crate) fn init_commands(&mut self, family: u32) -> Result<()> {
         let pool = CommandPoolCreateInfo {
             queue_family_index: family,
             ..Default::default()

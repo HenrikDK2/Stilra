@@ -22,6 +22,8 @@ pub fn chunk_capacity(size: usize) -> usize {
 
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 pub const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
+/// The `VkBufferUsageFlags` every device accepts.
+const BUFFER_USAGE_KNOWN: u32 = 0x1ff;
 
 /// One persistent staging buffer and the bytes reserved in it this frame.
 struct Chunk {
@@ -82,16 +84,29 @@ impl UploadRing {
         self.chunks.len() > 1
     }
 
-    /// Call after the upload copies complete.
-    pub fn trim_completed(&mut self) {
+    /// Frees all but the first chunk.
+    ///
+    /// # Safety
+    ///
+    /// The upload copies recorded from this ring must have completed.
+    pub unsafe fn trim_completed(&mut self) {
         self.expired = None;
         self.index = 0;
         self.chunks.truncate(1);
     }
 
-    /// Empties every chunk for the next frame. Call only after the previous
-    /// submission completed.
-    pub fn rewind(&mut self) {
+    /// Empties every chunk for the next frame.
+    ///
+    /// # Safety
+    ///
+    /// The previous submission that copied from this ring must have completed.
+    ///
+    /// ```compile_fail,E0133
+    /// fn probe(ring: &mut stilra_sys_vulkan_memory::staging::UploadRing) {
+    ///     ring.rewind();
+    /// }
+    /// ```
+    pub unsafe fn rewind(&mut self) {
         let now = if self.has_transient_chunks() {
             stilra_sys::time::monotonic_ns()
         } else {
@@ -123,7 +138,11 @@ impl UploadRing {
 
     /// Keep driver unmaps out of composition. The prior frame finished before
     /// rewind and a nonzero cursor means the new frame still needs this chunk.
-    pub fn release_unused(&mut self) {
+    ///
+    /// # Safety
+    ///
+    /// Every submission before the latest `rewind` must have completed.
+    pub unsafe fn release_unused(&mut self) {
         if let Some(index) = self.expired.take()
             && self.chunks[index].used == 0
         {
@@ -137,7 +156,11 @@ impl UploadRing {
 
     /// Reserves `size` bytes in the first chunk with room at or after the cursor,
     /// appending a new chunk when none fits. Returns the chunk and the reserved offset.
-    pub fn reserve(
+    ///
+    /// # Safety
+    ///
+    /// Do not move or replace the returned buffer: recorded copies may use it.
+    pub unsafe fn reserve(
         &mut self,
         graphics: &Rc<QuadPipelines>,
         size: usize,
@@ -182,7 +205,7 @@ const HOST_CACHED: u32 = 0x8;
 /// Persistently mapped host-coherent buffer for image uploads and readback.
 pub struct Staging {
     graphics: Rc<QuadPipelines>,
-    pub buffer: Handle,
+    buffer: Handle,
     memory: Handle,
     /// Start of the mapping of all `size` bytes; null until mapped.
     address: *mut u8,
@@ -190,6 +213,18 @@ pub struct Staging {
 }
 
 impl Staging {
+    /// The buffer. Owned by `self`: do not destroy it.
+    ///
+    /// ```compile_fail,E0616
+    /// fn probe(staging: &mut stilra_sys_vulkan_memory::staging::Staging) {
+    ///     staging.buffer = std::ptr::null_mut();
+    /// }
+    /// ```
+    #[inline]
+    pub fn buffer(&self) -> Handle {
+        self.buffer
+    }
+
     /// Creates a mapped buffer of `size` bytes with `VkBufferUsageFlags` `usage`.
     pub fn new(graphics: Rc<QuadPipelines>, size: usize, usage: u32) -> Result<Self> {
         Self::mapped(graphics, size, usage, HOST_VISIBLE_COHERENT)
@@ -210,6 +245,10 @@ impl Staging {
             return Err(Error::other("invalid staging length"));
         }
 
+        if usage == 0 || usage & !BUFFER_USAGE_KNOWN != 0 {
+            return Err(Error::other("invalid staging usage"));
+        }
+
         let mut staging = Self {
             graphics,
             buffer: null_mut(),
@@ -226,8 +265,8 @@ impl Staging {
     /// Creates, binds and maps the buffer. Handles stay null after a failure so
     /// `Drop` releases only what exists.
     fn allocate(&mut self, usage: u32, preferred: u32) -> Result<()> {
-        let dev = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let dev = self.graphics.device().device();
+        let functions = &self.graphics.functions();
         let info = BufferCreateInfo {
             size: self.size as u64,
             usage,
@@ -245,13 +284,16 @@ impl Staging {
             (functions.buffer_requirements)(dev, self.buffer, &mut requirements);
         }
 
-        self.memory = self.graphics.allocate_memory_preferred(
-            requirements,
-            HOST_VISIBLE_COHERENT,
-            preferred,
-            null(),
-            super::Category::Staging,
-        )?;
+        // SAFETY: this device's requirements for the buffer, no chain.
+        self.memory = unsafe {
+            self.graphics.allocate_memory_preferred(
+                requirements,
+                HOST_VISIBLE_COHERENT,
+                preferred,
+                null(),
+                super::Category::Staging,
+            )
+        }?;
 
         let mut ptr = null_mut();
 
@@ -285,8 +327,18 @@ impl Staging {
 
     /// Writes pixels at `offset`: `source`, or `source.len()` bytes of the `solid`
     /// pixel repeated.
+    ///
+    /// # Safety
+    ///
+    /// No pending command may use the written bytes.
+    ///
+    /// ```compile_fail,E0133
+    /// fn probe(staging: &mut stilra_sys_vulkan_memory::staging::Staging) {
+    ///     staging.write_pixels(0, &[0; 4], None);
+    /// }
+    /// ```
     #[inline]
-    pub fn write_pixels(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
+    pub unsafe fn write_pixels(&mut self, offset: usize, source: &[u8], solid: Option<[u8; 4]>) {
         assert!(offset <= self.size && source.len() <= self.size - offset);
         // SAFETY: mapped span is in bounds. Ring grants exclusive access before submit.
         // MaybeUninit accepts previously unwritten staging bytes.
@@ -305,13 +357,21 @@ impl Staging {
     }
 
     /// Zeroes the mapping, so it can be viewed as initialized bytes.
-    pub fn zero(&self) {
-        // SAFETY: the whole mapping is exclusively owned and unused by the GPU.
+    ///
+    /// # Safety
+    ///
+    /// No pending command may use the buffer.
+    pub unsafe fn zero(&mut self) {
+        // SAFETY: the whole mapping is owned, and the caller keeps the GPU off it.
         unsafe { self.address.write_bytes(0, self.size) };
     }
 
-    /// The first `len` mapped bytes, zeroed at creation, for a commit-time copy.
-    pub fn bytes_mut(&mut self, len: usize) -> &mut [u8] {
+    /// The first `len` mapped bytes, for a commit-time copy.
+    ///
+    /// # Safety
+    ///
+    /// Those bytes must have been zeroed or written, and no pending command may use them.
+    pub unsafe fn bytes_mut(&mut self, len: usize) -> &mut [u8] {
         assert!(len <= self.size);
 
         // SAFETY: mapped, initialized by `zero`, and exclusively borrowed through `self`.
@@ -329,7 +389,11 @@ impl Staging {
     }
 
     /// Whole mapped buffer, read after a completed readback.
-    pub fn dump_bytes(&self) -> &[u8] {
+    ///
+    /// # Safety
+    ///
+    /// The whole buffer must have been written, and no pending command may write it.
+    pub unsafe fn dump_bytes(&self) -> &[u8] {
         // SAFETY: callers wait for the initial full download and each subsequent
         // partial transfer and host barrier before reading.
         unsafe { std::slice::from_raw_parts(self.address, self.size) }
@@ -338,8 +402,8 @@ impl Staging {
 
 impl Drop for Staging {
     fn drop(&mut self) {
-        let dev = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let dev = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: owner drains commands before drop. Missing allocations have null handles.
         unsafe {

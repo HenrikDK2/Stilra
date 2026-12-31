@@ -128,7 +128,9 @@ impl CanvasDownload for Canvas {
         )?;
         let staging = Destination::Staging(staging);
         if let Destination::Staging(result) = self.download_texture(texture, staging, observer)? {
-            observer.measure(|t| &mut t.copy, || out.copy_from_slice(result.dump_bytes()));
+            // SAFETY: `download_texture` waited for the whole copy.
+            let bytes = unsafe { result.dump_bytes() };
+            observer.measure(|t| &mut t.copy, || out.copy_from_slice(bytes));
         }
         observer.measure(|t| &mut t.overlay, || self.overlay_commits(id, layout, out));
         Ok(())
@@ -144,10 +146,10 @@ impl CanvasDownload for Canvas {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        let (width, height, _) = texture.dimensions;
+        let [width, height] = texture.size();
         let size = width as usize * height as usize * BYTES_PER_PIXEL;
 
-        if texture.pixel_bytes != BYTES_PER_PIXEL || len != size {
+        if texture.pixel_bytes() != BYTES_PER_PIXEL || len != size {
             return Err(Error::other("texture readback size mismatch"));
         }
 
@@ -165,13 +167,13 @@ impl CanvasDownload for Canvas {
     ) -> Result<Destination> {
         let buffer = match &target {
             Destination::Pages(host) => host.buffer(self.recording),
-            Destination::Staging(staging) => staging.buffer,
+            Destination::Staging(staging) => staging.buffer(),
         };
         observer.measure(
             |t| &mut t.record,
             || -> Result<()> {
                 self.slot.begin()?;
-                let (width, height, _) = texture.dimensions;
+                let [width, height] = texture.size();
                 // SAFETY: the texture image and the destination buffer were sized for `width` by `height`.
                 unsafe {
                     self.record_texture_read(texture.image(self.recording), buffer, width, height);
@@ -182,7 +184,8 @@ impl CanvasDownload for Canvas {
         let submission = observer.submit(&mut self.slot);
         if let Err(error) = self.slot.wait() {
             // Keep both ends of the transfer alive even if the canvas is dropped.
-            self.slot.unfinished_read = Some(Box::new((texture, target)));
+            // SAFETY: `begin` released the previous holder once its work completed.
+            unsafe { self.slot.hold_unfinished_read(Box::new((texture, target))) };
             observer.waited();
             return Err(error);
         }
@@ -205,7 +208,8 @@ impl CanvasDownload for Canvas {
                 continue;
             }
             let row = area.width as usize * BYTES_PER_PIXEL;
-            let source = pending.staging.dump_bytes();
+            // SAFETY: the commit copy that wrote this staging has completed.
+            let source = unsafe { pending.staging.dump_bytes() };
 
             for y in 0..area.height as usize {
                 let dst =
@@ -233,13 +237,13 @@ impl CanvasDownload for Canvas {
             },
         );
 
-        let functions = &self.graphics.functions;
+        let functions = &self.graphics.functions();
 
         // SAFETY: recorded outside a pass on the owning queue; the texture stays in
         // GENERAL, and the packed rectangle fills the readback buffer.
         unsafe {
             (functions.barrier)(
-                self.slot.command,
+                self.slot.command(),
                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                 0,
@@ -251,7 +255,7 @@ impl CanvasDownload for Canvas {
                 std::ptr::null(),
             );
             (functions.download)(
-                self.slot.command,
+                self.slot.command(),
                 image,
                 VK_IMAGE_LAYOUT_GENERAL,
                 buffer,

@@ -61,7 +61,7 @@ impl CanvasDisplayCodes for Canvas {
         }
 
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let image = self.code_image().expect("encoded output");
         // SAFETY: the code image is this canvas's, in GENERAL; the slot records outside a pass.
         unsafe { self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL) };
@@ -82,7 +82,7 @@ impl CanvasDisplayCodes for Canvas {
         };
 
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
-        unsafe { begin(self, graphics.hdr.pass, framebuffer, render_area) };
+        unsafe { begin(self, graphics.hdr().pass(), framebuffer, render_area) };
         let origin = self.origin;
         let mut paint = Paint::new(self, origin, extent);
 
@@ -95,7 +95,7 @@ impl CanvasDisplayCodes for Canvas {
         }
 
         // SAFETY: begin entered exactly one inline code pass.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         self.slot.gpu_boundary("gpu-display-overlay");
 
         if sampled {
@@ -120,8 +120,8 @@ pub trait PaintDisplayCodes {
 impl PaintDisplayCodes for Paint<'_> {
     fn display(&mut self, transform: &shaders::Color, shown: &[Shown]) -> Result<()> {
         let graphics = self.canvas.graphics.clone();
-        let functions = &graphics.functions;
-        let command = self.canvas.slot.command;
+        let functions = &graphics.functions();
+        let command = self.canvas.slot.command();
         let stage = self
             .canvas
             .hdr
@@ -171,9 +171,9 @@ impl PaintDisplayCodes for Paint<'_> {
             // SAFETY: the sets sample the canvas target and the light image (both in
             // GENERAL) and a live texture through completion; the push matches COLOR.
             unsafe {
-                graphics.bind_sets(command, graphics.hdr.display_layout, &sets);
+                graphics.bind_sets(command, graphics.hdr().display_layout(), &sets);
                 self.invalidate_sets();
-                graphics.push_fragment(command, graphics.hdr.display_layout, &push);
+                graphics.push_fragment(command, graphics.hdr().display_layout(), &push);
                 (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
             }
         }

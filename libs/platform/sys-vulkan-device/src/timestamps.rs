@@ -23,7 +23,10 @@ pub struct Support {
 }
 
 impl Support {
-    pub fn new(
+    /// # Safety
+    ///
+    /// `device` must be a live device of `instance`.
+    pub unsafe fn new(
         instance: &Instance,
         device: Handle,
         selected: &SelectedDevice,
@@ -35,11 +38,13 @@ impl Support {
             return None;
         }
 
-        let get = instance.functions.device_proc;
+        let get = instance.functions().device_proc;
         Some(Self {
-            functions: TimestampFns::load(get, device).ok()?,
+            // SAFETY: upheld by the caller.
+            functions: unsafe { TimestampFns::load(get, device) }.ok()?,
             calibration: calibrated
-                .then(|| CalibrationFns::load(get, device).ok())
+                // SAFETY: as above.
+                .then(|| unsafe { CalibrationFns::load(get, device) }.ok())
                 .flatten(),
             period,
             wrap: 1_i128 << selected.timestamp_bits,
@@ -68,7 +73,9 @@ impl Support {
 ///
 /// `physical` must belong to `instance`.
 pub unsafe fn supports_calibration(instance: &Instance, physical: Handle) -> bool {
-    let Ok(domains) = TimeDomainFns::load(instance.get, instance.handle) else {
+    // SAFETY: the instance's own lookup and handle.
+    let loaded = unsafe { TimeDomainFns::load(instance.get(), instance.handle()) };
+    let Ok(domains) = loaded else {
         return false;
     };
 

@@ -78,7 +78,7 @@ impl UploadsShadow for Uploads<'_> {
 
         let texture = Texture::target(canvas.graphics.clone(), width, height)?;
         // SAFETY: the slot's command buffer is recording and no render pass is open.
-        unsafe { texture.initialize(canvas.slot.command, canvas.recording) };
+        unsafe { texture.initialize(canvas.slot.command(), canvas.recording) };
         canvas.created.push(id);
         canvas.textures.insert(id, Rc::new(texture));
 
@@ -170,14 +170,14 @@ pub fn draw(
     }
     let set = source_set(canvas, source)?;
     let recording = canvas.recording;
-    let (width, height, _) = texture.dimensions;
+    let [width, height] = texture.size();
     let graphics = canvas.graphics.clone();
     let pipeline = graphics.output_pipeline(kind)?;
     let pass = match kind {
-        OutputPipeline::ShadowPq => graphics.hdr.pass,
+        OutputPipeline::ShadowPq => graphics.hdr().pass(),
         _ => graphics.layer_pass(),
     };
-    let command = canvas.slot.command;
+    let command = canvas.slot.command();
     let extent = Extent2D { width, height };
 
     // SAFETY: `command` is recording outside a render pass; the target is initialized.
@@ -203,7 +203,7 @@ pub fn draw(
     };
     let mut paint = Paint::new(canvas, (0, 0), extent);
     let drawn = paint.set_area(area.unwrap_or(whole), whole);
-    let functions = &graphics.functions;
+    let functions = &graphics.functions();
 
     // SAFETY: the pass on the target's framebuffer is active; the set samples
     // an image in GENERAL layout kept alive by the canvas through completion,

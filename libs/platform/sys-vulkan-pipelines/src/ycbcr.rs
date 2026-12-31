@@ -40,22 +40,54 @@ pub use stilra_sys_vulkan_api::vk::{ChromaSite, Ycbcr, YcbcrModel};
 /// Every handle starts null and is filled in construction order, so `Drop`
 /// releases a partially constructed value correctly.
 pub struct YcbcrPipelines {
-    graphics: Rc<QuadPipelines>,
-    pub conversion: Handle,
+    pub(crate) graphics: Rc<QuadPipelines>,
+    pub(crate) conversion: Handle,
     sampler: Handle,
     /// One combined image sampler with `sampler` immutable.
-    pub set_layout: Handle,
+    pub(crate) set_layout: Handle,
     /// Like the quad layout, with `set_layout`.
-    pub layout: Handle,
+    pub(crate) layout: Handle,
     /// BLIT and ROUNDED, the textured quad pipelines.
-    pub blit: Handle,
-    pub rounded: Handle,
+    pub(crate) blit: Handle,
+    pub(crate) rounded: Handle,
     /// Lazy BLIT_HDR, ROUNDED_HDR, COLOR_HDR, COLOR_HDR opaque pipelines for hdr_scene_pass.
-    pub hdr: [std::cell::Cell<Handle>; 4],
-    pub bottom: Option<[f32; 2]>,
+    pub(crate) hdr: [std::cell::Cell<Handle>; 4],
+    pub(crate) bottom: Option<[f32; 2]>,
 }
 
 impl YcbcrPipelines {
+    #[inline]
+    pub fn conversion(&self) -> Handle {
+        self.conversion
+    }
+
+    /// One combined image sampler with the immutable Y'CbCr sampler.
+    #[inline]
+    pub fn set_layout(&self) -> Handle {
+        self.set_layout
+    }
+
+    /// Like the quad layout, with `set_layout`.
+    #[inline]
+    pub fn layout(&self) -> Handle {
+        self.layout
+    }
+
+    #[inline]
+    pub fn blit(&self) -> Handle {
+        self.blit
+    }
+
+    #[inline]
+    pub fn rounded(&self) -> Handle {
+        self.rounded
+    }
+
+    #[inline]
+    pub fn bottom(&self) -> Option<[f32; 2]> {
+        self.bottom
+    }
+
     /// Creates the conversion and pipelines for `format` with `modifier` tiling.
     /// Unsupported chroma sites fall back to the supported one; chroma is
     /// filtered linearly where the format allows it.
@@ -66,13 +98,13 @@ impl YcbcrPipelines {
         ycbcr: Ycbcr,
         bottom_sited: bool,
     ) -> Result<Self> {
-        if !graphics.device.ycbcr_supported || !format.is_ycbcr() {
+        if !graphics.device.samples_ycbcr() || !format.is_ycbcr() {
             return Err(Error::other("Y'CbCr sampling unsupported"));
         }
 
-        let features = graphics
-            .device
-            .modifier_properties(format.raw())
+        // SAFETY: `Format::raw` is a `VkFormat`.
+        let properties = unsafe { graphics.device.modifier_properties(format.raw()) };
+        let features = properties
             .iter()
             .find(|properties| properties.drm_format_modifier == modifier)
             .map_or(0, |properties| {
@@ -233,7 +265,8 @@ impl YcbcrPipelines {
 
     fn create_pipelines(&mut self) -> Result<()> {
         let graphics = self.graphics.clone();
-        let vertex = graphics.module(shaders::QUAD)?;
+        // SAFETY: checked-in SPIR-V.
+        let vertex = unsafe { graphics.module(shaders::QUAD) }?;
         let mut result = Ok(());
 
         for (code, slot) in [
@@ -246,7 +279,8 @@ impl YcbcrPipelines {
                 code
             };
 
-            let fragment = match graphics.module(code) {
+            // SAFETY: checked-in SPIR-V.
+            let fragment = match unsafe { graphics.module(code) } {
                 Ok(fragment) => fragment,
                 Err(error) => {
                     result = Err(error);
@@ -254,7 +288,8 @@ impl YcbcrPipelines {
                 }
             };
 
-            let pipeline = graphics.pipeline_with(vertex, fragment, self.layout);
+            // SAFETY: live modules and this value's layout, all of this device.
+            let pipeline = unsafe { graphics.pipeline_with(vertex, fragment, self.layout) };
 
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe {

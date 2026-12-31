@@ -62,7 +62,7 @@ impl Texture {
     pub fn logical_size(&self) -> (u32, u32) {
         self.window
             .as_ref()
-            .map_or((self.dimensions.0, self.dimensions.1), |window| window.full)
+            .map_or((self.size[0], self.size[1]), |window| window.full)
     }
 
     /// Newer uploads fill the gaps between surviving parts. Record the original

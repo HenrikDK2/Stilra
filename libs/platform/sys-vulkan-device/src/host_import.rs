@@ -21,7 +21,10 @@ pub struct HostImportLimits {
 impl Device {
     /// The limits for a buffer with `usage`, or an error when none can import host memory.
     /// Call only with `VK_EXT_external_memory_host` enabled.
-    pub fn host_import_limits(&self, usage: u32) -> Result<HostImportLimits> {
+    /// # Safety
+    ///
+    /// `usage` must be a valid, nonzero `VkBufferUsageFlags`.
+    pub unsafe fn host_import_limits(&self, usage: u32) -> Result<HostImportLimits> {
         let query = PhysicalDeviceExternalBufferInfo {
             usage,
             handle_type: HOST_ALLOCATION,
@@ -38,8 +41,8 @@ impl Device {
         // SAFETY: the physical device belongs to this instance; both output chains are live
         // writable storage.
         unsafe {
-            (self.instance.functions.external_buffer)(self.physical, &query, &mut caps);
-            (self.instance.functions.properties)(self.physical, &mut props);
+            (self.instance.functions().external_buffer)(self.physical, &query, &mut caps);
+            (self.instance.functions().properties)(self.physical, &mut props);
         }
 
         let features = caps.external_memory_properties.external_memory_features;

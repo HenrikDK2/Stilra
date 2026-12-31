@@ -38,13 +38,14 @@ impl HostPixels {
     /// Imports `pin` as one transfer buffer. Fails when the device cannot
     /// import pages aligned at less than its minimum import alignment.
     pub fn import(graphics: &Rc<QuadPipelines>, pin: &PixelPin, usage: u32) -> Result<Self> {
-        let device = &graphics.device;
+        let device = &graphics.device();
 
-        if !device.host_import {
+        if !device.host_import() {
             return Err(Error::other("host pointer import unsupported"));
         }
 
-        let limits = device.host_import_limits(usage)?;
+        // SAFETY: callers pass a constant transfer usage.
+        let limits = unsafe { device.host_import_limits(usage) }?;
 
         // This path does not create dedicated allocations.
         if limits.dedicated_only {
@@ -81,8 +82,10 @@ impl HostPixels {
             ..Default::default()
         };
 
-        let host = HostPixelFns::load(device.instance.functions.device_proc, device.device())?;
-        let functions = &graphics.functions;
+        let proc = device.instance().functions().device_proc;
+        // SAFETY: the instance's own lookup and the live device.
+        let host = unsafe { HostPixelFns::load(proc, device.device()) }?;
+        let functions = &graphics.functions();
         let mut requirements = MemoryRequirements::default();
         let mut types = MemoryHostPointerPropertiesEXT::default();
 
@@ -118,13 +121,16 @@ impl HostPixels {
             ));
         }
         requirements.size = size as u64;
-        pixels.memory = graphics.allocate_memory_preferred(
-            requirements,
-            HOST_COHERENT_MEMORY,
-            HOST_COHERENT_MEMORY,
-            from_ref(&import).cast(),
-            super::Category::Staging,
-        )?;
+        // SAFETY: the buffer's requirements and a live import chain.
+        pixels.memory = unsafe {
+            graphics.allocate_memory_preferred(
+                requirements,
+                HOST_COHERENT_MEMORY,
+                HOST_COHERENT_MEMORY,
+                from_ref(&import).cast(),
+                super::Category::Staging,
+            )
+        }?;
 
         // SAFETY: compatible host-visible memory, retained until buffer destruction.
         unsafe {
@@ -167,8 +173,8 @@ impl HostPixels {
 
 impl Drop for HostPixels {
     fn drop(&mut self) {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: the owner drains the submission first. Missing handles are null.
         unsafe {
@@ -228,7 +234,7 @@ impl Uploads<'_> {
             .textures
             .get(&id)
             .ok_or_else(|| Error::other("unknown texture"))?;
-        if texture.pixel_bytes != 4 {
+        if texture.pixel_bytes() != 4 {
             return Ok(false);
         }
         let size = texture.logical_size();
@@ -288,8 +294,8 @@ impl Uploads<'_> {
         // SAFETY: the region is in bounds of the imported pages and the texture. The
         // canvas retains both until the submission completes.
         unsafe {
-            (canvas.graphics.functions.upload)(
-                canvas.slot.command,
+            (canvas.graphics.functions().upload)(
+                canvas.slot.command(),
                 source.buffer(canvas.recording),
                 texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,

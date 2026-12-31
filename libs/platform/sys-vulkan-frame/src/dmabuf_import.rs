@@ -67,7 +67,7 @@ impl Canvas {
             None => None,
         };
 
-        let image = SampledImage::import(&graphics.device, &size, format, modifier, planes)?;
+        let image = SampledImage::import(graphics.device(), &size, format, modifier, planes)?;
 
         // SAFETY: image and conversion were just made on this device for this format.
         let imported =

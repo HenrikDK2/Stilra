@@ -21,11 +21,11 @@ impl Work {
         // the new command buffer and frees it on drop.
         unsafe {
             check(
-                (dev.functions.allocate)(dev.device(), &alloc, &mut self.cmd),
+                (dev.functions().allocate)(dev.device(), &alloc, &mut self.cmd),
                 "vkAllocateCommandBuffers",
             )?;
             check(
-                (dev.functions.begin)(self.cmd, &CommandBufferBeginInfo::default()),
+                (dev.functions().begin)(self.cmd, &CommandBufferBeginInfo::default()),
                 "vkBeginCommandBuffer",
             )
         }
@@ -38,7 +38,7 @@ impl Work {
 
         // SAFETY: `begin` started recording on this command buffer.
         unsafe {
-            check((dev.functions.end)(self.cmd), "vkEndCommandBuffer")?;
+            check((dev.functions().end)(self.cmd), "vkEndCommandBuffer")?;
         }
 
         for fd in wait {
@@ -69,7 +69,7 @@ impl Work {
         // through submission. Work retains all GPU objects until the fence signals.
         unsafe {
             check(
-                (dev.functions.submit)(dev.queue(), 1, &info, self.fence),
+                (dev.functions().submit)(dev.queue(), 1, &info, self.fence),
                 "vkQueueSubmit",
             )?;
         }
@@ -91,7 +91,7 @@ impl Work {
         // SAFETY: create info and output handle are live; this work owns the semaphore.
         unsafe {
             check(
-                (dev.functions.semaphore)(
+                (dev.functions().semaphore)(
                     dev.device(),
                     &SemaphoreCreateInfo::default(),
                     null(),
@@ -103,7 +103,8 @@ impl Work {
 
         self.incoming[self.waiting] = semaphore;
         self.waiting += 1;
-        import_wait(dev, &self.functions, semaphore, fd)
+        // SAFETY: our functions for this device, and a semaphore just created.
+        unsafe { import_wait(dev, &self.functions, semaphore, fd) }
     }
 
     /// Create the exportable `outgoing` semaphore and the submission `fence`.
@@ -123,11 +124,11 @@ impl Work {
         // this work owns and destroys both new handles.
         unsafe {
             check(
-                (dev.functions.semaphore)(dev.device(), &signal, null(), &mut self.outgoing),
+                (dev.functions().semaphore)(dev.device(), &signal, null(), &mut self.outgoing),
                 "vkCreateSemaphore",
             )?;
             check(
-                (dev.functions.fence)(
+                (dev.functions().fence)(
                     dev.device(),
                     &FenceCreateInfo::default(),
                     null(),
@@ -148,14 +149,19 @@ impl Work {
         };
 
         // SAFETY: `outgoing` has a pending signal operation, as SYNC_FD export requires.
-        unsafe { export_sync_file(|fd| (dev.functions.export)(dev.device(), &get, fd)) }?
+        unsafe { export_sync_file(|fd| (dev.functions().export)(dev.device(), &get, fd)) }?
             .ok_or_else(|| Error::other("missing sync_file"))
     }
 }
 
 /// Move `fd`, a sync_file, into `semaphore` as a temporary payload, so the next
 /// queue submission waiting on `semaphore` waits for it.
-pub fn import_wait(
+///
+/// # Safety
+///
+/// `functions` must be loaded for `dev`, and `semaphore` must be a live binary
+/// semaphore of `dev` that no pending operation uses.
+pub unsafe fn import_wait(
     dev: &Device,
     functions: &CopyFns,
     semaphore: Handle,
@@ -250,12 +256,12 @@ impl Drop for Work {
                 (self.functions.free_cmd)(dev.device(), dev.pool(), 1, &self.cmd);
             }
 
-            (dev.functions.drop_fence)(dev.device(), self.fence, null());
+            (dev.functions().drop_fence)(dev.device(), self.fence, null());
 
             let incoming = self.incoming[..self.waiting].iter().copied();
 
             for semaphore in incoming.chain([self.outgoing]) {
-                (dev.functions.drop_semaphore)(dev.device(), semaphore, null());
+                (dev.functions().drop_semaphore)(dev.device(), semaphore, null());
             }
 
             (self.functions.destroy_image)(dev.device(), self.image, null());

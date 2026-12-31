@@ -115,7 +115,7 @@ impl PaintQuad for Paint<'_> {
                 .canvas
                 .textures
                 .get(&id)
-                .is_some_and(|texture| !texture.dimensions.2)
+                .is_some_and(|texture| !texture.has_alpha())
     }
 
     #[inline]
@@ -178,7 +178,7 @@ impl PaintQuad for Paint<'_> {
                             .textures
                             .get(&id)
                             .ok_or_else(|| Error::other("unknown texture"))?;
-                        opaque_texels = !texture.dimensions.2;
+                        opaque_texels = !texture.has_alpha();
                         rgba(texture.set(canvas.recording))
                     }
                 };
@@ -186,7 +186,7 @@ impl PaintQuad for Paint<'_> {
             }
             Texture::Layer(layer) => {
                 let image = canvas.effects.get(layer.image());
-                let mut binding = rgba(image.storage.set);
+                let mut binding = rgba(image.storage.set());
                 if image.width != layer.area().width || image.height != layer.area().height {
                     // The pool rounds up allocations and can reuse larger images.
                     // Only the recorded render area contains this layer.
@@ -221,8 +221,8 @@ impl PaintQuad for Paint<'_> {
 
         // Y'CbCr textures sample through their conversion's pipelines.
         let (pipeline, layout) = match ycbcr {
-            Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
-            Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
+            Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded(), ycbcr.layout()),
+            Some(ycbcr) => (ycbcr.blit(), ycbcr.layout()),
             None if simple => (graphics.simple_blit(), graphics.layout()),
             None if opaque => (graphics.opaque()[BLIT_PIPELINE], graphics.layout()),
             None => (graphics.pipelines()[index], graphics.layout()),
@@ -232,7 +232,7 @@ impl PaintQuad for Paint<'_> {
             id,
             set,
             has_ycbcr: ycbcr.is_some(),
-            ycbcr_bottom: ycbcr.and_then(|pipeline| pipeline.bottom),
+            ycbcr_bottom: ycbcr.and_then(|pipeline| pipeline.bottom()),
             height,
             signal_gain,
             crop,
@@ -283,8 +283,8 @@ impl PaintQuad for Paint<'_> {
         unsafe {
             self.bind_pipeline(quad.pipeline);
             self.bind_set(quad.layout, quad.set);
-            let functions = &self.canvas.graphics.functions;
-            let cmd = self.canvas.slot.command;
+            let functions = &self.canvas.graphics.functions();
+            let cmd = self.canvas.slot.command();
             (functions.push)(cmd, quad.layout, STAGE_FRAGMENT, 0, len as u32, ptr);
 
             if let Some([kr, kb]) = quad.ycbcr_bottom {

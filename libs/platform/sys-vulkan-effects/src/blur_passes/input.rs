@@ -65,11 +65,13 @@ impl UploadsInput for Uploads<'_> {
         let Some(texture) = self.canvas.textures.get(&texture) else {
             return Ok(false);
         };
+
         // Match the exact layer format. Higher precision sources would
         // otherwise bypass the 8-bit conversion of the intermediate blit.
-        if texture.linear
-            || texture.format != VK_FORMAT_B8G8R8A8_UNORM
-            || texture.dimensions != (image.width, image.height, false)
+        if texture.linear()
+            || texture.format() != VK_FORMAT_B8G8R8A8_UNORM
+            || texture.size() != [image.width, image.height]
+            || texture.has_alpha()
         {
             return Ok(false);
         }

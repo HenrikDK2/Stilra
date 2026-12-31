@@ -5,7 +5,7 @@ impl Canvas {
     /// Create and discard independent graphics pipelines for a cold setup measurement.
     #[inline]
     pub fn measure_pipeline_setup(&self) -> std::io::Result<()> {
-        super::super::QuadPipelines::new(self.graphics.device.clone()).map(drop)
+        super::super::QuadPipelines::new(self.graphics.device().clone()).map(drop)
     }
 }
 
@@ -21,7 +21,7 @@ mod instrumentation_tests {
         let pipelines = std::rc::Rc::new(
             super::super::super::QuadPipelines::new(std::rc::Rc::new(device)).unwrap(),
         );
-        assert!(pipelines.instrumented);
+        assert!(pipelines.instrumented());
         // SAFETY: the canvas is private to this function or test.
         let canvas = unsafe { super::Canvas::new(pipelines, 16, 16) }.unwrap();
         assert!(canvas.sim_counters_active());

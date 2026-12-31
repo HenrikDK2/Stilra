@@ -11,8 +11,10 @@ impl Uploads<'_> {
     /// ```
     #[inline]
     pub fn probe_dependency_wait(&mut self) -> Result<()> {
-        let device = self.canvas.graphics.device.clone();
-        self.canvas.slot.probe_wait = Some(ProbeWait::new(device)?);
+        let device = self.canvas.graphics.device().clone();
+        let probe = ProbeWait::new(device)?;
+        // SAFETY: a probe of this device, set between frames.
+        unsafe { self.canvas.slot.set_probe_wait(probe) };
 
         Ok(())
     }

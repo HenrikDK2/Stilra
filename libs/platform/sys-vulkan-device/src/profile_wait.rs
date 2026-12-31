@@ -53,7 +53,11 @@ impl ProbeWait {
         Ok(Self { device, semaphore })
     }
 
-    pub fn wait_info(&self, waits: &[Handle], stages: &[u32]) -> WaitInfo {
+    /// # Safety
+    ///
+    /// `waits` must be live semaphores of this device that the submission the result
+    /// is attached to may wait on.
+    pub unsafe fn wait_info(&self, waits: &[Handle], stages: &[u32]) -> WaitInfo {
         let mut semaphores = Vec::with_capacity(waits.len() + 1);
         semaphores.extend_from_slice(waits);
         semaphores.push(self.semaphore);
@@ -71,7 +75,10 @@ impl ProbeWait {
         }
     }
 
-    pub fn signal(&self, timing: Option<&mut GpuSubmitTiming>) -> Result<()> {
+    /// # Safety
+    ///
+    /// Call once per probe, after queueing the submission that waits for it.
+    pub unsafe fn signal(&self, timing: Option<&mut GpuSubmitTiming>) -> Result<()> {
         let queued_ns = timing
             .as_ref()
             .map_or_else(monotonic_ns, |timing| timing.queued_ns);

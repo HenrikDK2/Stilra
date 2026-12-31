@@ -28,8 +28,8 @@ impl PaintFill for Paint<'_> {
         unsafe {
             self.bind_pipeline(pipeline);
             let graphics = &self.canvas.graphics;
-            let functions = &graphics.functions;
-            let command = self.canvas.slot.command;
+            let functions = &graphics.functions();
+            let command = self.canvas.slot.command();
             (functions.push)(
                 command,
                 graphics.layout(),

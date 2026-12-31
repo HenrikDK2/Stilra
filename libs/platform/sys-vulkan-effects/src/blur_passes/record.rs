@@ -47,8 +47,8 @@ pub unsafe fn record(
     stage: Stage,
 ) {
     let graphics = &canvas.graphics;
-    let functions = &graphics.functions;
-    let command = canvas.slot.command;
+    let functions = &graphics.functions();
+    let command = canvas.slot.command();
 
     // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
     unsafe {
@@ -59,7 +59,7 @@ pub unsafe fn record(
         begin(
             canvas,
             graphics.float_pass(),
-            image.storage.framebuffer,
+            image.storage.framebuffer(),
             area,
         )
     };

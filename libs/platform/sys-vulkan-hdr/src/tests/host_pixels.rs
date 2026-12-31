@@ -202,7 +202,7 @@ fn failed_host_import_keeps_other_bindings_and_allows_retry() {
     let Ok(device) = Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");
     };
-    if !device.host_import {
+    if !device.host_import() {
         return eprintln!("skipped: no host import");
     }
 

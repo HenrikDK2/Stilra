@@ -159,11 +159,11 @@ impl CanvasReadback for Canvas {
         // SAFETY: image is transfer-readable. Each checked region fits within
         // the image, and its packed destination ends within staging.
         unsafe {
-            (self.graphics.functions.download)(
-                self.slot.command,
+            (self.graphics.functions().download)(
+                self.slot.command(),
                 image,
                 layout,
-                staging.buffer,
+                staging.buffer(),
                 copies.len() as u32,
                 copies.as_ptr(),
             )
@@ -176,7 +176,7 @@ impl CanvasReadback for Canvas {
                 let copies = self.local_copies(&self.capture.copies);
                 // SAFETY: the code image is this canvas's, in GENERAL, and staging was sized for the copies.
                 unsafe {
-                    self.record_codes(scene.storage.image, staging, &copies);
+                    self.record_codes(scene.storage.image(), staging, &copies);
                 };
                 self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
@@ -217,7 +217,10 @@ impl CanvasReadback for Canvas {
             && let Some(staging) = &self.capture.staging
         {
             self.completed()?;
-            (self.capture.copies.as_slice(), staging.dump_bytes())
+            // SAFETY: `completed` waited for the capture copies.
+            (self.capture.copies.as_slice(), unsafe {
+                staging.dump_bytes()
+            })
         } else {
             (&[][..], &[][..])
         };
@@ -292,7 +295,7 @@ impl CanvasReadback for Canvas {
 
         // SAFETY: recording outside any pass; the code image stays in GENERAL.
         unsafe {
-            record_image_barrier(graphics, self.slot.command, &barrier);
+            record_image_barrier(graphics, self.slot.command(), &barrier);
         }
 
         // SAFETY: the image belongs to this canvas in the stated layout, and staging was sized for the copies.
@@ -318,5 +321,6 @@ fn captured_rows(staging: Option<&Staging>, area: Option<Area>) -> Option<(Area,
     let area = area?;
     let len = area.width as usize * area.height as usize * BYTES_PER_CODE;
 
-    Some((area, &staging.dump_bytes()[..len]))
+    // SAFETY: callers read after the capture fence signalled.
+    Some((area, &unsafe { staging.dump_bytes() }[..len]))
 }

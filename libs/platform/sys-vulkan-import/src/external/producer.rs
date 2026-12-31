@@ -54,7 +54,9 @@ pub fn export_image_as(
     check_export_support(dev, (format, modifier), width, height)?;
 
     let mut work = Work::new(dev)?;
-    let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device())?;
+    let proc = dev.instance().functions().device_proc;
+    // SAFETY: the instance's own lookup and the live device.
+    let functions = unsafe { ProducerFns::load(proc, dev.device()) }?;
     work.create_exportable_image((format, modifier), width, height)?;
 
     if let Content::Pixels(pixels) = &content {
@@ -80,11 +82,14 @@ fn check_export_support(
     width: u32,
     height: u32,
 ) -> Result<()> {
-    let (capabilities, extent) = dev.image_support(
-        format.raw(),
-        modifier.value,
-        VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-    )?;
+    // SAFETY: a `VkFormat` and a constant usage.
+    let (capabilities, extent) = unsafe {
+        dev.image_support(
+            format.raw(),
+            modifier.value,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        )
+    }?;
     let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
         properties.drm_format_modifier == modifier.value
             && properties.drm_format_modifier_plane_count == modifier.planes
@@ -97,7 +102,8 @@ fn check_export_support(
         || height == 0
         || width > extent.width
         || height > extent.height
-        || !dev.modifier_properties(format.raw()).iter().any(advertised)
+        // SAFETY: as above.
+        || !unsafe { dev.modifier_properties(format.raw()) }.iter().any(advertised)
     {
         return Err(Error::other("unsupported export image"));
     }
@@ -197,7 +203,7 @@ impl Work {
                 VK_QUEUE_FAMILY_IGNORED
             },
             dst_queue_family_index: if reused {
-                self.dev.family
+                self.dev.family()
             } else {
                 VK_QUEUE_FAMILY_IGNORED
             },
@@ -214,7 +220,7 @@ impl Work {
         };
 
         let release = ImageMemoryBarrier {
-            src_queue_family_index: self.dev.family,
+            src_queue_family_index: self.dev.family(),
             dst_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
             old_layout: WRITE_LAYOUT,
             new_layout: VK_IMAGE_LAYOUT_GENERAL,

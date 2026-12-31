@@ -82,7 +82,7 @@ pub trait CanvasSdr {
 impl CanvasSdr for Canvas {
     fn begin_scene(&mut self) -> Result<Paint<'_>> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let extent = self.extent;
         let fresh = self.sdr.is_none();
 
@@ -117,7 +117,7 @@ impl CanvasSdr for Canvas {
             begin(
                 self,
                 graphics.layer_pass(),
-                scene.storage.framebuffer,
+                scene.storage.framebuffer(),
                 render_area,
             )
         };
@@ -128,10 +128,10 @@ impl CanvasSdr for Canvas {
     }
 
     fn end_scene(&mut self) {
-        let command = self.slot.command;
+        let command = self.slot.command();
 
         // SAFETY: `begin_scene` began exactly one inline subpass.
-        unsafe { (self.graphics.functions.end_pass)(command) };
+        unsafe { (self.graphics.functions().end_pass)(command) };
         self.slot.gpu_boundary("gpu-sdr-scene");
         // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
         unsafe {
@@ -170,13 +170,13 @@ impl CanvasSdr for Canvas {
         damage: impl IntoIterator<Item = Area>,
     ) -> Result<Paint<'_>> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let full = self.visible();
         let Some(texture) = self.textures.get(&lut) else {
             return Err(Error::other("missing SDR correction texture"));
         };
 
-        let pipeline = if texture.format == Format::Rgba32Float.raw() {
+        let pipeline = if texture.format() == Format::Rgba32Float.raw() {
             graphics.output_pipeline(OutputPipeline::IccSdr)?
         } else {
             graphics.output_pipeline(OutputPipeline::Sdr)?
@@ -186,8 +186,8 @@ impl CanvasSdr for Canvas {
             .sdr
             .as_ref()
             .ok_or_else(|| Error::other("tuning without a scene image"))?;
-        let sets = [scene.storage.set, lut];
-        let layout = graphics.hdr.two_set_layout;
+        let sets = [scene.storage.set(), lut];
+        let layout = graphics.hdr().two_set_layout();
         let mut output = self.begin_pass()?;
 
         // SAFETY: both sets and the pipeline match this layout and render pass.

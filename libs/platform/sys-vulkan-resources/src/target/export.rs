@@ -9,8 +9,8 @@ impl OutputTarget {
             return Err(Error::other("output target has private memory"));
         }
 
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
         let mut properties = ImageDrmFormatModifierPropertiesEXT::default();
 
         // SAFETY: the image was created with DRM format modifier tiling; the output
@@ -19,8 +19,8 @@ impl OutputTarget {
             check(
                 (self
                     .graphics
-                    .device
-                    .modifier_fns
+                    .device()
+                    .modifier_fns()
                     .as_ref()
                     .ok_or_else(|| Error::other("missing DRM modifier support"))?
                     .image_modifier)(device, self.image, &mut properties),
@@ -29,10 +29,10 @@ impl OutputTarget {
         }
 
         let modifier = properties.drm_format_modifier;
-        let plane_count = self
-            .graphics
-            .device
-            .modifier_properties(self.format.raw())
+        let owner = self.graphics.device();
+        // SAFETY: `Format::raw` is a `VkFormat`.
+        let advertised = unsafe { owner.modifier_properties(self.format.raw()) };
+        let plane_count = advertised
             .iter()
             .find(|candidate| candidate.drm_format_modifier == modifier)
             .map_or(1, |candidate| candidate.drm_format_modifier_plane_count);

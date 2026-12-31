@@ -58,10 +58,10 @@ impl Layer<'_> {
     /// Ends the pass and makes the layer readable by later passes.
     pub fn finish(self) -> LayerImage {
         let canvas = self.paint.canvas;
-        let command = canvas.slot.command;
+        let command = canvas.slot.command();
 
         // SAFETY: `Uploads::layer` began exactly one inline subpass.
-        unsafe { (canvas.graphics.functions.end_pass)(command) };
+        unsafe { (canvas.graphics.functions().end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-backdrop");
         // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
         unsafe {
@@ -210,10 +210,10 @@ impl UploadsBlur for Uploads<'_> {
         let pass = effect.kind.pass(&graphics)?;
         // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
         unsafe {
-            effect.barrier(canvas.slot.command, Stage::Discard);
+            effect.barrier(canvas.slot.command(), Stage::Discard);
         };
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
-        unsafe { begin(canvas, pass, effect.storage.framebuffer, render_area) };
+        unsafe { begin(canvas, pass, effect.storage.framebuffer(), render_area) };
 
         let paint = match hdr_params {
             Some(params) => Paint::new_hdr(canvas, (area.x, area.y), extent, params),
@@ -253,7 +253,7 @@ impl PaintBlur for Paint<'_> {
         };
 
         let set = match blurred.source {
-            Cells::Pool(index) => self.canvas.effects.get(index).storage.set,
+            Cells::Pool(index) => self.canvas.effects.get(index).storage.set(),
             Cells::Cache(id) => {
                 let cache = self.canvas.effects.cached(id).filter(|cache| {
                     cache.complete() && cache.cells == blurred.cells && cache.size == blurred.size
@@ -262,7 +262,7 @@ impl PaintBlur for Paint<'_> {
                     .ok_or_else(|| Error::other("dropped blur cache"))?
                     .image
                     .storage
-                    .set
+                    .set()
             }
         };
 
@@ -277,7 +277,7 @@ impl PaintBlur for Paint<'_> {
             if client.is_some() {
                 (
                     graphics.output_pipeline(OutputPipeline::Frosted)?,
-                    graphics.hdr.two_set_layout,
+                    graphics.hdr().two_set_layout(),
                 )
             } else {
                 (graphics.pipelines()[BLUR_PIPELINE], graphics.layout())
@@ -289,7 +289,7 @@ impl PaintBlur for Paint<'_> {
         // Both fragment push ranges accept the same BLUR constants.
         unsafe {
             self.bind_pipeline(pipeline);
-            let command = self.canvas.slot.command;
+            let command = self.canvas.slot.command();
             if client.is_some() {
                 let sets = [set, client_set];
                 let graphics = &self.canvas.graphics;
@@ -301,7 +301,7 @@ impl PaintBlur for Paint<'_> {
 
             let graphics = &self.canvas.graphics;
             graphics.push_fragment(command, layout, &push);
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())
@@ -350,6 +350,6 @@ pub unsafe fn begin(
     // SAFETY: callers record outside any pass, with a render area inside the
     // framebuffer; effect passes load without clears.
     unsafe {
-        (graphics.functions.begin_pass)(canvas.slot.command, &info, VK_SUBPASS_CONTENTS_INLINE)
+        (graphics.functions().begin_pass)(canvas.slot.command(), &info, VK_SUBPASS_CONTENTS_INLINE)
     };
 }

@@ -11,7 +11,9 @@ fn unsignalled_fence_blocks_pixels_and_recycle_even_when_sync_file_is_readable()
         }
     };
 
-    let functions = match CopyFns::load(device.instance.functions.device_proc, device.device()) {
+    let proc = device.instance().functions().device_proc;
+    // SAFETY: the instance's own lookup and the live device.
+    let functions = match unsafe { CopyFns::load(proc, device.device()) } {
         Ok(functions) => functions,
         Err(error) => {
             eprintln!("skipped: external copy functions unavailable: {error}");
@@ -60,7 +62,7 @@ fn unsignalled_fence_blocks_pixels_and_recycle_even_when_sync_file_is_readable()
 
     // Shrink the fence wait bound so Work::drop inside recycle() times out in 20 ms
     // and leaks rather than blocking for 2 s.
-    device.wedged.record(super::super::VK_TIMEOUT);
+    device.wedged().record(super::super::VK_TIMEOUT);
     assert!(
         copy.wait_pixels().is_err(),
         "a synchronous read must wait on the host fence"

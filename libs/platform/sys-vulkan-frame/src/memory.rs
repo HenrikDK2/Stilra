@@ -57,7 +57,7 @@ impl Canvas {
     /// List cached textures and their device allocation sizes.
     pub fn texture_memory(&self) -> impl Iterator<Item = TextureMemory> + '_ {
         self.textures.iter().map(|(&id, texture)| {
-            let (width, height, _) = texture.dimensions;
+            let [width, height] = texture.size();
             TextureMemory {
                 id,
                 size: (width, height),
@@ -68,14 +68,14 @@ impl Canvas {
 
     /// Query the driver's current usage and budget estimates for supported heaps.
     pub fn heap_memory(&self) -> impl Iterator<Item = HeapMemory> {
-        let device = &self.graphics.device;
+        let device = &self.graphics.device();
         let mut budget = PhysicalDeviceMemoryBudgetProperties::default();
         let mut properties = MemoryProperties {
             p_next: from_mut(&mut budget).cast(),
             ..Default::default()
         };
 
-        if let Some(query) = device.memory_budget {
+        if let Some(query) = device.memory_budget() {
             // SAFETY: the live device advertised budget support. Both chained
             // output structures are writable and correctly initialized.
             unsafe { query(device.physical(), &mut properties) };

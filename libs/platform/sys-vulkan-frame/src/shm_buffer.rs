@@ -77,8 +77,8 @@ impl ShmSource {
 
 impl Drop for Imported {
     fn drop(&mut self) {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: the canvas holds a clone until submissions using the buffer finish.
         // Missing handles are null. Freeing the memory closes the imported dma-buf.

@@ -77,8 +77,8 @@ fn shm_import(device: &super::Device) -> std::result::Result<&FdImportFns, ShmFa
     /// `ENOTSUP`.
     const UNSUPPORTED: i32 = 95;
 
-    let cached = device.shm_import.get_or_init(|| {
-        if !device.copy_supported {
+    let cached = device.shm_import().get_or_init(|| {
+        if !device.copy_supported() {
             return Err((UNSUPPORTED, "no dma-buf import"));
         }
 
@@ -91,14 +91,16 @@ fn shm_import(device: &super::Device) -> std::result::Result<&FdImportFns, ShmFa
 
         // SAFETY: live physical device; the output is writable storage.
         unsafe {
-            (device.instance.functions.external_buffer)(device.physical(), &query, &mut caps);
+            (device.instance().functions().external_buffer)(device.physical(), &query, &mut caps);
         }
 
         if caps.external_memory_properties.external_memory_features & FEATURE_IMPORTABLE == 0 {
             return Err((UNSUPPORTED, "no buffer import"));
         }
 
-        FdImportFns::load(device.instance.functions.device_proc, device.device())
+        let proc = device.instance().functions().device_proc;
+        // SAFETY: the instance's own lookup and the live device.
+        unsafe { FdImportFns::load(proc, device.device()) }
             .map_err(|_| (0, "missing vkGetMemoryFdPropertiesKHR"))
     });
 
@@ -134,7 +136,7 @@ impl CanvasShmSource for Canvas {
         len: u64,
     ) -> std::result::Result<ShmSource, ShmFailure> {
         let graphics = self.graphics.clone();
-        let device = &graphics.device;
+        let device = &graphics.device();
 
         injected(Step::VkCaps)?;
 
@@ -171,11 +173,11 @@ impl CanvasShmSource for Canvas {
         // the descriptor is live and the outputs are writable storage.
         unsafe {
             vk(
-                (graphics.functions.create_buffer)(device.device(), &info, null(), buffer),
+                (graphics.functions().create_buffer)(device.device(), &info, null(), buffer),
                 "vkCreateBuffer",
                 Step::ImageCreate,
             )?;
-            (graphics.functions.buffer_requirements)(device.device(), *buffer, &mut requirements);
+            (graphics.functions().buffer_requirements)(device.device(), *buffer, &mut requirements);
             injected(Step::FdProps)?;
             vk(
                 (fds.fd_props)(device.device(), DMA_BUF, file.as_raw_fd(), &mut types),
@@ -212,7 +214,7 @@ impl CanvasShmSource for Canvas {
         // SAFETY: compatible imported memory, retained until buffer destruction.
         unsafe {
             vk(
-                (graphics.functions.bind_buffer)(device.device(), *buffer, *memory, 0),
+                (graphics.functions().bind_buffer)(device.device(), *buffer, *memory, 0),
                 "vkBindBufferMemory",
                 Step::Bind,
             )?;
@@ -247,7 +249,7 @@ impl UploadsShmSource for Uploads<'_> {
         stride: usize,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
-        if !Rc::ptr_eq(canvas.device(), &source.imported().graphics().device) {
+        if !Rc::ptr_eq(canvas.device(), source.imported().graphics().device()) {
             return Err(Error::other(
                 "shared-memory source belongs to another Vulkan device",
             ));
@@ -256,7 +258,7 @@ impl UploadsShmSource for Uploads<'_> {
         let Some(texture) = canvas.textures.get(&id) else {
             return Ok(false);
         };
-        if texture.pixel_bytes != 4 {
+        if texture.pixel_bytes() != 4 {
             return Ok(false);
         }
         let Some(copy) =
@@ -276,8 +278,8 @@ impl UploadsShmSource for Uploads<'_> {
         // SAFETY: the region is in bounds of the imported pages and the texture. The
         // canvas retains both until the submission completes.
         unsafe {
-            (canvas.graphics.functions.upload)(
-                canvas.slot.command,
+            (canvas.graphics.functions().upload)(
+                canvas.slot.command(),
                 source.imported().buffer(),
                 texture.image(canvas.recording),
                 IMAGE_LAYOUT_GENERAL,
@@ -314,9 +316,10 @@ mod tests {
         let Ok(device) = super::super::Device::open(0) else {
             return eprintln!("skipped: no Vulkan device");
         };
-        assert!(device.shm_import.get().is_none());
+
+        assert!(device.shm_import().get().is_none());
         let first = shm_import(&device).is_ok();
-        assert!(device.shm_import.get().is_some());
+        assert!(device.shm_import().get().is_some());
         let second = shm_import(&device).is_ok();
         assert_eq!(first, second);
     }

@@ -29,11 +29,12 @@ impl CanvasSubmit for Canvas {
 
         // SAFETY: `command` is this canvas's recording buffer, after its last pass ended.
         unsafe {
-            self.dmabufs.release(&self.graphics, self.slot.command);
+            self.dmabufs.release(&self.graphics, self.slot.command());
         };
 
         let (waits, stages) = self.dmabufs.waits();
-        let result = self.slot.submit_waiting(waits, stages);
+        // SAFETY: the producer-fence semaphores imported for this frame only.
+        let result = unsafe { self.slot.submit_waiting(waits, stages) };
         if !self.slot.queued() {
             return result;
         }
@@ -76,7 +77,7 @@ impl PaintSubmit for Paint<'_> {
         let canvas = self.canvas;
 
         // SAFETY: begin entered exactly one inline subpass.
-        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
+        unsafe { (canvas.graphics.functions().end_pass)(canvas.slot.command()) };
         canvas.slot.gpu_boundary("gpu-scene");
 
         canvas.submit_frame()

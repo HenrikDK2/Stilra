@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::io::{Error, Result};
 use std::ptr::null;
 use std::rc::Rc;
+use stilra_sys_vulkan_device::lease::Lease;
 
 mod bind;
 mod resize;
@@ -37,6 +38,8 @@ pub use stilra_sys_vulkan_api::vk::Area;
 /// Fields drop in order: drain the command slot before freeing referenced resources.
 pub struct Canvas {
     pub slot: Submission,
+    /// The identity its screens are bound to.
+    pub(crate) lease: Lease,
     pub graphics: Rc<QuadPipelines>,
     /// Output pixel dimensions of the current screen.
     pub extent: Extent2D,
@@ -105,13 +108,13 @@ impl Canvas {
     /// The device this canvas renders on, for sharing with other users of the GPU.
     #[inline]
     pub fn device(&self) -> &Rc<super::Device> {
-        &self.graphics.device
+        self.graphics.device()
     }
 
     /// Whether `sim_counters` instrumentation is active on this canvas.
     #[inline]
     pub fn sim_counters_active(&self) -> bool {
-        self.graphics.instrumented
+        self.graphics.instrumented()
     }
 
     /// Unsafe so that safe code never holds this type: its fields and methods expose the
@@ -124,6 +127,7 @@ impl Canvas {
 
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
+            lease: Lease::new(graphics.device()),
             uploads: UploadRing::new(&graphics)?,
             graphics,
             extent,
@@ -195,7 +199,8 @@ impl Canvas {
         self.retired_sources.clear();
         self.dmabufs.complete();
         self.pq_reads.reap();
-        self.commits.complete();
+        // SAFETY: the slot reaped the frame above.
+        unsafe { self.commits.complete() };
         self.effects.reap_completed();
         if self.slot.confirmed() {
             self.evict_idle_hdr();
@@ -219,7 +224,8 @@ impl Canvas {
         self.recording = self.recording.wrapping_add(1);
         self.pending_layout = None;
         self.pending_pq_layout = None;
-        self.commits.complete();
+        // SAFETY: `slot.begin` waited for the previous frame.
+        unsafe { self.commits.complete() };
         self.capture.rewind();
         self.mirror.rewind();
         self.direct_codes = None;
@@ -243,7 +249,8 @@ impl Canvas {
         self.retired_sources.clear();
         self.dmabufs.rewind();
         self.pq_reads.reap();
-        self.uploads.rewind();
+        // SAFETY: as above.
+        unsafe { self.uploads.rewind() };
         self.commits.stats.end_frame();
         self.effects.rewind();
         self.evict_idle_hdr();
@@ -282,8 +289,8 @@ impl Canvas {
 
         // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
         unsafe {
-            (self.graphics.functions.begin_pass)(
-                self.slot.command,
+            (self.graphics.functions().begin_pass)(
+                self.slot.command(),
                 &pass,
                 VK_SUBPASS_CONTENTS_INLINE,
             )
@@ -327,7 +334,7 @@ impl Canvas {
 
         // SAFETY: barriers occur outside render passes on the owning graphics
         // queue, and callers pass the attachment's current layout.
-        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command(), &barrier) };
     }
 }
 
@@ -358,8 +365,8 @@ impl Canvas {
         // SAFETY: transfer writes become visible to host reads after fence
         // completion. One memory barrier, no buffer or image barriers.
         unsafe {
-            (self.graphics.functions.barrier)(
-                self.slot.command,
+            (self.graphics.functions().barrier)(
+                self.slot.command(),
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_HOST_BIT,
                 0,

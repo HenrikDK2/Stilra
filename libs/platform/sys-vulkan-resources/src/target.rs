@@ -70,7 +70,7 @@ impl OutputTarget {
         format: Format,
         allowed: Option<&[u64]>,
     ) -> Result<Self> {
-        if graphics.device.modifier_fns.is_none() {
+        if graphics.device().modifier_fns().is_none() {
             return Err(Error::other("scanout requires DRM format modifiers"));
         }
 
@@ -111,12 +111,15 @@ impl OutputTarget {
     /// Lists modifiers of `format` that are exportable as DMA-BUF, large enough for
     /// this target and in `allowed`.
     fn exportable_modifiers(&self, format: u32, allowed: Option<&[u64]>) -> Result<Vec<u64>> {
-        let device = &self.graphics.device;
+        let device = &self.graphics.device();
         let mut modifiers = Vec::new();
 
-        for candidate in device.modifier_properties(format) {
+        // SAFETY: callers pass a `VkFormat`.
+        for candidate in unsafe { device.modifier_properties(format) } {
             let modifier = candidate.drm_format_modifier;
-            let (features, limit) = device.image_support(format, modifier, OUTPUT_USAGE)?;
+            // SAFETY: as above, with a constant usage.
+            let (features, limit) =
+                unsafe { device.image_support(format, modifier, OUTPUT_USAGE) }?;
             let exportable = features & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT != 0;
             let fits = self.extent.width <= limit.width && self.extent.height <= limit.height;
             let wanted = allowed.is_none_or(|allowed| allowed.contains(&modifier));
@@ -135,8 +138,8 @@ impl OutputTarget {
 
     /// Create a modifier-backed scanout image or a private optimally tiled attachment.
     fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
         let format = self.format.raw();
 
         let modifiers = if self.shared {
@@ -215,17 +218,19 @@ impl OutputTarget {
         };
 
         let chain = from_ref(&dedicated).cast();
-        self.memory =
+        // SAFETY: the image's requirements and its live dedicated-allocation chain.
+        self.memory = unsafe {
             self.graphics
-                .allocate_memory(requirements, 0, chain, super::Category::Scanout)?;
+                .allocate_memory(requirements, 0, chain, super::Category::Scanout)
+        }?;
         self.allocation_bytes = requirements.size as usize;
 
         // SAFETY: the dedicated allocation was sized and typed from this image's
         // requirements, and the image has no memory bound yet.
         unsafe {
             check(
-                (self.graphics.functions.bind_image)(
-                    self.graphics.device.device(),
+                (self.graphics.functions().bind_image)(
+                    self.graphics.device().device(),
                     self.image,
                     self.memory,
                     0,
@@ -237,8 +242,8 @@ impl OutputTarget {
 
     /// Creates the color view and the framebuffer used by the render pass.
     fn attach(&mut self) -> Result<()> {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         let view = ImageViewCreateInfo {
             image: self.image,
@@ -258,7 +263,7 @@ impl OutputTarget {
 
         let framebuffer = FramebufferCreateInfo {
             render_pass: if self.format == Format::XR30 {
-                self.graphics.hdr.pass
+                self.graphics.hdr().pass()
             } else {
                 self.graphics.pass()
             },
@@ -296,7 +301,11 @@ impl OutputTarget {
         // ownership of a fresh fd to the caller.
         unsafe {
             check(
-                (self.graphics.functions.memory_fd)(self.graphics.device.device(), &info, &mut fd),
+                (self.graphics.functions().memory_fd)(
+                    self.graphics.device().device(),
+                    &info,
+                    &mut fd,
+                ),
                 "vkGetMemoryFdKHR",
             )?;
             Ok(OwnedFd::from_raw_fd(fd))
@@ -306,8 +315,8 @@ impl OutputTarget {
 
 impl Drop for OutputTarget {
     fn drop(&mut self) {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: release dependents before storage. Missing resources have
         // null handles, which destroy calls accept.

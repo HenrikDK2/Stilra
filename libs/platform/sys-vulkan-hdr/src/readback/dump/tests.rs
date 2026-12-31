@@ -30,13 +30,13 @@ fn timed_out_dump_parks_its_staging_until_the_fence_signals() {
 
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
     assert!(
-        canvas.slot.unfinished_read.is_some(),
+        canvas.slot.has_unfinished_read(),
         "staging the device still writes was freed"
     );
 
     // Once the real fence completes, reaping releases the parked staging and a
     // subsequent dump succeeds.
     canvas.reap_completed().unwrap();
-    assert!(canvas.slot.unfinished_read.is_none());
+    assert!(!canvas.slot.has_unfinished_read());
     assert_eq!(canvas.dump().unwrap().len(), 32 * 32 * 4);
 }

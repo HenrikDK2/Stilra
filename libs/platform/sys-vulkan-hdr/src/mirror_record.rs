@@ -53,8 +53,9 @@ impl UploadsMirrorRecord for Uploads<'_> {
         if mirror.staging.is_none() || mirror.codes != codes {
             let size = extent.width as usize * extent.height as usize * BYTES;
             let graphics = canvas.graphics.clone();
-            let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
-            staging.zero();
+            let mut staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+            // SAFETY: a new buffer, unused so far.
+            unsafe { staging.zero() };
             mirror.staging = Some(staging);
             mirror.codes = codes;
             mirror.ready = false;
@@ -108,7 +109,8 @@ impl CanvasMirrorRecord for Canvas {
 
         self.completed()?;
 
-        Ok(Some(staging.dump_bytes()))
+        // SAFETY: the first copy wrote all of it, and `completed` waited for the last.
+        Ok(Some(unsafe { staging.dump_bytes() }))
     }
 
     fn record_mirror(&mut self) -> Result<bool> {

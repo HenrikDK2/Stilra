@@ -79,10 +79,11 @@ pub trait CanvasCommitCopy {
 impl CanvasCommitCopy for Canvas {
     fn texture_matches(&self, id: u32, width: u32, height: u32, alpha: bool, linear: bool) -> bool {
         self.textures.get(&id).is_some_and(|texture| {
-            texture.dimensions == (width, height, alpha)
+            texture.size() == [width, height]
+                && texture.has_alpha() == alpha
                 && texture.downscaled().is_none()
-                && texture.format == Format::AR24.raw()
-                && texture.linear == linear
+                && texture.format() == Format::AR24.raw()
+                && texture.linear() == linear
                 && !self.created.contains(&id)
         })
     }
@@ -108,21 +109,20 @@ impl CanvasCommitCopy for Canvas {
             None => {
                 let capacity = bucket(size);
                 let graphics = self.graphics.clone();
-                let staging = Staging::new(graphics, capacity, BUFFER_USAGE_TRANSFER_SRC)?;
+                let mut staging = Staging::new(graphics, capacity, BUFFER_USAGE_TRANSFER_SRC)?;
 
                 // The mapping is handed out as initialized bytes.
-                staging.zero();
+                // SAFETY: a new buffer, unused so far.
+                unsafe { staging.zero() };
                 staging
             }
         };
 
         let list = self.commit_insert(id, rect, staging, hit);
 
-        Ok(list
-            .last_mut()
-            .expect("inserted above")
-            .staging
-            .bytes_mut(size))
+        let staging = &mut list.last_mut().expect("inserted above").staging;
+        // SAFETY: commit staging is zeroed when created and no command uses it yet.
+        Ok(unsafe { staging.bytes_mut(size) })
     }
 
     fn commit_insert(
@@ -247,16 +247,17 @@ impl UploadsCommitCopy for Uploads<'_> {
             // SAFETY: disjoint rectangles lie in the texture and fit the buffer, which
             // `inflight` keeps alive until the frame completes.
             unsafe {
-                (canvas.graphics.functions.upload)(
-                    canvas.slot.command,
-                    pending.staging.buffer,
+                (canvas.graphics.functions().upload)(
+                    canvas.slot.command(),
+                    pending.staging.buffer(),
                     texture.image(canvas.recording),
                     VK_IMAGE_LAYOUT_GENERAL,
                     regions.len() as u32,
                     regions.as_ptr(),
                 )
             };
-            canvas.commits.inflight.push((id, pending.staging));
+
+            canvas.commits.hold_inflight(id, pending.staging);
         }
 
         drop(list);

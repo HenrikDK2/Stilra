@@ -225,7 +225,7 @@ fn install<F: Copy>(slot: usize, field: &mut F, hook: F) {
 }
 
 /// Count every command the renderer records through `functions`.
-pub fn instrument(functions: &mut GraphicsFns) {
+pub(crate) fn instrument(functions: &mut GraphicsFns) {
     install(0, &mut functions.begin_pass, begin);
     install(1, &mut functions.bind_pipeline, bind);
     install(2, &mut functions.barrier, barrier);

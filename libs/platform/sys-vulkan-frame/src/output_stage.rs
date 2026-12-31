@@ -107,8 +107,8 @@ impl OutputStage {
                 if !pool.is_null() {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
-                        (self.graphics.functions.destroy_descriptors)(
-                            self.graphics.device.device(),
+                        (self.graphics.functions().destroy_descriptors)(
+                            self.graphics.device().device(),
                             pool,
                             null(),
                         )
@@ -138,8 +138,8 @@ impl OutputStage {
                 }
                 // SAFETY: caller drops the view only once no command references it.
                 unsafe {
-                    (self.graphics.functions.destroy_descriptors)(
-                        self.graphics.device.device(),
+                    (self.graphics.functions().destroy_descriptors)(
+                        self.graphics.device().device(),
                         removed.pool,
                         null(),
                     )
@@ -171,7 +171,7 @@ impl OutputStage {
     /// The set sampling the light image, once a frame allocated it.
     #[inline]
     pub fn light_set(&self) -> Option<Handle> {
-        self.light.as_ref().map(|light| light.storage.set)
+        self.light.as_ref().map(|light| light.storage.set())
     }
 
     #[inline]
@@ -215,8 +215,8 @@ impl Drop for OutputStage {
         // freeing each pool frees its set.
         unsafe {
             for entry in &self.frame_sets {
-                (self.graphics.functions.destroy_descriptors)(
-                    self.graphics.device.device(),
+                (self.graphics.functions().destroy_descriptors)(
+                    self.graphics.device().device(),
                     entry.pool,
                     null(),
                 );

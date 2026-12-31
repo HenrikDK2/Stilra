@@ -32,8 +32,8 @@ impl Light<'_> {
         let Light { paint, direct } = self;
         let Paint { canvas, extent, .. } = paint;
         let graphics = canvas.graphics.clone();
-        let functions = &graphics.functions;
-        let command = canvas.slot.command;
+        let functions = &graphics.functions();
+        let command = canvas.slot.command();
 
         // SAFETY: `Paint::light` began exactly one inline subpass.
         unsafe { (functions.end_pass)(command) };
@@ -53,7 +53,7 @@ impl Light<'_> {
                 unsafe {
                     light.barrier(command, Stage::Written);
                 };
-                let light = light.storage.set;
+                let light = light.storage.set();
                 // Keep arbitrary iterators single-pass. Buffer at most the usual
                 // damage budget, replaying the prefix even on full-area fallback.
                 let mut damage = damage.into_iter().fuse().peekable();
@@ -72,7 +72,7 @@ impl Light<'_> {
                 let (region, count) = area::damage_region(
                     canvas,
                     extent,
-                    graphics.hdr.granularity,
+                    graphics.hdr().granularity(),
                     preserved,
                     &mut damage,
                     &mut clips,
@@ -128,9 +128,9 @@ impl CanvasOutputEncode for Canvas {
         let framebuffer = if let Some(codes) = &stage.codes {
             // SAFETY: `command` is this canvas's recording buffer, outside a render pass.
             unsafe {
-                codes.barrier(self.slot.command, before(stage.written));
+                codes.barrier(self.slot.command(), before(stage.written));
             };
-            codes.storage.framebuffer
+            codes.storage.framebuffer()
         } else {
             self.acquire_pq();
             self.pq_chain[self.current].framebuffer()
@@ -142,7 +142,7 @@ impl CanvasOutputEncode for Canvas {
         });
 
         // SAFETY: the pass and framebuffer are this canvas's own; no pass is open.
-        unsafe { begin(self, self.graphics.hdr.pass, framebuffer, render_area) };
+        unsafe { begin(self, self.graphics.hdr().pass(), framebuffer, render_area) };
         framebuffer
     }
 
@@ -153,8 +153,8 @@ impl CanvasOutputEncode for Canvas {
         icc: Option<(u32, &shaders::Color)>,
     ) -> Result<()> {
         let graphics = self.graphics.clone();
-        let functions = &graphics.functions;
-        let command = self.slot.command;
+        let functions = &graphics.functions();
+        let command = self.slot.command();
 
         let cube = icc
             .map(|(texture, _)| {
@@ -194,7 +194,7 @@ impl CanvasOutputEncode for Canvas {
             stage
                 .codes
                 .as_ref()
-                .map(|codes| codes.storage.image)
+                .map(|codes| codes.storage.image())
                 .or_else(|| self.pq_chain.get(self.current).map(|target| target.image()))
         })
     }

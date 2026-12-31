@@ -110,7 +110,7 @@ impl Imported {
         };
 
         let linear =
-            imported.ycbcr.is_none() && imported.graphics.device.filters_linear(format, modifier);
+            imported.ycbcr.is_none() && imported.graphics.device().filters_linear(format, modifier);
         imported.create_views(format)?;
         imported.bind(linear)?;
         Ok(imported)
@@ -139,8 +139,8 @@ impl Imported {
     /// conversion, which requires identity swizzles; Y'CbCr has no alpha, so
     /// both views read alpha as one.
     fn create_views(&mut self, format: Format) -> Result<()> {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         let swizzles = match &self.ycbcr {
             Some(_) => [VK_COMPONENT_SWIZZLE_IDENTITY; 2],
@@ -151,7 +151,7 @@ impl Imported {
             conversion: self
                 .ycbcr
                 .as_ref()
-                .map_or(null_mut(), |ycbcr| ycbcr.conversion),
+                .map_or(null_mut(), |ycbcr| ycbcr.conversion()),
             ..Default::default()
         };
 
@@ -189,8 +189,8 @@ impl Imported {
 
     /// Creates the descriptor pool and points each set at its view.
     fn bind(&mut self, linear: bool) -> Result<()> {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // A Y'CbCr descriptor may take one sampler per plane, up to three.
         let per_set = if self.ycbcr.is_some() { 3 } else { 1 };
@@ -210,7 +210,7 @@ impl Imported {
         let set_layout = self
             .ycbcr
             .as_ref()
-            .map_or(self.graphics.set_layout(), |ycbcr| ycbcr.set_layout);
+            .map_or(self.graphics.set_layout(), |ycbcr| ycbcr.set_layout());
         let layouts = [set_layout; 4];
 
         // SAFETY: the pool holds as many combined image samplers as `count`
@@ -264,8 +264,8 @@ impl Imported {
 
 impl Drop for Imported {
     fn drop(&mut self) {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: the canvas keeps a clone until every frame that drew this
         // texture completes, or construction failed before use. Destroy calls

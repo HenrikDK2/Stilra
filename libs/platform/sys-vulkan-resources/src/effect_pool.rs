@@ -139,7 +139,7 @@ impl EffectImages {
                     && (image.used == frame
                         || u64::from(image.width) * u64::from(image.height) <= area_limit)
             })
-            .min_by_key(|(_, image)| image.storage.allocation_bytes)
+            .min_by_key(|(_, image)| image.storage.allocation_bytes())
             .map(|(index, _)| index);
 
         let index = match free {
@@ -224,15 +224,15 @@ impl EffectImages {
             self.images
                 .iter()
                 .flatten()
-                .map(|image| image.storage.allocation_bytes)
+                .map(|image| image.storage.allocation_bytes())
                 .sum(),
             self.caches
                 .values()
-                .map(|cache| cache.image.storage.allocation_bytes)
+                .map(|cache| cache.image.storage.allocation_bytes())
                 .sum(),
             self.retired
                 .iter()
-                .map(|cache| cache.image.storage.allocation_bytes)
+                .map(|cache| cache.image.storage.allocation_bytes())
                 .sum(),
         ]
     }
@@ -243,7 +243,7 @@ impl EffectImages {
             (
                 id,
                 (image.width, image.height),
-                image.storage.allocation_bytes,
+                image.storage.allocation_bytes(),
             )
         })
     }

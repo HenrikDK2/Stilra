@@ -161,7 +161,7 @@ impl UploadsDownscale for Uploads<'_> {
                 )?;
                 source.set_window(window, spec.buffer);
                 // SAFETY: the slot's command buffer is recording and no render pass is open.
-                unsafe { source.initialize(canvas.slot.command, canvas.recording) };
+                unsafe { source.initialize(canvas.slot.command(), canvas.recording) };
                 Rc::new(source)
             }
         };
@@ -187,7 +187,7 @@ impl UploadsDownscale for Uploads<'_> {
                 let target = Texture::target(graphics, width, height)?;
                 target.set_downscaled(spec.buffer);
                 // SAFETY: the slot's command buffer is recording and no render pass is open.
-                unsafe { target.initialize(canvas.slot.command, canvas.recording) };
+                unsafe { target.initialize(canvas.slot.command(), canvas.recording) };
                 canvas.created.push(id);
                 Rc::new(target)
             }
@@ -231,7 +231,7 @@ fn draw(
 ) -> Result<()> {
     let recording = canvas.recording;
     let graphics = canvas.graphics.clone();
-    let command = canvas.slot.command;
+    let command = canvas.slot.command();
     let (width, height) = spec.physical;
     let extent = Extent2D { width, height };
     let set = source.set(recording);
@@ -263,7 +263,7 @@ fn draw(
         )
     };
 
-    let functions = &graphics.functions;
+    let functions = &graphics.functions();
     // SAFETY: the pass on the target's framebuffer is active; the set samples
     // an image in GENERAL layout the canvas keeps alive through completion, and
     // the push matches BLIT's layout.
@@ -291,8 +291,9 @@ fn draw(
 fn native(texture: &Texture, spec: &Downscale) -> bool {
     texture.framebuffer().is_null()
         && !texture.windowed()
-        && texture.dimensions == (spec.buffer.0, spec.buffer.1, spec.alpha)
-        && texture.format == Format::AR24.raw()
+        && texture.size() == [spec.buffer.0, spec.buffer.1]
+        && texture.has_alpha() == spec.alpha
+        && texture.format() == Format::AR24.raw()
 }
 
 fn union(first: Option<Area>, second: Option<Area>) -> Option<Area> {
