@@ -97,8 +97,8 @@ struct StackStr {
 }
 
 impl std::fmt::Write for StackStr {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        let bytes = s.as_bytes();
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        let bytes = text.as_bytes();
         if self.len + bytes.len() > self.buf.len() {
             return Err(std::fmt::Error);
         }

@@ -32,7 +32,7 @@ impl SampledImage {
 
     /// Queue family that owns the image while the renderer samples it.
     pub fn family(&self) -> u32 {
-        self.work.dev.family
+        self.work.dev.family()
     }
 }
 

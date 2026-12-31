@@ -14,10 +14,15 @@ use std::ptr::{null, null_mut};
 
 impl Instance {
     /// Creates the instance on `driver` alone: no loader, no layers, no other ICD.
-    pub fn open_icd(driver: (Library, GetProc)) -> Result<Self> {
+    ///
+    /// # Safety
+    ///
+    /// `driver`'s function must be the `vk_icdGetInstanceProcAddr` of that library.
+    pub unsafe fn open_icd(driver: (Library, GetProc)) -> Result<Self> {
         let (lib, get) = driver;
         lib.negotiate()?;
-        let global = Global::load(get, null_mut())?;
+        // SAFETY: upheld by the caller.
+        let global = unsafe { Global::load(get, null_mut()) }?;
         let app = ApplicationInfo {
             api_version: VK_API_VERSION_1_2,
             ..Default::default()

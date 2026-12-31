@@ -11,42 +11,42 @@ use std::ptr::{from_mut, from_ref, null, null_mut};
     reason = "independent device capability flags"
 )]
 pub struct Device {
-    pub instance: Instance,
+    pub(crate) instance: Instance,
     pub(crate) physical: Handle,
-    pub memory_budget: Option<memory::BudgetQuery>,
+    pub(crate) memory_budget: Option<memory::BudgetQuery>,
     pub(crate) device: Handle,
     /// Device-level function table, also used by other `vk` modules.
-    pub functions: DeviceFns,
-    pub modifier_fns: Option<ModifierFns>,
+    pub(crate) functions: DeviceFns,
+    pub(crate) modifier_fns: Option<ModifierFns>,
     /// Cached dma-buf transfer-source import capability and `vkGetMemoryFdPropertiesKHR`.
-    pub shm_import: memory::ShmImportCache,
+    pub(crate) shm_import: memory::ShmImportCache,
     pub(crate) queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
-    pub family: u32,
-    pub timestamps: Option<timestamps::Support>,
-    pub profile_timeline: Option<TimelineFns>,
+    pub(crate) family: u32,
+    pub(crate) timestamps: Option<timestamps::Support>,
+    pub(crate) profile_timeline: Option<TimelineFns>,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
-    pub copy_supported: bool,
+    pub(crate) copy_supported: bool,
     /// Pixel pages can be imported as transfer-source buffers (see `host_pixels`).
-    pub host_import: bool,
+    pub(crate) host_import: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
-    pub ycbcr_supported: bool,
+    pub(crate) ycbcr_supported: bool,
     /// Whether this device runs on lavapipe (CPU Vulkan).
-    pub is_lavapipe: bool,
+    pub(crate) is_lavapipe: bool,
     pub(crate) pool: Handle,
     /// Empty simultaneous-use command buffer submitted by `Device::submit`.
     pub(crate) buffer: Handle,
     /// Semaphore and fence pairs, reused once their fence signals.
-    pub slots: Vec<command::Slot>,
+    pub(crate) slots: Vec<command::Slot>,
     /// A submission failed after taking a slot; the device must be reopened.
-    pub submission_failed: bool,
+    pub(crate) submission_failed: bool,
     /// A fence wait timed out: later waits are short until one signals, so a stuck client fence
     /// stalls the thread once, and the device is never torn down (see `leak`).
-    pub wedged: FenceBudget,
-    pub name: String,
-    pub driver: String,
-    pub loader: String,
-    pub global_priority: GlobalPriority,
+    pub(crate) wedged: FenceBudget,
+    pub(crate) name: String,
+    pub(crate) driver: String,
+    pub(crate) loader: String,
+    pub(crate) global_priority: GlobalPriority,
 }
 
 impl Device {
@@ -74,10 +74,78 @@ impl Device {
         self.pool
     }
 
-    /// The empty command buffer of `Device::submit`. Owned by `self`: do not destroy it.
     #[inline]
-    pub fn buffer(&self) -> Handle {
-        self.buffer
+    pub fn instance(&self) -> &Instance {
+        &self.instance
+    }
+
+    #[inline]
+    pub fn functions(&self) -> &DeviceFns {
+        &self.functions
+    }
+
+    /// The table every submission of this device calls through.
+    ///
+    /// # Safety
+    ///
+    /// Each replaced entry must behave as the Vulkan command it stands for.
+    #[inline]
+    pub unsafe fn functions_mut(&mut self) -> &mut DeviceFns {
+        &mut self.functions
+    }
+
+    #[inline]
+    pub fn modifier_fns(&self) -> Option<&ModifierFns> {
+        self.modifier_fns.as_ref()
+    }
+
+    #[inline]
+    pub fn shm_import(&self) -> &memory::ShmImportCache {
+        &self.shm_import
+    }
+
+    #[inline]
+    pub fn memory_budget(&self) -> Option<memory::BudgetQuery> {
+        self.memory_budget
+    }
+
+    /// Queue family of the queue, with graphics and compute support.
+    #[inline]
+    pub fn family(&self) -> u32 {
+        self.family
+    }
+
+    #[inline]
+    pub fn timestamps(&self) -> Option<&timestamps::Support> {
+        self.timestamps.as_ref()
+    }
+
+    #[inline]
+    pub fn profile_timeline(&self) -> Option<&TimelineFns> {
+        self.profile_timeline.as_ref()
+    }
+
+    /// External host copies are available (see `SelectedDevice::copy_supported`).
+    #[inline]
+    pub fn copy_supported(&self) -> bool {
+        self.copy_supported
+    }
+
+    /// Pixel pages can be imported as transfer-source buffers (see `host_pixels`).
+    #[inline]
+    pub fn host_import(&self) -> bool {
+        self.host_import
+    }
+
+    /// A submission failed after taking a slot; the device must be reopened.
+    #[inline]
+    pub fn submission_failed(&self) -> bool {
+        self.submission_failed
+    }
+
+    #[inline]
+    pub fn wedged(&self) -> &FenceBudget {
+        &self.wedged
     }
 }
 
@@ -107,7 +175,8 @@ impl Device {
         }
 
         let reason = match loader::Library::driver(render_node) {
-            Ok(driver) => match Instance::open(Some(driver))
+            // SAFETY: `Library::driver` paired the library with its own lookup.
+            Ok(driver) => match unsafe { Instance::open(Some(driver)) }
                 .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
             {
                 Ok(device) => {
@@ -120,7 +189,9 @@ impl Device {
         };
 
         // Enumeration maps every installed ICD (lavapipe pulls in LLVM, ~80 MiB resident).
-        let mut device = Self::open_on(Instance::open(None)?, render_node, profile_wait)?;
+        // SAFETY: no driver function is passed.
+        let instance = unsafe { Instance::open(None) }?;
+        let mut device = Self::open_on(instance, render_node, profile_wait)?;
         device.loader = format!("enumerated: {reason}");
         device.release_llvm();
 
@@ -131,7 +202,9 @@ impl Device {
     /// enumerate when no system manifest maps to it.
     pub fn open_without_loader(render_node: DevT, profile_wait: bool) -> Result<Self> {
         let driver = loader::Library::driver(render_node).map_err(std::io::Error::other)?;
-        let mut device = Self::open_on(Instance::open_icd(driver)?, render_node, profile_wait)?;
+        // SAFETY: `Library::driver` paired the library with its own lookup.
+        let instance = unsafe { Instance::open_icd(driver) }?;
+        let mut device = Self::open_on(instance, render_node, profile_wait)?;
         device.loader = "icd".into();
         device.release_llvm();
 
@@ -176,7 +249,7 @@ impl Device {
 
         // SAFETY: the physical device belongs to the instance; the output chain
         // lives on this stack frame.
-        unsafe { (instance.functions.features)(selected.physical, &mut features) };
+        unsafe { (instance.functions().features)(selected.physical, &mut features) };
 
         let ycbcr_supported = ycbcr.sampler_ycbcr_conversion != 0;
         let enable = PhysicalDeviceSamplerYcbcrConversionFeatures {
@@ -217,19 +290,25 @@ impl Device {
 
             // SAFETY: select_device verified family and extensions. All creation inputs
             // live through the call.
-            unsafe { (instance.functions.create)(selected.physical, &info, null(), &mut device) }
+            unsafe { (instance.functions().create)(selected.physical, &info, null(), &mut device) }
         });
         check(code, "vkCreateDevice")?;
 
-        let functions =
-            DeviceFns::load(instance.functions.device_proc, device).inspect_err(|_| {
-                // SAFETY: device creation succeeded, no child objects exist.
-                unsafe { (instance.functions.destroy_device)(device, null()) }
-            })?;
+        // SAFETY: the instance's own lookup and the device it just created.
+        let loaded = unsafe { DeviceFns::load(instance.functions().device_proc, device) };
+        let functions = loaded.inspect_err(|_| {
+            // SAFETY: device creation succeeded, no child objects exist.
+            unsafe { (instance.functions().destroy_device)(device, null()) }
+        })?;
 
-        let timestamps = timestamps::Support::new(&instance, device, &selected, calibrated);
+        // SAFETY: `device` was just created from `instance`.
+        let timestamps =
+            unsafe { timestamps::Support::new(&instance, device, &selected, calibrated) };
         let profile_timeline = (timeline.timeline_semaphore != 0)
-            .then(|| TimelineFns::load(instance.functions.device_proc, device).ok())
+            .then(|| {
+                // SAFETY: the live device of this instance.
+                unsafe { TimelineFns::load(instance.functions().device_proc, device) }.ok()
+            })
             .flatten();
         let mut result = Self {
             modifier_fns: None,
@@ -259,10 +338,10 @@ impl Device {
         };
 
         if selected.modifiers {
-            result.modifier_fns = Some(ModifierFns::load(
-                result.instance.functions.device_proc,
-                device,
-            )?);
+            // SAFETY: the live device of this instance.
+            let modifier =
+                unsafe { ModifierFns::load(result.instance.functions().device_proc, device) };
+            result.modifier_fns = Some(modifier?);
         }
 
         result.init_commands(selected.family)?;
@@ -326,7 +405,7 @@ impl Drop for Device {
             }
 
             (self.functions.drop_pool)(self.device, self.pool, null());
-            (self.instance.functions.destroy_device)(self.device, null());
+            (self.instance.functions().destroy_device)(self.device, null());
         }
     }
 }

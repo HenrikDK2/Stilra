@@ -7,18 +7,28 @@ use std::ptr::{null, null_mut};
 impl QuadPipelines {
     /// Allocates memory of the first type allowed by `requirements` whose
     /// property flags include all of `flags`. `chain` is the `p_next` chain.
-    pub fn allocate_memory(
+    ///
+    /// # Safety
+    ///
+    /// `requirements` must come from this device and `chain` must be null or a valid
+    /// `VkMemoryAllocateInfo` extension chain that lives through the call.
+    pub unsafe fn allocate_memory(
         &self,
         requirements: MemoryRequirements,
         flags: u32,
         chain: *const std::ffi::c_void,
         category: Category,
     ) -> Result<Handle> {
-        self.allocate_memory_preferred(requirements, flags, flags, chain, category)
+        // SAFETY: upheld by the caller.
+        unsafe { self.allocate_memory_preferred(requirements, flags, flags, chain, category) }
     }
 
     /// Pick the first compatible type with the preferred flags, then try the required flags.
-    pub fn allocate_memory_preferred(
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::allocate_memory`].
+    pub unsafe fn allocate_memory_preferred(
         &self,
         requirements: MemoryRequirements,
         required: u32,
@@ -31,7 +41,7 @@ impl QuadPipelines {
 
         // SAFETY: the physical device belongs to this instance, and `properties`
         // has the Vulkan layout.
-        unsafe { (device.instance.functions.memory)(device.physical(), &mut properties) };
+        unsafe { (device.instance().functions().memory)(device.physical(), &mut properties) };
 
         let compatible_type = |flags| {
             (0..properties.memory_type_count).find(|index| {

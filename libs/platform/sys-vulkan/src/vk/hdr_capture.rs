@@ -65,7 +65,7 @@ impl Canvas {
         }
 
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let extent = self.extent;
 
         let (capture_stage, first_capture) = {
@@ -110,7 +110,7 @@ impl Canvas {
             .as_ref()
             .expect("created above")
             .storage
-            .image;
+            .image();
         let copies = self.local_copies(&self.capture.copies);
         let staging = self.capture.staging.as_ref().expect("checked above");
         self.record_codes(capture_image, staging, &copies);
@@ -128,7 +128,7 @@ impl Canvas {
         first_capture: bool,
     ) -> Result<()> {
         let graphics = self.graphics.clone();
-        let command = self.slot.command;
+        let command = self.slot.command();
         let extent = self.extent;
         let stage = self.hdr.as_ref().expect("HDR scene stage exists");
         let scene_set = stage
@@ -137,21 +137,21 @@ impl Canvas {
             .as_ref()
             .expect("HDR scene exists")
             .storage
-            .set;
+            .set();
         let capture_fb = stage
             .scene
             .sdr_capture
             .as_ref()
             .expect("created above")
             .storage
-            .framebuffer;
+            .framebuffer();
         let hdr_patches: Vec<(Handle, Area)> = self
             .capture
             .patches
             .iter()
             .filter_map(|patch| {
                 let image = self.effects.get(patch.image);
-                (image.kind == Kind::HdrLayer).then_some((image.storage.set, patch.area))
+                (image.kind == Kind::HdrLayer).then_some((image.storage.set(), patch.area))
             })
             .collect();
         let render_area = Rect2D {
@@ -168,7 +168,11 @@ impl Canvas {
         // samples `hdr_scene` in `GENERAL` after its `Stage::Written` barrier, and
         // `scene_color` matches `HDR_TO_SDR`'s 128-byte fragment push constants.
         unsafe {
-            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            (graphics.functions().bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline,
+            );
             graphics.bind_sets(command, graphics.layout(), &[scene_set]);
             graphics.push_fragment(command, graphics.layout(), &scene_color);
         }
@@ -213,7 +217,7 @@ impl Canvas {
         }
 
         // SAFETY: `begin` entered one inline subpass above.
-        unsafe { (graphics.functions.end_pass)(command) };
+        unsafe { (graphics.functions().end_pass)(command) };
         drawn
     }
 }

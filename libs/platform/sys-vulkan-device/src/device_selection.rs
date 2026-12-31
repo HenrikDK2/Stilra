@@ -60,7 +60,7 @@ pub struct SelectedDevice {
     pub host_import: bool,
     /// The global-priority extension this device exposes, if any.
     pub global_priority: Option<&'static CStr>,
-    pub physical: Handle,
+    pub(crate) physical: Handle,
     pub memory_budget: Option<super::memory::BudgetQuery>,
     /// First queue family with both graphics and compute support.
     pub family: u32,
@@ -165,7 +165,7 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
 pub fn select_device(instance: &Instance, render_node: DevT) -> Result<SelectedDevice> {
     // SAFETY: list supplies either null or space for count handles.
     let devices = list(|count, handles| unsafe {
-        (instance.functions.enumerate)(instance.handle, count, handles)
+        (instance.functions().enumerate)(instance.handle(), count, handles)
     })?;
 
     let mut skipped = Vec::new();
@@ -211,7 +211,7 @@ pub fn select_device(instance: &Instance, render_node: DevT) -> Result<SelectedD
             physical,
             memory_budget: extensions
                 .supports(super::memory::BUDGET_EXTENSION)
-                .then_some(instance.functions.memory2),
+                .then_some(instance.functions().memory2),
             family,
             timestamp_bits,
             timestamp_period: properties.timestamp_period,
@@ -242,7 +242,7 @@ fn device_extensions(instance: &Instance, physical: Handle) -> Result<DeviceExte
     // SAFETY: physical belongs to instance; list sizes both calls; null layer
     // selects the driver's own extensions.
     let extensions = list(|count, properties| unsafe {
-        (instance.functions.extensions)(physical, null(), count, properties)
+        (instance.functions().extensions)(physical, null(), count, properties)
     })?;
     Ok(DeviceExtensions(extensions))
 }
@@ -261,7 +261,7 @@ fn candidate_properties(
 
     // SAFETY: first query has no extension chain; physical belongs to instance.
     unsafe {
-        (instance.functions.properties)(physical, &mut props);
+        (instance.functions().properties)(physical, &mut props);
     }
 
     if props.properties.api_version < VK_API_VERSION_1_2 {
@@ -281,7 +281,7 @@ fn candidate_properties(
     // SAFETY: Vulkan 1.2 guarantees driver properties; the DRM struct is chained only
     // when its extension exists. Every chained struct lives on this stack frame.
     unsafe {
-        (instance.functions.properties)(physical, &mut props);
+        (instance.functions().properties)(physical, &mut props);
     }
 
     Some(CandidateProperties {
@@ -304,7 +304,7 @@ fn sync_fd_semaphore_features(instance: &Instance, physical: Handle) -> u32 {
 
     // SAFETY: initialized input/output for core 1.1 external semaphore query.
     unsafe {
-        (instance.functions.external_sem)(physical, &info, &mut capabilities);
+        (instance.functions().external_sem)(physical, &info, &mut capabilities);
     }
 
     capabilities.external_semaphore_features
@@ -315,9 +315,9 @@ fn graphics_compute_family(instance: &Instance, physical: Handle) -> Result<(u32
     let mut count = 0;
     // SAFETY: count-only query followed by correctly sized queue family array.
     let families = unsafe {
-        (instance.functions.families)(physical, &mut count, null_mut());
+        (instance.functions().families)(physical, &mut count, null_mut());
         let mut families = vec![QueueFamilyProperties::default(); count as usize];
-        (instance.functions.families)(physical, &mut count, families.as_mut_ptr());
+        (instance.functions().families)(physical, &mut count, families.as_mut_ptr());
         families.truncate(count as usize);
         families
     };

@@ -10,7 +10,7 @@ impl Submission {
         self.state != FenceState::Idle
     }
 
-    pub fn replace_semaphore(&mut self) -> Result<()> {
+    pub(super) fn replace_semaphore(&mut self) -> Result<()> {
         use super::{
             ExportSemaphoreCreateInfo, SEMAPHORE_HANDLE_SYNC_FD, SemaphoreCreateInfo, from_ref,
             null_mut,
@@ -28,10 +28,10 @@ impl Submission {
         // SAFETY: initial creation or the last submission has drained.
         unsafe {
             check(
-                (dev.functions.semaphore)(dev.device(), &semaphore, null(), &mut signal),
+                (dev.functions().semaphore)(dev.device(), &semaphore, null(), &mut signal),
                 "vkCreateSemaphore",
             )?;
-            (dev.functions.drop_semaphore)(dev.device(), self.semaphore, null());
+            (dev.functions().drop_semaphore)(dev.device(), self.semaphore, null());
         }
 
         self.semaphore = signal;
@@ -86,7 +86,7 @@ impl Submission {
 
         let dev = &self.graphics.device;
         // SAFETY: the live fence belongs to the pending submission.
-        let status = unsafe { (dev.functions.status)(dev.device(), self.fence) };
+        let status = unsafe { (dev.functions().status)(dev.device(), self.fence) };
 
         if status == VK_NOT_READY {
             return Ok(false);
@@ -114,9 +114,9 @@ impl Drop for Submission {
 
         // SAFETY: slot has drained or device was lost. Pool owns its command buffer.
         unsafe {
-            (dev.functions.drop_semaphore)(dev.device(), self.semaphore, null());
-            (dev.functions.drop_fence)(dev.device(), self.fence, null());
-            (dev.functions.drop_pool)(dev.device(), self.pool, null());
+            (dev.functions().drop_semaphore)(dev.device(), self.semaphore, null());
+            (dev.functions().drop_fence)(dev.device(), self.fence, null());
+            (dev.functions().drop_pool)(dev.device(), self.pool, null());
         }
     }
 }

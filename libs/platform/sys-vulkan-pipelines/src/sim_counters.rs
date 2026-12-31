@@ -9,7 +9,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 mod hooks;
-pub use hooks::instrument;
+pub(crate) use hooks::instrument;
 
 #[derive(Clone, Copy)]
 #[repr(usize)]

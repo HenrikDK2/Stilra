@@ -38,7 +38,7 @@ Profile stages share retention; dump worker reads smaps; captures [spill](profil
 
 Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench` uses `stilra-fixtures`.
 
-Retired 24 expired `opt!` switches (optimized paths kept); added `stilra_sys::stat_at::walk` and instant concurrent/cached `stilra-files` sizing.
+Retired 24 expired `opt!` switches (optimized kept); shared `StackBuf`; added `stilra_sys::stat_at::walk` and instant concurrent/cached `stilra-files` sizing.
 
 ## CI performance
 

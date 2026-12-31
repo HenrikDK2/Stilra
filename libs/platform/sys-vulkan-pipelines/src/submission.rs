@@ -11,6 +11,7 @@ use std::rc::Rc;
 /// `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT`.
 const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 
+mod access;
 mod completion;
 
 /// Resources a timed-out synchronous transfer may still read or write: a download's
@@ -29,7 +30,7 @@ pub struct Submission {
     graphics: Rc<QuadPipelines>,
     /// Pool owning only `command`; reset as a whole before each recording.
     pool: Handle,
-    pub command: Handle,
+    pub(crate) command: Handle,
     /// Signals when the last submission completes.
     fence: Handle,
     /// Signaled by each submission and exported as its sync_file.
@@ -39,10 +40,12 @@ pub struct Submission {
     queries: Option<Queries>,
     profile_gpu: bool,
     job_timing: Option<GpuSubmitTiming>,
-    pub probe_wait: Option<ProbeWait>,
+    pub(crate) probe_wait: Option<ProbeWait>,
     /// A failed synchronous download can still use its source and destination.
-    pub unfinished_read: Option<Box<PendingRead>>,
-    pub retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
+    pub(crate) unfinished_read: Option<Box<PendingRead>>,
+    pub(crate) retired_outputs: std::cell::RefCell<Vec<Box<PendingRead>>>,
+    /// The command buffer is between `begin` and `submit`.
+    recording: bool,
     /// A failed export leaves the binary semaphore signalled after completion.
     replace_signal: bool,
 }
@@ -57,6 +60,7 @@ impl Submission {
             fence: null_mut(),
             semaphore: null_mut(),
             state: FenceState::Idle,
+            recording: false,
             retired_outputs: Default::default(),
             replace_signal: false,
             timing: None,
@@ -77,14 +81,14 @@ impl Submission {
     fn allocate(&mut self) -> Result<()> {
         let dev = &self.graphics.device;
         let pool = CommandPoolCreateInfo {
-            queue_family_index: dev.family,
+            queue_family_index: dev.family(),
             ..Default::default()
         };
 
         // SAFETY: all children belong to this graphics queue family and are retained by the slot.
         unsafe {
             check(
-                (dev.functions.pool)(dev.device(), &pool, null(), &mut self.pool),
+                (dev.functions().pool)(dev.device(), &pool, null(), &mut self.pool),
                 "vkCreateCommandPool",
             )?;
             let buffer = CommandBufferAllocateInfo {
@@ -94,11 +98,11 @@ impl Submission {
             };
 
             check(
-                (dev.functions.allocate)(dev.device(), &buffer, &mut self.command),
+                (dev.functions().allocate)(dev.device(), &buffer, &mut self.command),
                 "vkAllocateCommandBuffers",
             )?;
             check(
-                (dev.functions.fence)(
+                (dev.functions().fence)(
                     dev.device(),
                     &FenceCreateInfo::default(),
                     null(),
@@ -124,7 +128,7 @@ impl Submission {
                         .timing
                         .as_ref()
                         .map(|_| stilra_sys::time::monotonic_ns());
-                    let status = (dev.functions.status)(dev.device(), self.fence);
+                    let status = (dev.functions().status)(dev.device(), self.fence);
 
                     if let (Some(timing), Some(started)) = (&mut self.timing, check_started) {
                         timing.fence_check_ns = stilra_sys::time::monotonic_ns() - started;
@@ -134,7 +138,7 @@ impl Submission {
                 }
 
                 check(
-                    (dev.functions.reset)(dev.device(), 1, &self.fence),
+                    (dev.functions().reset)(dev.device(), 1, &self.fence),
                     "vkResetFences",
                 )?;
                 self.retired_outputs.get_mut().clear();
@@ -146,6 +150,7 @@ impl Submission {
                 self.replace_semaphore()?;
             }
 
+            self.recording = false;
             let dev = &self.graphics.device;
             check(
                 (self.graphics.functions.reset_pool)(dev.device(), self.pool, 0),
@@ -157,10 +162,12 @@ impl Submission {
             };
 
             check(
-                (dev.functions.begin)(self.command, &begin),
+                (dev.functions().begin)(self.command, &begin),
                 "vkBeginCommandBuffer",
             )?;
         }
+
+        self.recording = true;
 
         self.probe_wait = None;
 
@@ -190,6 +197,7 @@ impl Submission {
 
     pub fn gpu_surface_boundary(&mut self, stage: &'static str, surface: u32) {
         if self.profile_gpu
+            && self.recording
             && let Some(queries) = &mut self.queries
         {
             // SAFETY: the slot's recording command buffer, the one the queries began in.
@@ -210,7 +218,7 @@ impl Submission {
 
         if self.state == FenceState::Confirmed
             // SAFETY: the live fence belongs to the pending submission.
-            || unsafe { (dev.functions.status)(dev.device(), self.fence) } == 0
+            || unsafe { (dev.functions().status)(dev.device(), self.fence) } == 0
         {
             queries.read(report);
         }
@@ -246,13 +254,29 @@ impl Submission {
 
     /// Ends recording and submits. The returned sync_file signals on completion.
     pub fn submit(&mut self) -> Result<OwnedFd> {
-        self.submit_waiting(&[], &[])
+        // SAFETY: no semaphores to wait for.
+        unsafe { self.submit_waiting(&[], &[]) }
     }
 
     /// Like `submit`, but the commands wait for each of `waits` at the matching
     /// stage of `stages`.
-    pub fn submit_waiting(&mut self, waits: &[Handle], stages: &[u32]) -> Result<OwnedFd> {
+    ///
+    /// # Safety
+    ///
+    /// Each of `waits` must be a live binary semaphore of this device with a signal
+    /// queued or done, and nothing else may wait on it.
+    ///
+    /// ```compile_fail,E0133
+    /// fn probe(slot: &mut stilra_sys_vulkan_pipelines::submission::Submission) {
+    ///     let _ = slot.submit_waiting(&[std::ptr::null_mut()], &[1]);
+    /// }
+    /// ```
+    pub unsafe fn submit_waiting(&mut self, waits: &[Handle], stages: &[u32]) -> Result<OwnedFd> {
         assert_eq!(waits.len(), stages.len(), "one wait stage per semaphore");
+
+        if !self.recording {
+            return Err(Error::other("submit without a recording command buffer"));
+        }
 
         self.gpu_boundary("gpu-output");
         let dev = &self.graphics.device;
@@ -270,7 +294,8 @@ impl Submission {
         let mut wait_info = self
             .probe_wait
             .as_ref()
-            .map(|probe| probe.wait_info(waits, stages));
+            // SAFETY: upheld by the caller.
+            .map(|probe| unsafe { probe.wait_info(waits, stages) });
 
         if let Some(wait_info) = &mut wait_info {
             wait_info.attach(&mut info);
@@ -290,7 +315,8 @@ impl Submission {
 
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.
         unsafe {
-            check((dev.functions.end)(self.command), "vkEndCommandBuffer")?;
+            self.recording = false;
+            check((dev.functions().end)(self.command), "vkEndCommandBuffer")?;
             let queries = self.queries.as_mut().filter(|_| self.profile_gpu);
             let submit_ns = (queries.is_some() || self.job_timing.is_some())
                 .then(stilra_sys::time::monotonic_ns);
@@ -306,13 +332,13 @@ impl Submission {
 
             let code = if self.graphics.instrumented {
                 let started = stilra_sys::time::monotonic_ns();
-                let code = (dev.functions.submit)(dev.queue(), 1, &info, self.fence);
+                let code = (dev.functions().submit)(dev.queue(), 1, &info, self.fence);
                 super::sim_counters::render_cpu(
                     stilra_sys::time::monotonic_ns().saturating_sub(started),
                 );
                 code
             } else {
-                (dev.functions.submit)(dev.queue(), 1, &info, self.fence)
+                (dev.functions().submit)(dev.queue(), 1, &info, self.fence)
             };
 
             check(code, "vkQueueSubmit")?;
@@ -335,7 +361,8 @@ impl Submission {
                 timing.export_ns = stilra_sys::time::monotonic_ns();
             }
 
-            completion = export_sync_file(|fd| (dev.functions.export)(dev.device(), &export, fd))?;
+            completion =
+                export_sync_file(|fd| (dev.functions().export)(dev.device(), &export, fd))?;
 
             self.replace_signal = false;
             if let Some(timing) = &mut self.job_timing {
@@ -346,7 +373,7 @@ impl Submission {
         match completion {
             Some(fd) => Ok(fd),
             // Private targets only need a readable descriptor for the compositor event loop.
-            None if dev.modifier_fns.is_none() => {
+            None if dev.modifier_fns().is_none() => {
                 let signalled = || stilra_sys::eventfd::EventFd::new(1, false);
                 Ok(stilra_sys::file_limit::with_spare(signalled)?.into_fd())
             }

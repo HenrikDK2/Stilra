@@ -17,10 +17,12 @@ type Alloc = *const c_void;
 type ConstVoid = *const c_void;
 
 /// Resolves one entry point, failing with `missing` when the driver lacks it.
-fn lookup(get: GetProc, handle: Handle, name: &CStr, missing: &'static str) -> Result<Proc> {
-    // SAFETY: `handle` is the null, instance or device handle that the table
-    // is loaded for, and `name` is a NUL-terminated string that outlives the
-    // call.
+/// # Safety
+///
+/// As [`GetProc`]: `handle` is null or live and belongs to `get`'s implementation.
+unsafe fn lookup(get: GetProc, handle: Handle, name: &CStr, missing: &'static str) -> Result<Proc> {
+    // SAFETY: upheld by the caller; `name` is a NUL-terminated string that
+    // outlives the call.
     let address = unsafe { get(handle, name.as_ptr()) };
     address.ok_or_else(|| Error::other(missing))
 }
@@ -47,7 +49,7 @@ fn lookup(get: GetProc, handle: Handle, name: &CStr, missing: &'static str) -> R
 /// }
 ///
 /// impl InstanceDestroy {
-///     pub fn load(get: GetProc, handle: Handle) -> Result<Self> {
+///     pub unsafe fn load(get: GetProc, handle: Handle) -> Result<Self> {
 ///         Ok(Self {
 ///             destroy: {
 ///                 let name = CStr::from_bytes_with_nul(
@@ -76,7 +78,11 @@ macro_rules! dispatch {
         }
 
         impl $table {
-            pub fn load(get: GetProc, handle: Handle) -> Result<Self> {
+            /// # Safety
+            ///
+            /// `get` must be a `vkGet*ProcAddr` of the Vulkan implementation that created
+            /// `handle`, and `handle` must be null or live, as `get` requires.
+            pub unsafe fn load(get: GetProc, handle: Handle) -> Result<Self> {
                 Ok(Self {
                     $(
                         $field: {
@@ -84,7 +90,8 @@ macro_rules! dispatch {
                                 concat!($name, "\0").as_bytes(),
                             )
                             .expect("one NUL, at the end");
-                            let address = lookup(get, handle, name, concat!("missing ", $name))?;
+                            // SAFETY: upheld by the caller.
+                            let address = unsafe { lookup(get, handle, name, concat!("missing ", $name)) }?;
 
                             // SAFETY: the declared argument and return types match the
                             // Vulkan C prototype of `$name`, so the cast pointer has the

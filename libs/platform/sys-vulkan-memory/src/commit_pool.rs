@@ -39,7 +39,7 @@ pub struct CommitCopies {
     pub pending: HashMap<u32, Vec<Pending>>,
     pub stats: Ledger,
     /// Recorded into the frame in flight, by texture.
-    pub inflight: Vec<(u32, Staging)>,
+    inflight: Vec<(u32, Staging)>,
     free: Vec<Staging>,
     lists: Vec<Vec<Pending>>,
     /// Largest finished buffer of each texture and when it was last put back.
@@ -189,9 +189,19 @@ impl CommitCopies {
         self.spare.values().map(|(_, at)| at + SPARE_NS).min()
     }
 
-    /// Frees idle buffers once no frame is using them, and spares unused for
-    /// `SPARE_NS`. Returns how long the youngest remaining spare still has.
-    pub fn trim(&mut self, now: u64) -> Option<u64> {
+    /// Keeps `staging`, which the recording frame copies from, until `complete`.
+    #[inline]
+    pub fn hold_inflight(&mut self, id: u32, staging: Staging) {
+        self.inflight.push((id, staging));
+    }
+
+    /// Frees idle buffers, and spares unused for `SPARE_NS`. Returns how long the
+    /// youngest remaining spare still has.
+    ///
+    /// # Safety
+    ///
+    /// No pending command may use a pooled buffer.
+    pub unsafe fn trim(&mut self, now: u64) -> Option<u64> {
         self.free.clear();
         self.lists.clear();
         if self.inflight.is_empty() {
@@ -209,8 +219,18 @@ impl CommitCopies {
             .retain(|_, (_, at)| now.saturating_sub(*at) < SPARE_NS);
     }
 
-    /// The frame that recorded the in-flight copies completed.
-    pub fn complete(&mut self) {
+    /// Returns the in-flight buffers to the pool.
+    ///
+    /// # Safety
+    ///
+    /// The frame that recorded the in-flight copies must have completed.
+    ///
+    /// ```compile_fail,E0133
+    /// fn probe(commits: &mut stilra_sys_vulkan_memory::commit_pool::CommitCopies) {
+    ///     commits.complete();
+    /// }
+    /// ```
+    pub unsafe fn complete(&mut self) {
         let mut completed = std::mem::take(&mut self.inflight);
         for (id, staging) in completed.drain(..) {
             self.recycle_for(id, staging);
@@ -264,11 +284,11 @@ mod tests {
         }
         let small = copies.take(7, GRANULE - 1).unwrap();
         assert_eq!(small.len(), GRANULE);
-        let handle = small.buffer;
+        let handle = small.buffer();
         copies.recycle_for(7, small);
         for _ in 0..8 {
             let reused = copies.take(7, GRANULE - 1).unwrap();
-            assert_eq!(reused.buffer, handle);
+            assert_eq!(reused.buffer(), handle);
             copies.recycle_for(7, reused);
         }
         copies.release(7);

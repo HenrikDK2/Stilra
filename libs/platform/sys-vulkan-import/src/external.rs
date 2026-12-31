@@ -165,13 +165,17 @@ struct Work {
 
 impl Work {
     fn new(dev: &Rc<Device>) -> Result<Self> {
-        if !dev.copy_supported {
+        if !dev.copy_supported() {
             return Err(Error::other("external copy unsupported"));
         }
 
+        let proc = dev.instance().functions().device_proc;
+        // SAFETY: the instance's own lookup and the live device.
+        let functions = unsafe { CopyFns::load(proc, dev.device()) }?;
+
         Ok(Self {
             dev: Rc::clone(dev),
-            functions: CopyFns::load(dev.instance.functions.device_proc, dev.device())?,
+            functions,
             image: null_mut(),
             image_mem: null_mut(),
             plane_mem: [null_mut(); 3],

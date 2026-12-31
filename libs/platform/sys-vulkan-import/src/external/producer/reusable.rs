@@ -22,7 +22,9 @@ impl ClearImage {
         let format = (Format::AR24, modifier);
         check_export_support(dev, format, width, height)?;
         let mut work = Work::new(dev)?;
-        let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device())?;
+        let proc = dev.instance().functions().device_proc;
+        // SAFETY: the instance's own lookup and the live device.
+        let functions = unsafe { ProducerFns::load(proc, dev.device()) }?;
         work.create_exportable_image(format, width, height)?;
         work.bind_export_image()?;
         work.begin()?;
@@ -41,7 +43,7 @@ impl ClearImage {
 
         // SAFETY: recording started successfully and all barriers and writes are closed.
         unsafe {
-            check((dev.functions.end)(work.cmd), "vkEndCommandBuffer")?;
+            check((dev.functions().end)(work.cmd), "vkEndCommandBuffer")?;
         }
 
         let (fd, planes) = export_planes(&work, &functions, modifier)?;
@@ -82,7 +84,7 @@ impl Work {
                     "vkWaitForFences",
                 )?;
                 check(
-                    (dev.functions.reset)(dev.device(), 1, &self.fence),
+                    (dev.functions().reset)(dev.device(), 1, &self.fence),
                     "vkResetFences",
                 )?;
             }

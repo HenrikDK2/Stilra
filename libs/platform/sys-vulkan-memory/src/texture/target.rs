@@ -3,8 +3,9 @@
 use super::super::constants::{
     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
     VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_FORMAT_A2R10G10B10_UNORM_PACK32,
-    VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
+    VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL,
+    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED,
 };
 use super::super::ffi::*;
 use super::super::{Format, QuadPipelines};
@@ -25,10 +26,11 @@ impl Texture {
         (width, height): (u32, u32),
         format: Format,
     ) -> Result<Self> {
-        let pass = if format.raw() == VK_FORMAT_A2R10G10B10_UNORM_PACK32 {
-            graphics.hdr.pass
-        } else {
-            graphics.layer_pass()
+        // The framebuffer must match its pass, so no other format is a target.
+        let pass = match format.raw() {
+            VK_FORMAT_A2R10G10B10_UNORM_PACK32 => graphics.hdr().pass(),
+            VK_FORMAT_B8G8R8A8_UNORM => graphics.layer_pass(),
+            _ => return Err(std::io::Error::other("not a render target format")),
         };
 
         Self::create(graphics, (width, height, true), format, false, Some(pass))
@@ -36,7 +38,7 @@ impl Texture {
 
     /// Whether this is a render target of `width` × `height` texels.
     pub fn is_target(&self, width: u32, height: u32) -> bool {
-        !self.framebuffer().is_null() && self.dimensions == (width, height, true)
+        !self.framebuffer().is_null() && self.size == [width, height] && self.alpha
     }
 
     /// Records the barrier around a pass drawing this target: `before` orders the
@@ -88,5 +90,22 @@ impl Texture {
                 &barrier,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_format_without_a_render_pass_is_no_target() {
+        let Ok(device) = crate::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+
+        assert!(Texture::target_as(graphics, (4, 4), Format::AB4H).is_err());
     }
 }

@@ -253,7 +253,7 @@ impl Canvas {
     /// Records a queue family ownership transfer: from the foreign family to this queue
     /// (`acquire`), or the release back.
     fn ownership(&self, image: Handle, old_layout: u32, new_layout: u32, acquire: bool) {
-        let family = self.graphics.device.family;
+        let family = self.graphics.device().family();
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let (source, destination) = if acquire {
@@ -277,7 +277,7 @@ impl Canvas {
         // SAFETY: recorded outside render passes on the owning queue; `old_layout` is
         // the layout the previous frame left, and the foreign family is valid because
         // the device enables VK_EXT_queue_family_foreign with DRM format modifiers.
-        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
+        unsafe { record_image_barrier(&self.graphics, self.slot.command(), &barrier) };
     }
 }
 
@@ -288,8 +288,8 @@ impl OutputTarget {
             return Err(Error::other("output target has private memory"));
         }
 
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
         let mut properties = ImageDrmFormatModifierPropertiesEXT::default();
 
         // SAFETY: the image was created with DRM format modifier tiling; the output
@@ -298,8 +298,8 @@ impl OutputTarget {
             check(
                 (self
                     .graphics
-                    .device
-                    .modifier_fns
+                    .device()
+                    .modifier_fns()
                     .as_ref()
                     .ok_or_else(|| Error::other("missing DRM modifier support"))?
                     .image_modifier)(device, self.image, &mut properties),
@@ -308,10 +308,10 @@ impl OutputTarget {
         }
 
         let modifier = properties.drm_format_modifier;
-        let plane_count = self
-            .graphics
-            .device
-            .modifier_properties(self.format.raw())
+        let owner = self.graphics.device();
+        // SAFETY: `Format::raw` is a `VkFormat`.
+        let advertised = unsafe { owner.modifier_properties(self.format.raw()) };
+        let plane_count = advertised
             .iter()
             .find(|candidate| candidate.drm_format_modifier == modifier)
             .map_or(1, |candidate| candidate.drm_format_modifier_plane_count);

@@ -68,8 +68,8 @@ impl<'a> Paint<'a> {
             // SAFETY: no pipeline changes inside this loop. The first clip
             // establishes the viewport, and every clip sets a valid scissor.
             unsafe {
-                (self.canvas.graphics.functions.draw)(
-                    self.canvas.slot.command,
+                (self.canvas.graphics.functions().draw)(
+                    self.canvas.slot.command(),
                     QUAD_VERTEX_COUNT,
                     1,
                     0,
@@ -121,14 +121,15 @@ impl<'a> Paint<'a> {
             },
         };
 
-        let functions = &self.canvas.graphics.functions;
+        let functions = &self.canvas.graphics.functions();
 
         // SAFETY: positive viewport and output-clipped scissor; both states are dynamic.
         unsafe {
             if set_viewport {
-                (functions.viewport)(self.canvas.slot.command, 0, 1, &viewport);
+                (functions.viewport)(self.canvas.slot.command(), 0, 1, &viewport);
             }
-            (functions.scissor)(self.canvas.slot.command, 0, 1, &scissor);
+
+            (functions.scissor)(self.canvas.slot.command(), 0, 1, &scissor);
         }
 
         Ok(())
@@ -143,10 +144,11 @@ impl<'a> Paint<'a> {
         if self.bound_pipeline == pipeline {
             return;
         }
-        let command = self.canvas.slot.command;
+
+        let command = self.canvas.slot.command();
         // SAFETY: upheld by caller; pass is active for `self`.
         unsafe {
-            (self.canvas.graphics.functions.bind_pipeline)(
+            (self.canvas.graphics.functions().bind_pipeline)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,
                 pipeline,
@@ -165,7 +167,8 @@ impl<'a> Paint<'a> {
         if self.bound_layout == layout && self.bound_set == set {
             return;
         }
-        let command = self.canvas.slot.command;
+
+        let command = self.canvas.slot.command();
         // SAFETY: upheld by caller; pass is active for `self`.
         unsafe {
             self.canvas.graphics.bind_sets(command, layout, &[set]);

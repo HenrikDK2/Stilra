@@ -17,13 +17,15 @@ pub enum PolicyError {
 }
 
 impl fmt::Display for PolicyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::MalformedJson => f.write_str("malformed policy json"),
-            Self::MissingField(field) => write!(f, "missing or invalid policy field: {field}"),
-            Self::InvalidAddress => f.write_str("invalid address or prefix"),
-            Self::InvalidInterface => f.write_str("invalid interface name"),
-            Self::InvalidNetworkId => f.write_str("invalid zerotier network id"),
+            Self::MalformedJson => formatter.write_str("malformed policy json"),
+            Self::MissingField(field) => {
+                write!(formatter, "missing or invalid policy field: {field}")
+            }
+            Self::InvalidAddress => formatter.write_str("invalid address or prefix"),
+            Self::InvalidInterface => formatter.write_str("invalid interface name"),
+            Self::InvalidNetworkId => formatter.write_str("invalid zerotier network id"),
         }
     }
 }

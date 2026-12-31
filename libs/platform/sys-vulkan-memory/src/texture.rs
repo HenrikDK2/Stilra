@@ -31,13 +31,14 @@ pub struct Texture {
     storage: DeviceImage,
     /// The canvas recording that last obtained an image or descriptor handle.
     last_recording: Cell<u64>,
-    /// Width, height and whether the alpha channel is sampled.
-    /// Without alpha the view swizzles alpha to one (XRGB).
-    pub dimensions: (u32, u32, bool),
+    /// Width and height in texels.
+    pub(crate) size: [u32; 2],
+    /// The alpha channel is sampled; without it the view swizzles alpha to one (XRGB).
+    alpha: bool,
     /// Vulkan format of four-byte texels: BGRA8 or A2R10G10B10.
-    pub format: u32,
-    pub linear: bool,
-    pub pixel_bytes: usize,
+    pub(crate) format: u32,
+    pub(crate) linear: bool,
+    pub(crate) pixel_bytes: usize,
     /// Set on partial downscale sources; see `window`.
     window: Option<Window>,
     /// Buffer size a downscale target resamples (`vk::Downscale`).
@@ -45,6 +46,34 @@ pub struct Texture {
 }
 
 impl Texture {
+    /// Width and height in texels.
+    #[inline]
+    pub fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
+    /// Whether the alpha channel is sampled.
+    #[inline]
+    pub fn has_alpha(&self) -> bool {
+        self.alpha
+    }
+
+    /// Vulkan format of the texels.
+    #[inline]
+    pub fn format(&self) -> u32 {
+        self.format
+    }
+
+    #[inline]
+    pub fn linear(&self) -> bool {
+        self.linear
+    }
+
+    #[inline]
+    pub fn pixel_bytes(&self) -> usize {
+        self.pixel_bytes
+    }
+
     pub fn new(
         graphics: Rc<QuadPipelines>,
         width: u32,
@@ -66,6 +95,11 @@ impl Texture {
     ) -> Result<Self> {
         if width == 0 || height == 0 || width > MAX_TEXTURE_EDGE || height > MAX_TEXTURE_EDGE {
             return Err(Error::other("invalid surface texture dimensions"));
+        }
+
+        // Y'CbCr images need a sampler conversion that this view does not have.
+        if format.is_ycbcr() {
+            return Err(Error::other("invalid surface texture format"));
         }
 
         let sampled = VK_IMAGE_USAGE_TRANSFER_SRC_BIT
@@ -91,9 +125,11 @@ impl Texture {
         };
 
         Ok(Self {
-            storage: DeviceImage::new(graphics, &spec)?,
+            // SAFETY: a `Format`, matching usage, a checked size and our own pass.
+            storage: unsafe { DeviceImage::new(graphics, &spec) }?,
             last_recording: Cell::new(0),
-            dimensions: (width, height, alpha),
+            size: [width, height],
+            alpha,
             format: format.raw(),
             linear,
             pixel_bytes: format.planes()[0].bytes as usize,
@@ -205,7 +241,7 @@ pub unsafe fn record_image_barrier_stages(
     // SAFETY: upheld by the caller; no memory or buffer barriers are passed,
     // so their null arrays have zero length.
     unsafe {
-        (graphics.functions.barrier)(
+        (graphics.functions().barrier)(
             command,
             src_stage,
             dst_stage,

@@ -62,7 +62,7 @@ impl Canvas {
         }
 
         let graphics = &self.graphics;
-        let command = self.slot.command;
+        let command = self.slot.command();
         let ordered = MemoryBarrier {
             src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
             dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -72,7 +72,7 @@ impl Canvas {
         // SAFETY: orders the frame copy before the patch copies into the same
         // staging bytes. One memory barrier, no buffer or image barriers.
         unsafe {
-            (graphics.functions.barrier)(
+            (graphics.functions().barrier)(
                 command,
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -87,7 +87,7 @@ impl Canvas {
         }
 
         for patch in patches {
-            let image = self.effects.get(patch.image).storage.image;
+            let image = self.effects.get(patch.image).storage.image();
             let (x, y) = (
                 u64::from((patch.area.x - area.x) as u32),
                 u64::from((patch.area.y - area.y) as u32),

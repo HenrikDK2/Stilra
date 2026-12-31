@@ -13,7 +13,7 @@ pub(super) struct Layout {
 
 impl Layout {
     pub fn of(texture: &Texture) -> Self {
-        let (width, height, _) = texture.dimensions;
+        let [width, height] = texture.size();
         Self {
             size: (width, height),
             downscaled: texture.downscaled(),
@@ -29,8 +29,9 @@ pub(super) fn composed_rows<'a>(
 ) -> std::borrow::Cow<'a, [u8]> {
     let area = base.area;
     let stride = area.width as usize * BYTES_PER_PIXEL;
-    let mut rows =
-        std::borrow::Cow::Borrowed(&base.staging.dump_bytes()[..stride * area.height as usize]);
+    // SAFETY: pending commits are written on the CPU; no command writes them.
+    let base_bytes = unsafe { base.staging.dump_bytes() };
+    let mut rows = std::borrow::Cow::Borrowed(&base_bytes[..stride * area.height as usize]);
     for patch in newer {
         let rect = patch.area;
         let x = area.x.max(rect.x) as usize;
@@ -43,7 +44,8 @@ pub(super) fn composed_rows<'a>(
             continue;
         }
 
-        let source = patch.staging.dump_bytes();
+        // SAFETY: as above.
+        let source = unsafe { patch.staging.dump_bytes() };
         let count = (end_x - x) * BYTES_PER_PIXEL;
         let target = rows.to_mut();
         for row in y..end_y {

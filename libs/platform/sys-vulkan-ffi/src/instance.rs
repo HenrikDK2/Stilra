@@ -9,18 +9,41 @@ pub const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
 
 /// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
 pub struct Instance {
-    pub _lib: Library,
-    pub _driver: Option<Library>,
-    pub handle: Handle,
-    pub get: GetProc,
-    /// Instance-level function table, also used by other `vk` modules.
-    pub functions: InstanceFns,
+    _lib: Library,
+    _driver: Option<Library>,
+    handle: Handle,
+    get: GetProc,
+    functions: InstanceFns,
 }
 
 impl Instance {
-    pub fn open(driver: Option<(Library, GetProc)>) -> Result<Self> {
+    /// The instance. Owned by `self`: do not destroy it.
+    #[inline]
+    pub fn handle(&self) -> Handle {
+        self.handle
+    }
+
+    /// The `vkGetInstanceProcAddr` that created the instance.
+    #[inline]
+    pub fn get(&self) -> GetProc {
+        self.get
+    }
+
+    /// Instance-level function table, also used by other `vk` modules.
+    #[inline]
+    pub fn functions(&self) -> &InstanceFns {
+        &self.functions
+    }
+
+    /// Opens the system loader, on `driver` alone when given.
+    ///
+    /// # Safety
+    ///
+    /// `driver`'s function must be a `vkGetInstanceProcAddr` of that library.
+    pub unsafe fn open(driver: Option<(Library, GetProc)>) -> Result<Self> {
         let (lib, get) = Library::open()?;
-        let global = Global::load(get, null_mut())?;
+        // SAFETY: the loader's own lookup, for global commands.
+        let global = unsafe { Global::load(get, null_mut()) }?;
         let app = ApplicationInfo {
             api_version: VK_API_VERSION_1_2,
             ..Default::default()
@@ -74,8 +97,10 @@ impl Instance {
         get: GetProc,
         handle: Handle,
     ) -> Result<Self> {
-        let destructor = InstanceDestroy::load(get, handle)?;
-        let functions = InstanceFns::load(get, handle).inspect_err(|_| {
+        // SAFETY: upheld by the caller.
+        let destructor = unsafe { InstanceDestroy::load(get, handle) }?;
+        // SAFETY: upheld by the caller.
+        let functions = unsafe { InstanceFns::load(get, handle) }.inspect_err(|_| {
             // SAFETY: live instance with no logical devices.
             unsafe { (destructor.destroy)(handle, null()) }
         })?;

@@ -69,7 +69,7 @@ fn identity(device: &Device) -> (u32, u32, [u8; 16]) {
     let mut props = PhysicalDeviceProperties2::default();
 
     // SAFETY: `physical` belongs to the device's instance; no extension chain.
-    unsafe { (device.instance.functions.properties)(device.physical(), &mut props) };
+    unsafe { (device.instance().functions().properties)(device.physical(), &mut props) };
 
     let p = &props.properties;
     (p.vendor_id, p.device_id, p.pipeline_cache_uuid)

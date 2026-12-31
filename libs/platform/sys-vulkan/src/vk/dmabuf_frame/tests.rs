@@ -27,7 +27,7 @@ struct ImportedFrame {
 
 fn imported() -> Result<ImportedFrame> {
     let device = Device::open(0)?;
-    if !device.copy_supported {
+    if !device.copy_supported() {
         return Err(std::io::Error::other("external copy unsupported"));
     }
     Ok(import_on(device).expect("linear dma-buf fixture on a modifier-capable device"))

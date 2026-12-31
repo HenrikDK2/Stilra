@@ -117,8 +117,8 @@ impl OutputStage {
                 if !pool.is_null() {
                     // SAFETY: `pool` was created for this device and failed before use.
                     unsafe {
-                        (self.graphics.functions.destroy_descriptors)(
-                            self.graphics.device.device(),
+                        (self.graphics.functions().destroy_descriptors)(
+                            self.graphics.device().device(),
                             pool,
                             null(),
                         )
@@ -148,8 +148,8 @@ impl OutputStage {
                 }
                 // SAFETY: caller drops the view only once no command references it.
                 unsafe {
-                    (self.graphics.functions.destroy_descriptors)(
-                        self.graphics.device.device(),
+                    (self.graphics.functions().destroy_descriptors)(
+                        self.graphics.device().device(),
                         removed.pool,
                         null(),
                     )
@@ -179,7 +179,7 @@ impl OutputStage {
 
     /// The set sampling the light image, once a frame allocated it.
     pub(super) fn light_set(&self) -> Option<Handle> {
-        self.light.as_ref().map(|light| light.storage.set)
+        self.light.as_ref().map(|light| light.storage.set())
     }
 
     pub(super) fn light_image(&self) -> Option<&EffectImage> {
@@ -219,8 +219,8 @@ impl Drop for OutputStage {
         // freeing each pool frees its set.
         unsafe {
             for entry in &self.frame_sets {
-                (self.graphics.functions.destroy_descriptors)(
-                    self.graphics.device.device(),
+                (self.graphics.functions().destroy_descriptors)(
+                    self.graphics.device().device(),
                     entry.pool,
                     null(),
                 );
@@ -254,13 +254,13 @@ impl<'a> Paint<'a> {
         self.canvas.ensure_sdr_pass("light")?;
 
         let canvas = self.canvas;
-        let command = canvas.slot.command;
+        let command = canvas.slot.command();
 
         if canvas.scene_pass {
             canvas.end_scene();
         } else {
             // SAFETY: the canvas pass began exactly one inline subpass.
-            unsafe { (canvas.graphics.functions.end_pass)(command) };
+            unsafe { (canvas.graphics.functions().end_pass)(command) };
             canvas.slot.gpu_boundary("gpu-hdr-scene");
         }
 
@@ -272,7 +272,7 @@ impl<'a> Paint<'a> {
             .sdr
             .as_ref()
             .filter(|_| canvas.scene_pass)
-            .map(|scene| scene.storage.set);
+            .map(|scene| scene.storage.set());
         let target_view = canvas.target.as_ref().map(|target| target.view);
         let stage = canvas.hdr.as_mut().expect("created above");
         stage.frame = match scene_set {
@@ -301,7 +301,7 @@ impl<'a> Paint<'a> {
             }
             let light = stage.light.as_ref().expect("created above");
             light.barrier(command, before(stage.lit));
-            let framebuffer = light.storage.framebuffer;
+            let framebuffer = light.storage.framebuffer();
             let render_area = Rect2D {
                 offset: Offset2D::default(),
                 extent,
@@ -383,10 +383,10 @@ impl Light<'_> {
             self.paint.bind_pipeline(pipeline);
             self.paint.bind_set(layout, set);
             let graphics = &self.paint.canvas.graphics;
-            let command = self.paint.canvas.slot.command;
+            let command = self.paint.canvas.slot.command();
             let transform = super::shadow::seen_from(*transform, self.paint.canvas.origin);
             graphics.push_fragment(command, layout, &transform);
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())

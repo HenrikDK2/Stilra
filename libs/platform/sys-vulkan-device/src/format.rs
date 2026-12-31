@@ -204,7 +204,8 @@ impl Device {
         // VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT.
         const FILTER_LINEAR: u32 = 0x1000;
 
-        self.modifier_properties(format.raw())
+        // SAFETY: `Format::raw` is a `VkFormat`.
+        unsafe { self.modifier_properties(format.raw()) }
             .iter()
             .any(|properties| {
                 properties.drm_format_modifier == modifier
@@ -213,14 +214,23 @@ impl Device {
     }
 
     /// All DRM format modifiers the driver reports for `format`.
-    pub fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
-        self.with_modifier_properties(format, <[_]>::to_vec)
+    ///
+    /// # Safety
+    ///
+    /// `format` and the other raw values must be valid Vulkan enum and flag values.
+    pub unsafe fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
+        // SAFETY: upheld by the caller.
+        unsafe { self.with_modifier_properties(format, <[_]>::to_vec) }
     }
 
     /// `read` over the DRM format modifiers of `format`, via the two-call
     /// `VkDrmFormatModifierPropertiesListEXT` query. Lists of up to `INLINE_MODIFIERS`, which
     /// each dma-buf copy asks for, stay on the stack.
-    pub fn with_modifier_properties<T>(
+    ///
+    /// # Safety
+    ///
+    /// `format` and the other raw values must be valid Vulkan enum and flag values.
+    pub unsafe fn with_modifier_properties<T>(
         &self,
         format: u32,
         read: impl FnOnce(&[DrmFormatModifierPropertiesEXT]) -> T,
@@ -239,7 +249,7 @@ impl Device {
 
         // SAFETY: count query; output chain lives through both calls.
         unsafe {
-            (self.instance.functions.formats)(self.physical, format, &mut props);
+            (self.instance.functions().formats)(self.physical, format, &mut props);
         }
 
         let count = list.drm_format_modifier_count as usize;
@@ -256,7 +266,7 @@ impl Device {
 
         // SAFETY: list points to count entries. Driver writes at most that many.
         unsafe {
-            (self.instance.functions.formats)(self.physical, format, &mut props);
+            (self.instance.functions().formats)(self.physical, format, &mut props);
         }
 
         read(&items[..count.min(list.drm_format_modifier_count as usize)])
@@ -271,7 +281,9 @@ impl Device {
         let mut modifiers = self.modifiers(format)?;
 
         for modifier in &mut modifiers {
-            let features = self.features(format.raw(), modifier.value, USAGE_TRANSFER_SRC)?;
+            // SAFETY: a `VkFormat` and a constant usage.
+            let features =
+                unsafe { self.features(format.raw(), modifier.value, USAGE_TRANSFER_SRC) }?;
             modifier.importable = features & MEMORY_FEATURE_IMPORTABLE != 0;
         }
 
@@ -283,12 +295,18 @@ impl Device {
     /// Modifiers for `format` with sampled-import and color-attachment-export support.
     pub fn modifiers(&self, format: Format) -> Result<Vec<Modifier>> {
         let format = format.raw();
-        self.modifier_properties(format)
+        // SAFETY: `Format::raw` is a `VkFormat`.
+        unsafe { self.modifier_properties(format) }
             .iter()
             .map(|properties| {
                 let value = properties.drm_format_modifier;
-                let sampled = self.features(format, value, USAGE_SAMPLED)?;
-                let attachment = self.features(format, value, USAGE_COLOR_ATTACHMENT)?;
+                // SAFETY: a `VkFormat` and constant usages.
+                let (sampled, attachment) = unsafe {
+                    (
+                        self.features(format, value, USAGE_SAMPLED)?,
+                        self.features(format, value, USAGE_COLOR_ATTACHMENT)?,
+                    )
+                };
                 Ok(Modifier {
                     value,
                     planes: properties.drm_format_modifier_plane_count,
@@ -300,18 +318,37 @@ impl Device {
     }
 
     /// `VkExternalMemoryFeatureFlags` for dma-buf images with `modifier` and `usage`.
-    pub fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
-        Ok(self.image_support(format, modifier, usage)?.0)
+    ///
+    /// # Safety
+    ///
+    /// `format` and the other raw values must be valid Vulkan enum and flag values.
+    pub unsafe fn features(&self, format: u32, modifier: u64, usage: u32) -> Result<u32> {
+        // SAFETY: upheld by the caller.
+        Ok(unsafe { self.image_support(format, modifier, usage) }?.0)
     }
 
     /// External memory features and maximum extent of a 2D dma-buf image with
     /// `modifier` and `usage`. Unsupported combinations report no features.
-    pub fn image_support(&self, format: u32, modifier: u64, usage: u32) -> Result<(u32, Extent3D)> {
-        self.image_support_with(format, modifier, usage, 0)
+    ///
+    /// # Safety
+    ///
+    /// `format` and the other raw values must be valid Vulkan enum and flag values.
+    pub unsafe fn image_support(
+        &self,
+        format: u32,
+        modifier: u64,
+        usage: u32,
+    ) -> Result<(u32, Extent3D)> {
+        // SAFETY: upheld by the caller.
+        unsafe { self.image_support_with(format, modifier, usage, 0) }
     }
 
     /// Like `image_support`, for images created with `flags` (`VkImageCreateFlags`).
-    pub fn image_support_with(
+    ///
+    /// # Safety
+    ///
+    /// `format` and the other raw values must be valid Vulkan enum and flag values.
+    pub unsafe fn image_support_with(
         &self,
         format: u32,
         modifier: u64,
@@ -350,7 +387,7 @@ impl Device {
         };
 
         // SAFETY: valid format, 2D image query, live input and output chains.
-        let result = unsafe { (self.instance.functions.image)(self.physical, &info, &mut props) };
+        let result = unsafe { (self.instance.functions().image)(self.physical, &info, &mut props) };
 
         if result == VK_ERROR_FORMAT_NOT_SUPPORTED {
             return Ok((0, Extent3D::default()));

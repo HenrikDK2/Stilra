@@ -142,13 +142,15 @@ impl Canvas {
     /// the slot keeps it until the fence is reset, or leaks it with the slot.
     fn await_dump(&mut self, submission: Result<OwnedFd>, staging: Staging) -> Result<Vec<u8>> {
         if let Err(error) = self.slot.wait() {
-            self.slot.unfinished_read = Some(Box::new(staging));
+            // SAFETY: `begin` released the previous holder once its work completed.
+            unsafe { self.slot.hold_unfinished_read(Box::new(staging)) };
             return Err(error);
         }
 
         drop(submission?);
 
-        Ok(staging.dump_bytes().to_vec())
+        // SAFETY: the wait above completed the transfer into all of it.
+        Ok(unsafe { staging.dump_bytes() }.to_vec())
     }
 }
 

@@ -75,7 +75,8 @@ impl Work {
     /// Create `buffer` with `usage`, backed by fresh host pages imported as
     /// coherent host-visible memory, and bind it.
     pub(super) fn host_buffer(&mut self, len: usize, usage: u32) -> Result<()> {
-        let min_alignment = self.dev.host_import_limits(usage)?.alignment;
+        // SAFETY: callers pass a constant transfer usage.
+        let min_alignment = unsafe { self.dev.host_import_limits(usage) }?.alignment;
         let mut req = self.create_host_import_buffer(len, usage)?;
 
         // SAFETY: Linux getpagesize has no preconditions and returns a positive power of two.

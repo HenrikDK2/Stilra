@@ -32,21 +32,58 @@ pub struct ImageSpec {
 /// Every handle starts null and is filled in construction order, so `Drop` releases a
 /// partially constructed value correctly.
 pub struct DeviceImage {
-    pub graphics: Rc<QuadPipelines>,
-    pub image: Handle,
+    pub(crate) graphics: Rc<QuadPipelines>,
+    pub(crate) image: Handle,
     memory: Handle,
-    pub allocation_bytes: usize,
-    pub view: Handle,
+    pub(crate) allocation_bytes: usize,
+    pub(crate) view: Handle,
     /// Null without a render pass.
-    pub framebuffer: Handle,
+    pub(crate) framebuffer: Handle,
     /// Descriptor pool holding exactly `set`.
     pool: Handle,
     /// Combined image sampler set for the quad pipelines' set layout.
-    pub set: Handle,
+    pub(crate) set: Handle,
 }
 
 impl DeviceImage {
-    pub fn new(graphics: Rc<QuadPipelines>, spec: &ImageSpec) -> Result<Self> {
+    #[inline]
+    pub fn graphics(&self) -> &Rc<QuadPipelines> {
+        &self.graphics
+    }
+
+    #[inline]
+    pub fn image(&self) -> Handle {
+        self.image
+    }
+
+    #[inline]
+    pub fn view(&self) -> Handle {
+        self.view
+    }
+
+    /// Null without a render pass.
+    #[inline]
+    pub fn framebuffer(&self) -> Handle {
+        self.framebuffer
+    }
+
+    /// Combined image sampler set for the quad pipelines' set layout.
+    #[inline]
+    pub fn set(&self) -> Handle {
+        self.set
+    }
+
+    #[inline]
+    pub fn allocation_bytes(&self) -> usize {
+        self.allocation_bytes
+    }
+
+    /// # Safety
+    ///
+    /// `spec` must hold a format, usage and size this device can create, and its
+    /// `pass`, if any, must be a live render pass of this device with one attachment
+    /// of that format.
+    pub unsafe fn new(graphics: Rc<QuadPipelines>, spec: &ImageSpec) -> Result<Self> {
         let sampler = if spec.linear {
             graphics.linear_sampler()
         } else {
@@ -85,8 +122,8 @@ impl DeviceImage {
 
     /// Creates the image, its memory and its view.
     fn allocate(&mut self, spec: &ImageSpec) -> Result<()> {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         let info = ImageCreateInfo {
             image_type: VK_IMAGE_TYPE_2D,
@@ -115,9 +152,11 @@ impl DeviceImage {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.memory = self
-            .graphics
-            .allocate_memory(requirements, 0, null(), spec.category)?;
+        // SAFETY: this device's requirements for the image, no chain.
+        self.memory = unsafe {
+            self.graphics
+                .allocate_memory(requirements, 0, null(), spec.category)
+        }?;
         self.allocation_bytes = requirements.size as usize;
 
         let alpha = if spec.opaque {
@@ -167,8 +206,8 @@ impl DeviceImage {
         // single-attachment pass.
         unsafe {
             check(
-                (self.graphics.functions.create_framebuffer)(
-                    self.graphics.device.device(),
+                (self.graphics.functions().create_framebuffer)(
+                    self.graphics.device().device(),
                     &info,
                     null(),
                     &mut self.framebuffer,
@@ -181,8 +220,8 @@ impl DeviceImage {
 
 impl Drop for DeviceImage {
     fn drop(&mut self) {
-        let device = self.graphics.device.device();
-        let functions = &self.graphics.functions;
+        let device = self.graphics.device().device();
+        let functions = &self.graphics.functions();
 
         // SAFETY: the owning canvas keeps the image until its last command completes, or
         // construction failed before use. Destroy calls accept null handles, and dependents
@@ -212,8 +251,8 @@ pub unsafe fn bind_general_view(
     pool: &mut Handle,
     set: &mut Handle,
 ) -> Result<()> {
-    let device = graphics.device.device();
-    let functions = &graphics.functions;
+    let device = graphics.device().device();
+    let functions = &graphics.functions();
 
     let size = DescriptorPoolSize {
         descriptor_type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
@@ -276,5 +315,5 @@ pub unsafe fn point_set(graphics: &QuadPipelines, set: Handle, view: Handle, sam
     };
 
     // SAFETY: `set` and `view` belong to the device; the caller keeps the set idle.
-    unsafe { (graphics.functions.update_set)(graphics.device.device(), 1, &write, 0, null()) };
+    unsafe { (graphics.functions().update_set)(graphics.device().device(), 1, &write, 0, null()) };
 }

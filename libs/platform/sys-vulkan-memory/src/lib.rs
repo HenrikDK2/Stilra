@@ -13,6 +13,7 @@ pub mod commit_pool;
 pub mod commit_regions;
 pub mod commit_stats;
 pub mod device_image;
+pub mod import_order;
 pub mod staging;
 pub mod texture;
 pub mod upload_region;

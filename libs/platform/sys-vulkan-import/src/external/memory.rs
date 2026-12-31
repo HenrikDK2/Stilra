@@ -119,9 +119,9 @@ impl Work {
         planes: &[Plane<'_>],
         usage: u32,
     ) -> Result<()> {
-        let (features, max) = self
-            .dev
-            .image_support_with(format, modifier, usage, flags)?;
+        // SAFETY: callers pass a `VkFormat` with constant usage and flags.
+        let (features, max) =
+            unsafe { self.dev.image_support_with(format, modifier, usage, flags) }?;
         let disjoint = flags & VK_IMAGE_CREATE_DISJOINT_BIT != 0;
         let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
             modifier_matches(properties, modifier, planes.len(), disjoint)
@@ -132,9 +132,11 @@ impl Work {
             || size.height > max.height
             || planes.is_empty()
             || planes.len() > MAX_MODIFIER_PLANES
-            || !self
-                .dev
-                .with_modifier_properties(format, |list| list.iter().any(advertised))
+            // SAFETY: as above.
+            || !unsafe {
+                self.dev
+                    .with_modifier_properties(format, |list| list.iter().any(advertised))
+            }
             || features & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT == 0
         {
             return Err(Error::other("unsupported copy modifier or plane count"));
@@ -214,7 +216,7 @@ impl Work {
 
         // SAFETY: the physical device belongs to the live instance; output matches the Vulkan ABI.
         unsafe {
-            (self.dev.instance.functions.memory)(self.dev.physical(), &mut props);
+            (self.dev.instance().functions().memory)(self.dev.physical(), &mut props);
         }
 
         let index = (0..props.memory_type_count)

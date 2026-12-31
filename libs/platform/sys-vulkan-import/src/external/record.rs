@@ -68,7 +68,7 @@ impl Work {
     pub(super) fn record_copy(&self, regions: &[BufferImageCopy]) {
         let acquire = ImageMemoryBarrier {
             src_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
-            dst_queue_family_index: self.dev.family,
+            dst_queue_family_index: self.dev.family(),
             old_layout: VK_IMAGE_LAYOUT_GENERAL,
             new_layout: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
@@ -78,7 +78,7 @@ impl Work {
         };
 
         let release = ImageMemoryBarrier {
-            src_queue_family_index: self.dev.family,
+            src_queue_family_index: self.dev.family(),
             dst_queue_family_index: VK_QUEUE_FAMILY_FOREIGN_EXT,
             old_layout: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             new_layout: VK_IMAGE_LAYOUT_GENERAL,

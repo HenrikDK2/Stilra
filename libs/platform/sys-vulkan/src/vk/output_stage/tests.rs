@@ -81,7 +81,7 @@ fn cached_target_view_sets_skip_descriptor_updates_when_rotating() {
     assert_eq!(canvas.hdr.as_ref().unwrap().frame_sets.len(), 2);
 
     // Subsequent rotations between the two views perform zero vkUpdateDescriptorSets.
-    test_hooks::take();
+    assert!(test_hooks::take().descriptor_updates > 0, "the hook counts");
     for index in [0, 1, 0, 1] {
         canvas.select(index);
         run_hdr_frame(&mut canvas, true);

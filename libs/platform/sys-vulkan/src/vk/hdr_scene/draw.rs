@@ -59,8 +59,8 @@ impl Paint<'_> {
         unsafe {
             self.bind_pipeline(pipeline);
             let graphics = &self.canvas.graphics;
-            let command = self.canvas.slot.command;
-            (graphics.functions.push)(
+            let command = self.canvas.slot.command();
+            (graphics.functions().push)(
                 command,
                 graphics.layout(),
                 VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -68,7 +68,7 @@ impl Paint<'_> {
                 size_of::<[f32; 4]>() as u32,
                 rgba.as_ptr().cast(),
             );
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())
@@ -112,7 +112,7 @@ impl Paint<'_> {
 
         let graphics = &self.canvas.graphics;
         let (pipeline, layout) = match ycbcr {
-            Some(ycbcr) if ycbcr.bottom.is_some() => {
+            Some(ycbcr) if ycbcr.bottom().is_some() => {
                 return Err(Error::other(
                     "bottom-sited Y'CbCr unsupported in HDR color_quad",
                 ));
@@ -123,7 +123,7 @@ impl Paint<'_> {
                 } else {
                     YcbcrHdrKind::Color
                 };
-                (graphics.ycbcr_hdr_pipeline(ycbcr, kind)?, ycbcr.layout)
+                (graphics.ycbcr_hdr_pipeline(ycbcr, kind)?, ycbcr.layout())
             }
             None => {
                 let kind = if is_opaque {
@@ -141,9 +141,9 @@ impl Paint<'_> {
             self.bind_pipeline(pipeline);
             self.bind_set(layout, set);
             let graphics = &self.canvas.graphics;
-            let command = self.canvas.slot.command;
+            let command = self.canvas.slot.command();
             graphics.push_fragment(command, layout, &push);
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         Ok(())
@@ -194,7 +194,7 @@ impl Paint<'_> {
                             .textures
                             .get(&id)
                             .ok_or_else(|| Error::other("unknown texture"))?;
-                        opaque_texels = !tex.dimensions.2;
+                        opaque_texels = !tex.has_alpha();
                         rgba(tex.set(canvas.recording))
                     }
                 };
@@ -203,7 +203,7 @@ impl Paint<'_> {
             Texture::Layer(layer) => {
                 let image = canvas.effects.get(layer.image);
                 passthrough = image.kind == Kind::HdrLayer;
-                let mut binding = rgba(image.storage.set);
+                let mut binding = rgba(image.storage.set());
                 if image.width != layer.area.width || image.height != layer.area.height {
                     binding.crop = [0, 0, layer.area.width as i32, layer.area.height as i32];
                 }
@@ -219,7 +219,7 @@ impl Paint<'_> {
         let opaque = opaque_texels && opacity >= 1.0 && !rounded;
         let graphics = &canvas.graphics;
         let (pipeline, layout) = match binding.ycbcr {
-            Some(ycbcr) if ycbcr.bottom.is_some() => {
+            Some(ycbcr) if ycbcr.bottom().is_some() => {
                 return Err(Error::other("bottom-sited Y'CbCr unsupported in HDR scene"));
             }
             Some(ycbcr) => {
@@ -228,7 +228,7 @@ impl Paint<'_> {
                 } else {
                     YcbcrHdrKind::Blit
                 };
-                (graphics.ycbcr_hdr_pipeline(ycbcr, kind)?, ycbcr.layout)
+                (graphics.ycbcr_hdr_pipeline(ycbcr, kind)?, ycbcr.layout())
             }
             None => {
                 let kind = if rounded {
@@ -293,8 +293,8 @@ impl Paint<'_> {
             self.bind_pipeline(quad.pipeline);
             self.bind_set(quad.layout, quad.set);
             let graphics = &self.canvas.graphics;
-            let command = self.canvas.slot.command;
-            (graphics.functions.push)(
+            let command = self.canvas.slot.command();
+            (graphics.functions().push)(
                 command,
                 quad.layout,
                 VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -302,7 +302,7 @@ impl Paint<'_> {
                 len as u32,
                 ptr,
             );
-            (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            (graphics.functions().draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
         }
 
         if quad.has_ycbcr {

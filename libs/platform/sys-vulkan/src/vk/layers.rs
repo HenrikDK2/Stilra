@@ -84,7 +84,7 @@ impl Kind {
         match self {
             Self::Layer | Self::Sdr => Ok(graphics.layer_pass()),
             Self::Float => Ok(graphics.float_pass()),
-            Self::Pq => Ok(graphics.hdr.pass),
+            Self::Pq => Ok(graphics.hdr().pass()),
             Self::HdrScene | Self::HdrLayer => graphics.hdr_scene_pass(),
         }
     }
@@ -124,8 +124,11 @@ impl EffectImage {
             category: Category::RenderTargets,
         };
 
+        // SAFETY: a supported format and usage with the matching pass of this device.
+        let storage = unsafe { DeviceImage::new(graphics, &spec) }?;
+
         Ok(Self {
-            storage: DeviceImage::new(graphics, &spec)?,
+            storage,
             kind,
             width,
             height,
@@ -167,7 +170,7 @@ impl EffectImage {
             new_layout: VK_IMAGE_LAYOUT_GENERAL,
             src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
             dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image: self.storage.image,
+            image: self.storage.image(),
             subresource_range: color_range(),
             ..Default::default()
         };
@@ -177,7 +180,7 @@ impl EffectImage {
         // written images are in GENERAL after their first pass.
         unsafe {
             record_image_barrier_stages(
-                &self.storage.graphics,
+                self.storage.graphics(),
                 command,
                 src_stage,
                 dst_stage,

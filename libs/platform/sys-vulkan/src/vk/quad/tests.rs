@@ -6,21 +6,26 @@ use std::ptr::null;
 use std::rc::Rc;
 
 fn use_bottom_shader(graphics: &mut QuadPipelines) {
-    let vertex = graphics.module(shaders::QUAD).unwrap();
-    let fragment = graphics.module(shaders::BOTTOM).unwrap();
-    let pipeline = graphics
-        .pipeline_with(vertex, fragment, graphics.layout())
-        .unwrap();
+    // SAFETY: checked-in SPIR-V with the quad layout, all of this device.
+    let (vertex, fragment, pipeline) = unsafe {
+        let vertex = graphics.module(shaders::QUAD).unwrap();
+        let fragment = graphics.module(shaders::BOTTOM).unwrap();
+        let pipeline = graphics
+            .pipeline_with(vertex, fragment, graphics.layout())
+            .unwrap();
+        (vertex, fragment, pipeline)
+    };
+
     // SAFETY: the pipeline was just built for this device and layout, and moves to `graphics`.
     let old = unsafe { graphics.replace_pipeline(BLIT_PIPELINE, pipeline) };
-    let device = graphics.device.device();
+    let device = graphics.device().device();
 
     // SAFETY: this new graphics object has no recorded work. The modules were
     // consumed synchronously, and only the replaced pipeline is no longer owned.
     unsafe {
-        (graphics.functions.destroy_shader)(device, vertex, null());
-        (graphics.functions.destroy_shader)(device, fragment, null());
-        (graphics.functions.destroy_pipeline)(device, old, null());
+        (graphics.functions().destroy_shader)(device, vertex, null());
+        (graphics.functions().destroy_shader)(device, fragment, null());
+        (graphics.functions().destroy_pipeline)(device, old, null());
     }
 }
 

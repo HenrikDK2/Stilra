@@ -126,6 +126,10 @@ impl QuadPipelines {
 
     /// Lazily builds a `hdr_scene_pass` pipeline using `ycbcr`'s immutable-sampler layout.
     pub fn ycbcr_hdr_pipeline(&self, ycbcr: &YcbcrPipelines, kind: YcbcrHdrKind) -> Result<Handle> {
+        if !std::ptr::eq(self, std::rc::Rc::as_ptr(&ycbcr.graphics)) {
+            return Err(std::io::Error::other("Y'CbCr pipelines of another device"));
+        }
+
         let slot = &ycbcr.hdr[kind as usize];
         let existing = slot.get();
         if !existing.is_null() {
@@ -152,13 +156,16 @@ impl QuadPipelines {
         layout: Handle,
         blend: bool,
     ) -> Result<Handle> {
-        let vertex = self.module(shaders::QUAD)?;
-        let result = self.module(code).and_then(|fragment| {
+        // SAFETY: checked-in SPIR-V.
+        let vertex = unsafe { self.module(shaders::QUAD) }?;
+        // SAFETY: as above.
+        let result = unsafe { self.module(code) }.and_then(|fragment| {
             let pipeline = self.build_pipeline(vertex, fragment, pass, layout, blend);
             // SAFETY: creation returned and consumed the module synchronously.
             unsafe { (self.functions.destroy_shader)(self.device.device(), fragment, null()) };
             pipeline
         });
+
         // SAFETY: `vertex` was created above and is no longer referenced.
         unsafe { (self.functions.destroy_shader)(self.device.device(), vertex, null()) };
         result

@@ -51,10 +51,10 @@ mod handles;
 /// Every handle starts null and is filled in construction order, so `Drop`
 /// releases a partially constructed value correctly.
 pub struct QuadPipelines {
-    pub device: Rc<Device>,
-    pub functions: GraphicsFns,
+    pub(crate) device: Rc<Device>,
+    pub(crate) functions: GraphicsFns,
     /// Whether `sim_counters` command hooks, submit timing and SHM import accounting are active.
-    pub instrumented: bool,
+    pub(crate) instrumented: bool,
     /// Single-subpass render pass that keeps the color attachment in
     /// `COLOR_ATTACHMENT_OPTIMAL` and loads its previous contents.
     pub(crate) pass: Handle,
@@ -80,9 +80,9 @@ pub struct QuadPipelines {
     /// BLUR pipeline for `float_pass`.
     pub(crate) float_blur: Handle,
     /// Render pass and pipelines of the HDR output stage.
-    pub hdr: HdrPipelines,
+    pub(crate) hdr: HdrPipelines,
     /// Lazy render pass and pipelines of the unified 10-bpc Gamma 2.2 HDR scene.
-    pub hdr_scene: HdrScenePipelines,
+    pub(crate) hdr_scene: HdrScenePipelines,
     /// Persistent pipeline cache (`pipeline_cache.rs`); null when off.
     pub(crate) cache: Handle,
     /// Byte size of the cache when last loaded or saved.
@@ -93,8 +93,9 @@ pub struct QuadPipelines {
 
 impl QuadPipelines {
     pub fn new(device: Rc<Device>) -> Result<Self> {
-        let mut functions =
-            GraphicsFns::load(device.instance.functions.device_proc, device.device())?;
+        let proc = device.instance().functions().device_proc;
+        // SAFETY: the instance's own lookup and the live device.
+        let mut functions = unsafe { GraphicsFns::load(proc, device.device()) }?;
         let instrumented = super::sim_counters::should_instrument(device.is_lavapipe());
         if instrumented {
             super::sim_counters::instrument(&mut functions);
@@ -132,7 +133,8 @@ impl QuadPipelines {
         state.sampler = state.create_sampler(0)?;
         state.linear_sampler = state.create_sampler(1)?;
 
-        let vertex = state.module(shaders::QUAD)?;
+        // SAFETY: checked-in SPIR-V.
+        let vertex = unsafe { state.module(shaders::QUAD) }?;
         let result = state.create_pipelines(vertex);
 
         // SAFETY: `vertex` is a live module of this device, and pipeline creation
@@ -148,7 +150,7 @@ impl QuadPipelines {
 
     /// Creates a single-subpass render pass that loads and stores one color
     /// attachment of `format`, kept in `layout` throughout.
-    pub fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
+    pub(crate) fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
         let attachment = AttachmentDescription {
             format,
             samples: VK_SAMPLE_COUNT_1_BIT,
@@ -223,11 +225,11 @@ impl QuadPipelines {
 
     /// Creates a pipeline layout of `set_layout` plus one fragment push range
     /// sized for the largest push payload.
-    pub fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
+    pub(crate) fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
         self.pipeline_layout_sets(&[set_layout])
     }
 
-    pub fn pipeline_layout_sets(&self, sets: &[Handle]) -> Result<Handle> {
+    pub(crate) fn pipeline_layout_sets(&self, sets: &[Handle]) -> Result<Handle> {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
@@ -284,7 +286,10 @@ impl QuadPipelines {
         Ok(handle)
     }
 
-    pub fn module(&self, words: &'static [u32]) -> Result<Handle> {
+    /// # Safety
+    ///
+    /// `words` must be SPIR-V this device accepts.
+    pub unsafe fn module(&self, words: &'static [u32]) -> Result<Handle> {
         let info = ShaderModuleCreateInfo {
             code_size: size_of_val(words),
             p_code: words.as_ptr(),
@@ -313,7 +318,8 @@ impl QuadPipelines {
         ];
 
         for (index, code) in fragment_shaders.into_iter().enumerate() {
-            let fragment = self.module(code)?;
+            // SAFETY: checked-in SPIR-V.
+            let fragment = unsafe { self.module(code) }?;
             // BLUR writes alpha one, so blending would leave its output unchanged.
             let blend = index != BLUR_PIPELINE;
             let build = |pass| self.build_pipeline(vertex, fragment, pass, self.layout, blend);
@@ -339,7 +345,19 @@ impl QuadPipelines {
     }
 
     /// Creates a blending pipeline for the BGRA8 render pass.
-    pub fn pipeline_with(
+    ///
+    /// # Safety
+    ///
+    /// `vertex`, `fragment` and `layout` must be live objects of this device, and the
+    /// shaders must fit the layout and the quad pipeline state.
+    ///
+    /// ```compile_fail,E0133
+    /// fn probe(graphics: &stilra_sys_vulkan_pipelines::QuadPipelines) {
+    ///     let bogus = std::ptr::null_mut();
+    ///     let _ = graphics.pipeline_with(bogus, bogus, bogus);
+    /// }
+    /// ```
+    pub unsafe fn pipeline_with(
         &self,
         vertex: Handle,
         fragment: Handle,

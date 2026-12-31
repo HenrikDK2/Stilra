@@ -79,7 +79,7 @@ impl Uploads<'_> {
             let bytes = width as usize * height as usize * BYTES_PER_CODE;
             let staging = Staging::readback(graphics, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
             // SAFETY: the slot's command buffer is recording and no render pass is open.
-            unsafe { target.initialize(canvas.slot.command, canvas.recording) };
+            unsafe { target.initialize(canvas.slot.command(), canvas.recording) };
             let read = Read {
                 target,
                 staging,
@@ -132,16 +132,17 @@ impl Canvas {
         let read = self.pq_reads.reads.get_mut(&id).expect("ready read");
         read.recording = None;
         read.submitted = false;
-        let (width, height, _) = read.target.dimensions;
+        let [width, height] = read.target.size();
         let len = width as usize * height as usize * BYTES_PER_CODE;
 
-        Ok(Some(&read.staging.dump_bytes()[..len]))
+        // SAFETY: `completed` waited for the copy of these bytes.
+        Ok(Some(&unsafe { read.staging.dump_bytes() }[..len]))
     }
 
     /// Records the copy of ten-bit `target` into `staging` and makes it host-readable.
     fn record_pq_copy(&self, target: &Texture, staging: &Staging) {
         let image = target.image(self.recording);
-        let (width, height, _) = target.dimensions;
+        let [width, height] = target.size();
         let copy = region_copy(
             0,
             0,
