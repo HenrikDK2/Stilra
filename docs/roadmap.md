@@ -130,7 +130,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 12 | `packages/stilra-panel/system` | 6,710 → **1,394** | `alerts/` 0.4k, `lib.rs` 0.3k, `brightness/` 0.2k, `events`/`vpn`/`bluetooth` | Extracted `panel-zerotier-model` (**1,859**) and `panel-zerotier-service` (**3,909**), leaving `panel-system` (**1,394**); removed from `crate-size-caps` | 3 | `[x]` |
 | 13 | `packages/stilra-screenshot/editor` | 5,449 → **4,052** | editor canvas / annotations / toolbar | Extracted `screenshot-annotations` (**1,126**) and `screenshot-toolbar` (**912**), leaving `stilra-screenshot-editor` (**4,052**); removed from `crate-size-caps` | 3 | `[x]` |
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
-| 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
+| 15 | `packages/stilra-wm/session` | 5,024 → **5,000** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed to the `5,000` ceiling; removed from `crate-size-caps`; audited and hardened in Wave 5 | 1A/5 | `[x]` |
 
 **Progress:** **8 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **7 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
 
@@ -212,7 +212,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 ### Wave 5 — `stilra-wm` Peripheral Crates (`[ ]` PENDING)
 
 - `[ ]` Two-step audit/optimize -> extract splits (`<= 5,000` lines each) + `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`:
-  - `packages/stilra-wm/session` (`5,024 -> 4,994` — `[x]` already `<= 5,000`; still audit/harden in Wave 5)
+  - `packages/stilra-wm/session` (`5,024 -> 5,000` — `[x]` `<= 5,000`, audited and hardened in Wave 5; no line headroom left)
   - `packages/stilra-wm/profile-report` (`5,205 -> <= 5,000`)
   - `packages/stilra-wm/portal-picker` (`8,675 -> <= 5,000`)
   - `packages/stilra-wm/kms` (`10,707 -> <= 5,000`)

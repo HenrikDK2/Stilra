@@ -144,25 +144,25 @@ impl<W: Write + Seek> Zip<W> {
 pub fn read_all(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
     let end = bytes.len() - 22;
     let count = usize::from(u16::from_le_bytes([bytes[end + 10], bytes[end + 11]]));
-    let mut at = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;
+    let le32 = |from: usize| u32::from_le_bytes(std::array::from_fn(|i| bytes[from + i]));
+    let mut at = le32(end + 16) as usize;
     let mut members = Vec::new();
 
     for _ in 0..count {
-        let word =
-            |from: usize| u32::from_le_bytes(bytes[at + from..at + from + 4].try_into().unwrap());
+        let word = |from: usize| le32(at + from);
         let name_len = usize::from(u16::from_le_bytes([bytes[at + 28], bytes[at + 29]]));
         assert_eq!(word(0), 0x0201_4b50);
         assert_eq!(&bytes[at + 10..at + 12], &[8, 0], "reports use DEFLATE");
         let compressed = word(20) as usize;
         let size = word(24) as usize;
         let offset = word(42) as usize;
-        let name = String::from_utf8(bytes[at + 46..at + 46 + name_len].to_vec()).unwrap();
+        let name = String::from_utf8_lossy(&bytes[at + 46..at + 46 + name_len]).into_owned();
         let data = offset + 30 + name_len;
         assert_eq!(&bytes[offset + 8..offset + 26], &bytes[at + 10..at + 28]);
         let mut body = Vec::new();
         flate2::read::DeflateDecoder::new(&bytes[data..data + compressed])
             .read_to_end(&mut body)
-            .unwrap();
+            .expect("test archive");
         assert_eq!(body.len(), size);
         let mut crc = flate2::Crc::new();
         crc.update(&body);
