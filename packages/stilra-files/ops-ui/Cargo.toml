@@ -1,0 +1,17 @@
+[package]
+name = "files-ops-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-dialogs.workspace = true
+files-ops.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-log.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

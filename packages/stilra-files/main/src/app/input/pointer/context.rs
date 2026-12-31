@@ -11,6 +11,13 @@ impl App {
             else {
                 return;
             };
+            let kind = match kind {
+                files_sidebar::ContextKind::Place { empty_trash } => {
+                    MenuKind::Place { empty_trash }
+                }
+                files_sidebar::ContextKind::LocalShare => MenuKind::LocalShare,
+                files_sidebar::ContextKind::Device => MenuKind::Device,
+            };
             (kind, Some(path))
         } else if self.layout.items.contains(x, y) {
             self.clear_sidebar_focus();

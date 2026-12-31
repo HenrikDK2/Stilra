@@ -254,6 +254,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-dialogs"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-app",
+ "stilra-desktop-picker",
+ "stilra-log",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-udisks",
+]
+
+[[package]]
 name = "files-fileops"
 version = "0.1.0"
 dependencies = [
@@ -282,6 +297,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-menu"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "files-sidebar",
+ "stilra-app",
+ "stilra-config",
+ "stilra-desktop-entries",
+ "stilra-desktop-search",
+]
+
+[[package]]
+name = "files-navigation"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
+]
+
+[[package]]
 name = "files-network-ops"
 version = "0.1.0"
 dependencies = [
@@ -291,6 +331,22 @@ dependencies = [
  "stilra-os-files",
  "stilra-sys",
  "stilra-sys-proc",
+]
+
+[[package]]
+name = "files-network-ui"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "files-sharing-ui",
+ "files-sidebar",
+ "stilra-app",
+ "stilra-dbus",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-os-files",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -327,6 +383,56 @@ dependencies = [
  "stilra-sys-proc",
  "stilra-time",
  "stilra-ui-core-paint",
+]
+
+[[package]]
+name = "files-ops-ui"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-dialogs",
+ "files-ops",
+ "stilra-app",
+ "stilra-log",
+]
+
+[[package]]
+name = "files-properties"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-app",
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-os-files",
+ "stilra-sys",
+ "stilra-time",
+]
+
+[[package]]
+name = "files-sharing-ui"
+version = "0.1.0"
+dependencies = [
+ "files-ops",
+ "stilra-app",
+ "stilra-log",
+ "stilra-network-api",
+ "stilra-sys",
+ "stilra-time",
+]
+
+[[package]]
+name = "files-sidebar"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-app",
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-udisks",
 ]
 
 [[package]]
@@ -981,7 +1087,15 @@ name = "stilra-files"
 version = "0.1.0"
 dependencies = [
  "files-core",
+ "files-dialogs",
+ "files-menu",
+ "files-navigation",
+ "files-network-ui",
  "files-ops",
+ "files-ops-ui",
+ "files-properties",
+ "files-sharing-ui",
+ "files-sidebar",
  "stilra-app",
  "stilra-config",
  "stilra-dbus",

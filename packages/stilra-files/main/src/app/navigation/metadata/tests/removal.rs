@@ -279,7 +279,7 @@ fn settled_watch_refresh_keeps_measured_order() {
         |event| {
             assert!(!matches!(
                 event,
-                super::super::apply::RowEvent::Invalidate { folder: true, .. }
+                super::apply::RowEvent::Invalidate { folder: true, .. }
             ))
         },
         |_, _, _| {},

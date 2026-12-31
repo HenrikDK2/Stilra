@@ -1,6 +1,7 @@
 //! File manager model and on-disk formats. No filesystem I/O.
 
 pub mod bookmarks;
+mod bytes;
 mod entry;
 pub mod folder_sizes;
 mod history;
@@ -8,11 +9,33 @@ mod naming;
 mod stamp;
 mod undo;
 
+pub use bytes::{bytes, write_bytes};
 pub use entry::{Column, Entries, EntryId, Kind, SearchRow, Sort};
 pub use history::History;
 pub use naming::{conflict_names, trash_info};
 pub use stamp::Stamp;
 pub use undo::UndoLog;
+
+/// Which part of a modal a surface draws: everything on the main surface when
+/// no glass layer exists, else the scrim there and the card on the glass layer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverlayLayer {
+    All,
+    Scrim,
+    Card,
+}
+
+impl OverlayLayer {
+    #[inline]
+    pub fn scrim(self) -> bool {
+        self != Self::Card
+    }
+
+    #[inline]
+    pub fn card(self) -> bool {
+        self != Self::Scrim
+    }
+}
 
 #[cfg(test)]
 #[path = "../benches/listing/edits.rs"]

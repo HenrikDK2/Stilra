@@ -8,6 +8,14 @@ edition.workspace = true
 stilra-log.workspace = true
 files-core.workspace = true
 files-ops.workspace = true
+files-properties.workspace = true
+files-sidebar.workspace = true
+files-sharing-ui.workspace = true
+files-network-ui.workspace = true
+files-dialogs.workspace = true
+files-ops-ui.workspace = true
+files-menu.workspace = true
+files-navigation.workspace = true
 stilra-app = { workspace = true, features = ["config", "dbus", "image-view", "ui"] }
 stilra-config = { workspace = true, features = ["watch"] }
 stilra-dbus.workspace = true

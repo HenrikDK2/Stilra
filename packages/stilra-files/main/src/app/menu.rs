@@ -1,16 +1,11 @@
-pub(super) mod commands;
-mod custom;
-mod hints;
 mod keys;
 mod kinds;
-mod layout;
 mod paint;
-pub(super) mod rows;
 mod run;
 mod submenu;
-pub(super) use custom::Custom;
-pub(in crate::app) use kinds::{Command, MenuKind};
-pub(super) use layout::Layout;
+
+pub(in crate::app) use files_menu::{Command, MenuKind};
+pub(super) use files_menu::{Custom, Layout, MenuData, PendingMenu, commands, hints};
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -52,30 +47,6 @@ pub(super) struct PopupMenu {
     pub configured: bool,
     pub position: Option<(i32, i32)>,
     pub damage: Damage,
-}
-
-pub(super) struct MenuData {
-    pub kind: MenuKind,
-    pub target: Option<PathBuf>,
-    pub choices: Option<Arc<Choices>>,
-    pub default_label: String,
-    editor_label: String,
-    paste: bool,
-    removal: [MenuItem<'static>; 2],
-    hints: hints::Hints,
-    compress: Option<bool>,
-    flash: bool,
-    layout: Option<Vec<commands::Choice<'static>>>,
-    actions: Vec<Custom>,
-}
-
-pub(super) struct PendingMenu {
-    pub token: u64,
-    pub generation: u64,
-    pub kind: MenuKind,
-    pub at: (i32, i32),
-    /// Serial of the press that asked for the menu; the popup grab needs it after the lookup.
-    pub serial: u32,
 }
 
 impl PopupMenu {
@@ -131,7 +102,8 @@ impl PopupMenu {
             paste: app.can_paste(),
         };
 
-        let size = data.popup_size(app);
+        let (scale, view_size) = (app.window.target.scale(), app.view_size);
+        let size = data.popup_size(&mut app.text, scale, view_size, app.settings.hidden);
         let window = &app.window;
 
         let serial = match kind {
@@ -292,47 +264,6 @@ impl PopupMenu {
             .popup_row(self.area, index, |index| rows.at(index).1)
             .y
             - Menu::POPUP_ROW_INSET
-    }
-}
-
-impl MenuData {
-    fn popup_size(&self, app: &mut App) -> Size {
-        if matches!(self.kind, MenuKind::OpenWith) {
-            let applications = self.choices.as_ref().map_or(0, |choices| choices.all.len());
-            let rows = applications.clamp(1, 8) + 2;
-            let height = Menu::default().content_height(rows) + 2 * Menu::POPUP_ROW_INSET;
-            return Size::new(336, height as u32);
-        }
-
-        let declaration = self.declaration(app.settings.hidden);
-        let rows = declaration.rows();
-        let scale = app.window.target.scale();
-        let (width, height) =
-            Menu::popup_size(&mut app.text, scale, rows.len(), |index| rows.at(index).1);
-        let leading = (0..rows.len()).any(|index| rows.at(index).1.icon.is_some());
-        let floor = self.kind.popup_floor(&mut app.text, scale, leading);
-
-        Size::new(
-            self.kind.popup_width(width, floor, app.view_size.width),
-            height.min(app.view_size.height.max(160) as i32) as u32,
-        )
-    }
-
-    fn declaration(&self, hidden: bool) -> rows::Declaration<'_> {
-        rows::Declaration {
-            kind: self.kind,
-            removal: self.removal,
-            hints: &self.hints,
-            compress: self.compress,
-            flash: self.flash,
-            layout: self.layout.as_deref(),
-            actions: &self.actions,
-            choices: self.choices.as_deref(),
-            default_label: &self.default_label,
-            editor_label: &self.editor_label,
-            paste: self.paste,
-            hidden,
-        }
     }
 }
 

@@ -42,7 +42,7 @@ impl View<'_> {
         } = self;
 
         if grid.active && !list.entries.visible().is_empty() {
-            grid.paint(brush, &self, thumbs);
+            super::grid::paint(grid, brush, &self, thumbs);
         } else {
             let tiles = (thumbs, self.item_animation, cursor, self.renaming);
             list.paint_rows(brush, layout, labels, self.dates, tiles);

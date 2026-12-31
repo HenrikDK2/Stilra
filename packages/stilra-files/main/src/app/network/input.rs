@@ -1,7 +1,7 @@
 use stilra_app::{text_field, wl::KeyEvent};
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Target, layout};
+use super::{App, Focus, Target, layout};
 use crate::app::bindings;
 
 impl App {
@@ -142,39 +142,6 @@ impl App {
             }
             Target::Open => self.open_network_choice(),
             _ => {}
-        }
-    }
-}
-
-impl Dialog {
-    pub(super) fn activation(&self) -> Option<Target> {
-        match self.focus() {
-            Focus::Location => Some(Target::Parent),
-            Focus::Entries => self.selected.map(Target::Entry),
-            Focus::Refresh => Some(Target::Refresh),
-            Focus::Guest => Some(Target::Guest),
-            Focus::Cancel => Some(Target::Cancel),
-            _ => Some(Target::Open),
-        }
-    }
-
-    // Tabbing through the list must not replace a draft with the first folder.
-    pub(super) fn focus_row(&mut self, now: u64) {
-        if self.enabled(Focus::Entries) {
-            let index = *self.selected.get_or_insert(0);
-            self.scroll.reveal(index, now);
-        }
-    }
-
-    pub(super) fn step(&mut self, delta: isize, now: u64) {
-        if self.enabled(Focus::Entries) {
-            let last = self.entries.len() - 1;
-            let index = match self.selected {
-                Some(index) => index.saturating_add_signed(delta).min(last),
-                None if delta == isize::MAX => last,
-                None => 0,
-            };
-            self.select(index, now);
         }
     }
 }

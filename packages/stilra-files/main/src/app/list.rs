@@ -20,11 +20,9 @@ mod tests;
 
 pub(super) use expand::Expansion;
 pub(super) use marks::RowMarks;
-pub(super) use types::{FileTypes, glyph as category_glyph};
+pub(super) use types::FileTypes;
 
-pub(super) use details::{
-    DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, MIN_DETAILS_WIDTHS, details_widths, parse_widths,
-};
+pub(super) use details::{Dates, DetailsState, details_widths, parse_widths};
 
 use details::{DETAILS_TEXT, kind_label};
 
@@ -312,33 +310,7 @@ impl List {
     }
 }
 
-pub(super) fn bytes(count: u64) -> String {
-    let mut text = String::new();
-    write_bytes(&mut text, count);
-    text
-}
-
-/// Appends the size reading to `out`, so per-row painting can reuse one buffer.
-pub(super) fn write_bytes(out: &mut String, count: u64) {
-    use std::fmt::Write;
-    if count < 1000 {
-        _ = write!(out, "{count} B");
-        return;
-    }
-
-    let mut value = count as f64;
-
-    for symbol in ["KB", "MB", "GB", "TB", "PB", "EB"] {
-        value /= 1000.0;
-
-        if value < 1000.0 {
-            _ = write!(out, "{value:.1} {symbol}");
-            return;
-        }
-    }
-
-    _ = write!(out, "{count} B");
-}
+pub(super) use files_core::{bytes, write_bytes};
 
 pub(super) fn cursor_ring_rect(row: Rect) -> Rect {
     Rect::new(

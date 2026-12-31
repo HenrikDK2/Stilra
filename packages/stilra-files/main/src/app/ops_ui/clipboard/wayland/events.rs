@@ -1,5 +1,7 @@
 use std::sync::Mutex;
 
+use files_ops_ui::Offer;
+pub(super) use files_ops_ui::{action, cut_token, has, text_mime};
 use stilra_app::text_field::TextMime;
 use stilra_app::wl::wayland_client::{
     Connection, Dispatch, WEnum, delegate_noop, event_created_child,
@@ -7,44 +9,6 @@ use stilra_app::wl::wayland_client::{
 };
 
 use super::*;
-
-#[derive(Default)]
-struct Offer {
-    uri_list: bool,
-    gnome: bool,
-    token: Option<CutToken>,
-    action: Option<DndAction>,
-    text: Option<TextMime>,
-}
-
-fn data(offer: &WlDataOffer) -> std::sync::MutexGuard<'_, Offer> {
-    let data = offer.data::<Mutex<Offer>>();
-    data.expect("every offer is created with one")
-        .lock()
-        .unwrap()
-}
-
-pub(super) fn cut_token(offer: &WlDataOffer) -> Option<CutToken> {
-    data(offer).token
-}
-
-pub(super) fn text_mime(offer: &WlDataOffer) -> Option<TextMime> {
-    data(offer).text
-}
-
-pub(super) fn action(offer: &WlDataOffer) -> Option<DndAction> {
-    data(offer).action.filter(|action| !action.is_empty())
-}
-
-pub(super) fn has(offer: &WlDataOffer, mime: &str) -> bool {
-    let data = data(offer);
-
-    match mime {
-        URI_LIST => data.uri_list,
-        GNOME_FILES => data.gnome,
-        _ => false,
-    }
-}
 
 delegate_noop!(App: ignore WlDataDeviceManager);
 
@@ -57,7 +21,7 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let mut data = data.lock().unwrap();
+        let mut data = data.lock().unwrap_or_else(|e| e.into_inner());
 
         match event {
             wl_data_offer::Event::Offer { mime_type } => match mime_type.as_str() {

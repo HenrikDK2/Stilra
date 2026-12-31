@@ -4,31 +4,7 @@ use stilra_app::{
 };
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Network, Target, layout::Geometry};
-
-impl Network {
-    pub(super) fn hit(
-        &self,
-        geometry: &Geometry,
-        x: i32,
-        y: i32,
-    ) -> (Option<Focus>, PointerHit<Target>) {
-        let Some(dialog) = self.active.browse() else {
-            return (None, PointerHit::None);
-        };
-        if dialog.scrollbar_drag.is_some() {
-            return (None, PointerHit::Grabbing);
-        }
-        if let Some(field) = self.field_at(geometry, x, y) {
-            return (Some(field), PointerHit::Text);
-        }
-        let target = dialog.target(geometry, x, y);
-        (
-            target.map(Target::focus),
-            target.map_or(PointerHit::None, PointerHit::Action),
-        )
-    }
-}
+use super::{App, Focus, Target, layout::Geometry};
 
 impl App {
     pub(in crate::app::network) fn set_network_cursor<T>(&mut self, hit: PointerHit<T>) {
@@ -140,50 +116,5 @@ impl App {
         }
 
         true
-    }
-}
-
-impl Target {
-    fn focus(self) -> Focus {
-        match self {
-            Self::Parent => Focus::Location,
-            Self::Refresh => Focus::Refresh,
-            Self::Entry(_) => Focus::Entries,
-            Self::Guest => Focus::Guest,
-            Self::Cancel => Focus::Cancel,
-            Self::Open => Focus::Open,
-        }
-    }
-}
-
-impl Dialog {
-    pub(super) fn target(&self, geometry: &Geometry, x: i32, y: i32) -> Option<Target> {
-        let buttons = [
-            (geometry.back, Target::Parent),
-            (geometry.refresh, Target::Refresh),
-            (geometry.actions[0], Target::Cancel),
-            (geometry.actions[1], Target::Open),
-        ];
-
-        if let Some((_, target)) = buttons
-            .into_iter()
-            .find(|(area, target)| area.contains(x, y) && self.enabled(target.focus()))
-        {
-            return Some(target);
-        }
-
-        if let Some(auth) = &self.authentication {
-            return (self.enabled(Focus::Guest) && auth.guest_area(geometry).contains(x, y))
-                .then_some(Target::Guest);
-        }
-
-        if !self.enabled(Focus::Entries) || !geometry.list.contains(x, y) {
-            return None;
-        }
-
-        self.scroll
-            .row_at(y - geometry.list.y)
-            .filter(|&index| geometry.row(self.scroll.row_top(index)).contains(x, y))
-            .map(Target::Entry)
     }
 }

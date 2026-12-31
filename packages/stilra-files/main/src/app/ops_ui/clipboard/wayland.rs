@@ -15,7 +15,7 @@ use stilra_app::wl::{
     Globals, Seat,
     data_transfer::Transfers,
     wayland_client::{
-        Proxy, QueueHandle,
+        QueueHandle,
         protocol::{
             wl_data_device::WlDataDevice,
             wl_data_device_manager::{DndAction, WlDataDeviceManager},
@@ -29,50 +29,9 @@ use stilra_app::{DragIcon, Runtime, ui::Rect};
 
 use stilra_os::file_uri::{decode_list, encode_list};
 
+use files_ops_ui::{ACTIONS, GNOME_FILES, Hover, Incoming, Payload, Press, URI_LIST};
+
 use super::App;
-
-const URI_LIST: &str = "text/uri-list";
-const GNOME_FILES: &str = "x-special/gnome-copied-files";
-const ACTIONS: DndAction = DndAction::Copy.union(DndAction::Move);
-
-enum Payload {
-    Files { uris: Arc<[u8]>, gnome: Arc<[u8]> },
-    Text(Arc<[u8]>),
-}
-
-enum Incoming {
-    Text(u64),
-    Paste {
-        ticket: u64,
-        folder: PathBuf,
-        gnome: bool,
-        token: Option<CutToken>,
-        owner: Option<WlDataSource>,
-    },
-    Drop {
-        folder: PathBuf,
-        kind: Kind,
-        offer: WlDataOffer,
-    },
-}
-
-struct Hover {
-    offer: WlDataOffer,
-    serial: u32,
-    at: (i32, i32),
-    accepted: Option<bool>,
-    actions: Option<(DndAction, DndAction)>,
-    target: Option<target::Target>,
-    scroll_due: Option<u64>,
-}
-
-struct Press {
-    at: (i32, i32),
-    serial: u32,
-    entry: files_core::EntryId,
-    generation: u64,
-    click_on_release: bool,
-}
 
 pub(in crate::app) struct WaylandClipboard {
     manager: WlDataDeviceManager,

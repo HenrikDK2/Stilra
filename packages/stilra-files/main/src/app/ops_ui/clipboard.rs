@@ -1,8 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    ffi::OsString,
-    path::PathBuf,
-};
+use std::{collections::HashMap, path::PathBuf};
 
 use files_ops::{
     fileops::clipboard::{Request, Updated},
@@ -10,17 +6,11 @@ use files_ops::{
     loader::Task,
 };
 
-use super::{App, Operations, QUEUE_LIMIT};
+use super::{App, QUEUE_LIMIT, Waiting};
 
 pub(in crate::app) mod wayland;
 
 const TOKEN: u64 = u64::MAX - 1;
-
-impl Operations {
-    pub(in super::super) fn cut_paths(&self) -> &HashMap<PathBuf, HashSet<OsString>> {
-        &self.cut
-    }
-}
 
 impl App {
     pub(in super::super) fn paste_into(&mut self, folder: PathBuf) {
@@ -37,9 +27,7 @@ impl App {
         };
 
         if accepted {
-            self.ops
-                .waiting
-                .push_back(super::queue::Waiting::Paste(ticket));
+            self.ops.waiting.push_back(Waiting::Paste(ticket));
         }
     }
 
@@ -154,10 +142,10 @@ impl App {
 
 #[test]
 fn independent_loader_tokens_cannot_consume_a_paste() {
-    let mut ops = Operations::default();
+    let mut ops = super::Operations::default();
     let paste = crate::app::next_token();
     let busy_scan = crate::app::next_token();
-    ops.waiting.push_back(super::queue::Waiting::Paste(paste));
+    ops.waiting.push_back(Waiting::Paste(paste));
     assert_ne!(busy_scan, TOKEN);
     assert!(!ops.resolve_paste(busy_scan, None));
     assert!(!ops.resolve_paste(TOKEN, None));

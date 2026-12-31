@@ -1,44 +1,10 @@
 mod hit;
 
+pub(super) use files_ops_ui::{SCROLL_NS, SPRING_NS, Target};
 use stilra_sys::time::monotonic_ns;
 
 use super::*;
 use crate::app::navigation::Direction;
-
-const SPRING_NS: u64 = 1_000_000_000;
-const SCROLL_NS: u64 = 32_000_000;
-
-pub(super) struct Target {
-    pub area: Rect,
-    pub folder: PathBuf,
-    spring_due: Option<u64>,
-    drive: bool,
-    /// Bookmarks insertion index: the drop pins `folder` instead of copying.
-    pub pin: Option<usize>,
-}
-
-impl Target {
-    fn matches_hit(&self, hit: &hit::Hit<'_>) -> bool {
-        self.drive == hit.drive
-            && match hit.child {
-                Some(name) => {
-                    self.folder.parent() == Some(hit.parent)
-                        && self.folder.file_name() == Some(name)
-                }
-                None => self.folder == hit.parent,
-            }
-    }
-
-    pub(super) fn pin(area: Rect, folder: PathBuf, index: usize) -> Self {
-        Self {
-            area,
-            folder,
-            spring_due: None,
-            drive: false,
-            pin: Some(index),
-        }
-    }
-}
 
 impl App {
     pub(in crate::app) fn drop_highlight(&self) -> Option<Rect> {
@@ -302,6 +268,3 @@ impl App {
 fn scaled(ns: u64) -> u64 {
     stilra_os::time::interval_ns(ns, stilra_os::time::scale())
 }
-
-#[cfg(test)]
-mod tests;

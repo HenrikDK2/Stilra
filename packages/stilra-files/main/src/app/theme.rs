@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod actions;
 mod layout;
 
 use files_core::{Column, Sort};

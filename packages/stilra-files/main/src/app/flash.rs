@@ -1,11 +1,4 @@
-mod paint;
-mod pointer;
-mod sheet;
-mod step;
-use step::Step;
-
-pub(super) use pointer::TargetHit;
-use sheet::{card, target_row};
+pub(super) use files_dialogs::flash::{Dialog, Flash, ROWS, Step, TargetHit};
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -16,34 +9,9 @@ use stilra_app::{
 };
 
 use stilra_sys::eventfd::EventFd;
-use stilra_udisks::flash::{Progress, Session, Target, Update};
+use stilra_udisks::flash::{Session, Update};
 
-use super::{App, bindings, layout::Layout};
-
-const ROWS: usize = 3;
-
-#[derive(Default)]
-pub(super) struct Flash {
-    wake: Option<Arc<EventFd>>,
-    dialog: Option<Dialog>,
-}
-
-struct Dialog {
-    session: Session,
-    name: String,
-    size: Option<u64>,
-    targets: Vec<Target>,
-    selected: Option<Target>,
-    first: usize,
-    step: Step,
-    buttons: ConfirmDialog,
-}
-
-impl Flash {
-    pub fn open(&self) -> bool {
-        self.dialog.is_some()
-    }
-}
+use super::{App, bindings};
 
 impl App {
     pub(super) fn register_flash(
@@ -110,7 +78,7 @@ impl App {
         }
 
         for update in updates {
-            dialog.update(update, &self.trace);
+            dialog.update(update, |args| self.trace.emit(args));
         }
 
         self.refresh_flash();
@@ -208,9 +176,9 @@ impl App {
                         dialog.step = Step::Active(target.clone(), None);
                         dialog.buttons = ConfirmDialog::new();
                     }
-                    Err(error) => {
-                        dialog.update(Update::Unavailable(error.to_string()), &self.trace)
-                    }
+                    Err(error) => dialog.update(Update::Unavailable(error.to_string()), |args| {
+                        self.trace.emit(args)
+                    }),
                 }
             }
             Step::Finished(Some(target), _) if dialog.can_eject(target) => {
@@ -219,106 +187,12 @@ impl App {
                         dialog.step = Step::Ejecting(target.clone());
                         dialog.buttons = ConfirmDialog::new();
                     }
-                    Err(error) => {
-                        dialog.update(Update::Unavailable(error.to_string()), &self.trace)
-                    }
+                    Err(error) => dialog.update(Update::Unavailable(error.to_string()), |args| {
+                        self.trace.emit(args)
+                    }),
                 }
             }
             _ => {}
         }
-    }
-}
-
-impl Dialog {
-    fn select(&mut self, index: usize) {
-        if let Some(target) = self.targets.get(index).filter(|target| self.fits(target)) {
-            self.selected = Some(target.clone());
-        }
-    }
-
-    fn fits(&self, target: &Target) -> bool {
-        self.size.is_some_and(|size| size <= target.size)
-    }
-
-    fn can_eject(&self, target: &Target) -> bool {
-        self.targets
-            .iter()
-            .any(|current| current.same_drive(target) && current.can_eject())
-    }
-
-    fn move_selection(&mut self, down: bool) {
-        let current = self
-            .selected
-            .as_ref()
-            .and_then(|target| self.targets.iter().position(|row| row == target));
-
-        let next = if down {
-            (current.map_or(0, |index| index + 1)..self.targets.len())
-                .find(|&index| self.fits(&self.targets[index]))
-        } else {
-            (0..current.unwrap_or(self.targets.len()))
-                .rev()
-                .find(|&index| self.fits(&self.targets[index]))
-        };
-
-        if let Some(index) = next {
-            self.first = self.first.clamp(index.saturating_sub(ROWS - 1), index);
-            self.select(index);
-        }
-    }
-
-    fn update(&mut self, update: Update, trace: &super::Trace) {
-        match update {
-            Update::ImageReady(size) => {
-                self.size = Some(size);
-                trace.emit(format_args!("files-flash-image bytes={size}"));
-            }
-            Update::Targets(targets) => {
-                self.targets = targets;
-                self.first = self.first.min(self.targets.len().saturating_sub(ROWS));
-
-                if self
-                    .selected
-                    .as_ref()
-                    .is_some_and(|target| !self.targets.contains(target))
-                {
-                    self.selected = None;
-                }
-
-                trace.emit(format_args!(
-                    "files-flash-targets count={}",
-                    self.targets.len()
-                ));
-            }
-            Update::Progress(progress) => {
-                if let Step::Active(_, current) = &mut self.step {
-                    *current = Some(progress);
-                }
-
-                trace.emit(format_args!(
-                    "files-flash-progress verify={} bytes={}",
-                    progress.verifying, progress.bytes
-                ));
-            }
-            Update::Done => self.finish("Done".into(), trace),
-            Update::Ejected => {
-                self.step = Step::Finished(None, "Drive ejected".into());
-                trace.emit(format_args!("files-flash-ejected"));
-            }
-            Update::Unavailable(error) => {
-                self.targets.clear();
-                self.selected = None;
-                self.step = Step::Pick;
-                self.finish(format!("Failed: {error}"), trace);
-            }
-            Update::Failed(error) => self.finish(format!("Failed: {error}"), trace),
-            Update::Cancelled => self.finish("Cancelled".into(), trace),
-        }
-    }
-
-    fn finish(&mut self, label: String, trace: &super::Trace) {
-        trace.emit(format_args!("files-flash-result {label}"));
-        self.step.finish(label);
-        self.buttons = ConfirmDialog::new();
     }
 }

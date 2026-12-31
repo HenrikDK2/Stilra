@@ -1,261 +1,280 @@
-//! The share popover for one local folder, anchored to it. Only the worker
-//! decides who owns an export; the helper checks every change again.
-mod choices;
-mod draft;
-mod events;
-mod fit;
-mod input;
-mod labels;
-mod lines;
-mod menus;
-mod paint;
-mod place;
-mod popup;
-mod reach;
-mod requests;
-mod rows;
-#[cfg(test)]
-mod tests;
-mod watch;
+use std::{io, path::PathBuf};
 
-use files_ops::devices::sharing::{
-    Access, Action, Availability, Change, Error, Export, Issued, Network as Lan, Permission,
-    Person, Share, Status, valid_admin_name,
+use files_ops::devices::sharing::{Action, Error, Status};
+pub(super) use files_sharing_ui::{Effect, Here, Hit, OwnerWatch, Owners, Sharing};
+use stilra_app::{
+    Runtime,
+    ui::{Rect, interact::PointerHit, widgets::CopyFeedback},
+    wl::{KeyEvent, PointerEvent},
 };
-use std::path::PathBuf;
-use stilra_app::ui::{
-    Rect, TextEdit,
-    interact::PointerFeedback,
-    widgets::{CopyFeedback, Menu},
-};
+use stilra_sys::time::monotonic_ns;
 
-use super::{App, Network};
-use lines::Line;
-pub(super) use place::Here;
-pub(super) use watch::Owners;
+use super::{Active, App, Network};
 
-fn access(permission: Permission) -> Access {
-    match permission {
-        Permission::View => Access::ReadOnly,
-        Permission::Edit => Access::ReadWrite,
+pub(super) struct ShareReply {
+    pub(super) refresh_mounts: bool,
+    pub(super) redraw: bool,
+    pub(super) follow: Option<Action>,
+}
+
+fn cursor(hit: PointerHit<Hit>) -> PointerHit<()> {
+    match hit {
+        PointerHit::Text => PointerHit::Text,
+        PointerHit::Action(Hit::Outside) | PointerHit::None => PointerHit::None,
+        PointerHit::Action(_) => PointerHit::Action(()),
+        _ => PointerHit::None,
     }
 }
 
-fn permission(access: Access) -> Permission {
-    match access {
-        Access::ReadOnly => Permission::View,
-        Access::ReadWrite => Permission::Edit,
+impl Network {
+    pub(super) fn finish_share(
+        &mut self,
+        token: u64,
+        path: &std::path::Path,
+        action: &Action,
+        result: Result<Status, Error>,
+    ) -> ShareReply {
+        // Samba may have changed even if confirmation failed or the popover is gone.
+        let refresh_mounts = matches!(action, Action::Apply { .. });
+        let current_token = self.ui.token;
+        let dialog = self.ui.active.sharing_mut().filter(|d| {
+            current_token == token && d.path == path && d.pending.as_ref() == Some(action)
+        });
+        let Some(dialog) = dialog else {
+            return ShareReply {
+                refresh_mounts,
+                redraw: false,
+                follow: None,
+            };
+        };
+        let follow = dialog.receive(action, result);
+        ShareReply {
+            refresh_mounts,
+            redraw: true,
+            follow,
+        }
     }
 }
 
-/// A question answered from the footer: Cancel (0) or the action (1).
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Question {
-    Stop,
-    /// First share while on a local network that isn't marked private.
-    Ask,
-    /// A choice that opens the share to a network that isn't private.
-    Risk(Availability),
-    /// Mark the current local network private.
-    Trust,
-}
+impl App {
+    pub(in crate::app) fn register_owner_watch(
+        &mut self,
+        runtime: &mut Runtime<'static, Self>,
+    ) -> io::Result<()> {
+        let handle = runtime.attach(OwnerWatch::default(), |app, ()| {
+            app.owner_view_changed();
+            Ok(())
+        })?;
+        self.network.owners = Some(handle);
+        Ok(())
+    }
 
-/// A risk question asked from an Available row, or from turning sharing on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum RiskFrom {
-    #[default]
-    Row,
-    Apply,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Opened {
-    Available,
-    Person(String),
-    Device(String, files_ops::devices::sharing::Device, bool),
-    Banned(files_ops::devices::sharing::Device),
-    Here,
-}
-
-struct Popup {
-    kind: Opened,
-    line: usize,
-    menu: Menu,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Focus {
-    Switch,
-    Line(usize),
-    Button(usize),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Hit {
-    Switch,
-    Line(usize),
-    Button(usize),
-    Item(usize),
-    Outside,
-}
-
-pub(super) struct Sharing {
-    path: PathBuf,
-    anchor: Rect,
-    status: Option<Status>,
-    failure: Option<Error>,
-    /// The last change that failed, shown under the rows.
-    error: Option<Error>,
-    pending: Option<Action>,
-    /// Sent once the pending action succeeds.
-    then: Option<Action>,
-    /// People chosen before the folder is shared.
-    draft: Vec<(String, Access)>,
-    /// Where it will be available once shared.
-    available: Availability,
-    question: Option<Question>,
-    details: bool,
-    /// The person whose devices are shown.
-    page: Option<String>,
-    popup: Option<Popup>,
-    name: Option<TextEdit>,
-    issued: Option<Issued>,
-    declined: bool,
-    /// The owner's view changed while a request was out.
-    reread: bool,
-    here: Option<Here>,
-    focus: Focus,
-    pointer: PointerFeedback<Hit>,
-    sample: u64,
-    copied: Option<(usize, CopyFeedback, u64)>,
-    zone: stilra_time::TimeZone,
-    /// How far the addresses have grown in once shared: 0 hidden, 1 shown.
-    reveal: f32,
-    /// The risky choice the owner accepted for the first share.
-    confirmed: Option<Availability>,
-    /// Where the risk question came from.
-    risk_from: RiskFrom,
-    reveal_from_ns: Option<u64>,
-}
-
-impl Sharing {
-    fn new(path: PathBuf, anchor: Rect, zone: stilra_time::TimeZone) -> Self {
-        Self {
-            path,
-            anchor,
-            status: None,
-            failure: None,
-            error: None,
-            pending: None,
-            then: None,
-            draft: Vec::new(),
-            available: Availability::Private,
-            question: None,
-            details: false,
-            page: None,
-            popup: None,
-            name: None,
-            issued: None,
-            declined: false,
-            reread: false,
-            here: None,
-            focus: Focus::Switch,
-            pointer: PointerFeedback::default(),
-            sample: u64::MAX,
-            copied: None,
-            zone,
-            reveal: 0.,
-            confirmed: None,
-            risk_from: RiskFrom::Row,
-            reveal_from_ns: None,
+    pub(in crate::app::network) fn follow_owner_view(&mut self, open: bool) {
+        let Some(handle) = &self.network.owners else {
+            return;
+        };
+        let result = handle.command(|watch| if open { watch.open() } else { watch.close() });
+        if let Err(error) = result {
+            stilra_log::info!("network", "sharing view watch failed: {error}");
         }
     }
 
-    fn export(&self) -> Option<&Export> {
-        match self.status.as_ref()?.current.as_ref()? {
-            Share::Managed(export) => Some(export),
-            _ => None,
+    fn owner_view_changed(&mut self) {
+        let Some(sharing) = self.network.active.sharing_mut() else {
+            self.follow_owner_view(false);
+            return;
+        };
+        if sharing.pending.is_none()
+            && sharing.status.is_some()
+            && let Some(people) = files_ops::devices::sharing::people_now()
+        {
+            if sharing.refresh_people(people) {
+                self.invalidate();
+                self.refresh_sharing_cursor();
+            }
+            return;
+        }
+        self.request_sharing(Action::Inspect);
+    }
+
+    pub(in crate::app::network) fn refresh_sharing_cursor(&mut self) {
+        if self.seat.pointer_focus() != Some(crate::app::window::Role::Main) {
+            return;
+        }
+        let scale = self.window.target.scale();
+        let Some(dialog) = self.network.active.sharing_mut() else {
+            return;
+        };
+        let (x, y) = self.seat.position();
+        let hit = dialog.hit(
+            &mut self.text,
+            scale,
+            self.layout.dialog,
+            (x as i32, y as i32),
+        );
+        dialog.pointer.track(hit.action(), monotonic_ns());
+        self.set_network_cursor(cursor(hit));
+    }
+
+    pub(in crate::app::network) fn sharing_key(&mut self, event: KeyEvent) {
+        let scale = self.window.target.scale();
+        let Some(dialog) = self.network.active.sharing_mut() else {
+            return;
+        };
+        let effect = dialog.key(&mut self.text, scale, self.layout.dialog, event);
+        self.sharing_effect(effect);
+        self.refresh_sharing_cursor();
+    }
+
+    pub(in crate::app::network) fn sharing_pointer(&mut self, event: PointerEvent) {
+        let scale = self.window.target.scale();
+        let Some(dialog) = self.network.active.sharing_mut() else {
+            return;
+        };
+        let (hit, changed, effect) =
+            dialog.pointer(&mut self.text, scale, self.layout.dialog, event);
+        if event.position().is_some() {
+            self.set_network_cursor(cursor(hit));
+        }
+        if changed || effect.is_some() {
+            self.sharing_effect(effect);
+            self.refresh_sharing_cursor();
         }
     }
 
-    fn shared(&self) -> bool {
-        self.export().is_some()
-    }
-
-    /// Sharing turned on and waiting for the administrator.
-    fn starting(&self) -> bool {
-        matches!(
-            &self.pending,
-            Some(Action::Apply {
-                before: None,
-                after: Some(_)
+    fn sharing_anchor(&self, path: &std::path::Path) -> Rect {
+        let entries = &self.list.entries;
+        let index = (path.parent() == Some(self.current()))
+            .then(|| {
+                let name = path.file_name()?;
+                (0..entries.visible().len()).find(|&i| {
+                    entries.name(entries.visible()[i]).map(std::ffi::OsStr::new) == Some(name)
+                })
             })
-        ) || matches!(&self.then, Some(Action::Apply { before: None, .. }))
+            .flatten();
+        let view = self.layout.list;
+        match index.map(|i| view.cell(i, self.list.scroll)) {
+            Some(cell) if cell.intersects(view.area()) => cell,
+            _ => {
+                let (x, y) = self.seat.position();
+                Rect::new(x as i32, y as i32, 0, 0)
+            }
+        }
     }
 
-    fn share_name(&self) -> Option<&str> {
-        let name = self.path.file_name()?.to_str()?;
-        valid_admin_name(name).then_some(name)
-    }
-
-    /// One line why this folder can't be shared here, if it can't.
-    fn refusal(&self) -> Option<String> {
-        if let Some(error) = self.failure {
-            return Some(error.message().into());
-        }
-        let status = self.status.as_ref()?;
-        if let Some(reason) = status.refusal {
-            return Some(lines::refusal(reason));
-        }
-        let text = match &status.current {
-            Some(Share::Configured(_)) => "The system configuration shares this folder.",
-            Some(Share::Usershare(_)) => "Another sharing tool shares this folder.",
-            _ if !status.managed => "Enable Samba management in the system configuration.",
-            _ if self.share_name().is_none() => "Rename this folder to share it.",
-            _ => return None,
+    pub(in crate::app) fn anchor_sharing(&mut self) {
+        let Some(path) = self.network.active.sharing().map(|s| s.path.clone()) else {
+            return;
         };
-        Some(text.into())
+        let anchor = self.sharing_anchor(&path);
+        if let Some(sharing) = self.network.active.sharing_mut() {
+            sharing.set_anchor(anchor);
+        }
     }
 
-    fn lines(&self) -> Vec<Line> {
-        lines::build(self)
+    pub(in crate::app) fn open_sharing(&mut self, path: PathBuf) {
+        if !self.prepare_network() {
+            return;
+        }
+        let anchor = self.sharing_anchor(&path);
+        let mut sharing = Sharing::new(path, anchor, self.zone.clone());
+        sharing.here = self.network.here();
+        self.network.active = Active::Sharing(Box::new(sharing));
+        self.network.watch_here();
+        self.follow_owner_view(true);
+        self.drop_layout_changed();
+        self.request_sharing(Action::Inspect);
     }
 
-    /// Where keyboard focus lands for the current content.
-    fn settle_focus(&mut self) {
-        self.focus = if self.question.is_some() {
-            Focus::Button(0)
-        } else if self.page.is_some() || self.shared() && self.name.is_none() {
-            Focus::Line(0)
-        } else {
-            Focus::Switch
+    pub(super) fn request_sharing(&mut self, action: Action) {
+        let Some(dialog) = self.network.ui.active.sharing_mut() else {
+            return;
         };
-        if let Some(index) = self.name.as_ref().and_then(|_| {
-            self.lines()
-                .iter()
-                .position(|line| matches!(line, Line::Field))
-        }) {
-            self.focus = Focus::Line(index);
+        let read = matches!(action, Action::Inspect);
+        if read && (dialog.pending.is_some() || self.lanes.sharing_busy()) {
+            dialog.reread = true;
+            return;
         }
-    }
-
-    pub(super) fn edit(&mut self) -> Option<&mut TextEdit> {
-        let field = matches!(self.focus, Focus::Line(i) if matches!(self.lines().get(i), Some(Line::Field)));
-        if field && self.pending.is_none() {
-            self.name.as_mut()
+        if dialog.pending.is_some() {
+            return;
+        }
+        let token = crate::app::next_token();
+        self.network.ui.token = token;
+        let accepted = self.lanes.share(
+            token,
+            dialog.path.clone(),
+            action.clone(),
+            self.settings.hidden_mounts.clone(),
+        );
+        if accepted {
+            dialog.pending = Some(action);
         } else {
-            None
+            dialog.then = None;
+            dialog.failure = Some(Error::Failed);
+        }
+        self.invalidate();
+        self.refresh_sharing_cursor();
+    }
+
+    pub(in crate::app) fn sharing_reply(
+        &mut self,
+        token: u64,
+        path: PathBuf,
+        action: Action,
+        result: Result<Status, Error>,
+    ) {
+        let reply = self.network.finish_share(token, &path, &action, result);
+        if reply.refresh_mounts {
+            self.schedule_mount_refresh();
+        }
+        if let Some(sharing) = self.network.active.sharing() {
+            let (shared, people, refused) = sharing.trace_counts();
+            self.trace.emit(format_args!(
+                "files-sharing shared={shared} people={people} refused={refused}"
+            ));
+        }
+        let follow = reply.follow.or_else(|| {
+            let sharing = self.network.active.sharing_mut()?;
+            let waiting = sharing.pending.is_none() && std::mem::take(&mut sharing.reread);
+            waiting.then_some(Action::Inspect)
+        });
+        if let Some(follow) = follow {
+            self.request_sharing(follow);
+        }
+        if reply.redraw {
+            self.invalidate();
+            self.refresh_sharing_cursor();
         }
     }
 
-    pub(super) fn reset_pointer(&mut self) {
-        self.pointer = PointerFeedback::default();
+    pub(in crate::app::network) fn sharing_deadline(&mut self, now: u64) -> Option<u64> {
+        let dialog = self.network.active.sharing_mut()?;
+        let (_, _, until) = dialog.copied?;
+        if until <= now {
+            dialog.copied = None;
+            self.invalidate();
+            return None;
+        }
+        Some(until)
     }
 
-    pub(super) fn blur(&mut self) {
-        if let Some(name) = &mut self.name {
-            name.stop_caret();
+    fn sharing_effect(&mut self, effect: Option<Effect>) {
+        match effect {
+            Some(Effect::Close) => self.close_network(),
+            Some(Effect::Submit(action)) => self.request_sharing(*action),
+            Some(Effect::Copy(line, value)) => {
+                let copied = self.copy_clipboard_text(&value);
+                if let Some(dialog) = self.network.active.sharing_mut() {
+                    let feedback = if copied {
+                        CopyFeedback::Copied
+                    } else {
+                        CopyFeedback::Failed
+                    };
+                    dialog.copied = Some((line, feedback, monotonic_ns() + 2_000_000_000));
+                }
+            }
+            None => {}
         }
-        self.reset_pointer();
+        self.invalidate();
     }
 }

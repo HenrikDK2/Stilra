@@ -1,6 +1,5 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
-pub(in crate::app) use files_core::folder_sizes::FolderSizes;
 use files_core::{
     Column,
     folder_sizes::{MAX_INFLIGHT, Scan},

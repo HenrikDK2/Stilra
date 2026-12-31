@@ -29,8 +29,7 @@ pub(in crate::app) fn kind_label(kind: Kind, name: &str, program: bool) -> &'sta
         Kind::File => KIND_NAMES[1],
     }
 }
-pub(in crate::app) const DEFAULT_DETAILS_WIDTHS: [i32; 3] = [72, 96, 44];
-pub(in crate::app) const MIN_DETAILS_WIDTHS: [i32; 4] = [72, 44, 66, 42];
+pub(in crate::app) use files_dialogs::layout::{DEFAULT_DETAILS_WIDTHS, MIN_DETAILS_WIDTHS};
 
 pub(in crate::app) fn parse_widths(value: &str) -> Option<[i32; 4]> {
     let mut values = value.split_whitespace();

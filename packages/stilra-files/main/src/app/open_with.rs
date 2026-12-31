@@ -1,3 +1,5 @@
+pub(super) use files_menu::open_with::OpenWith;
+
 use std::{path::PathBuf, sync::Arc};
 
 use files_ops::{
@@ -5,95 +7,13 @@ use files_ops::{
     lanes::Priority,
     loader::{ApplicationIntent, FileAction, Task},
 };
-
-use stilra_app::{
-    ui::{
-        TextEdit,
-        widgets::{Menu, MenuAction, MenuItem, PopupItem},
-    },
-    wl::KeyEvent,
-};
-
+use stilra_app::ui::widgets::{Menu, MenuAction};
 use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
     App,
     menu::{MenuKind, PopupMenu, commands::ExtractAction},
 };
-
-#[derive(Default)]
-pub(super) struct OpenWith {
-    choices: Option<Arc<Choices>>,
-    query: TextEdit,
-    matches: Vec<usize>,
-    make_default: bool,
-}
-
-impl OpenWith {
-    pub fn filter(&mut self) {
-        self.matches.clear();
-        if let Some(choices) = &self.choices {
-            self.matches = stilra_desktop::search::rank_apps(&choices.all, self.query.value());
-        }
-    }
-
-    pub fn edit(&mut self, event: KeyEvent) -> bool {
-        if !stilra_app::text_field::key(&mut self.query, event) {
-            return false;
-        }
-
-        self.filter();
-
-        true
-    }
-
-    pub fn active_edit(&mut self) -> Option<&mut TextEdit> {
-        self.choices.as_ref().map(|_| &mut self.query)
-    }
-
-    pub fn row_is_action(&self, index: usize) -> bool {
-        self.choices.is_some() && (1..self.matches.len() + 2).contains(&index)
-    }
-
-    pub fn items(&self, focused: bool) -> Vec<MenuItem<'_>> {
-        let Some(choices) = &self.choices else {
-            return vec![MenuItem::Label("Loading…")];
-        };
-
-        let mut rows = vec![
-            MenuItem::Field(&self.query, "Search", focused),
-            MenuItem::Toggle("Set as default", self.make_default),
-        ];
-        rows.extend(self.matches.iter().map(|&index| {
-            let app = &choices.all[index];
-            MenuItem::Action(PopupItem::new(&app.name).application(&app.id))
-        }));
-
-        if self.matches.is_empty() {
-            rows.push(MenuItem::Label("No matching applications"));
-        }
-
-        rows
-    }
-
-    fn choose(&mut self, action: MenuAction) -> Option<(DesktopEntry, Option<String>)> {
-        let choices = self.choices.as_ref()?;
-
-        match action {
-            MenuAction::Toggle(1, value) => self.make_default = value,
-            MenuAction::Activate(index) => {
-                let app = self.matches.get(index.checked_sub(2)?)?;
-                return Some((
-                    choices.all[*app].clone(),
-                    self.make_default.then(|| choices.mime.clone()),
-                ));
-            }
-            _ => {}
-        }
-
-        None
-    }
-}
 
 impl App {
     pub(super) fn paint_menus(&mut self) -> Result<(), stilra_app::wl::Error> {
@@ -285,6 +205,3 @@ impl App {
         self.launch(launch.app_id(id));
     }
 }
-
-#[cfg(test)]
-mod tests;

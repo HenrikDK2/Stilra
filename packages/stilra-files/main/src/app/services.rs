@@ -43,6 +43,8 @@ pub(super) struct Services {
     pub(super) text_pending: bool,
     mount_refresh: mounts::MountRefresh,
     gvfs: Option<stilra_app::system_bus::SystemHandle<'static, App, gvfs::MountTracker>>,
+    pub(super) udisks:
+        Option<stilra_app::system_bus::SystemHandle<'static, App, stilra_udisks::Client>>,
     gvfs_due: Option<u64>,
     space_due: Option<u64>,
     pub(super) trim_due: Option<u64>,

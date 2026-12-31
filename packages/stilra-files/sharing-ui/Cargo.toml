@@ -1,0 +1,18 @@
+[package]
+name = "files-sharing-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-ops.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-log.workspace = true
+stilra-network-api.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

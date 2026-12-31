@@ -3,70 +3,21 @@ mod compress;
 mod creation;
 mod dialog;
 mod extract;
-mod field;
 mod names;
 mod queue;
 mod trash_drop;
 
 pub(super) use clipboard::wayland::WaylandClipboard;
-
-use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    ffi::OsString,
-    path::PathBuf,
-    sync::Arc,
+pub(super) use files_dialogs::{
+    ArchiveIntent, CLOSE_WAIT_NS, Creation, Dialog, Layer, Operations, PROGRESS_INTERVAL_NS,
+    QUEUE_LIMIT, Target, Waiting,
 };
 
-use files_ops::fileops::{Job, Kind, Notice, Progress, clipboard::Selection};
+use std::path::PathBuf;
 
-use stilra_app::ui::{Brush, widgets::Badge};
+use files_ops::fileops::{Job, Kind, Notice, clipboard::Selection};
 
-use super::{App, bindings::Action, layout::Layout};
-use dialog::Dialog;
-pub(super) use dialog::{Layer, Target};
-pub(super) use extract::ArchiveIntent;
-use names::NameEdit;
-
-const QUEUE_LIMIT: usize = 64;
-const PROGRESS_INTERVAL_NS: u64 = 100_000_000;
-const CLOSE_WAIT_NS: u64 = 300_000_000;
-
-pub(super) struct Creation {
-    pub path: PathBuf,
-    pub progress: Arc<Progress>,
-    pub completed: bool,
-}
-
-struct Active {
-    kind: Kind,
-    progress: Arc<Progress>,
-    total: usize,
-}
-
-/// UI-owned queue. Only the worker runs or mutates a submitted batch.
-#[derive(Default)]
-pub(super) struct Operations {
-    clipboard_available: bool,
-    cut: HashMap<PathBuf, HashSet<OsString>>,
-    waiting: VecDeque<queue::Waiting>,
-    active: Option<Active>,
-    paused: Option<Box<Job>>,
-    dialog: Option<Dialog>,
-    confirmation: Option<Dialog>,
-    delete_request: u64,
-    name: Option<NameEdit>,
-    /// Name just created here; selected and revealed once the watch lists it.
-    pub(super) created: Option<Creation>,
-    compress: Option<compress::CompressEdit>,
-    archive: extract::ArchiveUi,
-    folder: Option<Box<extract::DestinationEdit>>,
-    sheet: bool,
-    /// Eased focus ring of the dialog's answer buttons.
-    ring: stilra_app::ui::interact::FocusRing<8>,
-    // Monotonic nanosecond deadlines.
-    progress_due_ns: Option<u64>,
-    close_due_ns: Option<u64>,
-}
+use super::{App, bindings::Action};
 
 impl App {
     pub(super) fn operation_action(&mut self, action: Action) {
@@ -214,9 +165,6 @@ impl App {
         self.show_operation_question();
     }
 
-    /// Opens the popup of a paused operation, whichever window has the keyboard: a context
-    /// menu or password prompt often still holds it. The network dialog lies on top, so a
-    /// question waits until that closes.
     pub(super) fn show_operation_question(&mut self) {
         if self.ops.paused.is_some() {
             self.ops.sheet = !self.network.open();
@@ -224,7 +172,6 @@ impl App {
         }
     }
 
-    /// Losing the keyboard closes the progress popup. A question stays until it is answered.
     pub(super) fn blur_operation_sheet(&mut self) {
         if self.ops.visible_dialog().is_none() {
             self.hide_operation_sheet();
@@ -247,7 +194,6 @@ impl App {
         self.damage.add(self.layout.full);
     }
 
-    /// Refresh due progress and return the next monotonic nanosecond deadline.
     pub(super) fn operation_deadline(&mut self, now_ns: u64) -> Option<u64> {
         let archive = matches!(
             self.ops.active.as_ref().map(|active| active.kind),
@@ -264,7 +210,7 @@ impl App {
 
         if self.ops.progress_due_ns.is_some_and(|due| now_ns >= due) {
             if self.ops.sheet {
-                self.damage.add(dialog::sheet(self.layout));
+                self.damage.add(files_dialogs::dialog::sheet(self.layout));
             }
 
             if archive {
@@ -277,60 +223,5 @@ impl App {
         let next_ns = now_ns + PROGRESS_INTERVAL_NS;
 
         Some(*self.ops.progress_due_ns.get_or_insert(next_ns))
-    }
-}
-
-impl Operations {
-    fn visible_dialog(&self) -> Option<&Dialog> {
-        self.confirmation.as_ref().or(self.dialog.as_ref())
-    }
-
-    pub fn paint(
-        &self,
-        brush: &mut Brush,
-        layout: Layout,
-        (scroll, entries): (i32, &files_core::Entries),
-        separate_dialog: bool,
-        tint: &impl Fn(Target) -> f32,
-    ) {
-        self.paint_folder_pick(brush, layout, tint);
-
-        if let Some(name) = &self.name {
-            name.paint(brush, layout, scroll, name.row(entries));
-        }
-
-        if let Some(pill) = self.pill(layout)
-            && pill.intersects(brush.painter.clip())
-            && let Some(active) = &self.active
-        {
-            let label = if matches!(active.kind, Kind::Extract | Kind::Compress) {
-                compress::archive_pill(active)
-            } else if active.kind == Kind::EmptyTrash {
-                use std::sync::atomic::Ordering::Relaxed;
-                let done = active.progress.completed.load(Relaxed);
-                let total = active.progress.total.load(Relaxed);
-
-                if total == 0 {
-                    "Scanning Trash…".into()
-                } else {
-                    format!("Emptying Trash · {done}/{total}")
-                }
-            } else {
-                format!("{} · {} queued", active.kind.label(), self.waiting.len())
-            };
-            Badge::status(pill, &label)
-                .tint(
-                    brush
-                        .theme
-                        .soft
-                        .lerp(brush.theme.text1, tint(Target::Pill) * 0.12),
-                    brush.theme.accent_text,
-                )
-                .paint(brush);
-        }
-
-        if self.sheet && layout.full.intersects(brush.painter.clip()) {
-            self.paint_sheet(brush, layout, separate_dialog, tint);
-        }
     }
 }

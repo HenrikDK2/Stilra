@@ -1,0 +1,19 @@
+[package]
+name = "files-sidebar"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-ops.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-udisks.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

@@ -1,0 +1,19 @@
+[package]
+name = "files-menu"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-ops.workspace = true
+files-sidebar.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-config.workspace = true
+stilra-desktop-entries.workspace = true
+stilra-desktop-search.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

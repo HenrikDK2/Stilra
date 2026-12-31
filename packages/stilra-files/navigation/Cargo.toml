@@ -1,0 +1,20 @@
+[package]
+name = "files-navigation"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-ops.workspace = true
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+
+[dev-dependencies]
+stilra-os-files.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false

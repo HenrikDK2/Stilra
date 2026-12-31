@@ -45,6 +45,7 @@ impl App {
         let (pointer_sample, picker_tint) =
             (self.pathbar_sample(start), self.picker_pointer_tint(start));
         let sidebar_tint = self.sidebar_pointer_tint(pointer_sample);
+        let sidebar_state = self.sidebar_paint_state();
         let (operation_tint, flash_tint) = self.dialog_pointer_tints(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
         let theme = &self.settings.look.theme;
@@ -108,13 +109,7 @@ impl App {
                     pathbar.paint(brush, path, (pointer_sample, drop_highlight));
                 }
 
-                sidebar.paint(
-                    brush,
-                    layout.sidebar,
-                    current,
-                    (&self.input, network),
-                    &sidebar_tint,
-                );
+                sidebar.paint(brush, layout.sidebar, current, sidebar_state, &sidebar_tint);
 
                 if !grid.active {
                     list.paint_columns(brush, layout, (self.settings.sort, &self.input));
@@ -148,6 +143,16 @@ impl App {
             viewport,
             copy_scroll,
         })
+    }
+
+    fn sidebar_paint_state(&self) -> files_sidebar::PaintState {
+        files_sidebar::PaintState {
+            focused_cursor: (self.input.keyboard_navigation() && self.input.sidebar_focused)
+                .then_some(self.input.sidebar_cursor),
+            sidebar_action: self.input.sidebar_action,
+            browsing_network: self.network.open(),
+            network_active: self.network.active_action(),
+        }
     }
 
     pub(super) fn list_focus(&self) -> Option<usize> {

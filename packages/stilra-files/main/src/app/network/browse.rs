@@ -10,33 +10,14 @@ use files_ops::{
 };
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, Dialog, Focus, Phase, discovery::Discovery, status};
-use crate::app::{navigation::Direction, sidebar::Sidebar};
-
-pub(super) fn omit_known_servers(location: &Location, entries: &mut Vec<Entry>, sidebar: &Sidebar) {
-    if !location.lists_servers() {
-        return;
-    }
-    let mounted = sidebar.mounted_shares();
-    entries.retain(|entry| {
-        !mounted
-            .iter()
-            .chain(sidebar.saved_shares.iter().map(|saved| &saved.location))
-            .any(|known| known.same_server(&entry.location))
-    });
-}
+use super::{App, Dialog, Focus, Phase, discovery::Discovery, omit_known_servers, status};
+use crate::app::navigation::Direction;
 
 fn display_address(location: &Location) -> &str {
     if *location == Location::root() {
         ""
     } else {
         location.uri()
-    }
-}
-
-impl super::Network {
-    pub(in crate::app) fn active_action(&self) -> bool {
-        self.active.browse().is_some()
     }
 }
 

@@ -1,70 +1,32 @@
-mod availability;
 mod folder;
 mod keys;
-mod paint;
 mod probe;
 
-use std::{path::PathBuf, sync::atomic::Ordering};
+use std::path::PathBuf;
 
+use files_dialogs::extract::{
+    ArchiveIntent, DestinationEdit, edit_buttons, pick_buttons, probe::PendingProbe,
+};
 use files_ops::{
     extract::Placement,
     fileops::{Job, Progress, Stamp},
     lanes::Priority,
     loader::Task,
 };
-
 use stilra_app::ui::{TextEdit, interact::FocusRing};
 use stilra_os::filename::is_single_component;
-
 use stilra_sys::time::monotonic_ns;
 
-use super::{
-    super::{layout::Layout, menu::commands::ExtractAction},
-    App, Operations,
-};
-
-use paint::{edit_buttons, pick_buttons};
-
-pub(in crate::app) enum ArchiveIntent {
-    Open,
-    Folder,
-    Menu {
-        at: (i32, i32),
-        serial: u32,
-        shift: bool,
-    },
-}
-
-#[derive(Default)]
-pub(super) struct ArchiveUi {
-    availability: availability::Availability,
-    probe: Option<probe::PendingProbe>,
-    edit: Option<DestinationEdit>,
-}
-
-pub(super) struct DestinationEdit {
-    source: PathBuf,
-    stamp: Stamp,
-    parent: PathBuf,
-    name: TextEdit,
-    /// Tab stops: name, Cancel, Browse, Extract.
-    focus: FocusRing<4>,
-}
-
-impl ArchiveUi {
-    pub(super) fn editing(&self) -> bool {
-        self.edit.is_some()
-    }
-
-    pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
-        let edit = self.edit.as_mut()?;
-        (edit.focus.stop() == 0).then_some(&mut edit.name)
-    }
-}
+use super::{super::menu::commands::ExtractAction, App};
 
 impl App {
     pub(super) fn report_skipped_extract(&mut self, progress: &Progress) {
-        let paths = std::mem::take(&mut *progress.archive_skipped.lock().unwrap());
+        let paths = std::mem::take(
+            &mut *progress
+                .archive_skipped
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
 
         if let Some(first) = paths.first() {
             for path in &paths {
@@ -197,62 +159,4 @@ impl App {
 
         true
     }
-}
-
-impl Operations {
-    /// A focus ring is still fading; the dialog needs another frame.
-    pub(in crate::app) fn overlay_easing(&self, now: u64) -> bool {
-        let extract = self.archive.edit.as_ref();
-
-        self.compress_easing(now)
-            || self.ring.moving(now)
-            || extract.is_some_and(|edit| edit.focus.moving(now))
-    }
-
-    pub(super) fn extract_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
-        let picking = self.picking_folder() && !self.overlays_list();
-        let index = if picking {
-            pick_buttons(layout)
-                .iter()
-                .position(|button| button.contains(x, y))
-        } else {
-            self.archive.edit.as_ref()?;
-            edit_buttons(layout)
-                .iter()
-                .position(|button| button.contains(x, y))
-        };
-
-        index.map(|index| super::Target::ExtractAction(picking, index))
-    }
-}
-
-pub(super) fn progress_text(progress: &Progress, compressing: bool) -> String {
-    let files = progress.archive_files.load(Ordering::Relaxed);
-    let done = progress.archive_done.load(Ordering::Relaxed);
-    let total = progress.archive_total.load(Ordering::Relaxed);
-    let bytes = progress.bytes.load(Ordering::Relaxed);
-    let eta = progress.archive_eta.load(Ordering::Relaxed);
-
-    if files == 0 {
-        return if compressing {
-            "Reading input…"
-        } else {
-            "Reading archive…"
-        }
-        .into();
-    }
-
-    let action = if compressing {
-        "Compressing"
-    } else {
-        "Extracting"
-    };
-    let mut label = format!("{action} · {done}/{files} entries");
-
-    if let Some(percent) = bytes.saturating_mul(100).checked_div(total) {
-        use std::fmt::Write as _;
-        let _ = write!(label, " · {percent}% · {eta}s left");
-    }
-
-    label
 }

@@ -1,17 +1,12 @@
 mod folder_sizes;
 mod metadata;
-mod missed;
 mod size_cache;
-mod visits;
-mod watches;
 
-use std::{
-    collections::{BTreeSet, HashSet},
-    ffi::OsString,
-    path::{Path, PathBuf},
-};
+pub(super) use files_navigation::{Direction, Navigation, Visit, visits};
 
-use files_core::{Column, Entries, EntryId, History};
+use std::path::{Path, PathBuf};
+
+use files_core::{Column, Entries};
 use files_ops::{lanes::Priority, listing::Sizing, loader::Task};
 use stilra_sys::{
     inotify::{DirectoryEvent, WatchId},
@@ -19,119 +14,6 @@ use stilra_sys::{
 };
 
 use super::App;
-
-const BATCH: usize = 512;
-/// Back and forward entries kept per window.
-const HISTORY_LIMIT: usize = 256;
-
-#[derive(Clone, Copy)]
-pub(super) enum Direction {
-    Visit,
-    Back,
-    Forward,
-    Reload,
-}
-
-pub(super) struct Navigation {
-    pub history: History,
-    pub installed_generation: Option<u64>,
-    pub pending: Option<Visit>,
-    pub generation: u64,
-    pub watch: Option<WatchId>,
-    pub changed: BTreeSet<OsString>,
-    pub rescan: bool,
-    pub metadata: Option<usize>,
-    pub inflight_metadata: bool,
-    pub folder_sizes: folder_sizes::FolderSizes,
-    pub size_cache: size_cache::SizeCache,
-    /// The shown order came from a size-sorted listing. Late sizes never move rows until the
-    /// next sort, visit or reload.
-    pub size_settled: bool,
-    metadata_start: u64,
-    /// Dirty names stay owned until their reply, including across an interrupted visit.
-    inflight_changes: BTreeSet<OsString>,
-    /// Visible rows already queued for priority metadata during a huge-folder scan.
-    visible_metadata_sent: HashSet<EntryId>,
-    pub(super) retired: HashSet<WatchId>,
-    during_listing: missed::Missed,
-}
-
-pub(super) struct Visit {
-    pub path: PathBuf,
-    pub direction: Direction,
-    pub start: u64,
-    /// The listing was requested sorted by size.
-    pub sized: bool,
-    /// Refresh work to restore if this visit fails before replacing the shown listing.
-    rescan_before_visit: bool,
-}
-
-impl Navigation {
-    pub fn new(path: PathBuf) -> Self {
-        Self {
-            history: History::new(path),
-            installed_generation: None,
-            pending: None,
-            generation: 1,
-            watch: None,
-            changed: BTreeSet::new(),
-            rescan: false,
-            metadata: None,
-            inflight_metadata: false,
-            folder_sizes: folder_sizes::FolderSizes::default(),
-            size_cache: size_cache::SizeCache::default(),
-            size_settled: false,
-            metadata_start: 0,
-            inflight_changes: BTreeSet::new(),
-            visible_metadata_sent: HashSet::new(),
-            retired: HashSet::new(),
-            during_listing: missed::Missed::default(),
-        }
-    }
-
-    pub fn with_disk_cache(path: PathBuf) -> Self {
-        let mut navigation = Self::new(path);
-        navigation.size_cache.attach_disk();
-        navigation
-    }
-
-    fn begin(&mut self, generation: u64, mut visit: Visit) {
-        self.interrupt_metadata();
-        visit.rescan_before_visit = self.rescan
-            || self
-                .pending
-                .as_ref()
-                .is_some_and(|visit| visit.rescan_before_visit);
-        self.rescan = false;
-        self.generation = generation;
-        self.folder_sizes.invalidate(None);
-        self.pending = Some(visit);
-    }
-
-    fn failed(&mut self, visit: &Visit) {
-        // Report a failed reload instead of immediately retrying it.
-        if !matches!(visit.direction, Direction::Reload) {
-            self.rescan |= visit.rescan_before_visit;
-        }
-    }
-
-    pub fn show(&mut self, pending: Visit) {
-        self.installed_generation = Some(self.generation);
-        if pending.path != self.history.path() {
-            self.changed.clear();
-        }
-
-        match pending.direction {
-            Direction::Visit => {
-                self.history.visit(pending.path);
-                self.history.trim(HISTORY_LIMIT);
-            }
-            Direction::Back => self.history.go_back(),
-            Direction::Forward => self.history.go_forward(),
-            Direction::Reload => {}
-        }
-    }
-}
 
 impl App {
     /// Next wake for a pending listing: the slow-disk notice.
@@ -175,14 +57,14 @@ impl App {
         };
 
         let queued = self.lanes.load(next, device, Priority::Listing, task);
-        if let Err(message) = visits::accept_visit(queued, &path, || {
+        if let Err(error) = visits::accept_visit(queued, &path, || {
             self.cancel_marquee();
             self.dismiss_name();
             self.cancel_save_check();
             self.ops.created = None;
         }) {
             self.started = true;
-            self.report(message);
+            self.report(error.to_string());
             return;
         }
         self.lanes.cancel(self.navigation.generation);
@@ -247,13 +129,13 @@ impl App {
                 self.release_directory_watches();
                 return;
             }
-            Err(message) => {
+            Err(error) => {
                 self.navigation.retired.extend(watch);
                 if self.search.active() {
                     self.start_path_search(true);
                 }
 
-                self.report(message);
+                self.report(error.to_string());
                 self.pathbar.failed = self.pathbar.edit.is_some();
                 self.started = true;
                 self.invalidate();
