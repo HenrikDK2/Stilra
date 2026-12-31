@@ -15,7 +15,7 @@ pub fn supersede_commits(scratch: &mut Vec<u32>) -> u32 {
     scratch.clear();
     scratch.extend(0..16);
     let mut dropped = 0;
-    super::commit_copy::drain_covered(
+    stilra_sys_vulkan_commit::commit_copy::drain_covered(
         scratch,
         |entry| black_box(*entry).is_multiple_of(2),
         |entry| dropped += entry,
@@ -26,7 +26,7 @@ pub fn supersede_commits(scratch: &mut Vec<u32>) -> u32 {
 /// Scissors of a downscale whose upload wrote sixteen rectangles.
 pub fn downscale_scissors() -> u32 {
     let written = black_box([RECT; 16]);
-    super::downscale::scissors(false, &written, (3840, 2160), (2560, 1440))
+    stilra_sys_vulkan_effects::downscale::scissors(false, &written, (3840, 2160), (2560, 1440))
         .map(|scissor| scissor.width)
         .sum()
 }

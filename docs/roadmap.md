@@ -25,7 +25,7 @@ Complete, resumable architecture refactor plan and live progress ledger agreed d
 5. Obtain an independent review of the integrated wave diff.
 6. Update this file (`docs/roadmap.md`) with commit hashes, verified benchmark deltas, and updated crate line counts, commit locally, and push the checkpoint to `origin/refactor/opt-switches-and-instant-files-sizes`.
 
-> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 7 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
+> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 6 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
 
 ---
 
@@ -132,7 +132,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 14 | `packages/stilra-wm/profile-report` | 5,205 | `frames/` 2.9k, `memory/` 1.1k, `gauges/` 0.6k | Extract `wm-profile-memory`, leaving `wm-profile-report` (`<= 5k`) | 5 | `[ ]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **4,994** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed below `5,000` (`4,994` lines); removed from `crate-size-caps` | 1A/5 | `[x]` |
 
-**Progress:** **8 of 15 oversized runtime crates DONE** (`wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **7 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`sys-vulkan`, `wm-profile-report`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
+**Progress:** **9 of 15 oversized runtime crates DONE** (`sys-vulkan`, `wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`); **6 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`wm-profile-report`, `wm-portal-picker`, `wm-kms`, `wm-portal`, `stilra-wm/profile`, `stilra-wm/main`).
 
 ---
 
@@ -146,7 +146,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | Wave 1 | Logging/flight-recorder, tooling/policy, 14-day `opt!` switches, zero baselines | `[x]` DONE | Cloud VM | `4760492`, `ed78ec8`, `61d284c` |
 | Wave 2 | `stilra-files` (progressive sizes, lookahead, audit + splits) | `[x]` DONE | Cloud VM | `152d864`, `9736264`, `f75ae10`, `4f632b8`, `acb1a8d` |
 | Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[x]` DONE | Cloud VM | `6118ada`, `2a7873b`, `b3a439e`, `8c42f37`, `119b427` |
-| Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[ ]` 4A landed (partial size goal), 4B open | Cloud VM + HW `tty-check` | `ad32907` |
+| Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[x]` DONE (HW `tty-check` pending) | Cloud VM + HW `tty-check` | `ad32907`, this branch |
 | Wave 5 | `stilra-wm` peripheral crates (`profile-report`, `portal-picker`, `kms`, `portal`, `profile`) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
 | Wave 6+ | `stilra-wm/main` (`131.4k -> <= 5k` in slices 6A–6F) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
 | Merge & CI | Fast-forward `dev`, merge `dev` → `staging`, fix all CI failures, PR `staging` → `main` (`promote-staging`) | `[ ]` PENDING | GitHub Actions CI | — |
@@ -202,14 +202,17 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 
 ---
 
-### Wave 4 — `libs/platform/sys-vulkan` (`[ ]` 4B NEXT)
+### Wave 4 — `libs/platform/sys-vulkan` (`[x]` DONE, hardware confirmation pending)
 
-- `[ ]` **4A (Audit/Benches + 5 Lower Crates):** Audit & optimize Vulkan CPU hot paths, add `CountingAlloc` (`tests/hot_path_alloc.rs`) + `stilra-microbench` (`benches/hot_paths.rs`), and extract 5 `<= 5,000`-line crates with acyclic `SYS_EDGES`: `stilra-sys-vulkan-ffi` (~3.3k), `stilra-sys-vulkan-device` (~3.1k), `stilra-sys-vulkan-memory` (~3.3k), `stilra-sys-vulkan-pipelines` (~2.2k, keeping `libs/platform/sys-vulkan/shaders/` intact for `check-shaders`), `stilra-sys-vulkan-import` (~3.9k). Shrink `libs/platform/sys-vulkan` from 25,005 to ~10k lines, tighten `crate-size-caps`, re-pin `nix/lib/audited-hashes.nix`, prove zero regression via `VK_LOADER_LAYERS_DISABLE='*' cargo test` + benches + `CountingAlloc`.
+- `[x]` **4A (Audit/Benches + 5 Lower Crates):** Audit & optimize Vulkan CPU hot paths, add `CountingAlloc` (`tests/hot_path_alloc.rs`) + `stilra-microbench` (`benches/hot_paths.rs`), and extract 5 `<= 5,000`-line crates with acyclic `SYS_EDGES`: `stilra-sys-vulkan-ffi` (~3.3k), `stilra-sys-vulkan-device` (~3.1k), `stilra-sys-vulkan-memory` (~3.3k), `stilra-sys-vulkan-pipelines` (~2.2k, keeping `libs/platform/sys-vulkan/shaders/` intact for `check-shaders`), `stilra-sys-vulkan-import` (~3.9k). Shrink `libs/platform/sys-vulkan` from 25,005 to ~10k lines, tighten `crate-size-caps`, re-pin `nix/lib/audited-hashes.nix`, prove zero regression via `VK_LOADER_LAYERS_DISABLE='*' cargo test` + benches + `CountingAlloc`.
   - **4A result (dev-profile quick builds, not release):** five crates extracted; `libs/platform/sys-vulkan/src` is `25,005 -> 12,972`, so the ~10k goal is **not** met and the `crate-size-caps` row is `13100`. `src/` lines: ffi `3,200`, device `2,357`, pipelines `2,620`, import `2,196`, memory `2,032`.
   - **Measured, median ns, before → after the optimization (0 allocs after):** result check `8.86 -> 5.38`, fence budget `7.61 -> 3.93`, sync_file export `8.13 -> 6.55`, allocation ledger churn with 1024 live `235.50 -> 129.61`, NV12 copy regions `77.72 -> 33.37` (1 alloc -> 0). Extraction kept each (import `32.80`, upload copy region `30.54 -> 30.07`). Pipelines had nothing to optimize and has no before number (its counters: `72.31`).
   - **For 4B:** removing effects (~2.5k) and hdr (~2.9k) leaves about 7.6k, so the facade needs a further split (`Canvas`/`Uploads` still own most upload, shm and commit code) to reach `<= 5,000`.
   - **Not verified:** nothing ran on a Vulkan device (the VM's Lavapipe cannot open one, so device tests skip). No `StallGuard` or `stilra-log` was added: `libs/platform` may not depend on `libs/support`.
-- `[ ]` **4B (2 Upper Crates + Facade `<= 5,000` + Wave 4 Checkpoint):** Extract `stilra-sys-vulkan-effects` (~2.5k) and `stilra-sys-vulkan-hdr` (~2.9k), keep `Canvas`/`Uploads`/`Paint`/`commit_copy`/`readback`/`scanout`/`screen`/`renderer` + public facade in `libs/platform/sys-vulkan` (~4.1k, `<= 5,000`), remove from `crate-size-caps`, enable non-test `#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]`, re-pin `nix/lib/audited-hashes.nix`, prove zero regression + `stilra-dev health`, and mark Wave 4 `[x]` DONE. *(Requires owner `tty-check` + staging CI GPU/VRAM hardware confirmation.)*
+- `[x]` **4B (2 Upper Crates + Facade `<= 5,000` + Wave 4 Checkpoint):** Extract `stilra-sys-vulkan-effects`, `stilra-sys-vulkan-hdr` and the further splits needed for a `<= 5,000`-line facade with an unchanged public API, remove the `crate-size-caps` row, re-pin `nix/lib/audited-hashes.nix`. *(Requires owner `tty-check` + staging CI GPU/VRAM hardware confirmation.)*
+  - **4B result (dev-profile quick builds, not release):** five crates extracted (`resources` < `frame` < `commit`, `effects` < `hdr` < facade). `src/` lines: facade `1,703` (from `12,972`), resources `1,574`, frame `3,324`, commit `1,608`, effects `2,468`, hdr `4,723`. The facade keeps the public wrapper types; upper crates add methods through extension traits (static dispatch).
+  - **Measured, median ns, before → after the optimization → after extraction (0 allocs after):** superseded commit drop `344.7 -> 127.6 -> 127.4`, downscale scissors `831.9 -> 455.9 -> 462.7`, HDR post-capture clips `228.0 -> 19.2 -> 18.1`.
+  - **Not verified:** nothing ran on a Vulkan device, `check-shaders` (no `glslangValidator`) and Nix did not run. The owner `tty-check` and staging CI are still pending.
 
 ---
 

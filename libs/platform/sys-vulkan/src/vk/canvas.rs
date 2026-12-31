@@ -1,393 +1,415 @@
-use super::commit_pool::CommitCopies;
-use super::constants::{
-    VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-    VK_QUEUE_FAMILY_IGNORED, VK_SUBPASS_CONTENTS_INLINE,
-};
-use super::dmabuf_frame::DmabufFrame;
-use super::effect_pool::EffectImages;
-use super::ffi::*;
-use super::host_pixels::HostPixels;
-use super::output_stage::OutputStage;
-use super::readback::Readback;
-use super::staging::UploadRing;
-use super::submission::Submission;
-use super::texture::{Texture, color_range, record_image_barrier};
+//! The public canvas: one output's attachment, command slot and surface textures.
 
-use super::upload::Uploads;
-use super::ycbcr::{Ycbcr, YcbcrPipelines};
-use super::{Format, OutputTarget, QuadPipelines};
-use std::collections::HashMap;
-use std::io::{Error, Result};
-use std::os::fd::{AsFd, OwnedFd};
-use std::rc::Rc;
+mod output;
 
-mod bind;
-mod fill;
-mod resize;
-mod retention;
-mod setup;
-
-/// Format, modifier and conversion of cached Y'CbCr pipelines.
-type YcbcrKey = (Format, u64, (Ycbcr, bool));
-
-pub use stilra_sys_vulkan_api::vk::Area;
+use super::*;
+use external::{ImageSize, Plane};
+use stilra_sys_vulkan_commit::prelude::*;
+use stilra_sys_vulkan_effects::prelude::*;
+use stilra_sys_vulkan_hdr::prelude::*;
 
 /// One output's attachment, command slot and surface textures.
 ///
 /// Fields drop in order: drain the command slot before freeing referenced resources.
-pub struct Canvas {
-    pub(super) slot: Submission,
-    pub(super) graphics: Rc<QuadPipelines>,
-    /// Output pixel dimensions of the current screen.
-    pub(super) extent: Extent2D,
-    /// Desktop coordinate of the target's top-left pixel; nonzero on a second monitor.
-    pub(super) origin: (i32, i32),
-    /// Lazy private BGRA8 attachment or active SDR scanout image (`chain[current]`).
-    /// `None` until the first SDR draw pass, and dropped in HDR (`XR30` / unified HDR scene).
-    pub(super) target: Option<OutputTarget>,
-    pub(super) effects: EffectImages,
-    /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
-    /// whose slot is empty. Empty for a single headless target.
-    pub(super) chain: Vec<Option<OutputTarget>>,
-    /// HDR exports rotate independently of the SDR scene attachment.
-    pub(super) pq_chain: Vec<OutputTarget>,
-    pub(super) current: usize,
-    /// Advances only after the previous recording has been reset.
-    pub(super) recording: u64,
-    pub(super) textures: HashMap<u32, Rc<Texture>>,
-    /// Replaced textures kept alive until the in-flight command completes.
-    pub(super) retired: Vec<Rc<Texture>>,
-    /// Surface pixel pages imported as upload sources, by texture id.
-    pub(super) pixels: HashMap<u32, HostPixels>,
-    /// Replaced imports kept alive until the in-flight command completes.
-    pub(super) retired_pixels: Vec<HostPixels>,
-    /// Client shm sources this frame copied from, kept until its command completes.
-    pub(super) retired_sources: Vec<super::shm_source::ShmSource>,
-    /// Client dma-bufs the frame samples in place, kept until it completes.
-    pub(super) dmabufs: DmabufFrame,
-    pub(super) uploads: UploadRing,
-    /// Commit-time copies waiting for their texture upload.
-    pub(super) commits: CommitCopies,
-    /// Texture ids created by a frame that was never submitted; removed on
-    /// the next `uploads` call.
-    pub(super) created: Vec<u32>,
-    /// Y'CbCr pipelines per (format, modifier, conversion), created on first use.
-    pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
-    /// Light and PQ images of the HDR output stage, made by its first frame.
-    pub(super) hdr: Option<OutputStage>,
-    /// Code pass recorded this frame, including whether it drew directly.
-    pub(super) direct_codes: Option<bool>,
-    pub(super) sdr: Option<super::layers::EffectImage>,
-    pub(super) capture: Readback,
-    /// This recording paints the SDR scene image for tuning or the light pass.
-    pub(super) scene_pass: bool,
-    /// SDR tuning the light pass runs after its code pass.
-    pub(super) tune: super::sdr::Tune,
-    /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
-    pub(super) mirror: super::mirror::Mirror,
-    /// Ten-bit PQ copies of sampled surfaces for host readers (`Uploads::read_pq`).
-    pub(super) pq_reads: super::pq_read::PqReads,
-    /// Target layout recorded in the current command buffer, committed on submit.
-    pub(super) pending_layout: Option<super::target::Layout>,
-    /// PQ swapchain layout recorded in the current command buffer, committed on submit.
-    pub(super) pending_pq_layout: Option<(usize, super::target::Layout)>,
-    /// Active unified Gamma 2.2 HDR scene parameters for this frame's layers and draws.
-    pub(super) hdr_params: Option<super::HdrSceneParams>,
-    /// This recording paints into the unified 10-bpc Gamma 2.2 HDR scene image.
-    pub(super) hdr_scene_pass: bool,
-    /// This recording converted `hdr_scene` into the lazy BGRA8 `sdr_capture` image.
-    pub(super) hdr_sdr_captured: bool,
-}
-
-pub(super) use resize::validate_extent;
+#[repr(transparent)]
+pub struct Canvas(pub(super) inner::Canvas);
 
 impl Canvas {
+    pub(super) fn wrap_ref(canvas: &inner::Canvas) -> &Self {
+        // SAFETY: `Self` is a transparent wrapper of `inner::Canvas`, and the
+        // returned reference keeps the lifetime of the argument.
+        unsafe { &*std::ptr::from_ref(canvas).cast::<Self>() }
+    }
+}
+
+impl Canvas {
+    /// Bytes held by effect images and blur caches.
+    #[inline]
+    pub fn effect_bytes(&self) -> usize {
+        self.0.effect_bytes()
+    }
+
+    /// Whether the next frame can use the layer kept as `id`.
+    #[inline]
+    pub fn keeps_layer(&self, id: u32) -> bool {
+        self.0.keeps_layer(id)
+    }
+
     /// The device this canvas renders on, for sharing with other users of the GPU.
+    #[inline]
     pub fn device(&self) -> &Rc<super::Device> {
-        &self.graphics.device
+        self.0.device()
     }
 
     /// Whether `sim_counters` instrumentation is active on this canvas.
+    #[inline]
     pub fn sim_counters_active(&self) -> bool {
-        self.graphics.instrumented
+        self.0.sim_counters_active()
     }
 
+    #[inline]
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
-        let extent = validate_extent(width, height)?;
-
-        Ok(Self {
-            slot: Submission::new(graphics.clone())?,
-            uploads: UploadRing::new(&graphics)?,
-            graphics,
-            extent,
-            origin: (0, 0),
-            commits: CommitCopies::default(),
-            target: None,
-            effects: EffectImages::default(),
-            chain: Vec::new(),
-            pq_chain: Vec::new(),
-            current: 0,
-            recording: 0,
-            textures: HashMap::new(),
-            retired: Vec::new(),
-            pixels: HashMap::new(),
-            retired_pixels: Vec::new(),
-            retired_sources: Vec::new(),
-            dmabufs: DmabufFrame::default(),
-            created: Vec::new(),
-            ycbcr: Default::default(),
-            hdr: None,
-            direct_codes: None,
-            sdr: None,
-            capture: Readback::default(),
-            scene_pass: false,
-            tune: Default::default(),
-            mirror: Default::default(),
-            pq_reads: Default::default(),
-            pending_layout: None,
-            pending_pq_layout: None,
-            hdr_params: None,
-            hdr_scene_pass: false,
-            hdr_sdr_captured: false,
-        })
+        inner::Canvas::new(graphics, width, height).map(Self)
     }
 
     /// Counts cached textures and retired textures held for the in-flight frame.
+    #[inline]
     pub fn texture_counts(&self) -> (usize, usize) {
-        (self.textures.len(), self.retired.len())
+        self.0.texture_counts()
     }
 
     /// Confirms the last submitted frame finished on the device. Call after its
     /// sync_file signals: a lost device or failed submission reports
     /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.
+    #[inline]
     pub fn completed(&self) -> Result<()> {
-        self.slot.wait()
+        self.0.completed()
     }
 
     /// Whether no submitted frame is still running.
+    #[inline]
     pub fn idle(&self) -> Result<bool> {
-        self.slot.ready()
+        self.0.idle()
     }
 
     /// Counts the frames begun on this canvas.
+    #[inline]
     pub fn frame(&self) -> u64 {
-        self.recording
+        self.0.frame()
     }
 
     /// Release resources removed by the last frame once the submission has finished.
+    #[inline]
     pub fn reap_completed(&mut self) -> Result<()> {
-        self.slot.confirm_completion()?;
-        self.release_unused_upload();
-        self.retired.clear();
-        self.retired_pixels.clear();
-        self.drop_orphaned_pixels();
-        self.retired_sources.clear();
-        self.dmabufs.complete();
-        self.pq_reads.reap();
-        self.commits.complete();
-        self.effects.reap_completed();
-        if self.slot.confirmed() {
-            self.evict_idle_hdr();
-        }
-
-        // opt-switch: owner=lead since=2026-12-17 hw-only
-        if stilra_sys::opt!("vk-pipeline-prebuild") {
-            self.graphics.prebuild_step();
-        }
-
-        Ok(())
+        self.0.reap_completed()
     }
 
+    #[inline]
     pub fn begin(&mut self) -> Result<Paint<'_>> {
-        self.uploads()?.paint()
+        self.0.begin().map(Paint)
     }
 
+    #[inline]
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
-        self.slot.begin()?;
-        self.recording = self.recording.wrapping_add(1);
-        self.pending_layout = None;
-        self.pending_pq_layout = None;
-        self.commits.complete();
-        self.capture.rewind();
-        self.mirror.rewind();
-        self.direct_codes = None;
-        self.scene_pass = false;
-        self.hdr_params = None;
-        self.hdr_scene_pass = false;
-        self.hdr_sdr_captured = false;
-        // An abandoned first pass never transitioned the scene out of UNDEFINED.
-        if self.sdr.as_ref().is_some_and(|scene| !scene.initialized) {
-            self.sdr = None;
-        }
-        self.tune.clear();
-
-        for id in self.created.drain(..) {
-            self.textures.remove(&id);
-        }
-
-        self.retired.clear();
-        self.retired_pixels.clear();
-        self.drop_orphaned_pixels();
-        self.retired_sources.clear();
-        self.dmabufs.rewind();
-        self.pq_reads.reap();
-        self.uploads.rewind();
-        self.commits.stats.end_frame();
-        self.effects.rewind();
-        self.evict_idle_hdr();
-
-        Ok(Uploads { canvas: self })
+        self.0.uploads().map(Uploads)
     }
 
-    /// Unreferenced textures can be dropped as soon as the current recording
-    /// replaces them. Keep anything the command buffer already sampled or wrote.
-    pub(super) fn remove_texture(&mut self, id: u32) {
-        self.retired.extend(
-            self.textures
-                .remove(&id)
-                .filter(|texture| texture.recorded(self.recording)),
-        );
+    /// Shows `area` of the desktop from now on. Another size replaces the images, scanout
+    /// ones too: returns true, and the next frame repaints all of them. Call after the last
+    /// submission signals its completion fd to avoid waiting on the rendering thread.
+    /// Imported textures and upload storage remain valid.
+    #[inline]
+    pub fn show(&mut self, area: Area) -> Result<bool> {
+        self.0.show(area)
     }
 
-    pub(super) fn begin_pass(&mut self) -> Result<Paint<'_>> {
-        self.ensure_target()?;
-        self.flush_uploads();
-
-        // Serialize preserved attachment data with prior rendering.
-        self.enter_attachment();
-
-        let framebuffer = self.target.as_ref().expect("allocated above").framebuffer;
-        let pass = RenderPassBeginInfo {
-            render_pass: self.graphics.pass,
-            framebuffer,
-            render_area: Rect2D {
-                offset: Offset2D::default(),
-                extent: self.extent,
-            },
-            ..Default::default()
-        };
-
-        // SAFETY: render area lies within framebuffer; render pass uses LOAD and no clears.
-        unsafe {
-            (self.graphics.functions.begin_pass)(
-                self.slot.command,
-                &pass,
-                VK_SUBPASS_CONTENTS_INLINE,
-            )
-        };
-
-        let (origin, extent) = (self.origin, self.extent);
-        Ok(Paint::new(self, origin, extent))
+    /// Whether `id` currently holds an ordinary uploaded or render-target texture.
+    #[inline]
+    pub fn has_texture(&self, id: u32) -> bool {
+        self.0.has_texture(id)
     }
 
-    /// Records a full memory barrier moving the attachment between layouts.
-    pub(super) fn transition(&self, old_layout: u32, new_layout: u32) {
-        let image = self.target.as_ref().expect("SDR target allocated").image;
-        self.transition_image(image, old_layout, new_layout);
+    /// Whether `id` was recently bound for direct dma-buf sampling via `Uploads::dmabuf`.
+    #[inline]
+    pub fn dmabuf_sampled(&self, id: u32) -> bool {
+        self.0.dmabuf_sampled(id)
     }
 
-    pub(super) fn transition_image(&self, image: Handle, old_layout: u32, new_layout: u32) {
-        let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-
-        let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {
-            0
-        } else {
-            memory_access
-        };
-
-        let barrier = ImageMemoryBarrier {
-            src_access_mask,
-            dst_access_mask: memory_access,
-            old_layout,
-            new_layout,
-            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image,
-            subresource_range: color_range(),
-            ..Default::default()
-        };
-
-        // SAFETY: barriers occur outside render passes on the owning graphics
-        // queue, and callers pass the attachment's current layout.
-        unsafe { record_image_barrier(&self.graphics, self.slot.command, &barrier) };
-    }
-}
-
-/// Recording access to a canvas inside its render pass.
-pub struct Paint<'a> {
-    pub(super) canvas: &'a mut Canvas,
-    /// Output coordinate of attachment pixel (0, 0); nonzero for effect layers.
-    pub(super) origin: (i32, i32),
-    /// Drawable size from `origin`.
-    pub(super) extent: Extent2D,
-    pub(super) bound_pipeline: Handle,
-    pub(super) bound_layout: Handle,
-    pub(super) bound_set: Handle,
-    /// Active unified 10-bpc Gamma 2.2 HDR scene parameters, when painting in HDR mode.
-    pub(super) hdr_scene: Option<super::HdrSceneParams>,
-}
-
-impl Paint<'_> {
-    pub fn submit(self) -> Result<OwnedFd> {
-        self.canvas.ensure_sdr_pass("submit")?;
-
-        let canvas = self.canvas;
-
-        // SAFETY: begin entered exactly one inline subpass.
-        unsafe { (canvas.graphics.functions.end_pass)(canvas.slot.command) };
-        canvas.slot.gpu_boundary("gpu-scene");
-
-        canvas.submit_frame()
-    }
-}
-
-impl Canvas {
-    /// Submits the recorded frame outside any pass; it waits for and then
-    /// releases the client dma-bufs it samples.
-    pub(super) fn submit_frame(&mut self) -> Result<OwnedFd> {
-        self.record_capture();
-        self.submit_recorded_frame()
+    /// Keeps the image of texture `from` as `to`, replacing what `to` held. Returns
+    /// false, changing nothing, when `from` has no finished image: none at all, one whose
+    /// frame was never submitted, or one that commits still wait for.
+    #[inline]
+    pub fn move_texture(&mut self, from: u32, to: u32) -> bool {
+        self.0.move_texture(from, to)
     }
 
-    pub(super) fn submit_recorded_frame(&mut self) -> Result<OwnedFd> {
-        let mirrored = self.record_mirror()?;
-        if self.direct_codes.is_some() {
-            self.release_pq();
-        }
-        if !self.hdr_scene_pass {
-            self.leave_attachment();
-        }
+    /// Removes an obsolete surface image and its pending uploads. Resources used by
+    /// the current recording stay retired until its submitted work completes or the
+    /// unsubmitted recording is reset. A confirmed submission needs no further frame.
+    #[inline]
+    pub fn discard_texture(&mut self, id: u32) {
+        self.0.discard_texture(id)
+    }
 
-        self.dmabufs.release(&self.graphics, self.slot.command);
+    /// Create and discard independent graphics pipelines for a cold setup measurement.
+    #[inline]
+    pub fn measure_pipeline_setup(&self) -> std::io::Result<()> {
+        self.0.measure_pipeline_setup()
+    }
 
-        let (waits, stages) = self.dmabufs.waits();
-        let result = self.slot.submit_waiting(waits, stages);
-        if !self.slot.queued() {
-            return result;
-        }
-        if let Some(direct) = self.direct_codes.take() {
-            self.hdr.as_mut().expect("encoded frame").submitted(direct);
-        }
+    /// Whether `id` has a surface texture of this size and filter, ready for commit
+    /// copies. `linear` textures are buffer-size images sampled at another size.
+    #[inline]
+    pub fn texture_matches(
+        &self,
+        id: u32,
+        width: u32,
+        height: u32,
+        alpha: bool,
+        linear: bool,
+    ) -> bool {
+        self.0.texture_matches(id, width, height, alpha, linear)
+    }
 
-        if self.hdr_scene_pass {
-            self.commit_hdr_scene();
-        }
+    /// Whether commits of texture `id` wait for the next frame's upload.
+    #[inline]
+    pub fn commit_pending(&self, id: u32) -> bool {
+        self.0.commit_pending(id)
+    }
 
-        self.commit_layouts();
-        if mirrored {
-            self.mirror.ready = true;
-        }
-        if self.scene_pass {
-            self.sdr.as_mut().expect("recorded scene").initialized = true;
-        }
+    /// Commits of texture `id` waiting for the next frame, and the area they cover.
+    /// Callers merge many into one before reserving more (SYS-03).
+    #[inline]
+    pub fn commit_extent(&self, id: u32) -> (usize, Option<Area>) {
+        self.0.commit_extent(id)
+    }
 
-        self.effects.submitted();
-        self.capture.submitted();
-        self.pq_reads.submitted(self.recording);
-        self.created.clear();
-        let fd = result?;
-        self.dmabufs.publish(fd.as_fd())?;
+    /// Reserves packed BGRA rows for `rect` of texture `id`; the next frame uploads
+    /// them in order. Earlier copies that `rect` overwrites are dropped.
+    #[inline]
+    pub fn commit_reserve(&mut self, id: u32, rect: Area) -> Result<&mut [u8]> {
+        self.0.commit_reserve(id, rect)
+    }
 
-        Ok(fd)
+    /// Bytes, rect count and staging pool hit/miss of the commits reserved for texture `id`
+    /// since the last call.
+    #[inline]
+    pub fn commit_stats_take(&mut self, id: u32) -> CommitStats {
+        self.0.commit_stats_take(id)
+    }
+
+    /// Forgets commits that texture `id` will never upload; their buffers stay
+    /// pooled for its next commits.
+    #[inline]
+    pub fn commit_discard(&mut self, id: u32) {
+        self.0.commit_discard(id)
+    }
+
+    /// Also frees the staging buffer texture `id` keeps for its next commits.
+    #[inline]
+    pub fn commit_release(&mut self, id: u32) {
+        self.0.commit_release(id)
+    }
+
+    /// Rebuilds packed BGRA pixels in fresh storage, including unsubmitted commits.
+    /// Only private, unpublished pages can be a GPU destination. A failed transfer
+    /// must never leave a caller holding memory that the device may still write.
+    #[inline]
+    pub fn read_texture_pixels(&mut self, id: u32, size: usize) -> Result<PixelMemory> {
+        self.0.read_texture_pixels(id, size)
+    }
+
+    /// The same owned download, with host intervals for completed stages.
+    #[inline]
+    pub fn timed_texture_pixels(
+        &mut self,
+        id: u32,
+        size: usize,
+    ) -> (Result<PixelMemory>, TextureReadTiming) {
+        self.0.timed_texture_pixels(id, size)
+    }
+
+    /// Reads texture `id` as packed BGRA rows into `out`, then overlays the commits
+    /// no frame has uploaded yet. Waits for the frame in flight.
+    #[inline]
+    pub fn read_texture(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
+        self.0.read_texture(id, out)
+    }
+
+    /// Takes a staging buffer of at least `len` bytes for texture `id`'s next commit,
+    /// filled off this thread and handed back with `commit_attach` or
+    /// `commit_return`. A new buffer is zeroed by its target, not here.
+    #[inline]
+    pub fn commit_detach(&mut self, id: u32, len: usize) -> std::io::Result<DetachedRows> {
+        self.0.commit_detach(id, len)
+    }
+
+    /// Whether `rows` came from this canvas's device and no target writes it.
+    #[inline]
+    pub fn commit_owns(&self, rows: &mut DetachedRows) -> bool {
+        self.0.commit_owns(rows)
+    }
+
+    /// Queues the filled `rows` as the copy of `rect` into texture `id`, like
+    /// `commit_reserve` followed by the copy. Hands `rows` back unless
+    /// `commit_owns` holds, `id` exists, `rect` fits inside `id`, and `rows` is
+    /// exactly `rect`'s size.
+    #[inline]
+    pub fn commit_attach(
+        &mut self,
+        id: u32,
+        rect: Area,
+        rows: DetachedRows,
+    ) -> std::result::Result<(), DetachedRows> {
+        self.0.commit_attach(id, rect, rows)
+    }
+
+    /// Takes back `rows` whose copy will not be uploaded; it stays pooled for
+    /// texture `id` when it is this device's and initialized.
+    #[inline]
+    pub fn commit_return(&mut self, id: u32, rows: DetachedRows) {
+        self.0.commit_return(id, rows)
+    }
+
+    /// Output size in pixels.
+    #[inline]
+    pub fn size(&self) -> (u32, u32) {
+        self.0.size()
+    }
+
+    /// Imports the modifier `planes` of one dma-buf for sampling in place.
+    /// Y'CbCr formats need `ycbcr`, the conversion to R'G'B'; packed RGB
+    /// ignores it. Fails when the device cannot sample this format, modifier,
+    /// plane count, conversion or size from a dma-buf; callers then copy the
+    /// pixels instead.
+    #[inline]
+    pub fn import_dmabuf(
+        &self,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        ycbcr: Option<Ycbcr>,
+    ) -> Result<DmabufTexture> {
+        self.0.import_dmabuf(size, format, modifier, planes, ycbcr)
+    }
+
+    /// Imports a 4:2:0 image with chroma on the second luma row of each pair.
+    #[inline]
+    pub fn import_bottom_sited(
+        &self,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        conversion: Ycbcr,
+    ) -> Result<DmabufTexture> {
+        self.0
+            .import_bottom_sited(size, format, modifier, planes, conversion)
+    }
+
+    /// Source size of the submitted downscale target at the given physical size.
+    #[inline]
+    pub fn downscale_buffer(&self, id: u32, width_height: (u32, u32)) -> Option<(u32, u32)> {
+        self.0.downscale_buffer(id, width_height)
+    }
+
+    /// Whether `id` holds a submitted downscale target of the requested physical size.
+    #[inline]
+    pub fn downscale_target_matches(&self, id: u32, size: (u32, u32)) -> bool {
+        self.0.downscale_target_matches(id, size)
+    }
+
+    /// Which texture a downscale of `id` per `spec` would start from.
+    #[inline]
+    pub fn downscale_source(&self, id: u32, spec: &Downscale) -> DownscaleSource {
+        self.0.downscale_source(id, spec)
+    }
+
+    /// Create an independent offscreen attachment on the canvas device.
+    #[inline]
+    pub fn offscreen_target(&self, width: u32, height: u32) -> std::io::Result<OutputTarget> {
+        self.0.offscreen_target(width, height)
+    }
+
+    /// Sample retained renderer storage without allocating or waiting for the queue.
+    #[inline]
+    pub fn memory(&self) -> CanvasMemory {
+        self.0.memory()
+    }
+
+    /// Live blur-cache owner IDs, dimensions and device allocations. These overlap
+    /// the cached effect aggregate; IDs are renderer cache IDs, not surface IDs.
+    #[inline]
+    pub fn effect_cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
+        self.0.effect_cache_memory()
+    }
+
+    /// List cached textures and their device allocation sizes.
+    #[inline]
+    pub fn texture_memory(&self) -> impl Iterator<Item = TextureMemory> + '_ {
+        self.0.texture_memory()
+    }
+
+    /// Query the driver's current usage and budget estimates for supported heaps.
+    #[inline]
+    pub fn heap_memory(&self) -> impl Iterator<Item = HeapMemory> {
+        self.0.heap_memory()
+    }
+
+    /// The mirror: the displayed frame, rows of `width` words (BGRA8, or XRGB2101010
+    /// codes on HDR). Read only after the fence of the frame that copied into it.
+    #[inline]
+    pub fn mirror(&self) -> Result<Option<&[u8]>> {
+        self.0.mirror()
+    }
+
+    /// Drops the mirror; the next `mirror_output` copies a whole frame again.
+    #[inline]
+    pub fn drop_mirror(&mut self) {
+        self.0.drop_mirror()
+    }
+
+    /// Packed A2R10G10B10 PQ rows that `Uploads::read_pq` copied for `id`, once
+    /// their frame completed; each copy is taken once. Call after the frame's
+    /// fence signals.
+    #[inline]
+    pub fn take_pq(&mut self, id: u32) -> Result<Option<&[u8]>> {
+        self.0.take_pq(id)
+    }
+
+    /// When the last client write fence this frame waited on signalled; `None`
+    /// when none was pending or one is unreadable. Not profiler-gated: pacing.
+    /// ```
+    /// # fn pace(canvas: &stilra_sys_vulkan::vk::Canvas) {
+    /// println!("{:?}", canvas.client_wait_ns());
+    /// # }
+    /// ```
+    #[inline]
+    pub fn client_wait_ns(&self) -> Option<u64> {
+        self.0.client_wait_ns()
+    }
+
+    /// Drain the observed dependencies of the last submitted frame.
+    /// ```
+    /// # fn report(canvas: &mut stilra_sys_vulkan::vk::Canvas) {
+    /// canvas.gpu_dependencies(|surface, _, _, signal| println!("{surface}: {signal:?}"));
+    /// # }
+    /// ```
+    #[inline]
+    pub fn gpu_dependencies(&mut self, report: impl FnMut(u32, u32, u64, Option<u64>)) {
+        self.0.gpu_dependencies(report)
+    }
+
+    /// Completed scene regions and packed BGRA rows. Call after the capture fence signals.
+    #[inline]
+    pub fn captured_output(&self) -> Result<impl Iterator<Item = (Area, &[u8])>> {
+        self.0.captured_output()
+    }
+
+    /// Completed PQ area and packed codes from the same submission as the BGRA scene.
+    #[inline]
+    pub fn captured_codes(&self) -> Result<Option<(Area, &[u8])>> {
+        self.0.captured_codes()
+    }
+
+    /// Synchronous explicit dump. Normal presentation never maps the attachment.
+    #[inline]
+    pub fn dump(&mut self) -> Result<Vec<u8>> {
+        self.0.dump()
+    }
+
+    /// Synchronous dump of the PQ code image as native XRGB2101010 words;
+    /// `None` until an HDR frame was submitted.
+    #[inline]
+    pub fn dump_codes(&mut self) -> Result<Option<Vec<u8>>> {
+        self.0.dump_codes()
+    }
+
+    /// Test hook: synchronous dump of PQ swapchain image `index` itself (not the shared
+    /// code image `dump_codes` prefers); `None` without a PQ swapchain or index.
+    #[inline]
+    pub fn dump_chain_codes(&mut self, index: usize) -> Result<Option<Vec<u8>>> {
+        self.0.dump_chain_codes(index)
     }
 }

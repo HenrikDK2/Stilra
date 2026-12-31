@@ -1,0 +1,97 @@
+use super::ffi::{PhysicalDeviceMemoryProperties2 as MemoryProperties, *};
+use super::{Canvas, OutputTarget, layers::EffectImage, staging::Staging};
+use std::ptr::from_mut;
+
+pub use stilra_sys_vulkan_api::vk::{CanvasMemory, HeapMemory, TextureMemory};
+
+impl Canvas {
+    /// Create an independent offscreen attachment on the canvas device.
+    pub fn offscreen_target(&self, width: u32, height: u32) -> std::io::Result<OutputTarget> {
+        OutputTarget::new(self.graphics.clone(), width, height)
+    }
+
+    /// Sample retained renderer storage without allocating or waiting for the queue.
+    pub fn memory(&self) -> CanvasMemory {
+        let swapchain = self.chain.iter().flatten().chain(&self.pq_chain);
+        let output_stage = self.hdr.as_ref().map_or(0, |hdr| hdr.image_bytes())
+            + self.sdr.as_ref().map_or(0, EffectImage::bytes);
+        let capture = self
+            .capture
+            .staging
+            .iter()
+            .chain(&self.capture.codes)
+            .map(Staging::len)
+            .sum();
+
+        CanvasMemory {
+            canvas: self
+                .target
+                .as_ref()
+                .map_or(0, OutputTarget::allocation_bytes),
+            swapchain: swapchain
+                .map(|target: &OutputTarget| target.allocation_bytes)
+                .sum(),
+            backdrops: self.effect_bytes(),
+            output_stage,
+            uploads: self.uploads.capacity_bytes() + self.commits.bytes(),
+            capture,
+            retired_textures: self
+                .retired
+                .iter()
+                .map(|texture| texture.allocation_bytes())
+                .sum(),
+            effect_allocations: self.effects.allocations(),
+            upload_ring: self.uploads.capacity_bytes(),
+            commit_capacities: self.commits.memory(),
+        }
+    }
+
+    /// Live blur-cache owner IDs, dimensions and device allocations. These overlap
+    /// the cached effect aggregate; IDs are renderer cache IDs, not surface IDs.
+    pub fn effect_cache_memory(&self) -> impl Iterator<Item = (u32, (u32, u32), usize)> + '_ {
+        self.effects.cache_memory()
+    }
+
+    /// List cached textures and their device allocation sizes.
+    pub fn texture_memory(&self) -> impl Iterator<Item = TextureMemory> + '_ {
+        self.textures.iter().map(|(&id, texture)| {
+            let (width, height, _) = texture.dimensions;
+            TextureMemory {
+                id,
+                size: (width, height),
+                bytes: texture.allocation_bytes(),
+            }
+        })
+    }
+
+    /// Query the driver's current usage and budget estimates for supported heaps.
+    pub fn heap_memory(&self) -> impl Iterator<Item = HeapMemory> {
+        let device = &self.graphics.device;
+        let mut budget = PhysicalDeviceMemoryBudgetProperties::default();
+        let mut properties = MemoryProperties {
+            p_next: from_mut(&mut budget).cast(),
+            ..Default::default()
+        };
+
+        if let Some(query) = device.memory_budget {
+            // SAFETY: the live device advertised budget support. Both chained
+            // output structures are writable and correctly initialized.
+            unsafe { query(device.physical, &mut properties) };
+        }
+
+        (0..(properties.properties.memory_heap_count as usize).min(budget.usage.len())).map(
+            move |index| HeapMemory {
+                index: index as u32,
+                usage: budget.usage[index],
+                budget: budget.budget[index],
+            },
+        )
+    }
+}
+
+impl Canvas {
+    /// Bytes held by effect images and blur caches.
+    pub fn effect_bytes(&self) -> usize {
+        self.effects.bytes()
+    }
+}

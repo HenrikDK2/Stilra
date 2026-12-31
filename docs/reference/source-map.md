@@ -81,7 +81,12 @@ libs/
     sys-vulkan-import/ dma-buf copies and sampled imports with implicit fences, test buffer producer
     sys-vulkan-memory/ staging buffers and their reuse, device images, textures, copy regions
     sys-vulkan-pipelines/ pipelines and their cache, command submission, simulation counters
-    sys-vulkan/      Vulkan device/allocator/textures/imports/pipelines, embedded SPIR-V
+    sys-vulkan-resources/ descriptor images, render targets and dma-buf textures
+    sys-vulkan-frame/   canvas state, command slot, uploads, screens and profiling
+    sys-vulkan-commit/  client commits, shared-memory sources and texture readback
+    sys-vulkan-effects/ layers, blur, downscale and HDR quads
+    sys-vulkan-hdr/     HDR scene, capture, display encoding and mirror
+    sys-vulkan/      public Canvas, Uploads and Paint facade over the crates above
                      api/ defines shared graphics types and device contracts
     os/api/          xdg paths, AtomicWrite, private sockets, random values, base64, sha256 and time::scale
     os/              reexports os-api plus filesystem trees, URI, archive, random hex, Linux CPU/RAM samples
