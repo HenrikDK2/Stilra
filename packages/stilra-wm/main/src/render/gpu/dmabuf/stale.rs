@@ -2,10 +2,9 @@
 use super::Imports;
 #[cfg(feature = "unit-tests")]
 use super::Sampling;
-use crate::{
-    commit::dmabuf::lease::DmabufLeaseStateOps as _,
-    state::{PixelStorage, State},
-};
+#[cfg(feature = "unit-tests")]
+use crate::state::PixelStorage;
+use crate::{commit::dmabuf::lease::DmabufLeaseStateOps as _, state::State};
 
 pub(in crate::render::gpu) trait ImportsStale {
     /// A replacement renderer reads surface pixels, which in-place sampling never
