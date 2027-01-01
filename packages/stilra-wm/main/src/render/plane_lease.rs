@@ -5,8 +5,9 @@
 //! overlay hides. Leaving the plane copies the lease back into surface pixels: on the
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
-use super::direct::{DirectPresent, PresentPath, trace_import};
+use super::direct::{DirectPresent, PresentPath};
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::dmabuf::lease::trace_import;
 use crate::render::direct::DirectSurface;
 use crate::render::hdr_surface::shown::HdrShownState;
 use crate::state::State;

@@ -73,7 +73,7 @@ pub(crate) fn import(state: &mut State, index: usize) {
 pub(crate) fn import_with(state: &mut State, index: usize, read_white: ReadWhite) {
     let w = &state.surfaces[index];
 
-    if crate::gpu::dmabuf::samples_current(&state.render.gpu, w) {
+    if crate::commit::dmabuf::sampled::samples_current(&state.render.gpu, w) {
         gpu::sampled(state, index);
         return;
     }
@@ -96,7 +96,7 @@ pub(crate) fn import_with(state: &mut State, index: usize, read_white: ReadWhite
         ColorDescription::default()
     } else {
         // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
-        *crate::gpu::dmabuf::pixels_color(w)
+        *crate::commit::dmabuf::sampled::half_float::pixels_color(w)
     };
 
     let white = shadow_white(state, w);

@@ -35,8 +35,8 @@ impl Drop for Ordered<'_> {
     }
 }
 
-pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>) {
-    let unified = gpu.is_some() && crate::gpu::hdr_scene::supports_unified_hdr(state);
+pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut wm_state::GpuRenderer>) {
+    let unified = gpu.is_some() && state.supports_unified_hdr();
     if !prepare(state, gpu.as_deref_mut(), true, unified) {
         // A popup exceeded the partition limit. The regular scene handles it.
         prepare(state, gpu, false, unified);
@@ -45,7 +45,7 @@ pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut crate::gpu::Renderer>
 
 #[cfg(feature = "unit-tests")]
 pub(crate) fn plan_unified(state: &mut State) {
-    let unified = crate::gpu::hdr_scene::supports_unified_hdr(state);
+    let unified = state.supports_unified_hdr();
     if !prepare(state, None, true, unified) {
         prepare(state, None, false, unified);
     }
@@ -53,7 +53,7 @@ pub(crate) fn plan_unified(state: &mut State) {
 
 fn prepare(
     state: &mut State,
-    mut gpu: Option<&mut crate::gpu::Renderer>,
+    mut gpu: Option<&mut wm_state::GpuRenderer>,
     textures: bool,
     unified_hdr: bool,
 ) -> bool {
@@ -65,7 +65,11 @@ fn prepare(
     }
 
     super::reread_stale_half_floats(state, |state, index| {
-        crate::gpu::dmabuf::pq_read::reread_half_float_on(state, gpu.as_deref_mut(), index)
+        crate::commit::dmabuf::sampled::half_float::reread_half_float_on(
+            state,
+            gpu.as_deref_mut(),
+            index,
+        )
     });
 
     let scene = Scene {

@@ -34,6 +34,13 @@ impl GpuRenderer {
 }
 
 impl State {
+    /// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
+    /// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
+    #[inline]
+    pub fn supports_unified_hdr(&self) -> bool {
+        self.render.output_color.is_some() && !self.mixed_hdr() && self.render.sdr_output.is_none()
+    }
+
     #[inline]
     pub fn gpu_busy(&self) -> bool {
         self.render
@@ -76,4 +83,25 @@ impl State {
 #[inline]
 pub fn output_bit(id: u32) -> u32 {
     1 << (id % 32)
+}
+
+/// The toplevel whose tree holds surface `index`; `None` for an orphan.
+pub fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
+    let mut current = index;
+
+    // Bounded walk, so a parent cycle cannot hang the compositor.
+    for _ in 0..surfaces.len() {
+        let surface = &surfaces[current];
+
+        let parent = match (&surface.sub, &surface.popups.xdg) {
+            (Some(sub), _) => &sub.parent,
+            (None, Some(popup)) => &popup.parent,
+            (None, None) => return Some(current),
+        };
+
+        // perf-ok: small bounded `surfaces`; linear scan beats building an index
+        current = surfaces.iter().position(|other| other.obj == *parent)?;
+    }
+
+    None
 }

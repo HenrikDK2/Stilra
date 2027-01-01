@@ -153,3 +153,18 @@ pub struct Options {
     /// adaptation and no vividness stretch. Ignored when `display` is set.
     pub native: Option<[[f32; 2]; 4]>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrgb_is_linear_bt709_with_white_at_80_nits() {
+        let scrgb = ColorDescription::scrgb();
+
+        assert_eq!(scrgb.transfer, Transfer::Linear);
+        assert_eq!(scrgb.primaries, Primaries::Srgb);
+        assert_eq!(scrgb.luminance.reference_white, 80.);
+        assert!(scrgb.luminance.max > scrgb.luminance.reference_white);
+    }
+}

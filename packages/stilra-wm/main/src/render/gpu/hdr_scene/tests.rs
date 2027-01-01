@@ -242,14 +242,14 @@ fn single_opaque_sdr_surface_preserves_direct_to_pq_fast_path() {
     sdr.image.alpha = false;
     sdr.image.pixels = PixelStorage::new((rect.w * rect.h * 4) as usize);
 
-    assert!(supports_unified_hdr(&state));
+    assert!(state.supports_unified_hdr());
     assert!(!use_unified_hdr_scene(&state));
 }
 
 #[stilra_unit::test]
 fn sdr_only_and_mixed_hdr_do_not_use_unified_hdr_scene() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    assert!(!supports_unified_hdr(&state));
+    assert!(!state.supports_unified_hdr());
     assert!(!use_unified_hdr_scene(&state));
 
     add_outputs(&mut state, 1);
@@ -261,6 +261,6 @@ fn sdr_only_and_mixed_hdr_do_not_use_unified_hdr_scene() {
     reapply_hdr(&mut state, &hdr_settings(203, 1000., 0));
 
     assert!(state.mixed_hdr());
-    assert!(!supports_unified_hdr(&state));
+    assert!(!state.supports_unified_hdr());
     assert!(!use_unified_hdr_scene(&state));
 }

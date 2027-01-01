@@ -1,4 +1,5 @@
 use super::Image;
+use crate::commit::dmabuf::lease::trace_import;
 use crate::{
     commit::{
         color::ColorSurfaceOps as _,
@@ -276,7 +277,7 @@ impl DmabufImportStateOps for State {
                 return false;
             }
 
-            crate::render::direct::trace_import(&mut self.trace, surface.id);
+            trace_import(&mut self.trace, surface.id);
         }
 
         let surface = &self.surfaces[index];

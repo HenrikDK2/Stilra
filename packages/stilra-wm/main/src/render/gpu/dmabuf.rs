@@ -17,11 +17,11 @@ mod shadow;
 mod stale;
 
 use super::lost;
-pub(crate) use crate::commit::dmabuf::sampled::{adopt, converts, samples_current};
+pub(crate) use crate::commit::dmabuf::sampled::{adopt, samples_current};
 use crate::commit::syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
-pub(crate) use pq_read::{land_reads, pixels_color};
+pub(crate) use pq_read::land_reads;
 pub(crate) use shadow::{Bind, converted_area};
 use stilra_sys_vulkan::vk::{DmabufDraw, Uploads, WriteFence};
 use wm_buffer::dmabuf::Image;
