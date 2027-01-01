@@ -2,5 +2,6 @@
 
 pub mod color;
 pub mod hints;
+pub mod pad;
 pub mod representation;
 pub mod viewport;

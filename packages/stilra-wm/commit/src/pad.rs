@@ -2,11 +2,12 @@
 //! the old size. Where that buffer does not reach the new tile, its edge pixels
 //! repeat outward, so a retiled window never shows a blank area. Terminals and
 //! most apps have a uniform edge, so the padding reads as the window itself.
-use super::Surface;
-use crate::state::State;
+use wm_state::State;
+use wm_state::Surface;
 
 /// Whether `surface` pads its buffer inside its content area right now.
-pub(super) fn active(surface: &Surface) -> bool {
+#[inline]
+pub fn active(surface: &Surface) -> bool {
     surface.size.waiting()
         && surface.image.w > 0
         && surface.image.h > 0
@@ -16,13 +17,14 @@ pub(super) fn active(surface: &Surface) -> bool {
 }
 
 /// Pad behaviour of the compositor.
-pub(crate) trait PadState {
+pub trait PadState {
     /// While a window pads its buffer, any commit may change the repeated edge
     /// pixels, and the commit that answers its size removes the padding.
     fn damage_padding(&mut self, index: usize);
 }
 
 impl PadState for State {
+    #[inline]
     fn damage_padding(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let padded = active(surface);

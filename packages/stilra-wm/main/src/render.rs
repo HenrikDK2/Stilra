@@ -40,8 +40,8 @@ pub(crate) mod fill;
 pub(crate) mod corner_key;
 pub(crate) mod outline;
 pub(crate) mod overview;
-pub(crate) mod pad;
 pub(crate) use wm_anim::tile_preview;
+pub(crate) use wm_commit::pad;
 
 /// The part of `surface`'s buffer inside its content area.
 pub(super) fn image_rect(surface: &Surface) -> Rect {
