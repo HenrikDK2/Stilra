@@ -23,7 +23,6 @@ pub(crate) use wm_state::anim::swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
-pub(crate) use path::map;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::anim::Clock;
