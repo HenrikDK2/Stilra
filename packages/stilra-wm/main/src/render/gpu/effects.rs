@@ -15,10 +15,11 @@ use crate::{
     state::access::AccessState as _,
 };
 mod caches;
-#[cfg(feature = "unit-tests")]
-use caches::BACKDROP_LIMIT;
 pub(super) use caches::BlurCaches;
-use caches::{Entry, Key};
+use caches::{Entry, Key, LiveCaches as _, SurfaceKey as _};
+#[cfg(feature = "unit-tests")]
+use wm_gpu_model::blur::BACKDROP_LIMIT;
+pub(super) use wm_gpu_model::blur::Backdrops;
 
 use super::scene::{
     area, visible, {self},
@@ -33,9 +34,6 @@ use std::{
 };
 use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};
 use wm_core::layout::Rect;
-
-/// Blurred backdrops of one frame, by surface id.
-pub(super) type Backdrops = HashMap<u32, Blurred>;
 
 /// Whether `surface` shows a filtered backdrop: an opaque surface at full
 /// opacity hides it.

@@ -23,6 +23,7 @@ wm-core-api.workspace = true
 wm-gpu = { workspace = true }
 wm-input.workspace = true
 wm-profile-report-api.workspace = true
+wm-surface-model.workspace = true
 wm-view-model.workspace = true
 wayland-server = "0.31"
 

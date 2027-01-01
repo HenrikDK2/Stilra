@@ -5,6 +5,7 @@
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod banner;
+pub mod blur;
 pub mod holds;
 pub mod luts;
 pub mod panel;
