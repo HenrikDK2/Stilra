@@ -257,6 +257,7 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
             return;
         }
     };
+
     let mut uploads = canvas.uploads().unwrap();
     uploads
         .dmabuf(
