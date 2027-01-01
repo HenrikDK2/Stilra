@@ -134,6 +134,7 @@ impl Surface {
         } else {
             wanted
         };
+
         self.configures.next = Some(Configure {
             w: content.w.max(1),
             h: content.h.max(1),

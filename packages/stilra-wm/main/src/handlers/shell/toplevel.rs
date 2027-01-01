@@ -76,6 +76,7 @@ impl Surface {
         } else {
             (w, h)
         };
+
         Some(Configure {
             w,
             h,

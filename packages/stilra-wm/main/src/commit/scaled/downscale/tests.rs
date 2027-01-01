@@ -1,5 +1,5 @@
 use super::*;
-use wm_commit_model::downscale::BUSY_NS;
+use wm_commit_model::downscale::{BUSY_NS, Downscale};
 
 #[stilra_unit::test]
 fn only_large_savings_pay() {

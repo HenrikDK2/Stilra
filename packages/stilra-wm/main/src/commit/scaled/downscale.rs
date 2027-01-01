@@ -11,8 +11,8 @@ use crate::scale::surface::Placement;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
+pub(crate) use wm_commit_model::downscale::margin;
 use wm_commit_model::downscale::pays;
-pub(crate) use wm_commit_model::downscale::{Downscale, margin};
 
 impl Surface {
     /// Whether the texture is a downscale target of the native-scaled image.
