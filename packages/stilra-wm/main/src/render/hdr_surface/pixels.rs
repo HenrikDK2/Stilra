@@ -1,4 +1,5 @@
 //! Row conversion from native HDR pixels to the SDR shadow.
+use crate::output::output_scale::mixed_hdr;
 use crate::render::animated::Placement;
 use crate::state::{State, Surface};
 use stilra_color::{ColorDescription, Options, Rows, Transform};
@@ -49,7 +50,7 @@ pub(crate) fn shadow_white(state: &State, surface: &Surface) -> f32 {
         return default;
     };
 
-    let white = if !state.mixed_hdr() {
+    let white = if !mixed_hdr(state) {
         output.description.luminance.reference_white
     } else {
         let on_hdr = if let Some(place) = Placement::of(surface) {

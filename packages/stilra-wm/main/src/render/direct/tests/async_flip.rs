@@ -1,5 +1,6 @@
 use super::*;
 use crate::commit::hints::ContentKind;
+use crate::output::output_size::display_replaced;
 use wm_core::layout::Rect;
 
 fn fullscreen_surface(
@@ -12,7 +13,7 @@ fn fullscreen_surface(
 ) {
     let (display, mut state, client_guard) = crate::backend::kms::cursor_state();
     let size = (64, 32);
-    state.display_replaced(1, size, 60_000);
+    display_replaced(&mut state, 1, size, 60_000);
     state.direct.allow_tearing = true;
 
     let bounds = state.bounds();

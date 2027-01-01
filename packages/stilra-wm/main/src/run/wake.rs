@@ -2,7 +2,9 @@
 //! test fixture, so both serve these tokens the same way.
 
 use crate::capture::FlushCaptures as _;
+use crate::handlers::system_bell::expire_overlay;
 use crate::render::frame_callbacks::overdue;
+use crate::render::night_light::night_fired;
 use crate::{State, capture, commit, diagnostics, gpu, handlers, input, profile, render, session};
 use stilra_sys::event::Poll;
 
@@ -64,8 +66,8 @@ pub(crate) fn serve(
         overdue::TOKEN => {
             maintenance_quiet = !state.overdue_timer_fired()?;
         }
-        token @ (10 | handlers::system_bell::TOKEN) => state.expire_overlay(token)?,
-        render::night_light::TOKEN => state.night_fired()?,
+        token @ (10 | handlers::system_bell::TOKEN) => expire_overlay(state, token)?,
+        render::night_light::TOKEN => night_fired(state)?,
         session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
         session::idle::TOKEN => state.idle_timer_fired()?,
         session::idle::SUSPEND_TOKEN => state.suspend_ready(),

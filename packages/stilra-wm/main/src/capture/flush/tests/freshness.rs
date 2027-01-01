@@ -1,6 +1,7 @@
 //! GPU capture freshness predicate and capture epoch invalidation tests.
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::jobs::CaptureJobsDone as _;
+use crate::output::outputs::add_outputs;
 use crate::{
     backend::kms::Pixels,
     capture::Content,
@@ -75,7 +76,7 @@ fn capture_epoch_invalidates_at_lifecycle_exclusion_lock_layout_and_color_bounda
     assert_eq!(state.capture.epoch, expected);
 
     // Output layout view placement and joining invalidate the epoch.
-    state.add_outputs(1);
+    add_outputs(state, 1);
     let ids: Vec<u32> = state.outputs.iter().map(|output| output.id).collect();
     state.split_views(&ids);
     expected = expected.wrapping_add(1);

@@ -1,5 +1,7 @@
 //! The black reveal and the wait for the wallpaper. The frame by frame tests are
 //! beside the KMS gate, in `backend/kms/draw/steps/tests.rs`.
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::render::animation::Settings;
 use crate::state::State;
 use crate::testing::PassHarness;
@@ -87,9 +89,9 @@ impl Login {
     fn new(wallpaper: bool, outputs: usize, copied: &[usize]) -> Self {
         let mut scene = crate::testing::scene::Scene::new(1);
         let state = &mut scene.state;
-        state.add_outputs(outputs - 1);
+        add_outputs(state, outputs - 1);
         // A change of size lays the outputs out beside each other.
-        state.display_replaced(1, (640, 480), 60_000);
+        display_replaced(state, 1, (640, 480), 60_000);
         state.render.anim.settings = Settings::default();
         state.clock.presentation = true;
 

@@ -1,6 +1,8 @@
 //! `hdr on|auto|off` on the running compositor and the mode column of its status.
 
 use super::live::Live;
+use crate::output::output_scale::{hdr_mode, reapply_hdr};
+use crate::render::color_control::keeping_colors;
 use crate::{
     backend::kms::{hdr_auto, hdr_switch},
     render::hdr_surface::content_on,
@@ -27,7 +29,7 @@ fn switch_preserving_white(
         let expected = (u32::from(white) * u32::from(color.tuning.brightness) / 100).max(1);
         if color.description.luminance.reference_white as u32 != expected {
             // Reapply this view's overrides without changing the others.
-            state.keeping_colors(true, |_| {});
+            keeping_colors(state, true, |_| {});
         }
         Ok(())
     })
@@ -65,7 +67,7 @@ impl Live<'_, '_> {
                 hdr_auto::step(None, self.options, self.state, hdr_auto::now());
             }
 
-            self.state.reapply_hdr(&settings);
+            reapply_hdr(self.state, &settings);
             return Ok(());
         }
 
@@ -85,7 +87,7 @@ impl Live<'_, '_> {
         let mode = if self.kms.is_some() {
             self.options.hdr_mode(name)
         } else {
-            self.state.hdr_mode(name)
+            hdr_mode(self.state, name)
         };
         let reason = (mode == Some(HdrMode::Auto)).then(|| {
             let held = self.state.hdr.auto.iter().find(|(held, _)| held == name);
@@ -105,6 +107,9 @@ impl Live<'_, '_> {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::switch_preserving_white;
+    use crate::output::outputs::add_outputs;
+    use crate::render::color_control::keeping_colors;
+    use crate::render::color_control::set_reference_white;
     use crate::{
         State,
         render::output_color::{Settings, start_with_target},
@@ -144,7 +149,7 @@ mod tests {
         let mut scene = Scene::new(1);
         let state = &mut scene.state;
         let output = state.outputs[0].id;
-        state.set_reference_white(180);
+        set_reference_white(state, 180);
         switch_preserving_white(state, output, |state| {
             start_hdr(state, 300, 100);
             assert_white(state, output, 180, 300);
@@ -159,7 +164,7 @@ mod tests {
         let mut scene = Scene::new(1);
         let state = &mut scene.state;
         let output = state.outputs[0].id;
-        state.set_reference_white(180);
+        set_reference_white(state, 180);
         switch_preserving_white(state, output, |state| {
             start_hdr(state, 240, 75);
             assert_white(state, output, 180, 180);
@@ -170,14 +175,14 @@ mod tests {
     }
 
     fn two_monitors(state: &mut State) -> [u32; 2] {
-        state.add_outputs(1);
+        add_outputs(state, 1);
         let ids = [state.outputs[0].id, state.outputs[1].id];
         state.split_views(&ids);
         state.every_view(|state| start_hdr(state, 300, 100));
-        state.set_reference_white(180);
+        set_reference_white(state, 180);
         // Keep the home monitor at 180 while applying the second monitor's white.
         state.in_view(ids[0], |state| {
-            state.keeping_colors(true, |state| state.set_reference_white(240));
+            keeping_colors(state, true, |state| set_reference_white(state, 240));
         });
         assert_white(state, ids[0], 180, 180);
         assert_white(state, ids[1], 240, 240);

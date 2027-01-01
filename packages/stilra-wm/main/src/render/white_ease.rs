@@ -1,5 +1,8 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
+use crate::render::color_control::retune;
+#[cfg(feature = "unit-tests")]
+use crate::render::color_control::{set_brightness, set_reference_white};
 use crate::state::State;
 pub(super) use wm_view_model::white_ease::{EASE_NS, Ease};
 
@@ -52,7 +55,7 @@ impl State {
             }
 
             self.render.color_control.monitor.white = Some(step);
-            self.retune();
+            retune(self);
         }
     }
 }
@@ -75,8 +78,8 @@ fn pending_brightness_starts_at_visible_white_and_yields_to_an_explicit_change()
     };
     output_color::start_with_target(state, settings.clone(), wm_core::pixels::Pixels::Pending);
 
-    state.set_brightness(70);
-    state.set_brightness(30);
+    set_brightness(state, 70);
+    set_brightness(state, 30);
     let ease = state
         .render
         .color_control
@@ -93,7 +96,7 @@ fn pending_brightness_starts_at_visible_white_and_yields_to_an_explicit_change()
     let eased = state.render.color_control.white().unwrap();
     assert_ne!(eased, 200);
 
-    state.set_brightness(50);
+    set_brightness(state, 50);
     let ease = state
         .render
         .color_control
@@ -104,12 +107,12 @@ fn pending_brightness_starts_at_visible_white_and_yields_to_an_explicit_change()
         .unwrap();
     assert_eq!(ease.from, f64::from(eased));
     let end = ease.start_ns + ease.duration_ns;
-    state.set_reference_white(222);
+    set_reference_white(state, 222);
     state.advance_white_ease(end);
     assert_eq!(state.render.color_control.white(), Some(222));
     assert_eq!(state.take_max_fall_signal(), None);
 
-    state.set_brightness(60);
+    set_brightness(state, 60);
     settings.white = Some(123);
     output_color::reload(state, |_| settings.clone());
     assert!(!state.white_ease_active());

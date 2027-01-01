@@ -1,5 +1,8 @@
 use super::*;
 use crate::gpu::dmabuf::pq_read;
+use crate::output::output_scale::reapply_hdr;
+use crate::output::outputs::add_outputs;
+use crate::render::color_control::set_reference_white;
 use crate::render::output_color;
 use stilra_color::pq_encode;
 use wayland_server::protocol::wl_buffer::WlBuffer;
@@ -58,7 +61,7 @@ fn setup_scrgb_half_float(
 #[stilra_unit::test]
 fn bufferless_commit_preserves_landed_scrgb_read_white_and_shadow() {
     let (display, mut state, _client) = hdr_state();
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     let rect = Rect::new(0, 0, 8, 8);
     let buffer = setup_scrgb_half_float(&display, &mut state, 1, rect);
     attach_preview_stream(&display, &mut state, 1, XRGB8888);
@@ -158,7 +161,7 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
 #[stilra_unit::test]
 fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu() {
     let (display, mut state, _client) = hdr_state();
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     let rect = Rect::new(0, 0, 8, 8);
     let half_buf = setup_scrgb_half_float(&display, &mut state, 1, rect);
     let xrgb_buf = dmabuf_resource(&display, &state, 1, (8, 8), *b"XR24");
@@ -208,7 +211,7 @@ fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu()
     state.surfaces[1].rect = None;
     state.surfaces[1].visual = None;
     state.note_hdr_visibility();
-    state.set_reference_white(203);
+    set_reference_white(&mut state, 203);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     let mut triggered = Vec::new();
     hdr_surface::reread_stale_half_floats(&mut state, |_, index| {
@@ -237,7 +240,7 @@ fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu()
 #[stilra_unit::test]
 fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.outputs[0].canvas = Rect::new(0, 0, 16, 16);
     state.outputs[1].canvas = Rect::new(16, 0, 16, 16);
     state.hdr.per_output = Some(true);
@@ -251,9 +254,9 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
         tuning: Default::default(),
         monitor: Default::default(),
     };
-    state.reapply_hdr(&settings);
+    reapply_hdr(&mut state, &settings);
     assert!(state.render.output_color.is_some());
-    assert!(!state.mixed_hdr());
+    assert!(!mixed_hdr(&state));
 
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
@@ -266,8 +269,8 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
     // Toggle output 0 off while output 1 stays HDR -> mixed HDR must invalidate shadows.
     let left = state.outputs[0].name.clone();
     state.hdr.overrides.push((left, HdrMode::Off));
-    state.reapply_hdr(&settings);
-    assert!(state.mixed_hdr());
+    reapply_hdr(&mut state, &settings);
+    assert!(mixed_hdr(&state));
     assert!(
         state.surfaces[1].image.hdr.as_ref().unwrap().stale,
         "mixed-HDR per-output toggle must invalidate cached HDR shadows"
@@ -284,8 +287,8 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
 
     // Toggling output 0 back to HDR also invalidates and restores the 604-nit shadow.
     state.hdr.overrides.clear();
-    state.reapply_hdr(&settings);
-    assert!(!state.mixed_hdr());
+    reapply_hdr(&mut state, &settings);
+    assert!(!mixed_hdr(&state));
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     state.dirty.add(rect);
     plan(&mut state, None);

@@ -1,4 +1,5 @@
 use super::PROFILE_LOADS;
+use crate::render::color_control::set_reference_white;
 use crate::render::output_color::{self, Settings};
 use wm_core::pixels::Pixels;
 
@@ -20,7 +21,7 @@ fn white_steps_reuse_profile_decision() {
     output_color::start_with_target(&mut state, settings(), Pixels::Pending);
     let before = PROFILE_LOADS.get();
     for nits in 210..246 {
-        state.set_reference_white(nits);
+        set_reference_white(&mut state, nits);
     }
     assert_eq!(PROFILE_LOADS.get(), before);
     assert_eq!(

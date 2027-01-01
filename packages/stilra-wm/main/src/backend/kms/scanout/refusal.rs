@@ -51,7 +51,9 @@ impl super::State {
             .as_ref()
             .is_some_and(|scanout| scanout.cursor_dropped)
     }
+}
 
+impl super::State {
     pub(crate) fn repair_scanout_leases(&mut self, client: bool) {
         if self
             .direct

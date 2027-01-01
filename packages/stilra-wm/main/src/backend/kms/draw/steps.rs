@@ -6,6 +6,7 @@ use super::super::{
 };
 use super::{paint_dumb, reuse::Link};
 use crate::backend::kms::buffer::BufferPaint;
+use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
@@ -322,7 +323,7 @@ pub(super) fn commit_atomic(
 
     // A queued one keeps the old framebuffers on screen until the flip.
     if company == Company::Alone {
-        state.scanout_modeset(plan.crtc, &result);
+        scanout_modeset(state, plan.crtc, &result);
     }
 
     result

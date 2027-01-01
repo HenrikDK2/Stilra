@@ -10,6 +10,7 @@ mod color;
 mod plane;
 
 use super::Head;
+use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 pub(super) use color::ColorFacts;
 pub(super) use plane::{Pointer, target_of};
 use wm_input::cursor::Cursor;
@@ -64,24 +65,22 @@ impl Head<'_> {
     }
 }
 
-impl crate::State {
-    /// A null client cursor is one transparent pixel. Its position alone
-    /// does not change the output, but capture can still need that position.
-    pub(super) fn cursor_motion_needs_frame(&self) -> bool {
-        !self
-            .pointer
-            .cursor
-            .source
-            .as_ref()
-            .is_some_and(|source| source.surface.is_none())
-            || self.pointer.cursor.image().pixels.as_slice() != [0]
-            || self.capture.active()
-            || self.diagnostics.capture.software_cursor()
-    }
+/// A null client cursor is one transparent pixel. Its position alone
+/// does not change the output, but capture can still need that position.
+pub(super) fn cursor_motion_needs_frame(state: &crate::State) -> bool {
+    !state
+        .pointer
+        .cursor
+        .source
+        .as_ref()
+        .is_some_and(|source| source.surface.is_none())
+        || state.pointer.cursor.image().pixels.as_slice() != [0]
+        || state.capture.active()
+        || state.diagnostics.capture.software_cursor()
 }
 
 fn cursor_plane_refused(state: &mut crate::state::State, plane_size: (i32, i32)) -> bool {
-    let rect = state.kms_cursor_rect(plane_size);
+    let rect = kms_cursor_rect(state, plane_size);
     let generation = state.pointer.cursor.generation();
     state
         .direct

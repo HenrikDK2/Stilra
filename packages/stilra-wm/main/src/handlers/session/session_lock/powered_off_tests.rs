@@ -1,4 +1,5 @@
 //! A lock requested while the outputs are powered off needs no input to be confirmed.
+use crate::handlers::session_lock::presented::display_unlit;
 use crate::testing::pass::session_lock::LockPeer;
 
 /// Screen-off: every output composed its black frame, so damage under it is dropped.
@@ -104,7 +105,7 @@ fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
 fn locked_arrives_at_once_while_no_monitor_is_lit() {
     let mut peer = LockPeer::new();
     peer.state.display_left();
-    peer.state.display_unlit();
+    display_unlit(&mut peer.state);
     peer.lock();
     peer.pump();
     assert_eq!(peer.events.locked, 1);
@@ -128,7 +129,7 @@ fn a_lock_that_waits_is_confirmed_when_the_last_monitor_went_off() {
         "the CRTC still runs, or another console shows"
     );
 
-    peer.state.display_unlit();
+    display_unlit(&mut peer.state);
     peer.pump();
     assert_eq!(peer.events.locked, 1);
 }
@@ -137,7 +138,7 @@ fn a_lock_that_waits_is_confirmed_when_the_last_monitor_went_off() {
 fn a_monitor_that_returned_has_to_show_the_lock_first() {
     let mut peer = LockPeer::new();
     peer.state.display_left();
-    peer.state.display_unlit();
+    display_unlit(&mut peer.state);
     peer.state.display_returned();
     peer.lock();
     peer.pump();

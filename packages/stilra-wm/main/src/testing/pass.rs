@@ -1,6 +1,7 @@
 //! Headless Wayland state harness (without Vulkan) for testing and benchmarking
 //! per-wake `State` pass costs.
 
+use crate::output::hotplug::start_outputs;
 use crate::{State, handlers, spawn::PortalPeer, trace::Trace};
 use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
 use wayland_server::Display;
@@ -52,7 +53,7 @@ impl PassHarness {
             Config::parse("", Mods::SUPER).unwrap().layouts,
         )
         .unwrap();
-        state.start_outputs(&handle, 120_000, 1, &config, "headless");
+        start_outputs(&mut state, &handle, 120_000, 1, &config, "headless");
         state.set_time_scale(1);
         state.apply_startup_config(config, None).unwrap();
 

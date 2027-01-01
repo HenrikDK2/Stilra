@@ -2,7 +2,7 @@
 //! `testing` feature adds an in-process fixture (absent from product builds).
 
 mod args;
-mod backend;
+pub(crate) mod backend;
 mod capture;
 mod commit;
 mod config;
@@ -10,12 +10,12 @@ mod ctl;
 mod diagnostics;
 mod drag;
 mod dumps;
-mod handlers;
+pub(crate) mod handlers;
 mod input;
-mod output;
+pub(crate) mod output;
 mod privilege;
 mod profile;
-mod render;
+pub(crate) mod render;
 mod run;
 mod session;
 mod state;

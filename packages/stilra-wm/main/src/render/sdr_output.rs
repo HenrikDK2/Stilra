@@ -5,6 +5,8 @@
 //! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
 
+use crate::output::output_scale::mixed_hdr;
+use crate::render::night_light::night_temperature;
 use crate::state::State;
 use wm_kms::sdr::read_profile;
 pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
@@ -22,7 +24,7 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
 }
 
 fn configure_stage(state: &mut State, tuning: &ColorTuning) {
-    if state.render.output_color.is_some() && !state.mixed_hdr() {
+    if state.render.output_color.is_some() && !mixed_hdr(state) {
         state.render.sdr_output = None;
         state.render.sdr_source = None;
 
@@ -35,7 +37,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
 
     let wanted = if effective {
         state.render.sdr_source = Some((tuning.clone(), profile.clone()));
-        needed_now(tuning, &profile, state.night_temperature().is_some())
+        needed_now(tuning, &profile, night_temperature(state).is_some())
     } else {
         needed(tuning, &profile)
     };
@@ -55,7 +57,7 @@ fn configure_stage(state: &mut State, tuning: &ColorTuning) {
         return;
     }
 
-    let temperature = state.night_temperature();
+    let temperature = night_temperature(state);
 
     state.render.sdr_output = Some(Box::new(SdrOutput::new(
         tuning.clone(),

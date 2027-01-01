@@ -2,6 +2,10 @@
 
 #[cfg(feature = "unit-tests")]
 use super::outputs::Output;
+use crate::output::hotplug::switch_outputs;
+use crate::output::output_scale::set_output_scales;
+use crate::output::output_size::sync_output_monitors;
+use crate::output::relayout::change_outputs;
 use crate::state::State;
 use wm_core::config::{Config, NamedOutput};
 #[cfg(feature = "unit-tests")]
@@ -33,71 +37,73 @@ fn live_position_does_not_save_the_connectors_scale_into_the_monitor_block() {
     assert_eq!(moved.position, Some((500, 300)));
 }
 
-impl State {
-    /// Applies the `output` blocks of a reloaded config.
-    pub(crate) fn reload_outputs(&mut self, config: &Config) {
-        let changed = self.displays.monitors.configure(config);
-        self.apply_monitor_settings(changed);
+/// Applies the `output` blocks of a reloaded config.
+pub(crate) fn reload_outputs(state: &mut State, config: &Config) {
+    let changed = state.displays.monitors.configure(config);
+    apply_monitor_settings(state, changed);
+}
+
+/// Changes the output `id` until the `output` blocks of the config change.
+pub(crate) fn change_output(state: &mut State, id: u32, change: NamedOutput) {
+    let away = &state.displays.unplugged;
+
+    if let Some(output) = state.outputs.iter().chain(away).find(|o| o.id == id) {
+        state.displays.monitors.change(output, change);
+        apply_monitor_settings(state, true);
+        state.arrange();
     }
+}
 
-    /// Changes the output `id` until the `output` blocks of the config change.
-    pub(crate) fn change_output(&mut self, id: u32, change: NamedOutput) {
-        let away = &self.displays.unplugged;
+/// Gives headless outputs the size and refresh rate they are set to.
+pub(super) fn set_headless_modes(state: &mut State) -> bool {
+    let mut changed = false;
 
-        if let Some(output) = self.outputs.iter().chain(away).find(|o| o.id == id) {
-            self.displays.monitors.change(output, change);
-            self.apply_monitor_settings(true);
-            self.arrange();
+    for output in state
+        .outputs
+        .iter_mut()
+        .chain(&mut state.displays.unplugged)
+    {
+        let Some(mode) = state.displays.monitors.of(output).and_then(|o| o.mode) else {
+            continue;
+        };
+        let size = (mode.width, mode.height);
+        let refresh_mhz = mode.refresh_mhz.unwrap_or(output.refresh_mhz);
+
+        if (output.native_size(), output.refresh_mhz) != (size, refresh_mhz) {
+            output.set_native_size(size);
+            output.refresh_mhz = refresh_mhz;
+            changed = true;
         }
     }
 
-    /// Gives headless outputs the size and refresh rate they are set to.
-    pub(super) fn set_headless_modes(&mut self) -> bool {
-        let mut changed = false;
+    changed
+}
 
-        for output in self.outputs.iter_mut().chain(&mut self.displays.unplugged) {
-            let Some(mode) = self.displays.monitors.of(output).and_then(|o| o.mode) else {
-                continue;
-            };
-            let size = (mode.width, mode.height);
-            let refresh_mhz = mode.refresh_mhz.unwrap_or(output.refresh_mhz);
+/// Runs `update`, which tells whether it changed an output, with the settings of every
+/// monitor applied to the outputs that stay, go and come. Returns whether any did.
+pub(super) fn follow_monitor_settings(
+    wm: &mut State,
+    update: impl FnOnce(&mut State) -> bool,
+) -> bool {
+    let settings = &wm.displays.monitors;
+    let (scale, xwayland) = settings.scales();
+    let named = settings.named().to_vec();
+    set_output_scales(wm, scale, &named, xwayland, false);
 
-            if (output.native_size(), output.refresh_mhz) != (size, refresh_mhz) {
-                output.set_native_size(size);
-                output.refresh_mhz = refresh_mhz;
-                changed = true;
-            }
-        }
+    change_outputs(wm, |state| {
+        let updated = update(state);
+        switch_outputs(state, &named) || updated
+    })
+}
 
-        changed
-    }
+fn apply_monitor_settings(wm: &mut State, changed: bool) {
+    // KMS plans its own modes.
+    let resized = follow_monitor_settings(wm, |state| {
+        !state.clock.presentation && set_headless_modes(state)
+    });
 
-    /// Runs `update`, which tells whether it changed an output, with the settings of every
-    /// monitor applied to the outputs that stay, go and come. Returns whether any did.
-    pub(super) fn follow_monitor_settings(
-        &mut self,
-        update: impl FnOnce(&mut Self) -> bool,
-    ) -> bool {
-        let settings = &self.displays.monitors;
-        let (scale, xwayland) = settings.scales();
-        let named = settings.named().to_vec();
-        self.set_output_scales(scale, &named, xwayland, false);
-
-        self.change_outputs(|state| {
-            let updated = update(state);
-            state.switch_outputs(&named) || updated
-        })
-    }
-
-    fn apply_monitor_settings(&mut self, changed: bool) {
-        // KMS plans its own modes.
-        let resized = self.follow_monitor_settings(|state| {
-            !state.clock.presentation && state.set_headless_modes()
-        });
-
-        // `workspaces` and `primary` can change what the same outputs show.
-        if !resized && changed {
-            self.sync_output_monitors();
-        }
+    // `workspaces` and `primary` can change what the same outputs show.
+    if !resized && changed {
+        sync_output_monitors(wm);
     }
 }

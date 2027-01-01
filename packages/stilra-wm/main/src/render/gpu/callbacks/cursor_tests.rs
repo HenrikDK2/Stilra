@@ -1,9 +1,10 @@
 use super::*;
+use crate::output::outputs::add_outputs;
 
 #[stilra_unit::test]
 fn unplaced_cursor_uses_primary_cadence_even_with_an_assigned_output() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.outputs[1].refresh_mhz = 144_000;
     state.surfaces[0].output = Some(state.outputs[1].id);
     assert_eq!(

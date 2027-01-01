@@ -1,4 +1,5 @@
 //! The pointer as one display shows it.
+use crate::backend::kms::cursor::cursor_motion_needs_frame;
 use wm_core::{layout::Rect, sprite::sprite_rect};
 use wm_scanout_model::cursor::{CursorPlane, Target};
 
@@ -43,7 +44,7 @@ impl Pointer {
 
         if (self.rect.x, self.rect.y) != position {
             (self.rect.x, self.rect.y) = position;
-            self.moved |= state.cursor_motion_needs_frame() && !(away && self.away);
+            self.moved |= cursor_motion_needs_frame(state) && !(away && self.away);
         }
 
         self.moved |= away != self.away;

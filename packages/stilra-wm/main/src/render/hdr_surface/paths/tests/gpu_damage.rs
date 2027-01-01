@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::color_control::set_reference_white;
 use crate::render::output_color;
 
 #[stilra_unit::test]
@@ -30,7 +31,7 @@ fn prepare_shadows_notifies_external_gpu_when_state_gpu_is_none() {
     assert!(damaged.is_empty());
 
     // Reference-white change invalidates shadow and triggers upload damage.
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     prepare_shadows_with(&mut state, false, |_, surface| damaged.push(surface.id));
     assert_eq!(damaged, [id]);
 
@@ -65,7 +66,7 @@ fn plan_marks_gpu_upload_damage_when_renderer_is_taken_from_state() {
 
     // Changing reference white while `state.render.gpu` is attached invalidates the shadow;
     // the subsequent Vulkan compose takes `gpu` and passes `Some(&mut gpu)` to `plan`.
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     let mut gpu = state.render.gpu.take().unwrap();
     assert!(state.render.gpu.is_none());
     assert!(!gpu.core.damage.contains_key(&id));
@@ -129,7 +130,7 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
         .expect("HDR codes");
 
     // Raising reference white clears blur caches, updates HDR params, and refilters.
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     assert!(state.gpu_compose_dumb(false).is_some());
     let after = state
         .render
@@ -220,7 +221,7 @@ fn white_change_clears_blur_caches_and_remirror_propagates_to_filtered_overlay()
 #[stilra_unit::test]
 fn landed_scrgb_pq_readback_tracks_read_white_without_blowing_up_shadow() {
     let (display, mut state, _client) = hdr_state();
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
     attach_output_stream(&display, &mut state, XRGB8888);

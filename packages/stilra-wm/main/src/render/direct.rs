@@ -1,5 +1,6 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 mod scanout;
+use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
@@ -121,7 +122,8 @@ impl State {
         match self.render.output_color.as_deref() {
             None => *source == ColorDescription::default(),
             Some(output) => {
-                let copy = self.hdr_output_copy(
+                let copy = hdr_output_copy(
+                    self,
                     surface,
                     source,
                     visibility::opaque_image(surface, image_rect(surface)),

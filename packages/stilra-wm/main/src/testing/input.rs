@@ -3,6 +3,7 @@
 //! own decoders turn into events (`State::device_records`, as KMS does for routed devices).
 
 use super::Input;
+use crate::output::outputs::output_at;
 use crate::{State, input_devices::Spec};
 use stilra_input::{
     Raw,
@@ -50,7 +51,7 @@ impl Devices {
         // An absolute device belongs to one output, here the first. On the others the
         // pointer arrives as a mouse brings it: at a position in the canvas.
         if let Input::PointerTo { x, y } = input
-            && state.output_at((x, y)) != 0
+            && output_at(state, (x, y)) != 0
         {
             let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
             state.pointer.motion.note_client_event();

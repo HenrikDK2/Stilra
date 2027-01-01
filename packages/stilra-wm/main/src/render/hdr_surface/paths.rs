@@ -2,6 +2,8 @@
 mod shadows;
 
 use super::{Path, foreground, hdr_content};
+use crate::output::output_scale::mixed_hdr;
+use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::{
     effects::Scene,
     render::{
@@ -266,7 +268,7 @@ fn eligible(state: &State, below: &[&Surface], surface: &Surface, area: Rect) ->
     state.render.output_color.is_some()
         && area.clip(state.drawn_area()) == area
         && !state.render.anim.scene_overlay()
-        && (!state.mixed_hdr()
+        && (!mixed_hdr(state)
             || state
                 .outputs
                 .iter()
@@ -293,7 +295,7 @@ fn path_for(
         return Path::Over;
     }
 
-    if state.hdr_output_copy(surface, &image.source, true) {
+    if hdr_output_copy(state, surface, &image.source, true) {
         Path::Copy
     } else {
         Path::Direct

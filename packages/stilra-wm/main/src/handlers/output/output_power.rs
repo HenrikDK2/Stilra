@@ -56,18 +56,16 @@ tracked_requests!(
     }
 );
 
-impl State {
-    pub(crate) fn forget_output_power(&mut self, id: u32) {
-        self.session.idle.outputs_off.retain(|held| *held != id);
-        self.session.idle.power_objects.retain(|object| {
-            if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
-                object.failed();
-                return false;
-            }
+pub(crate) fn forget_output_power(state: &mut State, id: u32) {
+    state.session.idle.outputs_off.retain(|held| *held != id);
+    state.session.idle.power_objects.retain(|object| {
+        if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
+            object.failed();
+            return false;
+        }
 
-            object.is_alive()
-        });
-    }
+        object.is_alive()
+    });
 }
 
 #[cfg(feature = "unit-tests")]

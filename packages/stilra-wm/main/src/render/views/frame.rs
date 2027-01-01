@@ -1,4 +1,5 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
+use crate::output::outputs::output_at;
 use crate::{
     render::Damage,
     state::{Output, State, Surface},
@@ -135,7 +136,7 @@ impl State {
         Scope {
             output: Some(self.views.list[index].output),
             primary: self.outputs[0].id,
-            pointer: self.outputs[self.output_at(self.pointer.hover.position)].id,
+            pointer: self.outputs[output_at(self, self.pointer.hover.position)].id,
         }
     }
 

@@ -1,6 +1,7 @@
 //! `output` on the running compositor.
 
 use super::live::Live;
+use crate::output::settings::change_output;
 use crate::state::Output;
 use std::path::{Path, PathBuf};
 use wm_core::config::NamedOutput;
@@ -55,7 +56,7 @@ impl Monitors for Live<'_, '_> {
             session.offers(id, mode)?;
         }
 
-        self.state.change_output(id, change);
+        change_output(self.state, id, change);
 
         Ok(())
     }

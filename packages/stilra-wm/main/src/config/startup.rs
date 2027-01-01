@@ -2,6 +2,7 @@
 
 use super::{Config, State, io, source};
 use crate::capture::indicator::ShareIndicator as _;
+use crate::handlers::system_bell::configure_bell_flash;
 use crate::{args::Options, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
 use stilra_config::WatchedConfig;
@@ -145,7 +146,7 @@ impl State {
             .programs
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
         self.session.programs.configure_bell(config.bell.as_deref());
-        self.configure_bell_flash(config.bell_flash.unwrap_or_default());
+        configure_bell_flash(self, config.bell_flash.unwrap_or_default());
         self.seat.keys = config.keys;
         self.style.theme = config.theme;
         self.refresh_indicator_colors();

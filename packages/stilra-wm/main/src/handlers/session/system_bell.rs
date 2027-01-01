@@ -1,5 +1,6 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::handlers::*;
+use crate::output::outputs::output_at;
 use crate::trace::Event;
 use crate::user_data::Data;
 use stilra_sys::{event::Timer, time::monotonic_ns};
@@ -8,15 +9,15 @@ use wm_core::layout::Rect;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
 
-impl State {
-    pub(crate) fn configure_bell_flash(&mut self, enabled: bool) {
-        if !enabled {
-            self.clear_bell_flash();
-        }
-
-        self.overlays.bell.enabled = enabled;
+pub(crate) fn configure_bell_flash(state: &mut State, enabled: bool) {
+    if !enabled {
+        clear_bell_flash(state);
     }
 
+    state.overlays.bell.enabled = enabled;
+}
+
+impl State {
     pub(crate) fn bell_flash_rect(&self) -> Option<Rect> {
         let id = self.overlays.bell.output?;
         self.outputs
@@ -24,74 +25,78 @@ impl State {
             .find(|output| output.id == id)
             .map(|output| output.canvas)
     }
+}
 
-    fn flash_bell(&mut self, surface: Option<u32>) -> std::io::Result<()> {
-        if !self.overlays.bell.enabled
-            || self.session.lock.locked()
-            || self.session.greeter
-            || self.overlays.bell.output.is_some()
-        {
-            return Ok(());
-        }
+fn flash_bell(state: &mut State, surface: Option<u32>) -> std::io::Result<()> {
+    if !state.overlays.bell.enabled
+        || state.session.lock.locked()
+        || state.session.greeter
+        || state.overlays.bell.output.is_some()
+    {
+        return Ok(());
+    }
 
-        let monitor = surface
-            .and_then(|id| self.surfaces.iter().find(|surface| surface.id == id))
-            .and_then(|surface| surface.rect)
-            .map_or_else(
-                || self.model.focused_monitor(),
-                |rect| {
-                    self.output_at((
+    let monitor = surface
+        .and_then(|id| state.surfaces.iter().find(|surface| surface.id == id))
+        .and_then(|surface| surface.rect)
+        .map_or_else(
+            || state.model.focused_monitor(),
+            |rect| {
+                output_at(
+                    state,
+                    (
                         f64::from(rect.x + rect.w / 2),
                         f64::from(rect.y + rect.h / 2),
-                    ))
-                },
-            );
-        let Some(output) = self.outputs.get(monitor) else {
-            return Ok(());
-        };
+                    ),
+                )
+            },
+        );
+    let Some(output) = state.outputs.get(monitor) else {
+        return Ok(());
+    };
 
-        if self.overlays.bell.timer.is_none() {
-            let timer = Timer::registered(&self.sync.poll, TOKEN)?;
-            self.overlays.bell.timer = Some(timer);
-        }
-
-        let deadline = monotonic_ns().saturating_add(self.overlays.bell.duration_ns);
-        self.overlays
-            .bell
-            .timer
-            .as_ref()
-            .unwrap()
-            .set_at(deadline)?;
-        let rect = output.canvas;
-        self.overlays.bell.output = Some(output.id);
-        self.dirty.add(rect);
-
-        Ok(())
+    if state.overlays.bell.timer.is_none() {
+        let timer = Timer::registered(&state.sync.poll, TOKEN)?;
+        state.overlays.bell.timer = Some(timer);
     }
 
-    pub(crate) fn clear_bell_flash(&mut self) {
-        if let Some(rect) = self.bell_flash_rect() {
-            self.dirty.add(rect);
-        }
+    let deadline = monotonic_ns().saturating_add(state.overlays.bell.duration_ns);
+    state
+        .overlays
+        .bell
+        .timer
+        .as_ref()
+        .unwrap()
+        .set_at(deadline)?;
+    let rect = output.canvas;
+    state.overlays.bell.output = Some(output.id);
+    state.dirty.add(rect);
 
-        self.overlays.bell.output = None;
+    Ok(())
+}
+
+pub(crate) fn clear_bell_flash(state: &mut State) {
+    if let Some(rect) = state.bell_flash_rect() {
+        state.dirty.add(rect);
     }
 
-    pub(crate) fn expire_overlay(&mut self, token: u64) -> std::io::Result<()> {
-        if token != TOKEN {
-            return self.expire_notice();
-        }
+    state.overlays.bell.output = None;
+}
 
-        if let Some(timer) = &self.overlays.bell.timer
-            && !timer.expired()?
-        {
-            return Ok(());
-        }
-
-        self.clear_bell_flash();
-
-        Ok(())
+pub(crate) fn expire_overlay(state: &mut State, token: u64) -> std::io::Result<()> {
+    if token != TOKEN {
+        return state.expire_notice();
     }
+
+    if let Some(timer) = &state.overlays.bell.timer
+        && !timer.expired()?
+    {
+        return Ok(());
+    }
+
+    clear_bell_flash(state);
+
+    Ok(())
 }
 
 pub fn register(display: &DisplayHandle) {
@@ -134,7 +139,7 @@ requests!(
             crate::trace::protocol::ProtocolEvent::Bell { surface },
         ));
 
-        if let Err(error) = state.flash_bell(surface) {
+        if let Err(error) = flash_bell(state, surface) {
             stilra_log::warn!("app", "wm: bell flash failed: {error}");
         }
 
@@ -173,7 +178,7 @@ mod tests {
     fn system_bell_blocked_for_sandboxed_unfocused_locked_and_greeter() {
         let (harness, stream_a) = PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
-        state.configure_bell_flash(true);
+        configure_bell_flash(&mut state, true);
         let stream_b = peer::connect(&display, &state.consent.policy);
         let (server_s, stream_s) = UnixStream::pair().unwrap();
         let sandbox = Arc::new(Sandbox {

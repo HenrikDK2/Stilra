@@ -3,6 +3,7 @@
 //! control socket, profiler, config watch, screensaver bus or autostart.
 
 use super::{Fixture, Options, clock, fixture::Result, hdr, input};
+use crate::output::hotplug::start_outputs;
 use crate::{State, backend, gpu, handlers, spawn, trace};
 use backend::kms::Start as _;
 use std::os::fd::AsFd;
@@ -79,7 +80,8 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     )
     .map_err(|e| stage("State::new", e))?;
     let refresh_mhz = (options.refresh * 1000) as i32;
-    s.start_outputs(
+    start_outputs(
+        &mut s,
         &handle,
         refresh_mhz,
         options.outputs.max(1),

@@ -15,6 +15,8 @@ use super::{
     prepared::Prepared,
     start::PreparedPlanes,
 };
+use crate::output::output_size::display_replaced;
+use crate::render::color_control::keeping_colors;
 use crate::{state::State, trace::Event};
 use std::{
     cell::RefCell,
@@ -162,7 +164,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
 
     planes.install(state);
-    state.display_replaced(session.head.output, size, plan.refresh_mhz());
+    display_replaced(state, session.head.output, size, plan.refresh_mhz());
 
     if plan.color.hdr.is_none() && crate::render::output_color::stop(state).is_some() {
         state.set_output_color(Default::default());
@@ -222,7 +224,7 @@ pub(crate) fn step<'a>(
             session.head.install(prepared, state);
             let same = std::mem::replace(&mut session.head.output, output) == output;
             // A monitor can be off for a moment, or turned off by its button.
-            state.keeping_colors(same, |state| show(session, options, state, planes));
+            keeping_colors(state, same, |state| show(session, options, state, planes));
             // Others can be there as well.
             session.monitors.look_now();
         }

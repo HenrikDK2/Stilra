@@ -1,4 +1,5 @@
 use super::*;
+use crate::output::output_size::display_replaced;
 
 #[stilra_unit::test]
 fn a_popup_preserves_the_output_peak_for_all_pq_content_descriptions() {
@@ -29,7 +30,7 @@ fn scaled_ten_bit_popup_matches_the_unscaled_copy_and_conversion() {
 fn bright_fullscreen(declared_peak: f32, viewport_scale: Option<i32>) -> Option<Scene> {
     let mut scene = Scene::new(1);
     scene.state.render.gpu = Some(crate::gpu::test_vulkan::renderer(SIZE)?);
-    scene.state.display_replaced(1, SIZE, 60_000);
+    display_replaced(&mut scene.state, 1, SIZE, 60_000);
     let mut settings = plain_settings();
     settings.peak = Some(1000.);
     start_with_target(&mut scene.state, settings, Pixels::Pending);

@@ -24,7 +24,7 @@ use {
     },
     crate::render::planes::{Format, PlaneModel},
 };
-mod fake;
+pub(crate) mod fake;
 
 #[cfg(feature = "unit-tests")]
 pub(super) mod tests;
@@ -36,14 +36,18 @@ impl State {
             .as_ref()
             .is_some_and(|s| s.gpu.frame.is_some())
     }
+}
 
+impl State {
     pub(crate) fn owns_gpu_chain(&self) -> bool {
         self.direct
             .scanout
             .as_ref()
             .is_some_and(|scanout| scanout.gpu.targets.is_some())
     }
+}
 
+impl State {
     /// Dumb composition replaces the Vulkan scanout chain with a private target.
     /// Keep imported framebuffers until the replacement flip and retain any refusal
     /// for the current renderer.
@@ -52,7 +56,9 @@ impl State {
             scanout.gpu.drop_targets();
         }
     }
+}
 
+impl State {
     pub(crate) fn cancel_gpu_frame(&mut self) {
         if let Some(scanout) = &mut self.direct.scanout
             && let Some(index) = scanout.gpu.frame.take()
@@ -61,14 +67,18 @@ impl State {
             targets.unused(index);
         }
     }
+}
 
+impl State {
     /// The renderer or the size of its images changed.
     pub(crate) fn drop_gpu_targets(&mut self) {
         if let Some(scanout) = &mut self.direct.scanout {
             scanout.gpu.lose_targets();
         }
     }
+}
 
+impl State {
     /// Picks the target image for a Vulkan frame, then builds its plane request.
     /// Returns whether a client buffer took the primary plane.
     pub(crate) fn gpu_scan_out(
@@ -117,26 +127,31 @@ impl State {
 
         self.scan_out(device, cursor).is_some()
     }
+}
 
+impl State {
     /// Test audit: the image this frame rendered and each image's stale damage.
     pub(crate) fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core::layout::Rect>>)> {
         let scanout = self.direct.scanout.as_ref()?;
         let targets = scanout.gpu.targets.as_ref()?;
         let frame = scanout.gpu.frame?;
-        let stale = (0..targets.count()).map(|i| targets.stale(i).collect());
+        let behind = (0..targets.count()).map(|i| targets.stale(i).collect());
 
-        Some((frame, stale.collect()))
+        Some((frame, behind.collect()))
     }
+}
 
-    /// The currently shown swapchain image already shows the current scene.
-    pub(crate) fn gpu_shown_clean(&self) -> bool {
-        self.direct
-            .scanout
-            .as_ref()
-            .and_then(|scanout| scanout.gpu.targets.as_ref())
-            .is_some_and(GpuTargets::shown_clean)
-    }
+/// The currently shown swapchain image already shows the current scene.
+pub(crate) fn gpu_shown_clean(state: &State) -> bool {
+    state
+        .direct
+        .scanout
+        .as_ref()
+        .and_then(|scanout| scanout.gpu.targets.as_ref())
+        .is_some_and(GpuTargets::shown_clean)
+}
 
+impl State {
     /// Run after scene damage is complete and before coalescing for paint.
     pub(crate) fn gpu_repair_damage(&mut self) {
         let Rect { x, y, .. } = self.drawn_area();
@@ -154,7 +169,9 @@ impl State {
             }
         }
     }
+}
 
+impl State {
     /// Marks the selected image current and makes the scanout request wait on `fence`.
     pub(crate) fn gpu_scanned_out(&mut self, fence: BorrowedFd<'_>, client: bool) {
         let Some(scanout) = &mut self.direct.scanout else {

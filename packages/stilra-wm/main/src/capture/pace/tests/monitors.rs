@@ -6,6 +6,7 @@ use super::{
     events::SIDE,
 };
 use crate::capture::FlushCaptures as _;
+use crate::output::outputs::add_outputs;
 use crate::state::PixelStorage;
 use wm_core::layout::Rect;
 
@@ -18,7 +19,7 @@ impl Harness {
     fn split(&mut self, left: [u8; 4], right: [u8; 4]) {
         let state = self.state_mut();
         let side = SIDE as i32;
-        state.add_outputs(1);
+        add_outputs(state, 1);
         state.outputs[RIGHT].canvas = Rect::new(side, 0, side, side);
         state.w = 2 * side;
         state.frame = PixelStorage::new(2 * SIDE * SIDE * 4);

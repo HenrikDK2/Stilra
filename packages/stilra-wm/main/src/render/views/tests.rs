@@ -1,5 +1,9 @@
 //! Monitors drawn one at a time show the pixels one frame of the whole desktop has.
 use super::*;
+use crate::output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs};
+use crate::render::color_control::{
+    keeping_colors, set_brightness, set_night_light, set_reference_white,
+};
 use crate::state::Surface;
 use crate::testing::scene::Scene;
 
@@ -24,9 +28,9 @@ fn desktop() -> Option<Scene> {
 fn desktop_of(left: (i32, i32), right: (i32, i32)) -> Option<Scene> {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
+    add_outputs(state, 1);
     state.outputs[1].set_native_size(right);
-    state.display_replaced(1, left, 60_000);
+    display_replaced(state, 1, left, 60_000);
     let size = (state.w, state.h);
     state.render.gpu = Some(crate::gpu::test_vulkan::renderer(size)?);
     state.render.effects_enabled = true;
@@ -123,7 +127,7 @@ fn waiting(state: &mut State) -> Vec<u32> {
 }
 
 fn dump(state: &mut State) -> Vec<u8> {
-    let pure_hdr = state.render.output_color.is_some() && !state.mixed_hdr();
+    let pure_hdr = state.render.output_color.is_some() && !mixed_hdr(state);
     let gpu = state.render.gpu.as_mut().unwrap();
     if pure_hdr {
         gpu.core.canvas.dump_codes().unwrap().expect("HDR codes")
@@ -186,8 +190,8 @@ fn each_monitor_shows_its_part_of_the_desktop() {
 fn damage_goes_to_the_monitors_that_show_it() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
-    state.display_replaced(1, LEFT, 60_000);
+    add_outputs(state, 1);
+    display_replaced(state, 1, LEFT, 60_000);
     let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
     state.split_views(&ids);
     let edge = state.outputs[1].canvas.x;
@@ -272,8 +276,8 @@ fn every_monitor_follows_brightness_and_night_light() {
     split
         .state
         .in_view(ids[0], |state| start_sdr(state, plain_settings()));
-    whole.state.set_brightness(50);
-    split.state.set_brightness(50);
+    set_brightness(&mut whole.state, 50);
+    set_brightness(&mut split.state, 50);
     split
         .state
         .in_view(ids[1], |state| start_sdr(state, plain_settings()));
@@ -294,9 +298,9 @@ fn every_monitor_follows_brightness_and_night_light() {
     };
 
     check(&|_| (), "half as bright");
-    check(&|state| state.set_night_light(true, 3000), "night light");
-    check(&|state| state.set_brightness(80), "brighter");
-    check(&|state| state.set_night_light(false, 0), "night light off");
+    check(&|state| set_night_light(state, true, 3000), "night light");
+    check(&|state| set_brightness(state, 80), "brighter");
+    check(&|state| set_night_light(state, false, 0), "night light off");
     check(
         &|state| reload(state, |_| plain_settings()),
         "as configured",
@@ -317,17 +321,17 @@ fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
     };
     start(state);
     let configured = shown(state);
-    state.set_brightness(40);
-    state.set_night_light(true, 3000);
+    set_brightness(state, 40);
+    set_night_light(state, true, 3000);
     assert_eq!(shown(state), (40, 3000));
 
-    state.set_reference_white(180);
-    state.keeping_colors(true, start);
+    set_reference_white(state, 180);
+    keeping_colors(state, true, start);
     assert_eq!(shown(state), (40, 3000));
     assert_eq!(state.render.color_control.white(), Some(180));
 
     // Another monitor was plugged in: its white is its own.
-    state.keeping_colors(false, start);
+    keeping_colors(state, false, start);
     assert_eq!(shown(state), (40, 3000));
     assert_eq!(state.render.color_control.white(), None);
 

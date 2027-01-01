@@ -1,4 +1,7 @@
 use super::*;
+use crate::output::output_scale::mixed_hdr;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::{backend::kms::Pixels, render::output_color};
 use stilra_sys_vulkan::vk::Format as VkFormat;
 
@@ -38,7 +41,7 @@ fn dumb_primary_clears_the_offsets_of_the_previous_cropped_buffer() {
 fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let size = (64, 32);
-    state.display_replaced(1, size, 60_000);
+    display_replaced(&mut state, 1, size, 60_000);
     start_hdr(&mut state);
     let area = state.drawn_area();
     let model: PlaneModel = "default,tiled".parse().unwrap();
@@ -89,13 +92,13 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
 #[stilra_unit::test]
 fn mixed_hdr_with_a_software_cursor_retires_the_displayed_pq_chain() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.outputs[1].set_native_size((64, 32));
-    state.display_replaced(1, (64, 32), 60_000);
+    display_replaced(&mut state, 1, (64, 32), 60_000);
     state.hdr.per_output = Some(true);
     state.outputs[0].hdr = true;
     start_hdr(&mut state);
-    assert!(state.mixed_hdr() && state.render.sdr_output.is_some());
+    assert!(mixed_hdr(&state) && state.render.sdr_output.is_some());
     let size = (state.w, state.h);
     let Some(mut gpu) = pq_scanout(size) else {
         return;

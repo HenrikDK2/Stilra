@@ -56,11 +56,12 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     let (server, socket) = UnixStream::pair().unwrap();
     let origin = Origin::new(&server, &state.consent.policy);
     let first = public(&mut handle, server, origin);
-    state.take_lock(first.clone());
+    take_lock(&mut state, first.clone());
     assert!(state.session.lock.owns(&first));
     state.prepare_present();
     state.clock.seq += 1;
-    state.lock_frame_shown(state.clock.seq);
+    let sequence = state.clock.seq;
+    state.lock_frame_shown(sequence);
     // Sibling tests fork helper processes that briefly inherit this fd, so
     // dropping it alone may not hang up; shutdown acts on the shared socket.
     socket.shutdown(std::net::Shutdown::Both).unwrap();
@@ -91,8 +92,8 @@ fn refuse_public(reexec: bool) {
     peer.read_exact(&mut ready).unwrap();
     assert_eq!(ready, *b"R");
     let other = public(&mut display.handle(), peer, origin);
-    state.take_lock(other.clone());
-    state.unlock_from(&other);
+    take_lock(&mut state, other.clone());
+    unlock_from(&mut state, &other);
     assert!(state.session.lock.locked());
     assert!(!state.session.lock.has_owner());
 }
@@ -125,11 +126,11 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
             .client
             .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, Data(()))
             .unwrap();
-        state.take_lock(object.clone());
+        take_lock(&mut state, object.clone());
         assert!(state.session.lock.owns(&object));
         assert!(state.session.lock.watcher_managed());
         if request {
-            state.unlock_from(&object);
+            unlock_from(&mut state, &object);
         }
         assert!(state.session.lock.locked());
         assert!(!state.render.anim.scene_overlay());
@@ -153,10 +154,10 @@ fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
     let (server, _peer) = UnixStream::pair().unwrap();
     let origin = Origin::new(&server, &state.consent.policy);
     let public = public(&mut display.handle(), server, origin);
-    state.take_lock(public.clone());
+    take_lock(&mut state, public.clone());
     assert!(state.session.lock.locked());
     assert!(!state.session.lock.watcher_managed());
-    state.unlock_from(&public);
+    unlock_from(&mut state, &public);
     assert!(!state.session.lock.watcher_managed());
 }
 

@@ -1,4 +1,6 @@
 use super::*;
+use crate::output::output_scale::{mixed_hdr, reapply_hdr};
+use crate::render::night_light::night_temperature;
 use std::{fs::File, io::Write, os::fd::AsRawFd};
 
 /// A sampled relative-intent display profile with a nonlinear device response.
@@ -61,8 +63,8 @@ fn mixed_hdr_codes_use_the_same_profile_grid_as_an_hdr_only_output() {
         .hdr
         .overrides
         .push((left, wm_core::config::HdrMode::Off));
-    mixed.state.reapply_hdr(&settings);
-    assert!(mixed.state.mixed_hdr());
+    reapply_hdr(&mut mixed.state, &settings);
+    assert!(mixed_hdr(&mixed.state));
 
     let sdr = mixed.state.render.sdr_output.as_ref().unwrap();
     let hdr = mixed.state.render.output_color.as_ref().unwrap();
@@ -150,7 +152,7 @@ fn leaving_hdr_applies_the_same_sdr_tuning_as_mixed_startup() {
         state.hdr.per_output = Some(true);
     }
 
-    switched.state.reapply_hdr(&settings);
+    reapply_hdr(&mut switched.state, &settings);
     assert!(switched.state.render.sdr_output.is_none());
     draw(&mut switched.state);
 
@@ -160,12 +162,12 @@ fn leaving_hdr_applies_the_same_sdr_tuning_as_mixed_startup() {
             .hdr
             .overrides
             .push((name, wm_core::config::HdrMode::Off));
-        state.reapply_hdr(&settings);
+        reapply_hdr(state, &settings);
         assert!(
             state.render.sdr_output.is_some(),
             "SDR stage on mixed desktop"
         );
-        assert_eq!(state.night_temperature(), Some(3400.));
+        assert_eq!(night_temperature(state), Some(3400.));
     }
 
     let compare = |state: &mut State| {

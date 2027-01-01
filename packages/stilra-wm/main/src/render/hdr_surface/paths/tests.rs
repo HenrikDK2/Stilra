@@ -13,6 +13,7 @@ use crate::capture::{
     stream::XRGB8888,
 };
 use crate::commit::color::SurfaceColor;
+use crate::render::color_control::set_reference_white;
 use crate::render::hdr_surface::{self, Path};
 use crate::render::output_color::{Settings, start_with_target};
 use crate::state::{PixelStorage, State};
@@ -286,7 +287,7 @@ fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
     assert!(!state.surfaces[1].image.hdr.as_ref().unwrap().stale);
 
     // Raising output reference white to 604 nits invalidates the cached shadow and remirrors darker.
-    state.set_reference_white(604);
+    set_reference_white(&mut state, 604);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     plan(&mut state, None);
     let at_604 = state.surfaces[1].image.pixels[0..4].to_vec();

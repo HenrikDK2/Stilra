@@ -1,4 +1,5 @@
 use super::{Drag, State};
+use crate::output::outputs::output_at;
 use crate::trace::Event;
 use wm_core::{keymap::SHIFT, layout::Rect};
 
@@ -56,7 +57,7 @@ impl State {
             && self.model.floating(drag.id)
         {
             self.model
-                .tile_drop_at(self.output_at((x, y)), x as i32, drag.placement.target)
+                .tile_drop_at(output_at(self, (x, y)), x as i32, drag.placement.target)
         } else {
             None
         };

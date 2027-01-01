@@ -2,6 +2,11 @@
 mod calibration;
 mod interaction;
 use super::*;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
+use crate::render::color_control::{
+    panel_color_report, set_brightness, set_night_light, set_reference_white,
+};
 use crate::{
     backend::kms::Pixels,
     commit::color::SurfaceColor,
@@ -90,7 +95,7 @@ fn an_hdr_monitor_and_an_sdr_one_each_show_a_film_their_way() {
 
     // Change only the output encode. Comparing the SDR attachment would miss it.
     state.in_view(ids[1], |state| {
-        state.set_reference_white(280);
+        set_reference_white(state, 280);
     });
     state.dirty.add(area);
     let retuned = draw(state);
@@ -109,8 +114,8 @@ fn an_hdr_monitor_and_an_sdr_one_each_show_a_film_their_way() {
 fn programs_learn_the_colours_of_their_monitor() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
-    state.display_replaced(1, LEFT, 60_000);
+    add_outputs(state, 1);
+    display_replaced(state, 1, LEFT, 60_000);
     let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
     let color = |state: &State, id| {
         state
@@ -147,7 +152,7 @@ fn programs_learn_the_colours_of_their_monitor() {
 fn global_panel_controls_use_primary_color_during_either_views_turn() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
+    add_outputs(state, 1);
     let ids = [state.outputs[0].id, state.outputs[1].id];
     state.split_views(&ids);
     state.in_view(ids[0], |state| {
@@ -158,15 +163,15 @@ fn global_panel_controls_use_primary_color_during_either_views_turn() {
     state.in_view(ids[1], start_hdr);
 
     let report = |state: &State| {
-        let report = state.panel_color_report();
+        let report = panel_color_report(state);
         (report.brightness, report.kelvin)
     };
     for output in ids.into_iter().chain(ids.into_iter().rev()) {
         assert_eq!(state.in_view(output, |state| report(state)), (75, 0));
     }
 
-    state.set_night_light(true, 3200);
-    state.set_brightness(60);
+    set_night_light(state, true, 3200);
+    set_brightness(state, 60);
     for output in ids.into_iter().rev() {
         assert_eq!(state.in_view(output, |state| report(state)), (60, 3200));
     }

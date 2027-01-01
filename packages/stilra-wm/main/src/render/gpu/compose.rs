@@ -4,6 +4,7 @@ mod surface;
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
+use crate::output::output_scale::mixed_hdr;
 
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::state::{State, Surface};
@@ -306,7 +307,7 @@ fn record_and_submit(
         .render
         .sdr_output
         .as_ref()
-        .filter(|_| !state.mixed_hdr())
+        .filter(|_| !mixed_hdr(state))
     {
         let damage = state
             .dirty

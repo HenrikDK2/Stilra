@@ -1,3 +1,4 @@
+use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::backend::kms::{
     FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing, vblank::Vblank,
 };
@@ -69,7 +70,7 @@ impl Head<'_> {
             }
 
             if self.company == Company::Beside {
-                state.scanout_modeset(self.plan.crtc, &Ok(()));
+                scanout_modeset(state, self.plan.crtc, &Ok(()));
             }
         }
 

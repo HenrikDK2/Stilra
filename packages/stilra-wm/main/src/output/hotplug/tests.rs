@@ -1,4 +1,5 @@
 use super::*;
+use crate::output::settings::reload_outputs;
 use wm_core::layout::Rect;
 
 fn monitor(id: u32, name: &str) -> Connected {
@@ -20,11 +21,14 @@ fn names(state: &State) -> Vec<&str> {
 fn outputs_follow_the_monitors_that_are_connected() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.monitors_connected(&[monitor(1, "eDP-1")]);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1")]);
     state.model.insert_with_geometry(7, None, None);
     assert_eq!(names(&state), ["eDP-1"]);
 
-    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(3, "DP-2"), monitor(2, "DP-1")]);
+    monitors_connected(
+        &mut state,
+        &[monitor(1, "eDP-1"), monitor(3, "DP-2"), monitor(2, "DP-1")],
+    );
     assert_eq!(
         names(&state),
         ["eDP-1", "DP-1", "DP-2"],
@@ -33,7 +37,7 @@ fn outputs_follow_the_monitors_that_are_connected() {
     assert_eq!(state.bounds(), Rect::new(0, 0, 3 * 1280, 720));
     let window = state.model.rect(7).unwrap();
 
-    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "HDMI-A-1")]);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1"), monitor(2, "HDMI-A-1")]);
     assert_eq!(names(&state), ["eDP-1", "HDMI-A-1"]);
     assert_eq!(
         state.model.rect(7),
@@ -42,8 +46,8 @@ fn outputs_follow_the_monitors_that_are_connected() {
     );
 
     // Pulled out one by one, the last output stays for the windows.
-    state.monitors_connected(&[monitor(2, "HDMI-A-1")]);
-    state.monitors_connected(&[]);
+    monitors_connected(&mut state, &[monitor(2, "HDMI-A-1")]);
+    monitors_connected(&mut state, &[]);
     assert_eq!(names(&state), ["HDMI-A-1"]);
     assert!(!state.outputs[0].connected);
 
@@ -52,7 +56,7 @@ fn outputs_follow_the_monitors_that_are_connected() {
     let kept = state.model.rect(7).unwrap();
     assert_eq!(kept.clip(state.bounds()), kept);
 
-    state.monitors_connected(&[monitor(1, "eDP-1")]);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1")]);
     assert_eq!(names(&state), ["eDP-1"], "another monitor takes its place");
 }
 
@@ -63,12 +67,12 @@ fn a_disabled_monitor_stays_off_when_plugged_in() {
     let (_display, mut state) = harness.into_parts();
     let config = "output DP-1 {\n  enabled = no\n}\n";
     let config = Config::parse(config, wm_core::keymap::Mods::SUPER).unwrap();
-    state.reload_outputs(&config);
+    reload_outputs(&mut state, &config);
 
     for _ in 0..2 {
-        state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "DP-1")]);
+        monitors_connected(&mut state, &[monitor(1, "eDP-1"), monitor(2, "DP-1")]);
         assert_eq!(names(&state), ["eDP-1"]);
-        state.monitors_connected(&[monitor(1, "eDP-1")]);
+        monitors_connected(&mut state, &[monitor(1, "eDP-1")]);
         assert_eq!(names(&state), ["eDP-1"]);
     }
 }
@@ -83,11 +87,11 @@ fn a_returning_monitor_uses_its_new_connectors_layout_on_first_announcement() {
         wm_core::keymap::Mods::SUPER,
     )
     .unwrap();
-    state.reload_outputs(&config);
-    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "DP-1")]);
+    reload_outputs(&mut state, &config);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1"), monitor(2, "DP-1")]);
     assert_eq!(state.outputs[1].scale, crate::scale::Scale::from_120(150));
-    state.monitors_connected(&[monitor(1, "eDP-1")]);
-    state.monitors_connected(&[monitor(1, "eDP-1"), monitor(2, "DP-2")]);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1")]);
+    monitors_connected(&mut state, &[monitor(1, "eDP-1"), monitor(2, "DP-2")]);
 
     let returned = &state.outputs[1];
     assert_eq!(returned.id, 2);
@@ -100,7 +104,7 @@ fn a_returning_monitor_uses_its_new_connectors_layout_on_first_announcement() {
 fn the_only_monitor_can_drop_and_return_or_be_swapped() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.monitors_connected(&[monitor(1, "DP-1")]);
+    monitors_connected(&mut state, &[monitor(1, "DP-1")]);
     state.model.switch(1);
     state.model.insert_with_geometry(7, None, None);
     state.model.switch(0);
@@ -112,14 +116,14 @@ fn the_only_monitor_can_drop_and_return_or_be_swapped() {
     };
     let before = seen(&state);
 
-    state.monitors_connected(&[]);
+    monitors_connected(&mut state, &[]);
     assert_eq!(names(&state), ["DP-1"], "programs keep their output");
     assert_eq!(seen(&state), before);
-    state.monitors_connected(&[monitor(1, "DP-1")]);
+    monitors_connected(&mut state, &[monitor(1, "DP-1")]);
     assert_eq!(names(&state), ["DP-1"]);
     assert_eq!(seen(&state), before);
 
-    state.monitors_connected(&[]);
-    state.monitors_connected(&[monitor(2, "DP-1")]);
+    monitors_connected(&mut state, &[]);
+    monitors_connected(&mut state, &[monitor(2, "DP-1")]);
     assert_eq!(seen(&state), before, "another monitor");
 }

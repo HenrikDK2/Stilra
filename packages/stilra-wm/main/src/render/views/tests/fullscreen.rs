@@ -1,11 +1,12 @@
 //! A fullscreen window rules only the monitor it is on.
 use super::{locked::connected, *};
+use crate::output::hotplug::monitors_connected;
 
 #[stilra_unit::test]
 fn a_game_on_one_monitor_says_nothing_about_the_other() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.monitors_connected(&[connected(1, LEFT), connected(2, RIGHT)]);
+    monitors_connected(state, &[connected(1, LEFT), connected(2, RIGHT)]);
     state.apply_policies(true, false, Default::default());
     state.split_views(&[1, 2]);
 

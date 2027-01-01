@@ -1,5 +1,6 @@
 //! Turning monitors on beside running ones, and off again.
 use super::REPAINT;
+use crate::handlers::session_lock::presented::display_unlit;
 use crate::{
     backend::kms::{
         Head, Options, Phase, Plan, Session, Start as _,
@@ -286,7 +287,7 @@ impl<'a> Session<'a> {
                 && self.monitors.last_gone.is_some()
                 && !self.shows_anything()
             {
-                state.display_unlit();
+                display_unlit(state);
             }
         }
     }

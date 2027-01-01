@@ -2,6 +2,7 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
+use crate::handlers::session_lock::finish_unlock;
 use std::{io, path::Path, process::Command, time::Duration};
 use stilra_sys::time::monotonic_ns;
 use wm_seat_model::recovery::Recovery;
@@ -44,16 +45,19 @@ fn packaged() -> io::Result<Command> {
     Ok(command)
 }
 
-impl State {
-    fn recovery_command(&mut self) -> io::Result<Command> {
-        #[cfg(feature = "testing")]
-        if let Some(command) = self.session.lock.fixture.take() {
-            return Ok(command);
-        }
+fn recovery_command(state: &mut State) -> io::Result<Command> {
+    #[cfg(not(feature = "testing"))]
+    let _ = state;
 
-        packaged()
+    #[cfg(feature = "testing")]
+    if let Some(command) = state.session.lock.fixture.take() {
+        return Ok(command);
     }
 
+    packaged()
+}
+
+impl State {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
@@ -85,7 +89,7 @@ impl State {
             self.session.lock.clear_recovery();
             self.session.lock.clear_owner();
             if granted {
-                self.finish_unlock();
+                finish_unlock(self);
                 return;
             }
             self.arrange();
@@ -106,8 +110,7 @@ impl State {
         }
         self.session.lock.attempts += 1;
         self.session.lock.started = Some(monotonic_ns());
-        match self
-            .recovery_command()
+        match recovery_command(self)
             .and_then(|command| Recovery::start(command, display, &self.session.programs.signals))
         {
             Ok(child) => self.session.lock.set_recovery(child),

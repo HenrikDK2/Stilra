@@ -7,6 +7,11 @@ use super::{
     hdr_switch::{self, Parts},
     plan::{Options, hdr::Auto},
 };
+#[cfg(feature = "unit-tests")]
+use crate::output::output_scale::mixed_hdr;
+use crate::output::output_scale::{hdr_mode, reapply_hdr};
+#[cfg(feature = "unit-tests")]
+use crate::output::outputs::add_outputs;
 
 use crate::{render::hdr_surface::content_on, state::State};
 use std::{
@@ -178,7 +183,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     if !state
         .outputs
         .iter()
-        .any(|output| state.hdr_mode(&output.name) == Some(HdrMode::Auto))
+        .any(|output| hdr_mode(state, &output.name) == Some(HdrMode::Auto))
     {
         state.hdr.auto.clear();
         return None;
@@ -190,11 +195,11 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     let mut autos = std::mem::take(&mut state.hdr.auto);
     autos.retain(|(name, _)| {
         state.outputs.iter().any(|output| output.name == *name)
-            && state.hdr_mode(name) == Some(HdrMode::Auto)
+            && hdr_mode(state, name) == Some(HdrMode::Auto)
     });
 
     for output in &state.outputs {
-        if state.hdr_mode(&output.name) != Some(HdrMode::Auto) {
+        if hdr_mode(state, &output.name) != Some(HdrMode::Auto) {
             continue;
         }
 
@@ -206,7 +211,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     state.hdr.auto = autos;
 
     if changed && let Some(settings) = state.render.color_control.base().cloned() {
-        state.reapply_hdr(&settings);
+        reapply_hdr(state, &settings);
     }
 
     due
@@ -216,7 +221,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
 #[stilra_unit::test]
 fn holds_follow_auto_outputs_across_reorder_override_and_removal() {
     let (_display, mut state, _client) = super::cursor_state();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.hdr.per_output = Some(false);
     state.hdr.global = Some(HdrMode::Auto);
     let first = state.outputs[0].name.clone();
@@ -244,7 +249,7 @@ fn holds_follow_auto_outputs_across_reorder_override_and_removal() {
 #[stilra_unit::test]
 fn an_expired_hdr_hold_restores_sdr_tuning_while_another_head_stays_hdr() {
     let (_display, mut state, _client) = super::cursor_state();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.hdr.per_output = Some(true);
     let left = state.outputs[0].name.clone();
     state.hdr.overrides.push((left.clone(), HdrMode::Auto));
@@ -255,12 +260,12 @@ fn an_expired_hdr_hold_restores_sdr_tuning_while_another_head_stays_hdr() {
     )
     .unwrap();
     let settings = crate::render::output_color::Settings::reloaded(&config, None, None);
-    state.reapply_hdr(&settings);
+    reapply_hdr(&mut state, &settings);
     assert!(state.render.sdr_output.is_none());
 
     let deadline = outputs(&mut state, Instant::now()).expect("content hold");
     outputs(&mut state, deadline);
-    assert!(state.mixed_hdr());
+    assert!(mixed_hdr(&state));
     assert!(!state.outputs[0].hdr && state.outputs[1].hdr);
     let shown = state.render.sdr_output.as_ref().unwrap();
     assert_eq!(shown.config().0.brightness, 60);

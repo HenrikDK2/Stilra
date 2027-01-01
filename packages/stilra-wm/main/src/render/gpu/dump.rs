@@ -1,5 +1,6 @@
 //! The composed frame read back from the GPU, for dumps and cases.
 use super::hdr;
+use crate::output::output_scale::mixed_hdr;
 use crate::state::State;
 use std::io::Result;
 
@@ -8,7 +9,7 @@ impl State {
     /// (with mixed outputs, SDR outputs widened to ten bits).
     pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
         let hdr = self.render.output_color.is_some();
-        let mixed = self.mixed_hdr();
+        let mixed = mixed_hdr(self);
         let Some(gpu) = self.render.gpu.as_mut().filter(|gpu| !gpu.core.direct) else {
             return Ok(None);
         };

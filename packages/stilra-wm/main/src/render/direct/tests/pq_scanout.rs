@@ -3,6 +3,7 @@ use crate::backend::kms::{
     Pixels,
     scanout::{FakeDevice, Scanout, device},
 };
+use crate::output::output_size::display_replaced;
 use crate::render::{
     output_color::{self, Settings},
     planes::{PlaneModel, Planner},
@@ -12,7 +13,7 @@ use wm_buffer::dmabuf::Image;
 #[stilra_unit::test]
 fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.display_replaced(1, (8, 4), 60_000);
+    display_replaced(&mut state, 1, (8, 4), 60_000);
     let bounds = state.bounds();
     let model: PlaneModel = "default".parse().unwrap();
     let planes = device::fake_planes(&model);

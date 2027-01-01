@@ -1,5 +1,6 @@
 use super::*;
 use crate::backend::kms::FlipMode;
+use crate::output::output_size::display_replaced;
 use crate::render::direct::DirectPresent;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::shm::Buffer;
@@ -13,7 +14,7 @@ fn direct_fullscreen_tearing_state(
 ) {
     let (display, mut state, client_guard) = crate::backend::kms::cursor_state();
     let size = (64, 32);
-    state.display_replaced(1, size, 60_000);
+    display_replaced(&mut state, 1, size, 60_000);
     state.direct.allow_tearing = true;
 
     let bounds = state.bounds();

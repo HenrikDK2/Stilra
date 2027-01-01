@@ -1,5 +1,9 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 use crate::capture::indicator::ShareIndicator as _;
+use crate::output::output_scale::mixed_hdr;
+#[cfg(feature = "unit-tests")]
+use crate::render::color_control::set_reference_white;
+use crate::render::night_light::{night_configure, night_temperature};
 
 use crate::{state::State, trace::Event};
 use wm_core::pixels::Pixels;
@@ -36,7 +40,7 @@ pub(crate) fn start_with_target(state: &mut State, settings: Settings, pixels: P
     let source = settings.resolved_white().1;
     let mut native = settings.native_gamut();
     // An unchanged night config skips `night_configure`: keep the shown tint.
-    let temperature = state.night_temperature();
+    let temperature = night_temperature(state);
     let rows = kernel(
         white,
         options(&settings.tuning, temperature, display, native.ok()),
@@ -71,7 +75,7 @@ pub(crate) fn start_with_target(state: &mut State, settings: Settings, pixels: P
     state.refresh_indicator_colors();
     state.capture.invalidate_frame();
     state.dirty.add(state.bounds());
-    state.night_configure(night);
+    night_configure(state, night);
 }
 
 /// Ends the HDR output stage and invalidates cached HDR shadows.
@@ -200,7 +204,7 @@ pub(super) fn apply(state: &mut State, settings: Settings, runtime: bool) {
         super::sdr_output::configure(state, &tuning);
     }
 
-    state.night_configure(night);
+    night_configure(state, night);
 }
 
 #[cfg(feature = "unit-tests")]
@@ -220,7 +224,7 @@ fn reload_at_the_same_white_reports_saved_white_without_damage() {
         monitor: Default::default(),
     };
     start_with_target(state, settings.clone(), Pixels::Pending);
-    state.set_reference_white(250);
+    set_reference_white(state, 250);
     state.dirty.clear();
     assert_eq!(
         state.render.output_color.as_ref().unwrap().white_source,
@@ -238,7 +242,7 @@ fn reload_at_the_same_white_reports_saved_white_without_damage() {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    if state.render.output_color.is_none() || state.mixed_hdr() {
+    if state.render.output_color.is_none() || mixed_hdr(state) {
         super::sdr_output::set_temperature(state, kelvin);
     }
 

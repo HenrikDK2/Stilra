@@ -29,46 +29,46 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>
     }
 }
 
-impl State {
-    /// Gives `surface` the lock surface role and its first configure.
-    pub(super) fn attach_lock_surface(
-        &mut self,
-        object: &lock::ExtSessionLockV1,
-        role: lock_surface::ExtSessionLockSurfaceV1,
-        surface: &wl_surface::WlSurface,
-        output: u32,
-    ) {
-        if self.surface_mut(surface).is_some_and(|s| s.has_role()) {
-            object.post_error(lock::Error::Role, "surface already has a role");
-            return;
-        }
-
-        if self
-            .surfaces
-            .iter()
-            .filter_map(|s| s.lock.as_ref())
-            .any(|lock| lock.output == Some(output) && lock.owner == *object && lock.is_alive())
-        {
-            object.post_error(
-                lock::Error::DuplicateOutput,
-                "output already has a lock surface",
-            );
-            return;
-        }
-
-        if let Some(surf) = self.prepare(surface) {
-            surf.order.layer = 2;
-            surf.lock = Some(LockSurface {
-                role,
-                owner: object.clone(),
-                output: Some(output),
-                configured: None,
-            });
-        }
-
-        self.arrange();
+/// Gives `surface` the lock surface role and its first configure.
+pub(super) fn attach_lock_surface(
+    state: &mut State,
+    object: &lock::ExtSessionLockV1,
+    role: lock_surface::ExtSessionLockSurfaceV1,
+    surface: &wl_surface::WlSurface,
+    output: u32,
+) {
+    if state.surface_mut(surface).is_some_and(|s| s.has_role()) {
+        object.post_error(lock::Error::Role, "surface already has a role");
+        return;
     }
 
+    if state
+        .surfaces
+        .iter()
+        .filter_map(|s| s.lock.as_ref())
+        .any(|lock| lock.output == Some(output) && lock.owner == *object && lock.is_alive())
+    {
+        object.post_error(
+            lock::Error::DuplicateOutput,
+            "output already has a lock surface",
+        );
+        return;
+    }
+
+    if let Some(surf) = state.prepare(surface) {
+        surf.order.layer = 2;
+        surf.lock = Some(LockSurface {
+            role,
+            owner: object.clone(),
+            output: Some(output),
+            configured: None,
+        });
+    }
+
+    state.arrange();
+}
+
+impl State {
     /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
     /// the primary output, where the password field is, or any until that one is there.
     pub(crate) fn lock_surface_id(&self) -> Option<u32> {

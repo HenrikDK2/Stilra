@@ -66,7 +66,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn xscale(&self) -> Scale {
-        State::xscale(self.0)
+        self.0.xscale()
     }
 
     fn apply_client_cursor(&mut self) {

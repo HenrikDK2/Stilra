@@ -2,6 +2,7 @@
 mod peak;
 
 use super::*;
+use crate::output::output_size::display_replaced;
 
 // The central strip of the 5120×1440 reproduction keeps the dither phase
 // and actual horizontal coordinates without repeated full-height readbacks.
@@ -57,7 +58,7 @@ fn popup_preserves_native_luminance_across_ultrawide_output() {
 fn native_scene(alpha: bool) -> Option<Scene> {
     let mut scene = Scene::new(1);
     let renderer = crate::gpu::test_vulkan::renderer(SIZE)?;
-    scene.state.display_replaced(1, SIZE, 60_000);
+    display_replaced(&mut scene.state, 1, SIZE, 60_000);
     scene.state.render.gpu = Some(renderer);
     let mut settings = plain_settings();
     settings.white = Some(400);

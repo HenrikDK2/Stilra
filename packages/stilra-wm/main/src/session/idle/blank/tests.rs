@@ -1,5 +1,7 @@
 //! A blanked output composes its black frame once, then client damage under it is dropped.
 
+use crate::output::hotplug::apply_output_states;
+use crate::output::outputs::add_outputs;
 use crate::testing::PassHarness;
 use wm_core::layout::Rect;
 
@@ -62,7 +64,7 @@ fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {
 fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forgotten() {
     let (harness, _client) = PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     let (first, second) = (state.outputs[0].id, state.outputs[1].id);
     let name = state.outputs[1].name.clone();
     state.session.idle.config.screen_off = Some(std::time::Duration::ZERO);
@@ -71,7 +73,10 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
 
     let mut named = wm_core::config::NamedOutput::new(&name);
     named.enabled = Some(false);
-    assert!(state.apply_output_states(std::slice::from_ref(&named)));
+    assert!(apply_output_states(
+        &mut state,
+        std::slice::from_ref(&named)
+    ));
     assert_eq!(
         state.session.idle.outputs_off,
         [first],
@@ -79,7 +84,7 @@ fn an_output_plugged_back_during_screen_off_stays_dark_and_a_removed_one_is_forg
     );
 
     named.enabled = Some(true);
-    assert!(state.apply_output_states(&[named]));
+    assert!(apply_output_states(&mut state, &[named]));
     assert!(
         state.session.idle.outputs_off.contains(&second),
         "it follows screen-off"

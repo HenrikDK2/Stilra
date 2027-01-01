@@ -1,4 +1,6 @@
 use crate::backend::kms::cursor::{ColorFacts, target_of};
+use crate::backend::kms::scanout::composed::gpu_shown_clean;
+use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 use crate::backend::kms::{FlipMode, Head, frame_trace, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
@@ -35,7 +37,7 @@ impl Head<'_> {
         };
 
         let cursor_size = (plane.images.size().0 as i32, plane.images.size().1 as i32);
-        let cursor_rect = state.kms_cursor_rect(cursor_size);
+        let cursor_rect = kms_cursor_rect(state, cursor_size);
         let cursor_refused = state.direct.planes.as_ref().is_some_and(|planner| {
             planner.cursor_refused_for(state.pointer.cursor.generation(), cursor_rect)
         });
@@ -66,7 +68,7 @@ impl Head<'_> {
             (state.render.sdr_output.is_some(), Refusal::SdrOutput),
             (state.direct.presented.is_some(), Refusal::Presented),
             (state.sync.release.pending(), Refusal::DmaRelease),
-            (!state.gpu_shown_clean(), Refusal::ImagesDirty),
+            (!gpu_shown_clean(state), Refusal::ImagesDirty),
         ]
         .into_iter()
         .find_map(|(blocked, reason)| blocked.then_some(reason))

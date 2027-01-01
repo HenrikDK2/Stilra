@@ -84,7 +84,8 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     assert!(!clock.power_gate(&mut state), "the capture needs frames");
     state.note_black_composing();
     state.clock.seq += 1;
-    state.lock_frame_shown(state.clock.seq);
+    let sequence = state.clock.seq;
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state));
@@ -94,7 +95,8 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     assert!(!clock.power_gate(&mut state), "black is composed once more");
     state.note_black_composing();
     state.clock.seq += 1;
-    state.lock_frame_shown(state.clock.seq);
+    let sequence = state.clock.seq;
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));
@@ -136,7 +138,8 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     assert!(!clock.power_gate(&mut state));
     state.note_black_composing();
     state.clock.seq += 1;
-    state.lock_frame_shown(state.clock.seq);
+    let sequence = state.clock.seq;
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));

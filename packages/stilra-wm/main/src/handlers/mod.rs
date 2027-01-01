@@ -167,7 +167,7 @@ pub(crate) mod output;
 pub(crate) mod pending;
 mod seat;
 mod selection;
-mod session;
+pub(crate) mod session;
 mod shell;
 mod surface;
 #[cfg(feature = "testing")]
