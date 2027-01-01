@@ -85,6 +85,7 @@ pub(super) fn wrap_cause(error: &std::io::Error) -> Cause {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests {
     use super::*;
     use std::os::fd::AsFd;

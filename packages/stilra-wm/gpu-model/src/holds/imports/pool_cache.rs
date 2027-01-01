@@ -38,6 +38,7 @@ impl PoolCache {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests {
     use super::*;
     use stilra_sys::memory::anonymous_file;

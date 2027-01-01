@@ -7,6 +7,7 @@ mod seen;
 mod source;
 pub(super) use seen::Seen;
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests;
 
 use super::failure::Failures;

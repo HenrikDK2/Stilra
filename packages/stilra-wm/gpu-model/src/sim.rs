@@ -49,6 +49,7 @@ fn record_with(instrumented: bool, take_frame: impl FnOnce() -> Frame) {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests {
     use super::*;
     use std::cell::RefCell;

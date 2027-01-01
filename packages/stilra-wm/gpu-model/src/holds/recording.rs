@@ -41,6 +41,7 @@ pub(super) fn copy<B: PartialEq>(
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn one_texture_mismatch_keeps_its_hold_without_aborting_other_uploads() {
     let first = Rect::new(0, 0, 8, 8);
     let second = Rect::new(4, 4, 8, 8);

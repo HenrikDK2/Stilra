@@ -271,6 +271,7 @@ fn finish_cpu_copy<B: PartialEq>(
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn failed_expiry_staging_retains_the_damage_until_it_can_be_copied() {
     let first = Rect::new(0, 0, 3, 5);
     let second = Rect::new(1, 2, 4, 6);
