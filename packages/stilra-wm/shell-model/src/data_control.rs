@@ -17,6 +17,7 @@ pub fn accept_control_device(
     if controls.len() >= MAX_TOTAL_CONTROL_DEVICES {
         return false;
     }
+
     let client_devices = controls.iter().filter(|d| d.same_client(device_id)).count();
     client_devices < MAX_CONTROL_DEVICES_PER_CLIENT
 }

@@ -51,6 +51,7 @@ impl Trigger {
         else {
             return false;
         };
+
         if policy.any || policy.allowed.contains(&true) {
             if Self::from_parts(policy, key).combo == request.combo {
                 return true;
