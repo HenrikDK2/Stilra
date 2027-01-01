@@ -1,5 +1,6 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
 use crate::handlers::*;
+use crate::state::Configure;
 use crate::state::{NestingError, Surface, SurfaceIndex, check_nesting};
 use wm_core::layout::Rect;
 
@@ -110,7 +111,12 @@ impl State {
             popup.role.configure(local_x, local_y, w, h);
             xdg.configure(self.serial);
             popup.pending_configure = false;
-            surface.configures.sent = Some((rect.w, rect.h, false, false));
+            surface.configures.sent = Some(Configure {
+                w: rect.w,
+                h: rect.h,
+                active: false,
+                fullscreen: false,
+            });
         }
     }
 

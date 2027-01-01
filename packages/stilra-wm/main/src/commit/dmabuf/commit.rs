@@ -4,6 +4,7 @@ use crate::{
     effects::Region,
     state::{InputRegionUpdate, State, Surface},
 };
+use wm_core::layout::Rect;
 
 use std::os::fd::OwnedFd;
 use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
@@ -113,7 +114,7 @@ pub(super) struct Commit {
     pub(super) drag_offset: Option<(i32, i32)>,
     pub(super) timing: crate::commit::timing::Constraint,
     pub(super) timing_blocked: bool,
-    pub(super) geometry: Option<(i32, i32, i32, i32)>,
+    pub(super) geometry: Option<Rect>,
     pub(super) scale: crate::scale::surface::Geometry,
     // Keep any shm attachment busy while an earlier dma-buf fence is pending.
     pub(super) shm_lease: Option<crate::render::direct::DirectPresent>,

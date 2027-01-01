@@ -1,3 +1,4 @@
+use crate::state::Configure;
 use crate::state::*;
 
 /// `xdg_toplevel` version that has the `suspended` state.
@@ -50,7 +51,12 @@ impl State {
                 continue;
             };
 
-            let (w, h, active, full) = cfg;
+            let Configure {
+                w,
+                h,
+                active,
+                fullscreen: full,
+            } = cfg;
 
             if Some(cfg) == s.configures.sent && !toggled {
                 continue;
@@ -89,7 +95,7 @@ impl State {
             top.configure(logical_w, logical_h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
-            let size_changed = s.configures.sent.is_none_or(|old| (old.0, old.1) != (w, h));
+            let size_changed = s.configures.sent.is_none_or(|old| (old.w, old.h) != (w, h));
             s.size.configured(size_changed, self.serial);
 
             if visible_float && !(toggled && Some(cfg) == s.configures.sent) {
@@ -128,15 +134,23 @@ impl Surface {
         } else {
             wanted
         };
-        self.configures.next = Some((content.w.max(1), content.h.max(1), self.active, full));
+        self.configures.next = Some(Configure {
+            w: content.w.max(1),
+            h: content.h.max(1),
+            active: self.active,
+            fullscreen: full,
+        });
     }
 
     /// Tell a minimized toplevel that it is no longer active; its size stays.
     pub(super) fn queue_minimized_toplevel(&mut self) {
         if self.window.toplevel.is_some()
-            && let Some((width, height, _, full)) = self.configures.next.or(self.configures.sent)
+            && let Some(last) = self.configures.next.or(self.configures.sent)
         {
-            self.configures.next = Some((width, height, false, full));
+            self.configures.next = Some(Configure {
+                active: false,
+                ..last
+            });
         }
     }
 
@@ -145,7 +159,7 @@ impl Surface {
     /// Whether the surface has a role that can be asked.
     pub(crate) fn request_repaint(&mut self, serial: &mut u32) -> bool {
         match (&self.layer_shell.role, self.configures.sent) {
-            (Some(role), Some((w, h, _, _))) => {
+            (Some(role), Some(Configure { w, h, .. })) => {
                 *serial = serial.wrapping_add(1);
                 let (width, height) = self.scale.size_to_logical((w, h));
                 role.configure(*serial, width as u32, height as u32);
@@ -162,7 +176,12 @@ impl Surface {
             return;
         };
 
-        let size = (rect.w, rect.h, false, false);
+        let size = Configure {
+            w: rect.w,
+            h: rect.h,
+            active: false,
+            fullscreen: false,
+        };
 
         if self.configures.sent != Some(size) {
             *serial = serial.wrapping_add(1);

@@ -1,6 +1,7 @@
 //! Only the opt-in callback verifier builds observations. Compare fields
 //! directly and leave diagnostic formatting to a failed assertion.
 use super::{State, WlSurface};
+use crate::state::Configure;
 use wm_core::layout::Rect;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,8 +27,8 @@ struct SurfaceDigest {
     mapped: bool,
     image: Image,
     geometry: Option<Rect>,
-    window_geometry: Option<(i32, i32, i32, i32)>,
-    configured: Option<(i32, i32, bool, bool)>,
+    window_geometry: Option<Rect>,
+    configured: Option<Configure>,
     scale: crate::scale::Scale,
     min: (i32, i32),
     max: (i32, i32),

@@ -56,7 +56,12 @@ fn failed_replacement_requests_the_same_configure_instead_of_accepting_blank_pix
     assert_ne!(next[0].serial, previous.serial);
     assert_eq!(
         wire.state.surfaces[0].configures.sent,
-        Some((WIDTH, HEIGHT, true, false))
+        Some(crate::state::Configure {
+            w: WIDTH,
+            h: HEIGHT,
+            active: true,
+            fullscreen: false,
+        })
     );
     assert!(wire.state.surfaces[0].image.upload.lost);
     assert!(!wire.state.surfaces[0].image.upload.lazy);

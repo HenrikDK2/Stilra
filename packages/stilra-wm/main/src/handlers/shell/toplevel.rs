@@ -1,5 +1,6 @@
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::state::Configure;
 use crate::user_data::Data;
 use crate::{state::Surface, trace::Event};
 use std::sync::{
@@ -45,14 +46,19 @@ pub(in crate::handlers) fn toplevel_surface<I: Resource>(
 }
 
 impl Surface {
-    pub(crate) fn take_toplevel_configure(
-        &mut self,
-        model: &Desktop,
-    ) -> Option<(i32, i32, bool, bool)> {
-        let (w, h, active, full) = self.configures.next?;
+    pub(crate) fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure> {
+        let Configure {
+            w,
+            h,
+            active,
+            fullscreen: full,
+        } = self.configures.next?;
 
         if self.window.resize_serial.is_some()
-            && self.configures.sent.is_some_and(|cfg| cfg.3 == full)
+            && self
+                .configures
+                .sent
+                .is_some_and(|cfg| cfg.fullscreen == full)
             && model.floating(self.id)
         {
             return None;
@@ -70,7 +76,12 @@ impl Surface {
         } else {
             (w, h)
         };
-        Some((w, h, active, full))
+        Some(Configure {
+            w,
+            h,
+            active,
+            fullscreen: full,
+        })
     }
 
     pub(crate) fn queue_initial_toplevel_configure(
@@ -95,7 +106,12 @@ impl Surface {
                 .inset_by(self.border_width())
         };
         let active = rule.is_none_or(|app| !app.silent);
-        self.configures.next = Some((rect.w.max(1), rect.h.max(1), active, full));
+        self.configures.next = Some(Configure {
+            w: rect.w.max(1),
+            h: rect.h.max(1),
+            active,
+            fullscreen: full,
+        });
     }
 
     pub(crate) fn apply_initial_fullscreen(&self, model: &mut Desktop) {
@@ -142,7 +158,12 @@ fn request_fullscreen(state: &mut State, index: usize, role: &Toplevel, on: bool
     top.configures.sent = None;
 
     if top.rect.is_none() {
-        top.configures.next = Some((0, 0, false, false));
+        top.configures.next = Some(Configure {
+            w: 0,
+            h: 0,
+            active: false,
+            fullscreen: false,
+        });
     }
 }
 
