@@ -170,7 +170,10 @@ fn ordinary_wayland_text_remains_available_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     case.state.control_select(None);
     source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
-    case.state.selection.clipboard.source = Some(case.owner.object.clone());
+    case.state
+        .selection
+        .clipboard
+        .set_source(Some(case.owner.object.clone()));
     assert!(XwmState(&mut case.state).has_native_text());
     assert_eq!(
         case.state

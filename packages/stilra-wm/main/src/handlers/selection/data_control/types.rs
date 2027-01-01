@@ -64,6 +64,7 @@ impl ControlOffer {
         }
     }
 }
+
 const TEXT_MIMES: [&str; 2] = ["text/plain;charset=utf-8", "text/plain"];
 
 /// What an owner offers, read from the user data of its source.

@@ -34,7 +34,7 @@ impl State {
 
     /// A data-control client set (or, with `None`, cleared) the selection.
     pub(crate) fn control_select(&mut self, source: Option<Arc<dyn ControlSource>>) {
-        let current = self.selection.clipboard.control.as_ref().map(|c| c.id());
+        let current = self.selection.clipboard.control().map(|c| c.id());
 
         if source.is_some() && source.as_ref().map(|c| c.id()) == current {
             return;
@@ -50,13 +50,12 @@ impl State {
             old.cancelled();
         }
 
-        if let Some(old) = self.selection.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.take_control() {
             old.cancel();
         }
 
-        self.selection.clipboard.x_text = None;
         self.selection.clipboard.native_changed = true;
-        self.selection.clipboard.control = source;
+        self.selection.clipboard.set_control(source);
         self.clipboard_focus();
         self.announce_controls();
     }

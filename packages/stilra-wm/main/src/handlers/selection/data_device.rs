@@ -98,7 +98,9 @@ tracked_requests!(
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&dev.id()))
         {
-            if selected == s.selection.clipboard.source && s.selection.clipboard.x_text.is_none() {
+            if selected.as_ref() == s.selection.clipboard.source()
+                && s.selection.clipboard.x_text().is_none()
+            {
                 return;
             }
 
@@ -124,19 +126,18 @@ tracked_requests!(
                 data.used = true;
             }
 
-            if let Some(old) = s.selection.clipboard.source.take()
+            if let Some(old) = s.selection.clipboard.take_wl_source()
                 && old.is_alive()
             {
                 old.cancelled()
             }
 
-            if let Some(old) = s.selection.clipboard.control.take() {
+            if let Some(old) = s.selection.clipboard.take_control() {
                 old.cancel()
             }
 
-            s.selection.clipboard.x_text = None;
             s.selection.clipboard.native_changed = true;
-            s.selection.clipboard.source = selected;
+            s.selection.clipboard.set_source(selected);
             s.clipboard_focus();
             s.announce_controls();
         }
@@ -148,7 +149,7 @@ requests!(
     |s, obj, req, offer, _init| {
         if let wl_data_offer::Request::Receive { mime_type, fd } = req
             && !s.session.lock.locked()
-            && s.selection.clipboard.generation == offer.generation
+            && s.selection.clipboard.generation() == offer.generation
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&obj.id()))
@@ -194,7 +195,7 @@ impl ClipboardData for Clipboard {
             dev.version(),
             Offer {
                 owner: Some(owner.clone()),
-                generation: self.generation,
+                generation: self.generation(),
             },
         ) {
             dev.data_offer(&offer);
@@ -210,23 +211,23 @@ impl ClipboardData for Clipboard {
 
 impl State {
     pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
-        if let Some(old) = self.selection.clipboard.source.take()
+        if let Some(old) = self.selection.clipboard.take_wl_source()
             && old.is_alive()
         {
             old.cancelled();
         }
 
-        if let Some(old) = self.selection.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.take_control() {
             old.cancel();
         }
 
-        self.selection.clipboard.x_text = text;
+        self.selection.clipboard.set_x_text(text);
         self.clipboard_focus();
         self.announce_controls();
     }
 
     pub fn clipboard_focus(&mut self) {
-        self.selection.clipboard.generation = self.selection.clipboard.generation.wrapping_add(1);
+        self.selection.clipboard.next_generation();
         let locked = self.session.lock.locked();
 
         for d in &self.selection.clipboard.devices {
@@ -263,12 +264,11 @@ impl State {
         if self
             .selection
             .clipboard
-            .source
-            .as_ref()
+            .source()
             .is_some_and(|s| !s.is_alive())
         {
             self.selection.clipboard.native_changed = true;
-            self.selection.clipboard.source = None;
+            self.selection.clipboard.set_source(None);
             self.clipboard_focus();
             self.announce_controls();
         }
@@ -276,12 +276,11 @@ impl State {
         if self
             .selection
             .clipboard
-            .control
-            .as_ref()
+            .control()
             .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()))
         {
             self.selection.clipboard.native_changed = true;
-            self.selection.clipboard.control = None;
+            self.selection.clipboard.set_control(None);
             self.clipboard_focus();
             self.announce_controls();
         }

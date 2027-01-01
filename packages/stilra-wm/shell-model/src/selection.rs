@@ -69,21 +69,23 @@ pub struct Selection {
     pub drag_drop: Option<DragDrop>,
 }
 
+/// The owner fields are private: each setter clears the others, so at most one of
+/// `source`, `control` and `x_text` is set.
 #[derive(Default)]
 pub struct Clipboard {
     pub devices: Vec<WlDataDevice>,
-    pub source: Option<WlDataSource>,
-    /// Selection owned by a data-control client; at most one of this, `source` and `x_text`.
-    pub control: Option<Arc<dyn ControlSource>>,
+    source: Option<WlDataSource>,
+    /// Selection owned by a data-control client.
+    control: Option<Arc<dyn ControlSource>>,
     /// Data-control devices, told about every selection change.
     pub controls: Vec<Box<dyn ControlDevice>>,
     /// Primary selection, independent of the clipboard.
     pub primary: Primary,
-    pub generation: u64,
+    generation: u64,
     pub control_generation: u64,
     pub native_changed: bool,
-    pub x_text: Option<std::sync::Arc<[u8]>>,
-    pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
+    x_text: Option<Arc<[u8]>>,
+    pub writes: Vec<(std::fs::File, Arc<[u8]>)>,
 }
 
 impl Clipboard {
@@ -94,9 +96,7 @@ impl Clipboard {
             && self.controls.is_empty()
             && self.primary.is_unused()
     }
-}
 
-impl Clipboard {
     pub fn drag_device(&self, surface: &wl_surface::WlSurface) -> Option<&WlDataDevice> {
         self.devices
             .iter()
@@ -104,8 +104,55 @@ impl Clipboard {
             .find(|device| device.is_alive() && device.id().same_client_as(&surface.id()))
     }
 
+    #[inline]
+    pub fn source(&self) -> Option<&WlDataSource> {
+        self.source.as_ref()
+    }
+
+    #[inline]
+    pub fn control(&self) -> Option<&Arc<dyn ControlSource>> {
+        self.control.as_ref()
+    }
+
+    #[inline]
+    pub fn x_text(&self) -> Option<&Arc<[u8]>> {
+        self.x_text.as_ref()
+    }
+
     pub fn take_wl_source(&mut self) -> Option<WlDataSource> {
         self.source.take()
+    }
+
+    pub fn take_control(&mut self) -> Option<Arc<dyn ControlSource>> {
+        self.control.take()
+    }
+
+    pub fn set_source(&mut self, source: Option<WlDataSource>) {
+        self.control = None;
+        self.x_text = None;
+        self.source = source;
+    }
+
+    pub fn set_control(&mut self, control: Option<Arc<dyn ControlSource>>) {
+        self.source = None;
+        self.x_text = None;
+        self.control = control;
+    }
+
+    pub fn set_x_text(&mut self, text: Option<Arc<[u8]>>) {
+        self.source = None;
+        self.control = None;
+        self.x_text = text;
+    }
+
+    /// The selection offer round; older offers can no longer be received.
+    #[inline]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn next_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
     }
 
     /// Who owns the selection now, if anyone.
@@ -126,15 +173,15 @@ impl Clipboard {
     }
 }
 
-/// Primary selection state; lives inside `Clipboard`.
+/// Primary selection state; lives inside `Clipboard`. At most one of `source` and
+/// `control` is set.
 #[derive(Default)]
 pub struct Primary {
     pub devices: Vec<PrimaryDevice>,
-    pub source: Option<PrimarySource>,
-    /// Owned by a data-control client; at most one of this and `source`.
-    pub control: Option<Arc<dyn ControlSource>>,
-    /// Bumped on every offer round; older offers can no longer be received.
-    pub generation: u64,
+    source: Option<PrimarySource>,
+    /// Owned by a data-control client.
+    control: Option<Arc<dyn ControlSource>>,
+    generation: u64,
     /// Bumped on every data-control announcement; stale data-control offers cannot receive.
     pub control_generation: u64,
 }
@@ -143,9 +190,45 @@ impl Primary {
     pub fn is_unused(&self) -> bool {
         self.devices.is_empty() && self.source.is_none() && self.control.is_none()
     }
-}
 
-impl Primary {
+    #[inline]
+    pub fn source(&self) -> Option<&PrimarySource> {
+        self.source.as_ref()
+    }
+
+    #[inline]
+    pub fn control(&self) -> Option<&Arc<dyn ControlSource>> {
+        self.control.as_ref()
+    }
+
+    pub fn take_source(&mut self) -> Option<PrimarySource> {
+        self.source.take()
+    }
+
+    pub fn take_control(&mut self) -> Option<Arc<dyn ControlSource>> {
+        self.control.take()
+    }
+
+    /// A new owner; a `source` wins over a `control`.
+    pub fn set_owner(
+        &mut self,
+        source: Option<PrimarySource>,
+        control: Option<Arc<dyn ControlSource>>,
+    ) {
+        self.control = control.filter(|_| source.is_none());
+        self.source = source;
+    }
+
+    /// The offer round; older offers can no longer be received.
+    #[inline]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn next_generation(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+    }
+
     /// Who owns the primary selection now, if anyone.
     pub fn owner(&self) -> Option<Owner> {
         if let Some(control) = self

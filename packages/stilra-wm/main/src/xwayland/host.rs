@@ -147,7 +147,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn clear_x_text(&mut self) {
-        if self.0.selection.clipboard.x_text.is_some() {
+        if self.0.selection.clipboard.x_text().is_some() {
             State::set_x_text(self.0, None);
         }
     }
@@ -159,7 +159,9 @@ impl XwmHost for XwmState<'_> {
 
         match text {
             Some(text) => State::set_x_text(self.0, Some(text)),
-            None if self.0.selection.clipboard.x_text.is_some() => State::set_x_text(self.0, None),
+            None if self.0.selection.clipboard.x_text().is_some() => {
+                State::set_x_text(self.0, None)
+            }
             None => {}
         }
     }

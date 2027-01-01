@@ -112,7 +112,7 @@ fn locked_session_hides_wayland_clipboard_and_primary_selection_and_restores_on_
         "locked SetSelection must not replace or cancel the unlocked primary source"
     );
     assert_eq!(
-        rig.state.selection.clipboard.x_text.as_deref(),
+        rig.state.selection.clipboard.x_text().map(|text| &**text),
         Some(b"secret-password".as_slice())
     );
 
