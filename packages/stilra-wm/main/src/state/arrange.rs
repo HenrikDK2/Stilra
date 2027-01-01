@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::popup_place::PopupPlaceState as _;
 use crate::{
     drag::{float::DragFloatState as _, tile::DragTileState as _},
     handlers::{

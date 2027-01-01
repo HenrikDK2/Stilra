@@ -1,7 +1,4 @@
-use crate::{
-    handlers::surface::color_management::ColorState as _,
-    render::views::frame::ViewsFrameState as _,
-};
+use crate::{render::color_announce::ColorState as _, render::views::frame::ViewsFrameState as _};
 mod cursor;
 mod dumb;
 pub(super) mod reuse;

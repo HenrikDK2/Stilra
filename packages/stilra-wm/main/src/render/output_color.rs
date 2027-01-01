@@ -1,11 +1,10 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
+use crate::render::color_announce::ColorState as _;
 #[cfg(feature = "unit-tests")]
 use crate::render::color_control::set_reference_white;
+use crate::render::panel_color::PanelColorState as _;
 use crate::{
     capture::indicator::ShareIndicator as _,
-    handlers::{
-        desktop::panel::color::PanelColorState as _, surface::color_management::ColorState as _,
-    },
     output::output_scale::mixed_hdr,
     render::{
         night_light::{night_configure, night_temperature},

@@ -1,8 +1,7 @@
+use crate::render::popup_place::PopupPlaceState as _;
 use crate::{
     drag::{float::DragFloatState as _, tile::DragTileState as _},
-    handlers::{
-        shell::xdg_shell::popup::PopupState as _, surface::subcompositor::place::PlaceState as _,
-    },
+    handlers::surface::subcompositor::place::PlaceState as _,
     output::outputs::{drop_on_output, output_at},
     profile::surfaces::ProfileSurfacesState as _,
     render::animation::{

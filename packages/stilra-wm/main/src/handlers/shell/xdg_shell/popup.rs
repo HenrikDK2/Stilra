@@ -1,9 +1,10 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
+use crate::render::popup_place::PopupPlaceState as _;
 use crate::{
     handlers::*,
     state::{
-        Configure, NestingError, Surface, SurfaceIndex, access::AccessState as _,
-        arrange::ArrangeState as _, check_nesting,
+        NestingError, SurfaceIndex, access::AccessState as _, arrange::ArrangeState as _,
+        check_nesting,
     },
 };
 use wm_core::layout::Rect;
@@ -21,8 +22,6 @@ pub(crate) trait PopupState {
         surface: &wl_surface::WlSurface,
         parent: &wl_surface::WlSurface,
     ) -> Result<(), NestingError>;
-
-    fn position_popups(&mut self);
 
     /// Ends every active popup grab (`popup_done`) without rearranging.
     fn release_popup_grabs(&mut self);
@@ -70,37 +69,6 @@ impl PopupState for State {
             |s| &s.obj,
             |s| s.popups.xdg.as_ref().map(|popup| &popup.parent),
         )
-    }
-
-    fn position_popups(&mut self) {
-        if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
-            return;
-        }
-
-        self.invalidate_hit_cache();
-
-        let locked = self.session.lock.locked();
-        let mut parents = std::mem::take(&mut self.scratch.arrange.parents);
-        let mut popups = std::mem::take(&mut self.scratch.arrange.popups);
-        parents.rebuild(&self.surfaces);
-        parents.popups_after_parents(&self.surfaces, &mut popups);
-
-        for &index in &popups {
-            let popup = &self.surfaces[index];
-            let placed = parents
-                .parent(popup)
-                .filter(|_| !locked)
-                .and_then(|parent| self.popup_rect_on(popup, &self.surfaces[parent]));
-
-            if let Some((parent, rect)) = placed {
-                self.configure_waiting_popup(index, parent, rect);
-            }
-
-            self.place_popup(index, placed.map(|(_, rect)| rect));
-        }
-
-        self.scratch.arrange.parents = parents;
-        self.scratch.arrange.popups = popups;
     }
 
     fn release_popup_grabs(&mut self) {
@@ -174,15 +142,6 @@ impl PopupState for State {
 }
 
 trait PopupStateLocal {
-    fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)>;
-
-    /// A popup whose initial commit arrived while locked (parent had no rect)
-    /// receives its first configure once unlocked and its parent is placed.
-    fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect);
-
-    /// Moves popup `index` to `placed`, its content area; `None` takes it off the screen.
-    fn place_popup(&mut self, index: usize, placed: Option<Rect>);
-
     /// The popup holding both the keyboard focus and an active grab.
     fn focused_grab(&self) -> Option<&wl_surface::WlSurface>;
 
@@ -195,74 +154,6 @@ trait PopupStateLocal {
 }
 
 impl PopupStateLocal for State {
-    fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)> {
-        parent.rect?;
-        let content = parent.content();
-        let placed = popup
-            .popups
-            .xdg
-            .as_ref()?
-            .placed(content, parent.scale, self.bounds())?;
-
-        Some((content, placed))
-    }
-
-    fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect) {
-        let surface = &mut self.surfaces[index];
-
-        if surface.mapped || surface.configures.sent.is_some() {
-            return;
-        }
-
-        let Some(popup) = surface.popups.xdg.as_mut().filter(|p| p.pending_configure) else {
-            return;
-        };
-
-        let (local_x, local_y, w, h) = surface.scale.rect_to_logical((
-            rect.x.saturating_sub(parent.x),
-            rect.y.saturating_sub(parent.y),
-            rect.w,
-            rect.h,
-        ));
-        self.serial = self.serial.wrapping_add(1);
-
-        if let Some(xdg) = &surface.xdg {
-            popup.role.configure(local_x, local_y, w, h);
-            xdg.configure(self.serial);
-            popup.pending_configure = false;
-            surface.configures.sent = Some(Configure {
-                w: rect.w,
-                h: rect.h,
-                active: false,
-                fullscreen: false,
-            });
-        }
-    }
-
-    fn place_popup(&mut self, index: usize, placed: Option<Rect>) {
-        let surface = &mut self.surfaces[index];
-        let border = surface.decoration.corners.rounded();
-        let rect = placed.filter(|_| surface.mapped).map(|placed| {
-            if border {
-                let size = surface.geometry_rect();
-                Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-surface.border_width())
-            } else {
-                placed
-            }
-        });
-
-        if surface.rect == rect && surface.decoration.border == border {
-            return;
-        }
-
-        for area in [surface.rect, rect].into_iter().flatten() {
-            self.dirty.add(area);
-        }
-
-        surface.rect = rect;
-        surface.decoration.border = border;
-    }
-
     fn focused_grab(&self) -> Option<&wl_surface::WlSurface> {
         self.focused.as_ref().filter(|focused| {
             // perf-ok: one scan per pointer press.

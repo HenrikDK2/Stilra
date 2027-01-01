@@ -1,7 +1,7 @@
 use super::{Rect, State, Surface, strips};
+use crate::render::popup_place::PopupPlaceState as _;
 use crate::{
-    commit::scaled::gpu::ScaledGpuSurfaceOps as _,
-    handlers::shell::xdg_shell::popup::PopupState as _, render::corner_key::detect_corners,
+    commit::scaled::gpu::ScaledGpuSurfaceOps as _, render::corner_key::detect_corners,
     scale::resample::Source,
 };
 use wm_buffer::shm::Buffer;

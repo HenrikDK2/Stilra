@@ -3,7 +3,6 @@
 use crate::{
     capture::share::ShareActions as _,
     commit::cursor_surface::CursorSurfaceStateOps as _,
-    handlers::surface::color_management::ColorState as _,
     output::{
         output_size::{
             damage_output_layout, frame_bytes, outputs_changed, refresh_output_layout,
@@ -12,6 +11,7 @@ use crate::{
         outputs::{output_at, trace_outputs},
         relayout::{keep_pointer, pointer_spot},
     },
+    render::color_announce::ColorState as _,
     scale::Scale,
     state::{State, access::AccessState as _},
     trace::Event,
