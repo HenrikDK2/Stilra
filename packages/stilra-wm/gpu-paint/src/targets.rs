@@ -1,12 +1,12 @@
 //! The GPU target chain of the composed frame: state the renderer reads and updates without
 //! building a plane request.
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
 use std::os::fd::BorrowedFd;
-use wm_core::layout::Rect;
-use wm_kms::gpu_target::GpuTargets;
+use wm_core_api::layout::Rect;
+use wm_kms_scanout::gpu_target::GpuTargets;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
-pub(crate) trait GpuTargetState {
+pub trait GpuTargetState {
     fn has_gpu_target(&self) -> bool;
     fn owns_gpu_chain(&self) -> bool;
     /// Dumb composition replaces the Vulkan scanout chain with a private target.
@@ -17,7 +17,7 @@ pub(crate) trait GpuTargetState {
     /// The renderer or the size of its images changed.
     fn drop_gpu_targets(&mut self);
     /// Test audit: the image this frame rendered and each image's stale damage.
-    fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core::layout::Rect>>)>;
+    fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core_api::layout::Rect>>)>;
     /// Run after scene damage is complete and before coalescing for paint.
     fn gpu_repair_damage(&mut self);
     /// Marks the selected image current and makes the scanout request wait on `fence`.
@@ -55,7 +55,7 @@ impl GpuTargetState for State {
             scanout.gpu.lose_targets();
         }
     }
-    fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core::layout::Rect>>)> {
+    fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core_api::layout::Rect>>)> {
         let scanout = self.direct.scanout.as_ref()?;
         let targets = scanout.gpu.targets.as_ref()?;
         let frame = scanout.gpu.frame?;
@@ -105,7 +105,7 @@ impl GpuTargetState for State {
     }
 }
 /// The currently shown swapchain image already shows the current scene.
-pub(crate) fn gpu_shown_clean(state: &State) -> bool {
+pub fn gpu_shown_clean(state: &State) -> bool {
     state
         .direct
         .scanout

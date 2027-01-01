@@ -21,7 +21,7 @@ const CAPTURE_REQUIREMENTS: Meta = Meta {
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/main/src/handlers/capture/share",
         "packages/stilra-wm/main/src/commit/lazy.rs",
-        "packages/stilra-wm/main/src/render/gpu/capture.rs",
+        "packages/stilra-wm/gpu-paint/src/capture.rs",
         "packages/stilra-wm/gpu/src/capture.rs",
     ],
     replaces: "none (explicit window-only/output reader inventory and real portal slot pixels)",

@@ -41,8 +41,8 @@ packages/<component>/<crate>/
     render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints, resize padding)
     focus/           wm-focus: subsurface, popup and drag-icon placement, pointer hit test, modal blocking
-    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers)
-    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, capture streams, portal shortcuts
+    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), audit, GPU targets, capture readback, SDR hardware switch, backdrop damage propagation
+    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, capture streams, portal shortcuts, commit caching and damage
     profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State

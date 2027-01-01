@@ -1,21 +1,19 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
-use crate::{
-    capture::HdrCapture as _,
-    render::views::{ViewsState as _, frame::ViewsFrameState as _},
-    state::State,
-};
+use crate::hdr::HdrCapture as _;
 use std::io::Result;
 use stilra_sys::event::Poll;
-use stilra_sys_vulkan::vk::CapturePlanes;
-use wm_core::pixels::Pixels;
-pub(crate) use wm_gpu::capture::CAPTURE;
+use stilra_sys_vulkan_canvas::CapturePlanes;
+use wm_core_api::pixels::Pixels;
+pub use wm_gpu::capture::CAPTURE;
 use wm_gpu::capture::CaptureTargets;
+use wm_render::views::{ViewsState as _, frame::ViewsFrameState as _};
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
 
 /// Capture follows scene damage. Scanout image repair and erasing the
 /// display-only ring are independent of changes to the captured pixels.
-pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State) {
+pub fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State) {
     let reads = state.capture.reads_frame();
     let composed = state.capture.needs_composition();
 
@@ -32,7 +30,7 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
 }
 
 /// `State` operations of this module.
-pub(crate) trait CaptureStateOps {
+pub trait CaptureStateOps {
     fn gpu_capture_planes(&self) -> CapturePlanes;
 
     fn has_fresh_gpu_capture(&self) -> bool;
@@ -156,8 +154,11 @@ impl CaptureStateOps for State {
         });
 
         // The device can be a moment behind the fence it signalled.
-        if !taken && let Some(gpu) = &self.render.gpu {
-            let _ = gpu.core.canvas.completed();
+        if !taken
+            && let Some(gpu) = &self.render.gpu
+            && let Err(error) = gpu.core.canvas.completed()
+        {
+            stilra_log::warn!("app", "capture fence wait: {error}");
         }
 
         taken

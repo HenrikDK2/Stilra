@@ -1,0 +1,235 @@
+//! Damage that reaches filtered surfaces through their blurred backdrops.
+use crate::backdrop_rules::{expand, filtered};
+use wm_core_api::layout::Rect;
+use wm_gpu::visible;
+use wm_gpu_model::blur::BlurCaches;
+use wm_scene::effects::EffectsSurface as _;
+use wm_scene::effects::animated::EffectsAnimatedSurface as _;
+use wm_scene::effects::{GeometryMode, Grid, Scene};
+use wm_scene::fill::FillState as _;
+use wm_state::{State, Surface};
+
+/// `State` operations of this module.
+pub trait PropagationStateOps {
+    /// Spreads the damage of the desktop through the filtered surfaces above it, before each
+    /// monitor gets its part: a backdrop shows what is beside the edge of its monitor too.
+    fn spread_damage(&mut self);
+}
+
+impl PropagationStateOps for State {
+    fn spread_damage(&mut self) {
+        if let Some(mut gpu) = self.render.gpu.take() {
+            gpu.propagation.apply(self, &mut gpu.caches);
+            self.render.gpu = Some(gpu);
+        }
+    }
+}
+
+pub use wm_gpu_model::propagation::Propagation;
+
+/// Tracking and spreading of changes through `Propagation`.
+pub trait PropagationTrack {
+    fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode);
+    fn prepare_unplaced(&mut self, state: &State, mode: GeometryMode) -> Option<bool>;
+    fn fully_covered(
+        surfaces: &[Surface],
+        enabled: bool,
+        marked: usize,
+        remaining: usize,
+        count: &mut Option<usize>,
+    ) -> bool;
+    /// Adds each change, widened by the blur halo, to the filtered surfaces
+    /// above it as damage and stale cache cells, and their own changes to
+    /// the surfaces above them.
+    fn apply(&mut self, state: &mut State, caches: &mut BlurCaches);
+}
+
+impl PropagationTrack for Propagation {
+    fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode) {
+        if self.unplaced.is_empty() {
+            return;
+        }
+        for surface in &state.surfaces {
+            if self.unplaced.binary_search(&surface.id).is_err() {
+                continue;
+            }
+            if let Some(geometry) = surface.effect_geometry(mode) {
+                // Hidden damage has no output coordinates. Use the current
+                // whole tile, including any still-visible animated placement.
+                self.changes.push((surface.id, geometry.tile));
+            }
+        }
+        self.unplaced.clear();
+    }
+
+    fn prepare_unplaced(&mut self, state: &State, mode: GeometryMode) -> Option<bool> {
+        if self.unplaced.is_empty() {
+            return None;
+        }
+        let enabled = state.render.effects_enabled;
+        let needed = enabled
+            && state
+                .surfaces
+                .iter()
+                .any(|surface| filtered(enabled, surface));
+        if needed {
+            self.resolve_unplaced(state, mode);
+        } else {
+            // The composed no-filter frame prunes every backdrop cache.
+            self.unplaced.clear();
+        }
+        Some(needed)
+    }
+
+    fn fully_covered(
+        surfaces: &[Surface],
+        enabled: bool,
+        marked: usize,
+        remaining: usize,
+        count: &mut Option<usize>,
+    ) -> bool {
+        if let Some(total) = count {
+            return marked == *total;
+        }
+        // Count only when enough work remains to pay for the surface scan.
+        // This includes the derived event which would otherwise be appended.
+        if remaining <= 1 || remaining + 1 < surfaces.len() {
+            return false;
+        }
+        let total = count.get_or_insert_with(|| {
+            surfaces
+                .iter()
+                .filter(|surface| filtered(enabled, surface))
+                .count()
+        });
+        marked == *total
+    }
+
+    fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
+        let enabled = state.render.effects_enabled;
+        let geometry = if enabled {
+            GeometryMode::Animated
+        } else {
+            GeometryMode::Layout
+        };
+        let pending_filters = self.prepare_unplaced(state, geometry);
+        let scene = Scene {
+            surfaces: &state.surfaces,
+            model: &state.model,
+            bounds: state.bounds(),
+            background: state.desktop_pixel(),
+        };
+
+        let changes = &mut self.changes;
+
+        self.history.update(
+            scene.ordered().filter_map(|s| s.effect_geometry(geometry)),
+            &mut state.dirty,
+            |id, area, reordered| {
+                if reordered {
+                    caches.stale(id, area);
+                }
+                changes.push((id, area));
+            },
+        );
+
+        // Geometry history also damages moved windows. Only filtered backdrops
+        // need the per-change walks above those windows and client commits.
+        if changes.is_empty()
+            || !enabled
+            || !pending_filters
+                .unwrap_or_else(|| scene.surfaces.iter().any(|s| filtered(enabled, s)))
+        {
+            changes.clear();
+            self.full_tiles.clear();
+            return;
+        }
+
+        let scheduled = &mut self.scheduled;
+        let mut next = 0;
+        let mut filtered_count = None;
+
+        'propagate: while let Some(&(source, area)) = changes.get(next) {
+            next += 1;
+
+            // Part of the change not yet hidden by an opaque surface between the source
+            // and the filtered surface: backdrops show that surface, not what lies below.
+            let open = &mut self.open;
+            open.clear();
+            open.push(area);
+
+            for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
+                let Some(tile) = above.backdrop_extent().filter(|_| filtered(enabled, above))
+                else {
+                    if let Some(cover) =
+                        wm_render::visibility::occluder(state, above, area, enabled)
+                    {
+                        self.uncovered.clear();
+                        self.uncovered
+                            .extend(open.iter().flat_map(|piece| piece.subtract(cover)));
+                        std::mem::swap(open, &mut self.uncovered);
+                    }
+
+                    if open.is_empty() {
+                        break;
+                    }
+
+                    continue;
+                };
+
+                let Some(area) = open.iter().copied().reduce(Rect::union) else {
+                    continue;
+                };
+
+                // Samples clamp into the blur region: changes beside it never reach it.
+                let sampled = above.blur_extent().map_or(area, |region| area.clip(region));
+
+                if !visible(sampled) {
+                    continue;
+                }
+
+                let reach =
+                    expand(sampled, Grid::new(above.material.effects.blur).halo()).clip(tile);
+
+                if !visible(reach) {
+                    continue;
+                }
+
+                state.dirty.add(reach);
+                caches.stale(above.id, reach);
+                if reach != tile {
+                    if scheduled.insert(dependency(above.id, reach)) {
+                        changes.push((above.id, reach));
+                    }
+                    continue;
+                }
+                // perf-ok: `full_tiles` holds the few surfaces covering one tile.
+                if self.full_tiles.contains(&above.id) {
+                    continue;
+                }
+                self.full_tiles.push(above.id);
+                let remaining = changes.len() - next + 1;
+                if Self::fully_covered(
+                    scene.surfaces,
+                    enabled,
+                    self.full_tiles.len(),
+                    remaining,
+                    &mut filtered_count,
+                ) {
+                    // Every later reach is a subset of an already-covered
+                    // fixed tile, so dirty/stale would both be no-ops.
+                    break 'propagate;
+                }
+                changes.push((above.id, reach));
+            }
+        }
+
+        changes.clear();
+        scheduled.clear();
+        self.full_tiles.clear();
+    }
+}
+
+fn dependency(source: u32, area: Rect) -> (u32, [i32; 4]) {
+    (source, [area.x, area.y, area.w, area.h])
+}

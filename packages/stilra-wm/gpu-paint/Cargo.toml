@@ -30,6 +30,10 @@ wm-render.workspace = true
 wm-state.workspace = true
 wm-view-model = { workspace = true }
 wm-window.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-ops-base.workspace = true
+wm-scene.workspace = true
+wm-trace-model = { workspace = true }
 
 [features]
 unit-tests = ["wm-commit/unit-tests", "wm-commit-model/unit-tests", "wm-kms-scanout/unit-tests", "wm-links/unit-tests", "wm-scanout-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]

@@ -1,18 +1,15 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
-use crate::state::{State, Surface};
-use crate::{
-    commit::{
-        representation::RepresentationSurfaceOps as _, syncobj::SyncobjSurfaceOps as _,
-        viewport::ViewportSurfaceOps as _,
-    },
-    render::presentation::PresentationSurface as _,
-};
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_buffer, wl_surface::WlSurface};
+use wm_commit::representation::RepresentationSurfaceOps as _;
+use wm_commit::viewport::ViewportSurfaceOps as _;
 use wm_commit_shm::settled::SettledState;
+use wm_render::presentation::PresentationSurface as _;
+use wm_state::{State, Surface};
+use wm_window::syncobj::SyncobjSurfaceOps as _;
 
 /// `State` operations of this module.
-pub(crate) trait SubsurfacesCacheStateOps {
+pub trait SubsurfacesCacheStateOps {
     /// Caches or applies the pending state of `obj`. Some when the caller has to commit
     /// its tree, with whether `obj` is a subsurface.
     fn commit_staged(&mut self, obj: &WlSurface) -> Option<bool>;
@@ -50,7 +47,7 @@ impl SubsurfacesCacheStateOps for State {
 
             sub.input_region.cache(&mut s.regions.pending_input);
 
-            crate::commit::color::cache(&mut s.hints.color);
+            wm_commit::color::cache(&mut s.hints.color);
 
             if let Some(r) = &mut s.hints.representation {
                 r.cache();
@@ -84,8 +81,8 @@ impl SubsurfacesCacheStateOps for State {
             if self.synchronized(obj) {
                 if let Some(surface) = self.surface_mut(obj) {
                     surface.frames.timing.cached.wait = false;
-                    crate::profile::surfaces::cached(surface);
-                    crate::profile::surfaces::committed(surface, true);
+                    wm_ops_base::profile::surfaces::cached(surface);
+                    wm_ops_base::profile::surfaces::committed(surface, true);
                 }
 
                 return None;
@@ -94,7 +91,7 @@ impl SubsurfacesCacheStateOps for State {
 
         let cached = self
             .surface_mut(obj)
-            .inspect(|surface| crate::profile::surfaces::committed(surface, false))
+            .inspect(|surface| wm_ops_base::profile::surfaces::committed(surface, false))
             .is_some_and(|surface| surface.sub.is_some());
         Some(cached)
     }

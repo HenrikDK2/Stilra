@@ -235,5 +235,5 @@ impl SubsurfacesStateLocal for State {
     }
 }
 
-pub(crate) mod cache;
+pub(crate) use wm_commit_intake::cache;
 pub use wm_commit_model::subsurface::Subsurface;
