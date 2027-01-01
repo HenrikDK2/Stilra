@@ -6,7 +6,8 @@
 //! notifications, the same state that hides its layer surfaces here.
 
 use super::WmPanelV1;
-use crate::{handlers::desktop::panel::capture::PanelCaptureState as _, state::State};
+use crate::state::State;
+use crate::state::panel_capture::PanelCaptureLive as _;
 use wayland_server::Resource;
 
 /// First protocol version with `notification_hold`.

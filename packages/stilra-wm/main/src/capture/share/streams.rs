@@ -1,9 +1,9 @@
 //! Stream ends and ring delivery: what the capture worker and capture ops call,
 //! so that neither names the protocol handlers.
 
+use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::{
     capture::{CaptureEvent, StopReason, Stream, WindowIntake as _, hdr_stream::XR30, ring::Ring},
-    handlers::desktop::panel::capture::PanelCaptureState as _,
     state::{State, access::AccessState as _},
     trace::Event,
 };
