@@ -15,7 +15,6 @@ use crate::state::{State, Surface};
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
-use crate::window_management::window::WindowSurface as _;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
 

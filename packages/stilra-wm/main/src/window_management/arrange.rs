@@ -23,7 +23,6 @@ use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
 use crate::window_management::layers::{LayersState as _, LayersSurface as _};
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
-use crate::window_management::window::WindowSurface as _;
 
 /// Arrange behaviour of the compositor.
 pub trait ArrangeState {

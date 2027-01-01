@@ -4,6 +4,7 @@ use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::outline::RenderOutlineState as _;
 use crate::testing::Client;
 use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::indicator::IndicatorArrangeState as _;
 use wm_core::layout::Rect;
 
 impl PassHarness {

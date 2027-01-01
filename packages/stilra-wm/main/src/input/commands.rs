@@ -5,9 +5,9 @@ use crate::drag::float::DragFloatState as _;
 use crate::handlers::desktop::panel::PanelState as _;
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::input::layouts::{LayoutState as _, LayoutStateParent as _};
-use crate::render::overview::input::OverviewInputState as _;
 use crate::state::State;
 use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::overview::OverviewControlState as _;
 use wm_core::action::Action;
 use wm_profile_report::frames::gauges;
 

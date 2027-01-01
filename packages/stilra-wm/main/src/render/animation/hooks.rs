@@ -1,8 +1,7 @@
 //! Where animations start: first buffer, unmap, arrangement and focus changes.
 
 use super::path::{Path, ZOOM};
-use super::{Animations, Fade, Ghost, HOLD_NS, Track};
-use crate::window_management::window::WindowSurface as _;
+use super::{Animations, Fade, HOLD_NS, Track};
 
 use crate::render::Damage;
 use crate::state::{State, Surface};
@@ -26,7 +25,7 @@ struct WorkspaceSlide {
 }
 
 /// Toplevels animate; layer, popup and child surfaces do not.
-fn window(surface: &Surface) -> bool {
+pub(crate) fn window(surface: &Surface) -> bool {
     (surface.window.toplevel.is_some() || surface.x.window.is_some())
         && surface.layer_shell.role.is_none()
 }

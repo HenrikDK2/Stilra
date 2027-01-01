@@ -9,6 +9,7 @@ use crate::diagnostics::mapping::MappingState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::window_management::overview::OverviewControlState as _;
 use crate::xwayland::XwmState;
 use crate::{backend, profile, session};
 
@@ -72,6 +73,7 @@ impl Live<'_, '_> {
             self.devices.is_some(),
             input,
         )?;
+        self.state.settle_overview_pointer();
         profile::Control::flush_captures(self.profile.as_ref(), self.state);
         self.state.schedule_diagnostics();
         self.startup

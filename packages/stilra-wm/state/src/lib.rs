@@ -6,6 +6,7 @@ mod buffers;
 mod geometry;
 mod gpu_renderer;
 mod id_index;
+mod looks;
 mod outline;
 mod parents;
 pub mod picture;

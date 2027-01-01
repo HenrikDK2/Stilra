@@ -8,10 +8,6 @@ use wm_surface_model::roles::Dialog;
 
 /// Window behaviour of the surface.
 pub trait WindowSurface {
-    /// Configured border color for a focus state.
-    fn outline_color(&self, active: bool) -> [u8; 4];
-    /// Handle bar color for a focus state: the active color while marked, else clear.
-    fn handle_target(&self, active: bool) -> [u8; 4];
     /// The client destroyed the surface or its role; cleanup drops it.
     fn gone(&self) -> bool;
     fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool;
@@ -33,11 +29,6 @@ pub trait WindowSurface {
     /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
     /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
     fn has_role(&self) -> bool;
-    /// The tile drawn for this window when wm wants it at `rect`. A bordered
-    /// floating toplevel hugs its committed buffer, since the client picks its
-    /// final size (size increments, min and max); the edges a resize drag holds
-    /// still stay put. Other windows fill `rect`.
-    fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect;
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect;
     /// Late roles and constraints are placement hints, not activation
     /// requests. Never undo a manual return to tiling.
@@ -57,29 +48,6 @@ pub trait WindowSurface {
 }
 
 impl WindowSurface for Surface {
-    fn outline_color(&self, active: bool) -> [u8; 4] {
-        if active && self.decoration.indicator.marked && !self.decoration.indicator.handle {
-            self.decoration.outline.active
-        } else if self.decoration.indicator.handle {
-            // The handle marks focus; windows carry no inactive outline beside it.
-            let [r, g, b, _] = self.decoration.outline.inactive;
-
-            [r, g, b, 0]
-        } else {
-            self.decoration.outline.inactive
-        }
-    }
-
-    fn handle_target(&self, active: bool) -> [u8; 4] {
-        let [r, g, b, a] = self.decoration.outline.active;
-
-        if active && self.decoration.indicator.marked && self.decoration.indicator.handle {
-            [r, g, b, a]
-        } else {
-            [r, g, b, 0]
-        }
-    }
-
     fn gone(&self) -> bool {
         self.obj
             .handle()
@@ -168,38 +136,6 @@ impl WindowSurface for Surface {
                 .pending
                 .as_ref()
                 .is_some_and(wayland_server::Resource::is_alive)
-    }
-
-    fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect {
-        let hugs = floating
-            && border
-            && self.window.toplevel.is_some()
-            && self.image.committed
-            && self.image.w > 0
-            && self.image.h > 0;
-
-        if !hugs {
-            return rect;
-        }
-
-        let border = self.border_width();
-        let geometry = self.geometry_rect();
-        let width = geometry.w + 2 * border;
-        let height = geometry.h + 2 * border;
-
-        let x = if self.window.anchor_buffer.0 {
-            rect.x + rect.w - width
-        } else {
-            rect.x
-        };
-
-        let y = if self.window.anchor_buffer.1 {
-            rect.y + rect.h - height
-        } else {
-            rect.y
-        };
-
-        Rect::new(x, y, width, height)
     }
 
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect {

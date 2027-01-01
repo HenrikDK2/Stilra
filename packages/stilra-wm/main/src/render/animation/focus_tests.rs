@@ -4,6 +4,7 @@ use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
 use crate::testing::PassHarness;
 use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::indicator::IndicatorArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
 use wm_core::config::Animations as Settings;
 use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};

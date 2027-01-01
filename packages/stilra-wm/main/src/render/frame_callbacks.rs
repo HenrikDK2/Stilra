@@ -6,7 +6,6 @@ use crate::render::presentation::{PresentationState as _, PresentationSurface as
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::render::white_ease::WhiteEaseState as _;
 use crate::state::access::AccessState as _;
-use crate::window_management::window::WindowSurface as _;
 use wm_core::layout::Rect;
 
 pub(crate) mod occlusion;

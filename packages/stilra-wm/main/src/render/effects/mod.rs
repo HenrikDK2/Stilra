@@ -1,7 +1,6 @@
 //! Effects data lives in `wm-effects`; this module re-exports it at the old
 //! paths and keeps the glue that reads `State` and `Surface`.
 use crate::commit::hints::HintsSurfaceOps as _;
-use crate::window_management::window::WindowSurface as _;
 pub(crate) mod animated;
 
 use crate::render::animated::Placement;
@@ -22,7 +21,6 @@ pub trait EffectsSurface: Sized {
     /// A size change can expose an unfilled edge or change whether a region
     /// covers the whole buffer without changing the region itself.
     fn effect_format_changed(&self, _: (bool, i32, i32)) -> bool;
-    fn wallpaper_source(&self) -> bool;
     fn client_backdrop(&self, owner: &Self) -> Backdrop;
     fn region_backdrop(&self, app: Option<&str>, layer: Option<&str>, child: bool) -> Backdrop;
     /// Output-space rectangle around the blur region, clipped to the surface.
@@ -41,14 +39,6 @@ impl EffectsSurface for Surface {
         alpha != self.image.alpha
             || (self.material.force_opaque || self.blur_limited())
                 && (w, h) != (self.image.w, self.image.h)
-    }
-
-    fn wallpaper_source(&self) -> bool {
-        self.order.layer == -2
-            && self.layer_shell.namespace == "wallpaper"
-            && self.mapped
-            && self.material.effects.blur == 0
-            && self.material.effects.frost == 0
     }
 
     fn client_backdrop(&self, owner: &Self) -> Backdrop {

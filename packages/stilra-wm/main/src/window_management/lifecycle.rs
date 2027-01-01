@@ -1,8 +1,8 @@
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::drag::DragState as _;
 use crate::output::output_scale::OutputScaleState as _;
-use crate::render::animation::hooks::close::HooksCloseState as _;
 use crate::state::access::AccessState as _;
+use crate::window_management::close::WindowCloseState as _;
 use crate::window_management::surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _};
 use wm_surface_model::roles::Dialog;
 

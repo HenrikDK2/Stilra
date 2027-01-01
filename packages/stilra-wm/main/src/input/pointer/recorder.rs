@@ -4,7 +4,7 @@
 
 use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::input::pointer::PointerEventStateLocal as _;
-use crate::render::overview::input::OverviewInputState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::state::State;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::window_management::window::WindowSurface as _;

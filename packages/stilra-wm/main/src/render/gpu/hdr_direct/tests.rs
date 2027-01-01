@@ -2,6 +2,7 @@ use super::*;
 use crate::render::gpu::hdr::NativeUpload as _;
 use crate::render::gpu::retention::RetentionFrame as _;
 use crate::render::overview::input::OverviewInputState as _;
+use crate::window_management::overview::OverviewControlState as _;
 
 #[stilra_unit::test]
 fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
