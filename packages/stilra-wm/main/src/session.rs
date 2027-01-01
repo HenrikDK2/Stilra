@@ -121,6 +121,7 @@ pub(crate) fn finish(
     devices: Option<std::cell::RefCell<crate::backend::kms::devices::Devices>>,
     restricted: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    state.session.programs.stop_portal();
     state.diagnostics.frames.report();
 
     if restricted && let Some(devices) = devices {
