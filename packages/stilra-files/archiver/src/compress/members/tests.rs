@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::compress::{ArchiveFormat, Compression, Levels};
 use std::{ffi::OsStr, fs, os::unix::ffi::OsStrExt};

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Identity, choose};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};

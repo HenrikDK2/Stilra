@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 use super::*;
 use crate::rail::widgets::Kind;
 use crate::tests::wayland::{OUTPUT, Panel};

@@ -190,6 +190,7 @@ pub fn flight_recorder(session: &Session, reason: &str, cutoff: i64) -> io::Resu
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn failed_landing_preserves_previous_and_unrelated_directories() {
     let stage =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".rolling-").unwrap();

@@ -103,6 +103,7 @@ pub fn receive(socket: &UnixDatagram, mut ready: impl FnMut(&str, Source, bool))
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn notices_survive_sender_exit_and_oversized_datagrams_are_ignored() {
     let stage =
         stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".check-notice-").unwrap();

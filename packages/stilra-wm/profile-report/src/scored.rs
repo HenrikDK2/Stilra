@@ -1,6 +1,8 @@
 //! Every key the gauge writers emit has a score area (or is listed as info), so a gauge added
 //! here cannot ship unscored: add it to `libs/support/score/src/table.rs`.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::frames::gauges::Gauges;
 use crate::gauges::{clients, cpu_sampler, scanout, shm_routes, vram};
 

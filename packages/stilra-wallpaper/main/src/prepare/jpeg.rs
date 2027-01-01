@@ -1,5 +1,8 @@
 //! A shared decode serves two differently shaped outputs. After the worker
 //! releases the image, the transition path must recover the same crop.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 #[test]

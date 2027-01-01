@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 fn sample(name: &'static str, timestamp_ns: u64, args: [u64; 4]) -> Sample {

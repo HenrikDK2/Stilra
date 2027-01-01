@@ -118,6 +118,7 @@ fn waiting_devices(bytes: &[u8]) -> Result<devices::Pins, Reason> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn waiting_devices_distinguish_absent_and_corrupt_state() {
     assert!(waiting_devices(b"").unwrap().is_empty());
     assert!(matches!(waiting_devices(b"damaged"), Err(Reason::State)));

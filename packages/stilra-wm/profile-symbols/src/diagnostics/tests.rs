@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::json::{self, Value};
 use std::process::{Command, Output};

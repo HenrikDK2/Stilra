@@ -123,6 +123,8 @@ pub(crate) fn encode<'grant>(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     /// Bytes as the pre-split encoder wrote them: users' files must keep loading.

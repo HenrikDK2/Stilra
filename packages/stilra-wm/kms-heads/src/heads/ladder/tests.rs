@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 /// A mode with 10 % blanking each way, so the pixel clock follows size and rate.

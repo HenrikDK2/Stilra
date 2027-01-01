@@ -9,7 +9,6 @@
 //! ```
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(test, allow(clippy::unwrap_used, reason = "tests assert via unwrap"))]
 
 mod app;
 mod barrier;

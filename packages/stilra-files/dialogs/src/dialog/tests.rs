@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Decision, Dialog, Kind, Layout, Operations, Target, checkbox, modal};
 use stilra_app::{
     ui::{Scale, Shapes, Text, Theme, Widgets, widgets::Modal},

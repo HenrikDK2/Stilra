@@ -144,6 +144,8 @@ fn coordinate(args: &mut impl Iterator<Item = String>) -> Result<i32> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

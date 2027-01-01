@@ -1,7 +1,7 @@
 //! Process identity, protections, typed errors, and zero-alloc formatting shared
 //! across all task-manager crates and the priority helper.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 use std::{fs, io, os::fd::AsRawFd};
 use stilra_sys::peercred::effective_uid;
@@ -182,6 +182,8 @@ impl Target {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     #[test]
     fn oversized_and_duplicate_requests_are_rejected_before_authorization() {

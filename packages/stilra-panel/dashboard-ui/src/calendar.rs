@@ -226,6 +226,7 @@ impl Geometry {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn adjacent_day_keeps_keyboard_focus_after_selection() {
     for cell in [Target::Day(0, 0), Target::Day(5, 6)] {
         let mut calendar = Calendar::new(Date {

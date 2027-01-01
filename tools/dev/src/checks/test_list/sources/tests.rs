@@ -161,3 +161,74 @@ fn only_registered_wm_library_tests_use_the_unit_executable() {
     assert!(!has("p/src/state.rs", false));
     assert!(!has("p/src/other.rs", true));
 }
+
+#[test]
+fn another_package_compiles_only_what_it_takes_in_with_path() {
+    let package = |name: &str| cargo::Package {
+        name: name.into(),
+        edition: "2024".into(),
+        manifest: format!("/r/{name}/Cargo.toml").into(),
+        dependencies: Vec::new(),
+        targets: vec![cargo::Target {
+            name: name.into(),
+            kinds: owned(&["lib"]),
+            doctest: false,
+            source: format!("/r/{name}/src/lib.rs").into(),
+        }],
+    };
+    let packages = [package("home"), package("user")];
+    let names = BTreeMap::from([(
+        ("user", "lib", "user"),
+        BTreeSet::from(["shaders::scene::tests::layout"]),
+    )]);
+    let renamed = [Renamed::new(
+        "user/src/lib.rs",
+        ("../../home/shaders/mod.rs".into(), "shaders".into()),
+    )];
+    let has = |file: &str, path: &[&str]| {
+        let paths = module_paths(modules(file), &renamed);
+        let function = function(path, false);
+
+        compiled(&packages, Path::new("/r"), &names, file, &paths, &function)
+    };
+    assert!(has("home/shaders/scene/tests.rs", &["layout"]));
+    assert!(!has("home/shaders/scene/tests.rs", &["orphan"]));
+    assert!(!has("home/loose/scene/tests.rs", &["layout"]));
+}
+
+#[test]
+fn registered_tests_of_the_unit_executables_own_modules_are_listed() {
+    let target = |name: &str, kind: &str, source: &str| cargo::Target {
+        name: name.into(),
+        kinds: owned(&[kind]),
+        doctest: false,
+        source: source.into(),
+    };
+    let package = cargo::Package {
+        name: "stilra-wm".into(),
+        edition: "2024".into(),
+        manifest: "/r/p/Cargo.toml".into(),
+        dependencies: Vec::new(),
+        targets: vec![
+            target("unit", "test", "/r/p/tests/unit/main.rs"),
+            target("other", "test", "/r/p/tests/other/main.rs"),
+        ],
+    };
+    let names = BTreeMap::from([(
+        ("stilra-wm", "test", "unit"),
+        BTreeSet::from(["user_data::known"]),
+    )]);
+    let has = |file: &str, name: &str| {
+        listed(
+            &package,
+            Path::new("/r"),
+            &names,
+            file,
+            &[modules(file)],
+            &function(&[name], true),
+        )
+    };
+    assert!(has("p/tests/unit/user_data.rs", "known"));
+    assert!(!has("p/tests/unit/user_data.rs", "orphan"));
+    assert!(!has("p/tests/other/user_data.rs", "known"));
+}

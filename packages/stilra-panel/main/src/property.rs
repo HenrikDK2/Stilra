@@ -79,7 +79,7 @@ mod tests {
         let options = &screen.options;
         let area = Rect::new(0, 0, 320, 120);
         let card = Card::new(area, options, true);
-        let (_, rect) = card.rows(options).next().unwrap();
+        let (_, rect) = card.rows(options).next().expect("row");
         let y = rect.center().1;
         let x = rect.right() - 6;
         assert_eq!(card.hit(options, x, y), None);
@@ -91,7 +91,7 @@ mod tests {
         options.paint_property(&mut painter.widgets(&mut text, &theme), 0, rect, None);
         assert_eq!(card.hit(options, rect.x + 10, y), None);
         assert_eq!(card.hit(options, x, y), Some(CardHit::Row(0)));
-        let glyph = options.properties.painted_target(0).unwrap().1.x + 8;
+        let glyph = options.properties.painted_target(0).expect("target").1.x + 8;
         assert_eq!(card.hit(options, glyph, y), Some(CardHit::Row(0)));
         let moved = Card::new(Rect::new(1, 0, 320, 120), options, true);
         assert_eq!(moved.hit(options, x, y), None);

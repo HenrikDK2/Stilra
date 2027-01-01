@@ -1,5 +1,8 @@
 //! Exercise the real edge shaders on devices without dma-buf import. An ordinary
 //! texture supplies the sampled channels a video conversion would return.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::prelude::*;
 use crate::vk::{Area, Canvas, Device, QuadPipelines};
 use std::ptr::null;

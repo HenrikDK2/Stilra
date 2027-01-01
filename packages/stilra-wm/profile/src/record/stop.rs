@@ -109,6 +109,8 @@ impl Stop {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::Stop;
     use std::io::Write;
     use std::os::unix::net::UnixStream;
@@ -135,6 +137,7 @@ mod tests {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn rejects_stop_prefix_and_accepts_fragmented_line() {
     let (mut peer, mut ours) = UnixStream::pair().unwrap();
     assert!(Stop::parse(b"stopper\n", ours.try_clone().unwrap()).is_none());
@@ -150,6 +153,7 @@ fn rejects_stop_prefix_and_accepts_fragmented_line() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn oversized_description_does_not_save_a_prefix() {
     let (client, peer) = UnixStream::pair().unwrap();
     let mut stop =

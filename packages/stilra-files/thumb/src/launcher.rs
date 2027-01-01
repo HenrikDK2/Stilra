@@ -101,6 +101,8 @@ pub fn decode_icon(source: &Path, size: (usize, usize), limits: Limits) -> Optio
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::{fs, os::unix::fs::PermissionsExt};
 

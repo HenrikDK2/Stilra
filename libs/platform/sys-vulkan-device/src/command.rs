@@ -162,6 +162,7 @@ impl Device {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn empty_submission_is_lazy_and_reuses_the_buffer() {
     let Ok(mut device) = Device::open(0) else {
         return eprintln!("skipped: no Vulkan device");

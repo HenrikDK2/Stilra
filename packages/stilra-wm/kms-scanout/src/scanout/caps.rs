@@ -300,6 +300,7 @@ pub fn describe(device: &DevicePlanes) -> Vec<String> {
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn assigns_only_overlays_with_known_order_and_neutral_inherited_controls() {
     let plane = |id, kind, zpos, controls: &[(&str, u64)]| {
         let property = |value| drm::Property {

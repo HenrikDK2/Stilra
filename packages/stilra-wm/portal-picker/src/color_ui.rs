@@ -143,6 +143,7 @@ fn scaled(position: f64, frame: usize, overlay: i32) -> usize {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn fractional_pointer_hits_odd_columns_and_rows() {
     let mut color = ColorUi::new(2, 2);
     color.set_frame(Image {

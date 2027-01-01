@@ -1,5 +1,7 @@
 //! Drives the in-place repaint beside a full redraw of every frame.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::collections::BTreeMap;
 
 use stilra_config::Look;

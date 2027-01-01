@@ -255,6 +255,8 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn sprite(serial: u32) -> Sprite {

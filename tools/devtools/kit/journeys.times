@@ -148,6 +148,11 @@
  0.007 stilra-panel::journeys journey_dock_launch::journey_catalog
  5.286 stilra-panel::journeys journey_dock_peek::dock_peek
  0.006 stilra-panel::journeys journey_dock_peek::journey_catalog
+ 0.953 stilra-panel::journeys journey_dock_pin::dock_pin_file
+ 1.046 stilra-panel::journeys journey_dock_pin::dock_pin_restart
+ 0.008 stilra-panel::journeys journey_dock_pin::journey_catalog
+ 0.461 stilra-panel::journeys journey_dock_unwatched::dock_unwatched
+ 0.010 stilra-panel::journeys journey_dock_unwatched::journey_catalog
  0.682 stilra-panel::journeys journey_icon_theme::first_frame_icon_theme
  0.007 stilra-panel::journeys journey_icon_theme::journey_catalog
  0.009 stilra-panel::journeys journey_media::journey_catalog

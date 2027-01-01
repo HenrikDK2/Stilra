@@ -127,6 +127,8 @@ pub(super) fn status(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::{Access, usershare};
     use super::*;
     use std::os::unix::fs::PermissionsExt;

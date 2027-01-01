@@ -160,6 +160,7 @@ fn module_offsets_are_not_resolved_allocation_sites() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn no_live_samples_do_not_establish_zero_retention() {
     for (data, status) in [
         (

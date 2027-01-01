@@ -99,6 +99,8 @@ impl Stages {
 mod emitter;
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     /// Every stage must have an emitter: a span under its own name in the wm sources, or a

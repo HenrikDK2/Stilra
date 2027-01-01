@@ -174,6 +174,7 @@ pub(super) fn export_rows(text: &str, window: &std::ops::Range<std::time::Durati
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::*;
 
     /// Closed fields survive the export; free text and unknown values do not.

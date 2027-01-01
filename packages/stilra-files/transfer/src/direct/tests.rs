@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{copy::ignore_unsupported, *};
 use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;

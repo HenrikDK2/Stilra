@@ -75,6 +75,8 @@ fn results(output: Output, count: usize) -> io::Result<Vec<io::Result<()>>> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use std::{os::unix::process::ExitStatusExt, process::ExitStatus};
 

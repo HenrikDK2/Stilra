@@ -78,7 +78,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         15,
         "commit timing",
-        "packages/stilra-wm/main/src/commit/timing.rs",
+        "packages/stilra-wm/commit-model/src/timing.rs",
         Some("TOKEN"),
     ),
     (
@@ -96,13 +96,13 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         19,
         "capture idle pages",
-        "packages/stilra-wm/main/src/capture/mod.rs",
+        "packages/stilra-wm/capture-model/src/lib.rs",
         Some("IDLE_PAGES"),
     ),
     (
         20,
         "shm pool release",
-        "packages/stilra-wm/main/src/commit/shm_warm.rs",
+        "packages/stilra-wm/commit-model/src/warm.rs",
         Some("TOKEN"),
     ),
     (
@@ -180,7 +180,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         576460752303423488,
         "idle timer",
-        "packages/stilra-wm/main/src/session/idle.rs",
+        "packages/stilra-wm/seat-model/src/idle.rs",
         Some("TOKEN"),
     ),
     (
@@ -228,7 +228,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         18446744073709551614,
         "dma-buf fence",
-        "packages/stilra-wm/main/src/commit/dmabuf/fence.rs",
+        "packages/stilra-wm/commit-model/src/readback.rs",
         Some("TOKEN"),
     ),
 ];

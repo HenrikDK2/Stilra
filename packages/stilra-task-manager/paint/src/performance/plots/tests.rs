@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use std::time::Duration;
 use stilra_ui::{Scale, Shapes, Theme, Widgets};

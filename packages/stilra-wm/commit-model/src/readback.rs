@@ -136,6 +136,7 @@ impl Retry {
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn early_sync_readiness_unwatches_the_fd_and_retries_the_host_fence_once_due() {
     use std::{io::Write, os::fd::AsFd};
 

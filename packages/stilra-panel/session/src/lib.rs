@@ -1,7 +1,7 @@
 //! Panel session state: configuration, desktop workspace/window tracking, status providers,
 //! and D-Bus/Pulse/tray service adapters.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod apps;
 pub mod clock;

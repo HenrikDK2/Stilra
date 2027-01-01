@@ -65,6 +65,7 @@ impl<'a> RowMarks<'a> {
 
 #[cfg(test)]
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn nested_marks_follow_the_native_path_of_each_search_row() {
     use files_core::{Kind, SearchRow};
 

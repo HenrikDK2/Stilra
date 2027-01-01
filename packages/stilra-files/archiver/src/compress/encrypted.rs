@@ -149,6 +149,7 @@ pub(super) fn verify(path: &Path, progress: &Progress) -> io::Result<()> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn unavailable_or_untrusted_zip_helper_cancels_encryption() {
     let dir = stilra_os_files::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".zip-helper-")
         .unwrap();

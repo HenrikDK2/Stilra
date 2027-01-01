@@ -98,6 +98,7 @@ pub(in super::super) fn ignore_unsupported(result: io::Result<()>) -> io::Result
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn native_removable_syncs_files_and_directories_and_propagates_errors() {
     let policy = Policy::native(CopyOptions::default().removable());
     for directory in [false, true] {

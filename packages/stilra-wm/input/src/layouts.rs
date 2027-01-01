@@ -265,6 +265,8 @@ impl Layouts {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     const FIXTURES: &str = concat!(

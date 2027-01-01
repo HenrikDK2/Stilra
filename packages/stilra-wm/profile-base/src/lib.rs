@@ -1,5 +1,5 @@
 //! Shared helpers of `stilra-profile`: capture files, events, evidence envelopes and host facts.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod events;
 pub mod evidence;

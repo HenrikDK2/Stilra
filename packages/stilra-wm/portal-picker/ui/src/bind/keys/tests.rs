@@ -1,4 +1,7 @@
 //! Boundary cases across picker storage, XDG names and wm's physical bindings.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Key, capture};
 use crate::trigger::Trigger;
 use stilra_wlclient::KeyMods;

@@ -1,5 +1,7 @@
 //! Whole jobs that move files between two real filesystems.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::{
     fs,
     os::unix::fs::MetadataExt,

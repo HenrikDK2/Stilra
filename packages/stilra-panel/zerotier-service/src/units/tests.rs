@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 use super::*;
 use std::{os::fd::AsFd, time::Duration};
 use stilra_dbus::{

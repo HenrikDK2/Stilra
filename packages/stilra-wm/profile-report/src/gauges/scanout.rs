@@ -56,6 +56,8 @@ pub fn write(out: &mut impl Write, counts: Counts) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     #[test]

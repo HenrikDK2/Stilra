@@ -80,6 +80,8 @@ pub fn reason(refusal: &Refusal, allowed: &Allowed) -> Option<Reason> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::pairs::{Pair, Prefix};
 

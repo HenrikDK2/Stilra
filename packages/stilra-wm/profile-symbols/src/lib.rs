@@ -1,5 +1,5 @@
 //! perf output, ELF symbols and command diagnostics of `stilra-profile`.
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod addr2line;
 pub mod diagnostics;

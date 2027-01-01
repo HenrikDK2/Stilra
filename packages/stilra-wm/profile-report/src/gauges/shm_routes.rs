@@ -25,6 +25,8 @@ pub fn write(out: &mut impl Write, rows: &[(Key, u64)]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn key(step: &'static str, errno: u16) -> Key {

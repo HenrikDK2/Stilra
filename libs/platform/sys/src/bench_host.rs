@@ -6,7 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use stilra_sys_runtime::syscall::{
-    MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, mmap, munmap,
+    MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, mmap, munmap, thread_id,
 };
 
 static COUNTING: AtomicBool = AtomicBool::new(false);
@@ -15,6 +15,18 @@ static BYTES: AtomicU64 = AtomicU64::new(0);
 /// Live bytes since [`reset_peak`]; signed because earlier allocations may be freed afterwards.
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static PEAK: AtomicI64 = AtomicI64::new(0);
+/// Set while a test thread counts: the process's main thread is then libtest's harness, which
+/// allocates on its own while the test runs.
+static SKIP_MAIN: AtomicBool = AtomicBool::new(false);
+
+fn on_main_thread() -> bool {
+    thread_id() == u64::from(std::process::id())
+}
+
+/// Whether this thread's allocations count now.
+fn counted() -> bool {
+    COUNTING.load(Relaxed) && !(SKIP_MAIN.load(Relaxed) && on_main_thread())
+}
 
 /// The system allocator that also counts allocations while [`count_allocations`] is on; install
 /// it with `#[global_allocator]`. Off, it costs one relaxed load per call.
@@ -31,7 +43,7 @@ fn grow(bytes: usize, allocs: u64) {
 // are atomics and never allocate.
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if COUNTING.load(Relaxed) {
+        if counted() {
             grow(layout.size(), 1);
         }
         // SAFETY: the caller upholds the `GlobalAlloc::alloc` contract.
@@ -39,7 +51,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        if COUNTING.load(Relaxed) {
+        if counted() {
             grow(layout.size(), 1);
         }
         // SAFETY: the caller upholds the `GlobalAlloc::alloc_zeroed` contract.
@@ -47,7 +59,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        if COUNTING.load(Relaxed) {
+        if counted() {
             LIVE.fetch_sub(layout.size() as i64, Relaxed);
         }
         // SAFETY: the caller upholds the `GlobalAlloc::dealloc` contract.
@@ -55,7 +67,7 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        if COUNTING.load(Relaxed) {
+        if counted() {
             // One allocation of the new size; live bytes move by the difference.
             ALLOCS.fetch_add(1, Relaxed);
             BYTES.fetch_add(new_size as u64, Relaxed);
@@ -69,8 +81,10 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 }
 
-/// Switch counting on or off for every thread.
+/// Switch counting on or off for every thread. Switched on from another thread than the main one,
+/// as in a libtest test, every thread counts but the main one.
 pub fn count_allocations(on: bool) {
+    SKIP_MAIN.store(on && !on_main_thread(), Relaxed);
     COUNTING.store(on, Relaxed);
 }
 

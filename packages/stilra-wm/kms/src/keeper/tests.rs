@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 const VALID: [u8; Original::SIZE] = [1, 9, 10, 8, 24, 0, 0, 0, 30, 0, 0, 0, 77, 0, 0, 0];

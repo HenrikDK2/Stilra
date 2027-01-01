@@ -109,6 +109,7 @@ pub(super) fn encode(value: &str) -> String {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn literal_zone_starting_with_25_is_not_decoded_twice() {
     use super::Location;
 

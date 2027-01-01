@@ -84,6 +84,8 @@ fn space_for_index(data: &Path, tree: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::perf::decode::TemporaryDirectory;
 

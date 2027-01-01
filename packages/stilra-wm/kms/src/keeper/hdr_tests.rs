@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{Original, drm};
 use crate::plan::hdr::{ConnectorPlan, Request};
 

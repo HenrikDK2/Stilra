@@ -49,6 +49,8 @@ pub fn validate_target(
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use std::{fs, sync::atomic::AtomicBool};
     use stilra_os_files::file_tree::Stage;
 

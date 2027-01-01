@@ -1,4 +1,7 @@
 //! Best-effort EDID decoding: optional blocks never abort the base block.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 fn seal(block: &mut [u8]) {

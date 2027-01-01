@@ -1,4 +1,7 @@
 //! A dump whose fence times out must not free the staging buffer the device writes.
+
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use crate::prelude::*;
 use crate::vk::{Canvas, Device, QuadPipelines, test_hooks};
 use std::rc::Rc;

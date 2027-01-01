@@ -77,6 +77,12 @@ pub fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod security_tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::let_underscore_must_use,
+        reason = "tests assert via unwrap and clean up fixtures"
+    )]
+
     use super::*;
     use std::os::unix::fs::{PermissionsExt, symlink};
 
@@ -115,6 +121,8 @@ mod security_tests {
 
 #[cfg(test)]
 mod sidecar_tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use stilra_os_files::file_tree::Stage;
 

@@ -51,6 +51,7 @@ impl super::ArchiveUi {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn dismissed_or_reselected_archive_probe_cannot_reopen_menu() {
     use files_core::{Entries, Kind};
     let mut entries = Entries::default();

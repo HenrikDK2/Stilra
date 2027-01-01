@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 fn event(key: u32) -> KeyEvent {
     KeyEvent {

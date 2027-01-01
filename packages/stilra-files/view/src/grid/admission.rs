@@ -57,6 +57,8 @@ fn preview_name(name: &OsStr) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::list::List;
     use stilra_app::ui::{IconKind, widgets::ItemPreview};

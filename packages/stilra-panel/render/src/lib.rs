@@ -1,7 +1,7 @@
 //! Panel screen rendering, damage calculation, popup lifecycle, drawer state, and per-screen
 //! rail/tray/ZeroTier integration.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod calendar;
 pub mod damage;

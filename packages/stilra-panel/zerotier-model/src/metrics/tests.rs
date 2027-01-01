@@ -1,3 +1,9 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::let_underscore_must_use,
+    reason = "tests assert via unwrap and clean up fixtures"
+)]
+
 use super::*;
 use std::fmt::Write as _;
 use std::fs;

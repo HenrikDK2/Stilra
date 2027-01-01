@@ -133,6 +133,8 @@ fn is_help(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn run(line: &str) -> Result<Option<Parsed>, String> {

@@ -50,7 +50,7 @@ fn rounded_crop_matches_blit_and_foreign_devices_are_refused() {
                     7,
                     area,
                     area,
-                    crate::shaders::Rounded {
+                    stilra_sys_vulkan::shaders::Rounded {
                         border: [0.; 4],
                         size: [32., 16.],
                         radius: 0.,

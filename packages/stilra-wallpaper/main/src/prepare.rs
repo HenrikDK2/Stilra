@@ -231,6 +231,7 @@ fn prepare_image(pictures: &mut Pictures, stash: &mut Stash, job: Job) -> Ready 
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn the_first_picture_is_answered_before_its_preview_is_blurred() {
     let mut pictures = Pictures::default();
     let mut stash = Stash::default();

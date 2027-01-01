@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 use super::*;
 #[test]
 fn overdue_tick_skips_backlog() {

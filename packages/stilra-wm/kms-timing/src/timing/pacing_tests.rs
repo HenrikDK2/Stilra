@@ -1,5 +1,7 @@
 //! Unit tests for GFX-ring contention filtering and VRR deadline pacing.
 
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 
 const PERIOD_120: u64 = 8_333_333;

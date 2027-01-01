@@ -75,7 +75,7 @@ mod tests {
         }
         let mut screen = Screen::default();
         screen.rail = Some(Rail::new(800, Plan::default(), &Desktop::default(), &Empty));
-        let rail = screen.rail.as_ref().unwrap();
+        let rail = screen.rail.as_ref().expect("rail");
         let index = rail.zerotier_index();
         screen.dirty = vec![false; rail.widgets.len() + 1];
         assert!(rail.widgets[index].kind == Kind::Hidden);
@@ -87,7 +87,7 @@ mod tests {
         });
         screen.sync_zerotier(&service);
         assert!(matches!(
-            screen.rail.as_ref().unwrap().widgets[index].kind,
+            screen.rail.as_ref().expect("rail").widgets[index].kind,
             Kind::ZeroTier {
                 running: false,
                 open: false
@@ -97,6 +97,6 @@ mod tests {
 
         service.receive(Snapshot::default());
         screen.sync_zerotier(&service);
-        assert!(screen.rail.as_ref().unwrap().widgets[index].kind == Kind::Hidden);
+        assert!(screen.rail.as_ref().expect("rail").widgets[index].kind == Kind::Hidden);
     }
 }

@@ -1,6 +1,6 @@
 //! Task manager composition root: Wayland runtime, process control, and integration tests.
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 extern crate self as stilra_task_manager;
 

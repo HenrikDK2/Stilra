@@ -108,6 +108,7 @@ impl Filter {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn caret_selection_and_blur_do_not_refilter() {
     let mut filter = Filter::default();
     filter.begin(&List::default());
@@ -122,6 +123,7 @@ fn caret_selection_and_blur_do_not_refilter() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn closing_or_clearing_releases_applied_query() {
     let mut filter = Filter::default();
     for close in [true, false] {

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::super::{Layer, Target};
 use super::{geometry::Geometry, *};
 use crate::layout::Layout;

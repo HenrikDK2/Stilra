@@ -1,4 +1,5 @@
 //! Cross-module behavior using a private client and compositor socket.
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub(crate) mod wayland;
 
 #[test]
@@ -115,4 +116,32 @@ fn rail_reserves_its_layer_width_and_dashboard_starts_after_it() {
     let glass = screen.full_drawer_layout().glass;
     assert!(glass.x >= RAIL_WIDTH);
     assert_eq!(glass.right(), screen.logical.0 as i32);
+}
+
+#[test]
+fn desktop_change_is_consumed_before_second_sync() {
+    use crate::tests::wayland::{OUTPUT, Panel};
+    let mut panel = Panel::new();
+    let mut content = crate::Content::isolated();
+    let state = &mut panel.state;
+    let screen = state.screens.get_mut(OUTPUT).expect("output");
+    screen.options.control = Some(crate::dashboard::popup::Control::Volume);
+    screen.audio_tab(true);
+    state.sync_sound_apps(&mut content);
+    assert!(content.services.media.apps().open());
+
+    let extra = vec![panel_media::Running {
+        key: "player".into(),
+        label: "Player".into(),
+        plays: true,
+        ..Default::default()
+    }];
+    content.services.media.set_running(extra.clone());
+    assert_eq!(content.services.media.apps().rows().len(), 1);
+    state.desktop.changed = true;
+    state.sync_desktop_sound_apps(&mut content);
+    assert!(content.services.media.apps().rows().is_empty());
+    content.services.media.set_running(extra);
+    state.sync_sound_apps(&mut content);
+    assert_eq!(content.services.media.apps().rows().len(), 1);
 }

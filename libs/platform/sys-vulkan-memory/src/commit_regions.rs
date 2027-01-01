@@ -111,6 +111,8 @@ pub fn copy(packed: Area, area: Area) -> BufferImageCopy {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> Area {

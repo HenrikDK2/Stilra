@@ -1,14 +1,6 @@
 //! File manager worker requests, coordinator lanes, listing, properties, and facade re-exports.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 pub mod apps;
 pub mod lanes;

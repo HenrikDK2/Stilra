@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 //! The picker without Wayland surfaces: catalog, choice model, layout, hit
 //! testing, keyboard and pointer input, painting and the shortcut dialog.
 //! `wm-portal-picker` hosts it on overlay surfaces.

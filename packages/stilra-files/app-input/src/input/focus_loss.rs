@@ -20,6 +20,7 @@ impl<D: Host> FocusLossImpl for App<D> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn filtering_transfers_sidebar_focus_to_list() {
     let mut input = Input::default();
     let mut filter = Filter::default();

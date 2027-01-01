@@ -53,6 +53,8 @@ impl Hints {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn key(name: &str) -> Binding {

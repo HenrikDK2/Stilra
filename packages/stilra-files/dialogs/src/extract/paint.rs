@@ -127,6 +127,8 @@ pub fn pick_buttons(layout: Layout) -> [Rect; 2] {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::super::DestinationEdit;
     use super::*;
     use stilra_app::{

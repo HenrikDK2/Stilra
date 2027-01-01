@@ -29,6 +29,7 @@ pub(super) fn prepare_switch(
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn mode_and_tool_interruptions_preserve_both_history_stacks() {
     use crate::Tool;
     use screenshot_annotations::selection::restart;

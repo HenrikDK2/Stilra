@@ -52,6 +52,8 @@ pub fn warning(directory: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::{counts, warning};
     fn overwritten(text: &str) -> u64 {
         counts(text).unwrap().0

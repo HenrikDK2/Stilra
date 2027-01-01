@@ -247,6 +247,8 @@ mod tests;
 
 #[cfg(test)]
 mod decoding {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::json;
     use std::rc::Rc;

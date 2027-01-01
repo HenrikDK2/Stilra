@@ -44,6 +44,7 @@ impl Editor {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn rejected_bookmark_close_retries_then_reports_timeout() {
     for accepted in [false, true] {
         let mut editor = Editor::default();

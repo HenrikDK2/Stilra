@@ -88,6 +88,7 @@ impl System {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn empty_service_error_does_not_erase_a_pending_failure() {
     use std::os::fd::{AsFd, AsRawFd};
     use stilra_sys::event::{Poll, Timer};

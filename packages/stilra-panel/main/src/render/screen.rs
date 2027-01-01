@@ -21,6 +21,6 @@ pub(crate) fn dock() -> Screen {
         &panel_session::Desktop::default(),
         &panel_session::providers::Demo,
     ));
-    screen.dirty = vec![false; screen.rail.as_ref().unwrap().widgets.len() + 1];
+    screen.dirty = vec![false; screen.rail.as_ref().expect("rail").widgets.len() + 1];
     screen
 }

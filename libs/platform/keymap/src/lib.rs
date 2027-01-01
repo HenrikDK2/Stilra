@@ -12,14 +12,6 @@
 //! keysyms reports its first, and Control does not turn letters into C0 codes.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap"
-    )
-)]
 
 mod compile;
 mod keysym;

@@ -44,6 +44,8 @@ pub(in crate::app) fn schedule_mount_refresh_state(app: &mut files_app_state::Ap
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
     use crate::app::services::Services;
     use files_app_state::mounts::Mounts;

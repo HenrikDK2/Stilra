@@ -75,6 +75,8 @@ impl Planner {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
     use super::*;
 
     fn layer(id: u32, rect: Rect, dmabuf: bool) -> Layer {

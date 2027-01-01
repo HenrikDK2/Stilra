@@ -2,14 +2,6 @@
 //! controller logic for `stilra-files` on top of `files-app-state::App<D>`.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 pub mod grid;
 pub mod navigation;

@@ -1,14 +1,6 @@
 //! Native file-picker dialog state, filtering, save-name editor, and hit-testing.
 
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::let_underscore_must_use,
-        reason = "tests assert via unwrap and clean up fixtures"
-    )
-)]
 
 use std::path::{Path, PathBuf};
 

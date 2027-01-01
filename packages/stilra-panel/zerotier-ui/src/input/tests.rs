@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use panel_dashboard::drawer::ServiceCard;
 use panel_system::zerotier::Device;

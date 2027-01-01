@@ -74,6 +74,7 @@ fn earliest_retry_expires_once_and_navigation_cancels_it() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn delayed_flush_keeps_video_work_until_acknowledged() {
     use files_view::grid::{Flush, Thumbnails};
     let mut thumbs = Thumbnails {

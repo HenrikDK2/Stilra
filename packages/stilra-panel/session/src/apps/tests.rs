@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use stilra_desktop_entries::Applications;
 use stilra_test::Sandbox;

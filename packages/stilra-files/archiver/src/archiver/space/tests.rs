@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use std::{cell::Cell, process::Command, sync::atomic::Ordering};
 
 use super::*;

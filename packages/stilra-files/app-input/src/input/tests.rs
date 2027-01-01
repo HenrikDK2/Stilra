@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use files_core::{Entries, Kind, Sort};
 
 use super::Input;

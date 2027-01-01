@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::{GpuModel, Kind, parse::text_kind};
 use crate::timing::Timing;
 

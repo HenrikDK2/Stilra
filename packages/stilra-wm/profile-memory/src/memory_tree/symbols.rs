@@ -235,6 +235,7 @@ fn sampled_allocator_frames_do_not_hide_the_client_owner() {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn mismatched_module_retains_offset() {
     let exe = std::env::current_exe().unwrap();
     let modules = crate::list![

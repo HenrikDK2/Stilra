@@ -93,7 +93,7 @@ impl Policy {
 mod tests {
     use super::*;
     fn rule(text: &str) -> Policy {
-        Policy::parse(text, Mods::SUPER).unwrap()
+        Policy::parse(text, Mods::SUPER).expect("policy")
     }
 
     #[test]

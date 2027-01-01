@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+
 use super::*;
 use crate::ContextKind as MenuKind;
 use files_ops::gvfs::SmbLabel;

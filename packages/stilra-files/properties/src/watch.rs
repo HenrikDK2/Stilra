@@ -53,6 +53,7 @@ impl EventService for Watch {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn recursive_watch_lives_only_for_open_dialogs_and_outstanding_scans() {
     use files_ops::properties::Properties;
     use std::{env, fs, sync::atomic::AtomicBool};

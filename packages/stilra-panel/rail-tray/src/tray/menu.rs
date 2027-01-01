@@ -99,6 +99,7 @@ pub(super) fn navigate(parents: &mut Vec<i32>, depth: usize, next: Option<i32>) 
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn back_works_with_a_full_tray_stack() {
     let mut parents = Vec::new();
     let mut menu = super::AppMenu::with_rows(0, Vec::new());
