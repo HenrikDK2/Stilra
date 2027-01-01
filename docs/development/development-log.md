@@ -4,7 +4,7 @@
 
 [Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions; quieter logs.
 
-WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`; exit stops portal.
+WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`; exit stops portal; Nix paths fixed.
 
 [Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan cache/prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
@@ -32,7 +32,7 @@ Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines,
 
 Apps share clipboard readiness, keysyms, menu sizing, configs, link-watches. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
-Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps; tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
+[Reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps; tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events). [HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
@@ -51,4 +51,4 @@ Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simula
 
 KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
-Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, warm blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.
+Perf R1–4: 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.
