@@ -49,7 +49,9 @@ impl State {
             panel: Default::default(),
             x: Default::default(),
             capture: Default::default(),
-            consent: crate::capture::consent::Consent::load(),
+            consent: crate::capture::consent::Consent::new(crate::capture::policy::Policy::load(
+                crate::diagnostics::disconnected,
+            )),
             session: crate::session::SessionState::new(programs)?,
         })
     }

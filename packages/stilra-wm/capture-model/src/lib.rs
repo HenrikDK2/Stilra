@@ -14,6 +14,7 @@ pub mod indicator;
 pub mod main_copy;
 pub mod pace;
 pub mod session;
+pub mod share;
 pub mod shortcut_policy;
 pub mod source;
 pub mod stream;

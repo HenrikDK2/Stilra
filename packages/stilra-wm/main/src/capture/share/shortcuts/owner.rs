@@ -1,21 +1,9 @@
 //! Verify the portal's D-Bus process descriptor once, then retain only the Wayland connection identity.
 //! Window titles, app IDs and X11's _NET_WM_PID are all chosen by clients.
-use super::{Combo, Delivery, Shortcuts, State, WmShareV1};
+use super::{Combo, Delivery, Owner, State, WmShareV1};
 use crate::capture::policy::Origin;
 use std::os::fd::{AsRawFd, OwnedFd};
-use wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface};
-
-pub(super) struct Owner {
-    pub bind: WmShareV1,
-    pub session: String,
-    pub client: ClientId,
-}
-
-pub(super) fn owns(client: &ClientId, surface: Option<&WlSurface>) -> bool {
-    surface
-        .and_then(Resource::client)
-        .is_some_and(|peer| &peer.id() == client)
-}
+use wayland_server::{Resource, backend::ClientId};
 
 impl State {
     pub(crate) fn focused_shortcut_key(&mut self, time: u32, combo: Combo) {
@@ -96,21 +84,5 @@ impl State {
             (_, None) => false,
         };
         bind.shortcut_owner(session, available.into());
-    }
-}
-
-impl Shortcuts {
-    /// Finish push-to-talk when focus leaves. Keep the physical release local without
-    /// notifying the app of its timing, even if the user later returns to that app.
-    pub(crate) fn leaving_focus(&mut self, next: Option<&WlSurface>) {
-        for held in &mut self.held {
-            if held
-                .owner
-                .as_ref()
-                .is_some_and(|client| !owns(client, next))
-            {
-                held.end(0);
-            }
-        }
     }
 }

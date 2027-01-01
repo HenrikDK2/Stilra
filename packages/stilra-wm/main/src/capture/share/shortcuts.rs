@@ -8,10 +8,11 @@
 use crate::{state::State, trace::Event};
 
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
-use wayland_server::backend::ClientId;
+
 use wm_core::config::Combo;
 mod owner;
 
+use wm_capture_model::share::shortcuts::{Held, Owner, Shortcut, owns};
 use wm_capture_model::shortcut_policy::Policy;
 
 #[derive(Clone, Copy)]
@@ -26,54 +27,6 @@ pub(crate) enum Scope {
     Check,
     Global,
     Focused,
-}
-
-/// One registered shortcut of a portal session.
-struct Shortcut {
-    bind: WmShareV1,
-    session: String,
-    id: String,
-    policy: Policy,
-    owner: Option<ClientId>,
-}
-
-/// A shortcut whose key is down; its release is sent to the same portal even
-/// after the shortcut was unbound or the modifiers changed.
-struct Held {
-    key: u32,
-    bind: WmShareV1,
-    session: String,
-    id: String,
-    owner: Option<ClientId>,
-    ended: bool,
-}
-
-impl Held {
-    fn end(&mut self, time: u32) {
-        if !self.ended {
-            self.bind
-                .shortcut_activated(self.session.clone(), self.id.clone(), time, 0);
-            self.ended = true;
-        }
-    }
-}
-
-/// Registered portal shortcuts and held keys.
-#[derive(Default)]
-pub(crate) struct Shortcuts {
-    owners: Vec<owner::Owner>,
-    entries: Vec<Shortcut>,
-    held: Vec<Held>,
-    pub(crate) num_lock_led: Option<bool>,
-}
-
-impl Shortcuts {
-    /// A portal connection ended: its shortcuts and held keys go with it.
-    pub(crate) fn drop_bind(&mut self, bind: &WmShareV1) {
-        self.owners.retain(|owner| &owner.bind != bind);
-        self.entries.retain(|entry| &entry.bind != bind);
-        self.held.retain(|held| &held.bind != bind);
-    }
 }
 
 impl State {
@@ -174,12 +127,10 @@ impl State {
                 && (!entry.policy.num || num_lock)
                 && match (delivery, &entry.owner) {
                     (Delivery::Global, None) => true,
-                    (Delivery::FocusedKey, Some(client)) => {
-                        owner::owns(client, self.focused.as_ref())
-                    }
+                    (Delivery::FocusedKey, Some(client)) => owns(client, self.focused.as_ref()),
                     (Delivery::FocusedButton, Some(client)) => {
-                        owner::owns(client, self.focused.as_ref())
-                            && owner::owns(client, self.pointer.hover.over.as_ref())
+                        owns(client, self.focused.as_ref())
+                            && owns(client, self.pointer.hover.over.as_ref())
                     }
                     _ => false,
                 }
