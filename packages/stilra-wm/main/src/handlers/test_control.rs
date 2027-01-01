@@ -8,26 +8,32 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
+use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::render::gpu::dump::GpuDumpState;
-use crate::{
-    handlers::shell::foreign_toplevel::requests::ForeignRequestState as _, state::State,
-    user_data::Data,
-};
+use crate::input::FocusStateApi as _;
+use crate::input::ownership::OwnershipStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::space::PointerSpaceState as _;
+use crate::state::State;
+use crate::user_data::Data;
 use ::wayland_server;
-use std::{
-    io::Write,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
-    protocol::wl_pointer::ButtonState,
-};
+use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use wayland_server::Client;
+use wayland_server::DataInit;
+use wayland_server::Dispatch;
+use wayland_server::DisplayHandle;
+use wayland_server::GlobalDispatch;
+use wayland_server::New;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_pointer::ButtonState;
 
 use stilra_protocols::server::test_control::*;
-use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
+use stilra_test_control_v1::Error;
+use stilra_test_control_v1::Request;
+use stilra_test_control_v1::StilraTestControlV1;
 
 mod windows;
 

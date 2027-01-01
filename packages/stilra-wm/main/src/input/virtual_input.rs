@@ -1,13 +1,28 @@
 //! Release only the input held by devices that lost permission or went away.
 use super::ownership::{Refresh, Source, expires, source_expires};
+use crate::input::keymap::KeymapState as _;
+use crate::input::keymap::KeymapStateApi as _;
+use crate::input::ownership::OwnershipState as _;
 use crate::state::State;
 use std::fs::File;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as Keyboard;
 use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer;
 use wayland_server::protocol::wl_pointer::ButtonState;
 
-impl State {
-    pub(crate) fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool) {
+pub(crate) trait VirtualInputState {
+    fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool);
+
+    fn virtual_button(&mut self, device: &Pointer, time: u32, button: u32, state: ButtonState);
+
+    fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]);
+
+    fn virtual_keymap(&mut self, device: &Keyboard, file: File, size: u32);
+
+    fn refresh_virtual_input(&mut self, reason: Refresh);
+}
+
+impl VirtualInputState for State {
+    fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool) {
         let id = self.trace.next_input_id();
         self.source_key(
             (time, key, down),
@@ -17,23 +32,17 @@ impl State {
         );
     }
 
-    pub(crate) fn virtual_button(
-        &mut self,
-        device: &Pointer,
-        time: u32,
-        button: u32,
-        state: ButtonState,
-    ) {
+    fn virtual_button(&mut self, device: &Pointer, time: u32, button: u32, state: ButtonState) {
         self.source_button((time, button, state), Source::Pointer(device.clone()), None);
     }
 
-    pub(crate) fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]) {
+    fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]) {
         let held = &mut self.seat.handlers.virtual_input;
         held.hold_modifiers(device, self.seat.mods);
         self.source_modifiers(mods);
     }
 
-    pub(crate) fn virtual_keymap(&mut self, device: &Keyboard, file: File, size: u32) {
+    fn virtual_keymap(&mut self, device: &Keyboard, file: File, size: u32) {
         let Ok(sealed) = copy_sealed_keymap(&file, size) else {
             return;
         };
@@ -48,7 +57,7 @@ impl State {
         }
     }
 
-    pub(crate) fn refresh_virtual_input(&mut self, reason: Refresh) {
+    fn refresh_virtual_input(&mut self, reason: Refresh) {
         if self.seat.handlers.ownership.keys.is_empty()
             && self.seat.handlers.ownership.buttons.is_empty()
             && self.seat.handlers.virtual_input.is_empty()

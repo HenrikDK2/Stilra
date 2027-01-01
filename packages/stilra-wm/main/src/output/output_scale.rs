@@ -1,27 +1,36 @@
 //! Applying configured output scales and positions at startup and on reload.
 
-use crate::{
-    capture::share::ShareActions as _,
-    commit::cursor_surface::CursorSurfaceStateOps as _,
-    output::{
-        output_size::{
-            damage_output_layout, frame_bytes, outputs_changed, refresh_output_layout,
-            repack_outputs, sync_output_monitors,
-        },
-        outputs::{output_at, trace_outputs},
-        relayout::{keep_pointer, pointer_spot},
-    },
-    render::color_announce::ColorState as _,
-    scale::Scale,
-    state::{State, access::AccessState as _},
-    trace::Event,
-};
-use wm_core::config::{NamedOutput, XwaylandScale};
-use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
+use crate::capture::share::ShareActions as _;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::output::output_size::damage_output_layout;
+use crate::output::output_size::frame_bytes;
+use crate::output::output_size::outputs_changed;
+use crate::output::output_size::refresh_output_layout;
+use crate::output::output_size::repack_outputs;
+use crate::output::output_size::sync_output_monitors;
+use crate::output::outputs::output_at;
+use crate::output::outputs::trace_outputs;
+use crate::output::relayout::keep_pointer;
+use crate::output::relayout::pointer_spot;
+use crate::render::color_announce::ColorState as _;
+use crate::scale::Scale;
+use crate::state::State;
+use crate::state::access::AccessState as _;
+use crate::trace::Event;
+use wm_core::config::NamedOutput;
+use wm_core::config::XwaylandScale;
+use wm_output::apply::Applied;
+use wm_output::apply::ScaleContext;
+use wm_output::apply::ScaleRequest;
+use wm_output::apply::apply_scales;
 
-impl State {
+pub trait OutputScaleState {
     /// X root units use one scale across the packed canvas.
-    pub fn xscale(&self) -> Scale {
+    fn xscale(&self) -> Scale;
+}
+
+impl OutputScaleState for State {
+    fn xscale(&self) -> Scale {
         self.displays.scaling.xscale(self.scale)
     }
 }
@@ -210,9 +219,8 @@ pub(crate) fn sync_per_output_hdr(
     state: &mut State,
     settings: &crate::render::output_color::Settings,
 ) {
-    use crate::render::output_color::{
-        start_with_target, {self},
-    };
+    use crate::render::output_color::start_with_target;
+    use crate::render::output_color::{self};
 
     if state.hdr.per_output.is_none() {
         return;

@@ -1,6 +1,7 @@
 //! A window larger than the screen floats with its title bar in view.
 
 use super::super::Client;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::{
     drag::float::DragFloatState as _,
     state::{State, pass::PassState as _},

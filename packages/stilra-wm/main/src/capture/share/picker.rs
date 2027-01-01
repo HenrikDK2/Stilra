@@ -26,9 +26,13 @@ pub(crate) fn listed(surface: &Surface) -> bool {
             || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
-impl State {
+pub(crate) trait PickerState {
     /// Track focus serials and send picker changes. Runs once per loop pass.
-    pub(crate) fn flush_share(&mut self) {
+    fn flush_share(&mut self);
+}
+
+impl PickerState for State {
+    fn flush_share(&mut self) {
         if self.consent.share.picker.focused != self.focused {
             self.track_focus();
         }

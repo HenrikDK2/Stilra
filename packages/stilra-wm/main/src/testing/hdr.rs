@@ -3,19 +3,23 @@
 //! `stilra hdr`, config reload from the user config file, the presented frame as output
 //! codes, and the pointer drawn into HDR frames.
 
-use super::{Codes, Control, Fixture};
+use super::Codes;
+use super::Control;
+use super::Fixture;
+use crate::backend::kms::hdr_auto;
+use crate::backend::kms::{self};
+use crate::backend::{self};
+use crate::config;
+use crate::ctl;
+use crate::gpu::emulated::FRAMES_CURSOR;
 use crate::render::gpu::dump::GpuDumpState;
-use crate::{
-    backend::{
-        self,
-        kms::{self, hdr_auto},
-    },
-    config, ctl,
-    gpu::emulated::FRAMES_CURSOR,
-    state::State,
-};
+use crate::input::layouts::LayoutState as _;
+use crate::state::State;
 
-use std::{io, path::PathBuf, sync::atomic::Ordering, time::Duration};
+use std::io;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use stilra_sys::event::Poll;
 

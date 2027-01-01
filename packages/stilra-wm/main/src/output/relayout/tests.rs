@@ -1,3 +1,5 @@
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::{
     drag::DragState as _,
     output::{

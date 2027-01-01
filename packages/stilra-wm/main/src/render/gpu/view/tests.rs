@@ -1,15 +1,17 @@
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::FlushCaptures as _;
+use crate::capture::underlay::UnderlayState as _;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::dumb::GpuDumbState;
-use crate::{
-    capture::{CaptureLifecycle as _, FlushCaptures as _},
-    output::{output_size::display_replaced, outputs::add_outputs},
-    render::{
-        gpu::capture::CaptureStateOps as _,
-        views::{ViewsState as _, frame::ViewsFrameState as _},
-    },
-    state::{State, access::AccessState as _},
-    testing::scene::Scene,
-};
-use stilra_sys::{event::Poll, eventfd::EventFd};
+use crate::render::views::ViewsState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::State;
+use crate::state::access::AccessState as _;
+use crate::testing::scene::Scene;
+use stilra_sys::event::Poll;
+use stilra_sys::eventfd::EventFd;
 use wm_core::layout::Rect;
 
 /// There is one command slot: a monitor whose turn comes while the frame of another one
@@ -62,8 +64,12 @@ fn a_monitor_waits_for_the_running_frame_of_another() {
 
 #[stilra_unit::test]
 fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
-    use crate::capture::{Content, Frame, FrameData, FrameObject};
-    use std::{os::unix::net::UnixStream, sync::Arc};
+    use crate::capture::Content;
+    use crate::capture::Frame;
+    use crate::capture::FrameData;
+    use crate::capture::FrameObject;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
     use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
     use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_buffer::shm::Buffer;

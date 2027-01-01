@@ -1,5 +1,7 @@
 //! Key routing after the source has committed local modifier state.
 use super::*;
+use crate::input::commands::ActionState as _;
+use crate::input::key_delivery::KeyDeliveryStateParent as _;
 use crate::{
     capture::share::shortcuts::ShortcutOwners as _,
     handlers::{input_method::ImeGrab as _, shell::xdg_shell::popup::PopupState as _},
@@ -16,8 +18,17 @@ pub(super) enum KeyDispatch {
     Grabbed,
 }
 
-impl State {
-    pub(super) fn dispatch_key(
+pub(super) trait KeyEventStateParent {
+    fn dispatch_key(
+        &mut self,
+        event: KeyEvent,
+        lane: KeyLane,
+        stamp: (wm_core::trace::InputId, Option<u64>),
+    ) -> KeyDispatch;
+}
+
+impl KeyEventStateParent for State {
+    fn dispatch_key(
         &mut self,
         event: KeyEvent,
         lane: KeyLane,
@@ -62,7 +73,25 @@ impl State {
         }
         self.press_key(event, id, dispatch.as_ref())
     }
+}
 
+trait KeyEventStateLocal {
+    fn release_key(
+        &mut self,
+        event: KeyEvent,
+        id: wm_core::trace::InputId,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) -> KeyDispatch;
+
+    fn press_key(
+        &mut self,
+        event: KeyEvent,
+        id: wm_core::trace::InputId,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) -> KeyDispatch;
+}
+
+impl KeyEventStateLocal for State {
     fn release_key(
         &mut self,
         event: KeyEvent,

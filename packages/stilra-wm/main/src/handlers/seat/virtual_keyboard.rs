@@ -1,6 +1,7 @@
 use crate::capture::policy::access;
 use crate::handlers::input_method::ImeGrab as _;
 use crate::handlers::*;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::user_data::Data;
 global_impl!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,

@@ -1,9 +1,19 @@
 //! Device removal and seat reset retire the source before its id can be reused.
+use crate::input::input_devices::apply::DeviceApplyStateParent as _;
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::input_devices::touch::TouchStateParent as _;
+use crate::input::ownership::OwnershipState as _;
 use crate::{input::ownership::Source, state::State};
 use stilra_input::Event;
 
-impl State {
-    pub(crate) fn remove_input_device(&mut self, id: usize) {
+pub(crate) trait DeviceLifecycleState {
+    fn remove_input_device(&mut self, id: usize);
+
+    fn reset_input_devices(&mut self);
+}
+
+impl DeviceLifecycleState for State {
+    fn remove_input_device(&mut self, id: usize) {
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         self.cancel_touch_device(id);
         self.cancel_device_swipe(id, time);
@@ -16,7 +26,7 @@ impl State {
         }
     }
 
-    pub(crate) fn reset_input_devices(&mut self) {
+    fn reset_input_devices(&mut self) {
         self.cancel_touches();
         self.cancel_workspace_swipe();
         let mut events = Vec::new();

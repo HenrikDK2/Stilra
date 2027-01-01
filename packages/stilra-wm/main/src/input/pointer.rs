@@ -1,21 +1,23 @@
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowStateParent as _;
+use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::pointer::hit::PointerHitStateParent as _;
+use crate::input::pointer::space::PointerSpaceState as _;
 use crate::{
-    capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _},
-    drag::DragState as _,
-    handlers::{selection::dnd_grab::DndGrabState as _, shell::xdg_shell::popup::PopupState as _},
+    drag::DragState as _, handlers::selection::dnd_grab::DndGrabState as _,
     render::overview::input::OverviewInputState as _,
     session::idle::evaluate::IdleEvaluateState as _,
-    state::layers::LayersState as _,
-    xwayland::{buttons::XButtonState as _, keys::XKeyState as _},
 };
-mod coalesce;
+pub(crate) mod coalesce;
 pub(crate) use coalesce::TOKEN as MOTION;
-mod follow;
+pub(crate) mod follow;
 pub(crate) use follow::FOCUS_DWELL_TOKEN as FOCUS_DWELL;
-mod frame_motion;
-mod grab;
-mod hit;
+pub(crate) mod button;
+pub(crate) mod frame_motion;
+pub(crate) mod grab;
+pub(crate) mod hit;
 mod recorder;
-mod space;
+pub(crate) mod space;
 mod state;
 pub(crate) use state::PointerState;
 
@@ -26,10 +28,64 @@ use crate::{
 use stilra_trace::profile::Span;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
-impl State {
+pub trait PointerEventStateApi {
+    fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer>;
+
+    /// Real pointer motion: delivers it, then lets keyboard focus follow.
+    fn motion(&mut self, time: u32, x: f64, y: f64);
+}
+
+impl PointerEventStateApi for State {
+    fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
+        self.seat.pointers.iter().filter(|p| {
+            self.pointer
+                .hover
+                .over
+                .as_ref()
+                .is_some_and(|s| p.id().same_client_as(&s.id()))
+        })
+    }
+
+    fn motion(&mut self, time: u32, x: f64, y: f64) {
+        let delta = self.logical_delta(self.pointer.hover.position, (x, y));
+        self.motion_with_delta(time, (x, y), delta, delta, None);
+    }
+}
+
+pub(crate) trait PointerEventState {
     /// A layer surface mapped. An exclusive one breaks window move/resize grabs
     /// and takes the pointer even while a button is held elsewhere.
-    pub(crate) fn layer_pointer_mapped(&mut self, exclusive: bool) {
+    fn layer_pointer_mapped(&mut self, exclusive: bool);
+
+    /// Motion and axes do not advance the Wayland serial. Mark the event only
+    /// after a target received it, so held motion cannot trigger an early flush.
+    fn finish_pointer_frame(&self, pointer: &server_pointer::WlPointer);
+
+    fn motion_with_delta(
+        &mut self,
+        time: u32,
+        position: (f64, f64),
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+        source: Option<u64>,
+    );
+
+    /// Re-routes the pointer to a synthetic position: no focus decision.
+    fn repoint(&mut self, time: u32, x: f64, y: f64);
+
+    fn drag_hit(
+        &self,
+        point: (f64, f64),
+        excluded_root: Option<u32>,
+    ) -> Option<(
+        wayland_server::protocol::wl_surface::WlSurface,
+        Rect,
+        crate::scale::Scale,
+    )>;
+}
+
+impl PointerEventState for State {
+    fn layer_pointer_mapped(&mut self, exclusive: bool) {
         if exclusive && let Some(drag) = self.drag {
             self.cancel_window_drag(drag.id);
         }
@@ -46,151 +102,14 @@ impl State {
         }
     }
 
-    pub(super) fn dispatch_pointer_button(
-        &mut self,
-        time: u32,
-        button: u32,
-        value: server_pointer::ButtonState,
-        source: Option<u64>,
-    ) {
-        self.flush_motion();
-        self.cleanup_pointer_grab();
-        let down = value == server_pointer::ButtonState::Pressed;
-        let dispatch = stilra_trace::profile::span!(
-            "pointer-button-dispatch",
-            [
-                u64::from(time),
-                u64::from(button),
-                u64::from(down),
-                source.unwrap_or(0)
-            ]
-        );
-        self.note_input();
-
-        if !down {
-            self.release_xbutton(time, button);
-        }
-
-        // A button owned by a portal GlobalShortcuts trigger is swallowed on press and
-        // release, as a bound key is; it never counts as a held pointer button.
-        if !down && self.portal_shortcut_release(time, button) {
-            return;
-        }
-
-        if self.recorder_held(time, button, down) {
-            return;
-        }
-
-        if down && self.portal_shortcut_button(time, button) {
-            return;
-        }
-
-        if down {
-            self.seat.pointer_focus.buttons_held += 1;
-        } else {
-            self.seat.pointer_focus.buttons_held =
-                self.seat.pointer_focus.buttons_held.saturating_sub(1);
-        }
-        let cancelled = self.seat.pointer_focus.grab.event(button, down);
-
-        if self.dnd_button(button, down) {
-            return;
-        }
-
-        if self.overview_button(button, down) {
-            return;
-        }
-
-        if cancelled {
-            self.finish_pointer_button(time, down);
-            return;
-        }
-
-        if down && self.drag.is_none() {
-            self.route_pointer(time, false, None);
-        }
-
-        self.serial = self.serial.wrapping_add(1);
-
-        if down && self.press_recorder(time, button) {
-            return;
-        }
-
-        let focus_before_click = self.focused.clone();
-        if self.drag_button(button, down) {
-            self.overview_resume_pointer();
-            return;
-        }
-
-        if value == server_pointer::ButtonState::Pressed {
-            if self.focused != self.pointer.hover.over
-                && !self.inside_popup_grab(self.pointer.hover.over.as_ref())
-                && self.dismiss_popup()
-            {
-                return;
-            }
-
-            self.focus_clicked_layer();
-        }
-
-        if down && let Some(surface) = self.pointer.hover.over.clone() {
-            self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
-        }
-
-        if down {
-            if self.focused == focus_before_click {
-                self.focused_shortcut_button(time, button);
-                self.check_clicked_xfocus();
-            }
-            self.pass_xbutton(time, button);
-            self.record_pointer_press(button);
-        }
-
-        for p in self.pointer_targets() {
-            p.button(self.serial, time, button, value);
-            stilra_trace::profile::instant!(
-                "pointer-button-delivery",
-                [
-                    u64::from(time),
-                    u64::from(button),
-                    u64::from(self.serial),
-                    dispatch.as_ref().map_or(0, Span::timestamp_ns),
-                ]
-            );
-            self.profile_pointer_delivery(button, dispatch.as_ref().map_or(0, Span::timestamp_ns));
-
-            self.finish_pointer_frame(p);
-        }
-
-        self.finish_pointer_button(time, down);
-    }
-
-    /// Motion and axes do not advance the Wayland serial. Mark the event only
-    /// after a target received it, so held motion cannot trigger an early flush.
-    pub(crate) fn finish_pointer_frame(&self, pointer: &server_pointer::WlPointer) {
+    fn finish_pointer_frame(&self, pointer: &server_pointer::WlPointer) {
         if pointer.version() >= 5 {
             pointer.frame();
         }
         self.pointer.frame_queued.set(true);
     }
 
-    pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
-        self.seat.pointers.iter().filter(|p| {
-            self.pointer
-                .hover
-                .over
-                .as_ref()
-                .is_some_and(|s| p.id().same_client_as(&s.id()))
-        })
-    }
-
-    /// Real pointer motion: delivers it, then lets keyboard focus follow.
-    pub fn motion(&mut self, time: u32, x: f64, y: f64) {
-        let delta = self.logical_delta(self.pointer.hover.position, (x, y));
-        self.motion_with_delta(time, (x, y), delta, delta, None);
-    }
-
-    pub(crate) fn motion_with_delta(
+    fn motion_with_delta(
         &mut self,
         time: u32,
         position: (f64, f64),
@@ -226,8 +145,7 @@ impl State {
         self.focus_hovered(hovered);
     }
 
-    /// Re-routes the pointer to a synthetic position: no focus decision.
-    pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
+    fn repoint(&mut self, time: u32, x: f64, y: f64) {
         self.pointer.hover.position = (x, y);
 
         if !self.update_pointer_dnd(time) && !self.drag_motion(x as i32, y as i32) {
@@ -235,7 +153,7 @@ impl State {
         }
     }
 
-    pub(crate) fn drag_hit(
+    fn drag_hit(
         &self,
         point: (f64, f64),
         excluded_root: Option<u32>,
@@ -247,9 +165,17 @@ impl State {
         self.surface_at(point, excluded_root)
             .map(|s| (s.obj.clone(), s.buffer_rect(), s.scale))
     }
+}
 
+trait PointerEventStateLocal {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
+    fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32>;
+
+    fn profile_pointer_delivery(&self, button: u32, dispatch_ns: u64);
+}
+
+impl PointerEventStateLocal for State {
     fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32> {
         let grabbed = self.cleanup_pointer_grab();
         if self.overview_pointer() {

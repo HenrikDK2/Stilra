@@ -8,8 +8,14 @@ use crate::{
 };
 use std::io;
 
-impl State {
-    pub fn launch_program(&mut self, terminal: bool) {
+pub trait ConfigNoticeStateApi {
+    fn launch_program(&mut self, terminal: bool);
+
+    fn spawn_command(&mut self, index: usize);
+}
+
+impl ConfigNoticeStateApi for State {
+    fn launch_program(&mut self, terminal: bool) {
         if !terminal && self.overlays.notice.programs[0].is_empty() {
             return;
         }
@@ -42,7 +48,7 @@ impl State {
         }
     }
 
-    pub fn spawn_command(&mut self, index: usize) {
+    fn spawn_command(&mut self, index: usize) {
         self.pass_activation_token();
 
         match self.session.programs.spawn(index) {
@@ -65,7 +71,13 @@ impl State {
             Err(e) => stilra_log::warn!("config", "spawn: {e}"),
         }
     }
+}
 
+trait ConfigNoticeStateLocal {
+    fn scoped_program(&mut self, pid: u32, app_id: &str, token: Option<&str>);
+}
+
+impl ConfigNoticeStateLocal for State {
     fn scoped_program(&mut self, pid: u32, app_id: &str, token: Option<&str>) {
         self.trace
             .push(crate::trace::Event::Number("spawn", pid.into()));

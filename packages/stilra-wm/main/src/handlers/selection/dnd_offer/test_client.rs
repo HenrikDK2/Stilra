@@ -1,4 +1,6 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
+use crate::input::ownership::OwnershipStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
 use crate::{
     State,
     state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},

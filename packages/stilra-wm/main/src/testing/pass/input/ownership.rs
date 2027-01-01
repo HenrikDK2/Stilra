@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::input_devices::apply::DeviceApplyState as _;
 
 #[stilra_unit::test]
 fn physical_and_virtual_keys_release_only_their_own_hold() {

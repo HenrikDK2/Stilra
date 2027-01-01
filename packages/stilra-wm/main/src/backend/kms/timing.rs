@@ -1,3 +1,4 @@
+use crate::input::pointer::frame_motion::FrameMotionState as _;
 use crate::{
     commit::syncobj::release::SyncobjReleaseStateOps as _,
     render::{

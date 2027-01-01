@@ -1,4 +1,6 @@
 use super::*;
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::input_devices::{PadGeometry, Spec};
 use stilra_input::{Raw, codes::*};
 

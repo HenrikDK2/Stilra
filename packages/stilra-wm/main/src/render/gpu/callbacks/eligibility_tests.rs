@@ -1,6 +1,7 @@
 //! Callback eligibility uses real Wayland resources without a renderer.
 
 use super::*;
+use crate::capture::underlay::UnderlayState as _;
 use crate::{
     output::outputs::add_outputs,
     render::overview::input::OverviewInputState as _,

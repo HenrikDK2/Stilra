@@ -1,5 +1,6 @@
 //! State changes between a real worker write and its Wayland completion.
 
+use crate::capture::underlay::UnderlayState as _;
 mod client;
 mod events;
 mod monitors;

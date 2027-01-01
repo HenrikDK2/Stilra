@@ -1,0 +1,149 @@
+//! Pointer button dispatch.
+
+use super::{PointerEventState as _, PointerEventStateApi as _, PointerEventStateLocal as _};
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::pointer::grab::PointerGrabStateParent as _;
+use crate::input::pointer::recorder::PointerRecorderStateParent as _;
+use crate::state::State;
+use crate::{
+    capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _},
+    drag::DragState as _,
+    handlers::{selection::dnd_grab::DndGrabState as _, shell::xdg_shell::popup::PopupState as _},
+    render::overview::input::OverviewInputState as _,
+    session::idle::evaluate::IdleEvaluateState as _,
+    state::layers::LayersState as _,
+    xwayland::{buttons::XButtonState as _, keys::XKeyState as _},
+};
+use stilra_trace::profile::Span;
+use wayland_server::protocol::wl_pointer as server_pointer;
+pub(in crate::input) trait PointerButtonState {
+    fn dispatch_pointer_button(
+        &mut self,
+        time: u32,
+        button: u32,
+        value: server_pointer::ButtonState,
+        source: Option<u64>,
+    );
+}
+
+impl PointerButtonState for State {
+    fn dispatch_pointer_button(
+        &mut self,
+        time: u32,
+        button: u32,
+        value: server_pointer::ButtonState,
+        source: Option<u64>,
+    ) {
+        self.flush_motion();
+        self.cleanup_pointer_grab();
+        let down = value == server_pointer::ButtonState::Pressed;
+        let dispatch = stilra_trace::profile::span!(
+            "pointer-button-dispatch",
+            [
+                u64::from(time),
+                u64::from(button),
+                u64::from(down),
+                source.unwrap_or(0)
+            ]
+        );
+        self.note_input();
+
+        if !down {
+            self.release_xbutton(time, button);
+        }
+
+        // A button owned by a portal GlobalShortcuts trigger is swallowed on press and
+        // release, as a bound key is; it never counts as a held pointer button.
+        if !down && self.portal_shortcut_release(time, button) {
+            return;
+        }
+
+        if self.recorder_held(time, button, down) {
+            return;
+        }
+
+        if down && self.portal_shortcut_button(time, button) {
+            return;
+        }
+
+        if down {
+            self.seat.pointer_focus.buttons_held += 1;
+        } else {
+            self.seat.pointer_focus.buttons_held =
+                self.seat.pointer_focus.buttons_held.saturating_sub(1);
+        }
+        let cancelled = self.seat.pointer_focus.grab.event(button, down);
+
+        if self.dnd_button(button, down) {
+            return;
+        }
+
+        if self.overview_button(button, down) {
+            return;
+        }
+
+        if cancelled {
+            self.finish_pointer_button(time, down);
+            return;
+        }
+
+        if down && self.drag.is_none() {
+            self.route_pointer(time, false, None);
+        }
+
+        self.serial = self.serial.wrapping_add(1);
+
+        if down && self.press_recorder(time, button) {
+            return;
+        }
+
+        let focus_before_click = self.focused.clone();
+        if self.drag_button(button, down) {
+            self.overview_resume_pointer();
+            return;
+        }
+
+        if value == server_pointer::ButtonState::Pressed {
+            if self.focused != self.pointer.hover.over
+                && !self.inside_popup_grab(self.pointer.hover.over.as_ref())
+                && self.dismiss_popup()
+            {
+                return;
+            }
+
+            self.focus_clicked_layer();
+        }
+
+        if down && let Some(surface) = self.pointer.hover.over.clone() {
+            self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
+        }
+
+        if down {
+            if self.focused == focus_before_click {
+                self.focused_shortcut_button(time, button);
+                self.check_clicked_xfocus();
+            }
+            self.pass_xbutton(time, button);
+            self.record_pointer_press(button);
+        }
+
+        for p in self.pointer_targets() {
+            p.button(self.serial, time, button, value);
+            stilra_trace::profile::instant!(
+                "pointer-button-delivery",
+                [
+                    u64::from(time),
+                    u64::from(button),
+                    u64::from(self.serial),
+                    dispatch.as_ref().map_or(0, Span::timestamp_ns),
+                ]
+            );
+            self.profile_pointer_delivery(button, dispatch.as_ref().map_or(0, Span::timestamp_ns));
+
+            self.finish_pointer_frame(p);
+        }
+
+        self.finish_pointer_button(time, down);
+    }
+}

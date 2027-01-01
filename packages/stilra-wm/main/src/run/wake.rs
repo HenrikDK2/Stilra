@@ -1,34 +1,35 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
+use crate::State;
+use crate::capture;
+use crate::capture::FlushCaptures as _;
+use crate::commit;
+use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
+use crate::commit::timing::TimingStateOps as _;
+use crate::diagnostics;
+use crate::diagnostics::mapping::MappingState as _;
+use crate::gpu;
+use crate::handlers;
+use crate::handlers::system_bell::expire_overlay;
+use crate::input;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
+use crate::profile;
+use crate::render;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::frame_callbacks::overdue;
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::gpu::lost::GpuLostState;
 use crate::render::gpu::options::GpuOptionsCrateState;
+use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsState;
-use crate::{
-    State, capture,
-    capture::FlushCaptures as _,
-    commit,
-    commit::{
-        dmabuf::fence::ready::DmabufFenceReadyStateOps as _, shm_warm::ShmWarmStateOps as _,
-        timing::TimingStateOps as _,
-    },
-    diagnostics,
-    diagnostics::mapping::MappingState as _,
-    gpu, handlers,
-    handlers::system_bell::expire_overlay,
-    input, profile, render,
-    render::{
-        animation::indicator::AnimationIndicatorState as _,
-        frame_callbacks::{overdue, overdue::FrameCallbacksOverdueState as _},
-        gpu::retention::snapshot::RetentionSnapshotStateOps as _,
-        night_light::night_fired,
-    },
-    session,
-    session::idle::{
-        evaluate::IdleEvaluateState as _, logind::IdleLogindState as _,
-        supply::IdleSupplyState as _,
-    },
-};
+use crate::render::night_light::night_fired;
+use crate::session;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::idle::logind::IdleLogindState as _;
+use crate::session::idle::supply::IdleSupplyState as _;
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.

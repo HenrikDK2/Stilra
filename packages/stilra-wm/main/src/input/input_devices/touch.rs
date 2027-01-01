@@ -1,6 +1,9 @@
 //! Wayland touch sequences: hit test, popup dismissal, focus and grabs here;
 //! contact bookkeeping and `wl_touch` delivery in `wm_input::touch`.
 
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::{
     handlers::{
         dnd_grab::Grab, selection::dnd_grab::DndGrabState as _,
@@ -13,8 +16,36 @@ use stilra_input::Event;
 use wm_input::touch;
 pub(crate) use wm_input::touch::Touch;
 
-impl State {
-    pub(super) fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
+pub(crate) trait TouchState {
+    fn cancel_touch_device(&mut self, device: usize);
+
+    fn cancel_touches(&mut self);
+
+    fn cleanup_touch(&mut self);
+}
+
+impl TouchState for State {
+    fn cancel_touch_device(&mut self, device: usize) {
+        self.dnd_touch_end(device, None);
+        touch::cancel_device(&mut self.seat.touches, device);
+    }
+
+    fn cancel_touches(&mut self) {
+        self.cancel_touch_drag();
+        touch::cancel_all(&mut self.seat.touches);
+    }
+
+    fn cleanup_touch(&mut self) {
+        touch::cleanup(&mut self.seat.touches);
+    }
+}
+
+pub(super) trait TouchStateParent {
+    fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event);
+}
+
+impl TouchStateParent for State {
+    fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
         let output = &self.outputs[output];
         let (width, height) = output.native_size();
         let point = |x: f64, y: f64| {
@@ -34,7 +65,17 @@ impl State {
             _ => {}
         }
     }
+}
 
+trait TouchStateLocal {
+    fn touch_down(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64));
+
+    fn touch_motion(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64));
+
+    fn touch_up(&mut self, device: usize, slot: u32, time: u32);
+}
+
+impl TouchStateLocal for State {
     fn touch_down(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
         let target = self.input_target(point).map(|target| {
             let rect = target.buffer_rect();
@@ -109,19 +150,5 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
         touch::up(&mut self.seat.touches, (device, slot), self.serial, time);
-    }
-
-    pub(crate) fn cancel_touch_device(&mut self, device: usize) {
-        self.dnd_touch_end(device, None);
-        touch::cancel_device(&mut self.seat.touches, device);
-    }
-
-    pub(crate) fn cancel_touches(&mut self) {
-        self.cancel_touch_drag();
-        touch::cancel_all(&mut self.seat.touches);
-    }
-
-    pub(crate) fn cleanup_touch(&mut self) {
-        touch::cleanup(&mut self.seat.touches);
     }
 }

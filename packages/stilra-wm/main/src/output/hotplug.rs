@@ -194,10 +194,14 @@ pub(super) fn take_output(state: &mut State, index: usize) -> String {
     name
 }
 
-impl State {
+pub(crate) trait HotplugState {
     /// Removes the globals of unplugged outputs and creates missing ones.
     /// Runs before each draw, where the display handle is at hand.
-    pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
+    fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool;
+}
+
+impl HotplugState for State {
+    fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
         let mut changed = false;
 
         for output in &mut self.displays.unplugged {

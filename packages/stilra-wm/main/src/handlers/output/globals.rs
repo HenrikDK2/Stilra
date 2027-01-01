@@ -1,3 +1,4 @@
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     handlers::{panel::PanelOutputs, *},
     output::outputs::output_id,

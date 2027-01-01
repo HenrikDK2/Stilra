@@ -3,6 +3,7 @@
 //! is room, else above it, and always inside the output.
 
 use super::*;
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::state::{
     access::AccessState as _,
     lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},

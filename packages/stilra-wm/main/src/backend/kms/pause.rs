@@ -1,5 +1,6 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
 use super::{Head, Phase, Seat, Session, plan::Result};
+use crate::input::FocusStateApi as _;
 use crate::{
     backend::kms::scanout::retirement::clear_scanout,
     commit::dmabuf::release::DmabufReleaseStateOps as _,

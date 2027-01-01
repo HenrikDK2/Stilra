@@ -1,6 +1,14 @@
 //! Headless Wayland state harness (without Vulkan) for testing and benchmarking
 //! per-wake `State` pass costs.
 
+use crate::config::startup::StartupState as _;
+#[cfg(feature = "unit-tests")]
+use crate::input::FocusStateApi as _;
+#[cfg(feature = "unit-tests")]
+use crate::input::ownership::OwnershipStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::hit::PointerHitState as _;
 #[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
 use crate::{

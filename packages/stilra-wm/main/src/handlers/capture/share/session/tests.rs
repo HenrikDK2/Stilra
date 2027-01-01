@@ -1,5 +1,6 @@
 use super::*;
 use crate::capture::FlushCaptures as _;
+use crate::capture::indicator::IndicatorState as _;
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::{Content, Purpose, Session};
 use crate::state::PixelStorage;

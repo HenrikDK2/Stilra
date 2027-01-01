@@ -1,6 +1,14 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::input_devices::touch::TouchStateParent as _;
+use crate::input::ownership::OwnershipState as _;
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::space::PointerSpaceState as _;
 use crate::{
     handlers::{input_method::ImeGrab as _, tablet::Hardware},
     input::ownership::Source,
@@ -14,8 +22,43 @@ use wayland_server::{
     protocol::wl_pointer::{Axis, AxisSource, ButtonState, WlPointer},
 };
 
-impl State {
-    pub(crate) fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {
+pub(crate) trait DeviceApplyState {
+    fn add_input_device(&mut self, name: &str, spec: Spec) -> usize;
+
+    /// Decodes `records` of device `id` and delivers the events they produce.
+    fn device_records(&mut self, id: usize, records: &[Raw]);
+
+    fn device_records_from(&mut self, id: usize, records: &[Raw], monotonic: bool);
+
+    /// Applies `input` blocks at startup and on reload, including key repeat.
+    fn configure_input(
+        &mut self,
+        rules: Vec<wm_core::config::InputRule>,
+        swipe: bool,
+        actions: [[Option<wm_core::config::SwipeAction>; 2]; 2],
+    );
+
+    /// Maps motion measured along the native output axes.
+    fn native_pointer_relative(
+        &mut self,
+        time: u32,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+        source: Option<u64>,
+    );
+
+    /// Moves the pointer by a logical delta, kept within the output layout.
+    fn pointer_relative(
+        &mut self,
+        time: u32,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+        source: Option<u64>,
+    );
+}
+
+impl DeviceApplyState for State {
+    fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {
         let id = self.seat.devices.add(name, spec);
         let wheels = &mut self.seat.handlers.wheel_remainders;
 
@@ -41,12 +84,11 @@ impl State {
         id
     }
 
-    /// Decodes `records` of device `id` and delivers the events they produce.
-    pub(crate) fn device_records(&mut self, id: usize, records: &[Raw]) {
+    fn device_records(&mut self, id: usize, records: &[Raw]) {
         self.device_records_from(id, records, false);
     }
 
-    pub(crate) fn device_records_from(&mut self, id: usize, records: &[Raw], monotonic: bool) {
+    fn device_records_from(&mut self, id: usize, records: &[Raw], monotonic: bool) {
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         // The registry leaves the state while events apply, so applying cannot reach it.
         let mut devices: Devices = std::mem::take(&mut self.seat.devices);
@@ -94,8 +136,7 @@ impl State {
         self.seat.devices = devices;
     }
 
-    /// Applies `input` blocks at startup and on reload, including key repeat.
-    pub(crate) fn configure_input(
+    fn configure_input(
         &mut self,
         rules: Vec<wm_core::config::InputRule>,
         swipe: bool,
@@ -121,14 +162,46 @@ impl State {
         self.ime_grab_repeat();
     }
 
-    pub(super) fn apply_input(
+    fn native_pointer_relative(
         &mut self,
-        id: usize,
         time: u32,
-        raw_time: u64,
-        event: Event,
-        monotonic: bool,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+        source: Option<u64>,
     ) {
+        let output = output_at(self, self.pointer.hover.position);
+        let transform = self.outputs[output].transform;
+        self.pointer_relative(
+            time,
+            transform.point(delta, (0.0, 0.0)),
+            transform.point(unaccelerated, (0.0, 0.0)),
+            source,
+        );
+    }
+
+    fn pointer_relative(
+        &mut self,
+        time: u32,
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+        source: Option<u64>,
+    ) {
+        self.motion_with_delta(
+            time,
+            self.pointer_moved_by(delta),
+            delta,
+            unaccelerated,
+            source,
+        );
+    }
+}
+
+pub(super) trait DeviceApplyStateParent {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event, monotonic: bool);
+}
+
+impl DeviceApplyStateParent for State {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event, monotonic: bool) {
         // Routed motion can be batched. Timestamp the triggering record.
         let source = monotonic.then(|| raw_time.saturating_mul(1000));
         match event {
@@ -172,42 +245,16 @@ impl State {
             }
         }
     }
+}
 
-    /// Maps motion measured along the native output axes.
-    pub(crate) fn native_pointer_relative(
-        &mut self,
-        time: u32,
-        delta: (f64, f64),
-        unaccelerated: (f64, f64),
-        source: Option<u64>,
-    ) {
-        let output = output_at(self, self.pointer.hover.position);
-        let transform = self.outputs[output].transform;
-        self.pointer_relative(
-            time,
-            transform.point(delta, (0.0, 0.0)),
-            transform.point(unaccelerated, (0.0, 0.0)),
-            source,
-        );
-    }
+trait DeviceApplyStateLocal {
+    fn pointer_scroll(&mut self, id: usize, time: u32, dx: f64, dy: f64, source: AxisSource);
 
-    /// Moves the pointer by a logical delta, kept within the output layout.
-    pub(crate) fn pointer_relative(
-        &mut self,
-        time: u32,
-        delta: (f64, f64),
-        unaccelerated: (f64, f64),
-        source: Option<u64>,
-    ) {
-        self.motion_with_delta(
-            time,
-            self.pointer_moved_by(delta),
-            delta,
-            unaccelerated,
-            source,
-        );
-    }
+    /// Tells clients that finger scrolling stopped, so they can start kinetic scrolling.
+    fn pointer_scroll_end(&mut self, time: u32);
+}
 
+impl DeviceApplyStateLocal for State {
     fn pointer_scroll(&mut self, id: usize, time: u32, dx: f64, dy: f64, source: AxisSource) {
         self.pointer.motion.note_client_event();
         self.flush_hover_focus();
@@ -256,7 +303,6 @@ impl State {
         }
     }
 
-    /// Tells clients that finger scrolling stopped, so they can start kinetic scrolling.
     fn pointer_scroll_end(&mut self, time: u32) {
         self.flush_motion();
 

@@ -11,6 +11,7 @@
 //! path would take and panics when it leaves the observable state different from the
 //! fast path's result: callbacks moved, nothing else changed.
 
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     commit::{fast::digest::FastDigestStateOps as _, subsurfaces::SubsurfacesStateOps as _},
     state::{

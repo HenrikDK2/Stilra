@@ -1,6 +1,8 @@
 //! Private udev and evdev fixtures for the fake KMS clock.
 
 use super::super::hotplug::{Node, watch_nodes};
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::{input_devices::Spec, state::State, trace::Event};
 use std::{
     fs::{File, OpenOptions},

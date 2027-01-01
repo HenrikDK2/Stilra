@@ -3,6 +3,7 @@
 //! virtual keyboard, which bypasses the grab. Compositor shortcuts still run first.
 
 use super::*;
+use crate::input::keymap::KeymapState as _;
 use std::os::fd::AsFd;
 use wayland_server::protocol::wl_keyboard::{KeyState, KeymapFormat};
 

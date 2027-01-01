@@ -1,5 +1,6 @@
 //! A client drawing at twice the logical size on an output of scale 1.15.
 
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::{drag::float::DragFloatState as _, state::pass::PassState as _};
 mod size_limits;
 mod tall_window;

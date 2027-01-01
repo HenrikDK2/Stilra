@@ -2,6 +2,8 @@
 //! keyboard shortcut inhibitors (`inhibit.rs`), pointer locks and confinement
 //! (`constraints.rs`) and relative pointer motion (`relative.rs`).
 
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::state::layers::LayersSurface as _;
 mod constraints;
 mod inhibit;

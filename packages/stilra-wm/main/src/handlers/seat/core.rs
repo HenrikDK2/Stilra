@@ -1,3 +1,4 @@
+use crate::input::keymap::KeymapStateApi as _;
 use crate::{
     commit::cursor_surface::CursorSurfaceStateOps as _, handlers::*,
     state::lifecycle::cleanup::LifecycleCleanupState as _, user_data::Data,

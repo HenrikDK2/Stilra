@@ -2,6 +2,7 @@
 //! Deliver the substitute keys directly to the focused client, never to key rules,
 //! global listeners, or the Xwayland seat.
 
+use crate::input::pointer::PointerEventStateLocal as _;
 use crate::{
     capture::share::shortcuts::ShortcutOwners as _,
     render::overview::input::OverviewInputState as _,
@@ -10,8 +11,14 @@ use crate::{
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
-impl State {
-    pub(super) fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool {
+pub(super) trait PointerRecorderStateParent {
+    fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool;
+
+    fn press_recorder(&mut self, time: u32, button: u32) -> bool;
+}
+
+impl PointerRecorderStateParent for State {
+    fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool {
         if !matches!(button, BTN_SIDE | BTN_EXTRA) {
             return false;
         }
@@ -37,7 +44,7 @@ impl State {
         true
     }
 
-    pub(super) fn press_recorder(&mut self, time: u32, button: u32) -> bool {
+    fn press_recorder(&mut self, time: u32, button: u32) -> bool {
         if !matches!(button, BTN_SIDE | BTN_EXTRA)
             || self.drag.is_some()
             || self.selection.drag_drop.is_some()
@@ -75,7 +82,13 @@ impl State {
 
         true
     }
+}
 
+trait PointerRecorderStateLocal {
+    fn recorder_key(&self, time: u32, button: u32, state: KeyState);
+}
+
+impl PointerRecorderStateLocal for State {
     fn recorder_key(&self, time: u32, button: u32, state: KeyState) {
         let Some(focus) = &self.focused else {
             return;

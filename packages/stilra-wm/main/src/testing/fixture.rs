@@ -5,6 +5,7 @@ use super::{
     AnimationState, Client, Control, Frame, Input, Options, WindowInfo, boot, clock, frame, hdr,
     input, query,
 };
+use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::{
     State, backend,
     capture::FlushCaptures as _,

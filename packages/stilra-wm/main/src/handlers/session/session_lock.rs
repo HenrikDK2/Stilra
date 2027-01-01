@@ -8,6 +8,10 @@
 //! follows the first presented frame of the locked scene. Recovery runs on a
 //! supervised private connection.
 
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::{
     capture::{jobs::CaptureJobsDone as _, share::shortcuts::PortalShortcuts as _},

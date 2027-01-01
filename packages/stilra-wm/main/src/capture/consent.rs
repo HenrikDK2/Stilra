@@ -23,9 +23,13 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
 
-impl State {
+pub(crate) trait ConsentState {
     /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
-    pub(crate) fn forget_dead_consents(&mut self) {
+    fn forget_dead_consents(&mut self);
+}
+
+impl ConsentState for State {
+    fn forget_dead_consents(&mut self) {
         self.consent.policy.forget_dead_lists();
 
         let live_sessions: std::collections::HashSet<u32> =

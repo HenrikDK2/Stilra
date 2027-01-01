@@ -1,6 +1,7 @@
 //! Regression tests for closing-ghost exclusion and in-flight capture session masking.
 
 use super::{add_toplevel, rule, update};
+use crate::capture::underlay::UnderlayState as _;
 use crate::{
     capture::{Content, Session, damage::FrameDamage, session::InFlight},
     render::{Damage, animation::hooks::close::HooksCloseState as _},

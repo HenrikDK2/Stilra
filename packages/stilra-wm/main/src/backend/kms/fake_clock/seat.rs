@@ -2,6 +2,7 @@ use crate::backend::kms::{
     devices::{self, Change, Devices},
     startup,
 };
+use crate::input::FocusStateApi as _;
 
 use std::{
     cell::RefCell,

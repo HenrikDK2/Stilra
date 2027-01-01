@@ -1,5 +1,6 @@
 //! One pass of the product event loop: serve what woke it, then draw.
 
+use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::{
     handlers::selection::dnd::DndState as _,
     render::animation::advance::AnimationAdvanceState as _,

@@ -1,5 +1,8 @@
 //! Surface-only mapped windows, as in PassHarness; no SHM or GPU is needed.
 use super::protocol::{Peer, confined, locked, manager, relative_manager};
+use crate::input::FocusStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::{
     State,
     render::animation::indicator::AnimationIndicatorState as _,
