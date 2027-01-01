@@ -1,6 +1,6 @@
 use super::{PixelStorage, Rect, State, Surface};
 use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::commit::shm::holds::GpuShmHoldsRenderer;
+use crate::commit::shm::holds::{GpuShmHoldsRenderer, MIN_PINNED_BYTES};
 use crate::{
     commit::{
         lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,
@@ -147,8 +147,7 @@ impl ShmStateOps for State {
 
         let image_bytes = width as usize * height as usize * 4;
         let skip_solid = surface.scaling.resample
-            || (self.render.gpu.is_some()
-                && image_bytes >= crate::commit::shm::holds::MIN_PINNED_BYTES);
+            || (self.render.gpu.is_some() && image_bytes >= MIN_PINNED_BYTES);
         surface.image.upload.lost = false;
 
         if new_image && skip_solid && self.apply_prepared_pixels(index, buffer, bounds) {
