@@ -1,7 +1,7 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
 use crate::{
-    handlers::{ModalBlocks, shell::xdg_dialog::DialogState as _},
+    input::pointer::modal::{ModalBlocks, ModalState as _},
     state::{State, Surface},
 };
 use wm_core::layout::Rect;

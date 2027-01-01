@@ -17,6 +17,7 @@ pub(crate) mod button;
 pub(crate) mod frame_motion;
 pub(crate) mod grab;
 pub(crate) mod hit;
+pub(crate) mod modal;
 mod recorder;
 pub(crate) mod space;
 mod state;
