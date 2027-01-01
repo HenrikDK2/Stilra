@@ -1,6 +1,6 @@
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::session::idle::stages::IdleStagesState as _;
 use wm_core::layout::Rect;
+use wm_idle::stages::IdleStagesState as _;
 
 #[stilra_unit::test]
 fn only_a_callback_that_waited_the_whole_time_is_answered() {

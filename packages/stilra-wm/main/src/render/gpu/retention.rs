@@ -23,7 +23,7 @@ pub(super) trait RetentionFrame {
         &mut self,
         state: &State,
         canvas: &Canvas,
-        holds: &super::shm_holds::Holds,
+        holds: &wm_gpu_model::holds::Holds,
     ) -> Option<usize>;
     /// Texture residency also covers frame resources that have no surface.
     /// Borrow the prepared membership and scene for this retain call only.
@@ -35,7 +35,7 @@ impl RetentionFrame for Retention {
         &mut self,
         state: &State,
         canvas: &Canvas,
-        holds: &super::shm_holds::Holds,
+        holds: &wm_gpu_model::holds::Holds,
     ) -> Option<usize> {
         self.mapped.clear();
         let mut candidate = None;

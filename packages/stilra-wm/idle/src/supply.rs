@@ -1,13 +1,16 @@
 //! Power supply events: the idle deadlines follow the `on-battery` multiplier.
 
-use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::evaluate::IdleEvaluateState as _;
+use wm_seat_model::idle::SUPPLY_TOKEN;
+use wm_state::State;
+
 /// Idle supply behaviour of the compositor.
-pub(crate) trait IdleSupplyState {
+pub trait IdleSupplyState {
     fn watch_supplies(&mut self);
     fn idle_supply_changed(&mut self);
 }
 
-impl IdleSupplyState for crate::state::State {
+impl IdleSupplyState for State {
     fn watch_supplies(&mut self) {
         use std::os::fd::AsFd;
         use stilra_sys_display::device::PowerSupplyMonitor;
@@ -15,7 +18,7 @@ impl IdleSupplyState for crate::state::State {
             self.session.idle.supply = None;
         } else if self.session.idle.supply.is_none() {
             let supply = PowerSupplyMonitor::subscribe().and_then(|monitor| {
-                self.sync.poll.watch(monitor.as_fd(), super::SUPPLY_TOKEN)?;
+                self.sync.poll.watch(monitor.as_fd(), SUPPLY_TOKEN)?;
                 Ok(monitor)
             });
             match supply {

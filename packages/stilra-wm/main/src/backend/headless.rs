@@ -2,7 +2,6 @@ use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::render::gpu::dump::GpuDumpState;
 mod events;
 mod rotated;
-mod stress;
 
 pub use events::Events;
 use wm_commit_model::direct::Pixel;
@@ -19,7 +18,7 @@ pub fn dump(path: &Path, state: &mut crate::state::State) -> io::Result<()> {
     if let Some(spec) =
         stilra_sys::fixture_var!("WM_TEST_STRESS").and_then(|s| s.into_string().ok())
     {
-        stress::write(&mut out, state, &spec)?;
+        wm_render::stress_dump::write(&mut out, state, &spec)?;
         out.flush()?;
         return std::fs::rename(tmp, path);
     }

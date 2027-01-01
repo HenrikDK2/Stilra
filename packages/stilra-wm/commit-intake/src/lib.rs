@@ -1,5 +1,4 @@
-//! What commits hand the compositor: cursor surfaces, sampled dma-bufs, lazy uploads,
-//! downscale snapshots and share indicator colours.
+//! What commits and capture clients hand the compositor: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]

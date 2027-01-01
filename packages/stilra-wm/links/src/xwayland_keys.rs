@@ -1,13 +1,13 @@
 //! Key routing to X11 windows: `--xwayland-keys all` seat keys, per-rule combos and keys
 //! held until Xwayland applies a focus change.
 
-use super::{Keys, Peer, RoutedKey};
+use wm_seat_model::peer::Peer;
+use wm_state::State;
+use wm_xwayland::{Keys, RoutedKey};
 
-pub(crate) mod finish;
+use crate::contracts::SeatInputLockState as _;
 
-use crate::state::contracts::SeatInputLockState as _;
-
-pub(crate) trait XKeyState {
+pub trait XKeyState {
     /// Only recheck the managed X window already holding the seat. A click
     /// elsewhere (including an override-redirect popup) grants no activation.
     fn check_clicked_xfocus(&mut self);
@@ -15,7 +15,7 @@ pub(crate) trait XKeyState {
     fn pass_xkey(&mut self, time: u32, key: u32, down: bool);
 }
 
-impl XKeyState for crate::State {
+impl XKeyState for State {
     fn check_clicked_xfocus(&mut self) {
         let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
@@ -94,21 +94,21 @@ impl XKeyState for crate::State {
     }
 }
 
-pub(crate) trait XKeyRouteState {
+pub trait XKeyRouteState {
     fn route_xrule(
         &mut self,
         time: u32,
-        combo: wm_core::config::Combo,
+        combo: wm_settings::config::Combo,
         down: bool,
         exclusive: bool,
     );
 }
 
-impl XKeyRouteState for crate::State {
+impl XKeyRouteState for State {
     fn route_xrule(
         &mut self,
         time: u32,
-        combo: wm_core::config::Combo,
+        combo: wm_settings::config::Combo,
         down: bool,
         exclusive: bool,
     ) {
@@ -168,7 +168,7 @@ impl XKeyRouteState for crate::State {
                 down,
             });
             self.trace
-                .push(crate::trace::Event::Number("pass", s.id.into()));
+                .push(wm_trace_model::Event::Number("pass", s.id.into()));
         }
     }
 }

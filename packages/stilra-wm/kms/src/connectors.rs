@@ -3,13 +3,13 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use stilra_sys_display::device::DrmMonitor;
 
-pub(super) const TOKEN: u64 = (1 << 55) + 5;
+pub const TOKEN: u64 = (1 << 55) + 5;
 
 /// Without the watch, timers still find a connector that a wake or a resume waits for.
-pub(super) struct Connectors(Option<DrmMonitor>);
+pub struct Connectors(Option<DrmMonitor>);
 
 impl Connectors {
-    pub(super) fn watch(poll: &Poll) -> Self {
+    pub fn watch(poll: &Poll) -> Self {
         let watched = DrmMonitor::subscribe()
             .and_then(|monitor| poll.watch(monitor.as_fd(), TOKEN).map(|()| monitor))
             .inspect_err(|error| stilra_log::warn!("kms", "connector watch: {error}"));
@@ -18,7 +18,7 @@ impl Connectors {
     }
 
     /// Whether the kernel reported a change since the last call.
-    pub(super) fn changed(&mut self, poll: &Poll) -> bool {
+    pub fn changed(&mut self, poll: &Poll) -> bool {
         let Some(monitor) = &self.0 else {
             return false;
         };
@@ -27,7 +27,7 @@ impl Connectors {
             Ok(changed) => changed,
             Err(error) => {
                 stilra_log::warn!("kms", "connector watch read: {error}");
-                let _ = poll.unwatch(monitor.as_fd());
+                poll.unwatch(monitor.as_fd()).ok();
                 self.0 = None;
                 false
             }

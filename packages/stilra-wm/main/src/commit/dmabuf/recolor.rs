@@ -1,7 +1,11 @@
-use crate::{
-    commit::{color::ColorSurfaceOps as _, dmabuf::lease::DmabufLeaseStateOps as _},
-    state::State,
-};
+//! What the renderer samples or copies follows a surface's colour and capture
+//! state.
+
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::dmabuf::sampled::samples_current;
+use crate::commit::lazy_leave::LazyLeaveStateOps;
+use crate::state::State;
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
@@ -12,8 +16,6 @@ use wm_commit_dmabuf::sampled_mode::sampling;
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_model::dmabuf::Sampling;
-
-use super::samples_current;
 
 /// Repaint an unchanged attachment under its new color description.
 pub(crate) fn refresh_color(state: &mut State, index: usize) {
@@ -61,6 +63,19 @@ pub(crate) fn restore_color_pixels(state: &mut State) {
         if *state.surfaces[index].current_color() != ColorDescription::default() {
             refresh_color(state, index);
         }
+    }
+}
+
+/// Starts an async copy for a capture of an attachment already sampled by Vulkan.
+pub(crate) fn capture_pixels(state: &mut State, index: usize) {
+    // A textured-only surface keeps no pixels for the capture to read.
+    state.materialize_pixels(index, crate::profile::storage::Read::Capture);
+    let surface = &state.surfaces[index];
+
+    if samples_current(&state.render.gpu, surface)
+        && let Some(buffer) = surface.dma.current.clone()
+    {
+        state.import_lease(index, &buffer);
     }
 }
 

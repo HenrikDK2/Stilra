@@ -3,7 +3,7 @@
 //! rules and the drag-and-drop grab here; delivery in `wm_input::route`.
 
 use super::{PassState, key_delivery::seat_context, *};
-use crate::xwayland::keys::XKeyRouteState as _;
+use wm_links::xwayland_keys::XKeyRouteState as _;
 
 impl PassState for State {
     fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]) {

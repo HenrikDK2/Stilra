@@ -1,8 +1,8 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::session::spawn::SessionSpawnState as _;
+use wm_idle::evaluate::IdleEvaluateState as _;
 pub(crate) mod autostart;
 pub(crate) mod idle;
 pub(crate) use wm_ops_base::session::notice;

@@ -2,8 +2,8 @@ use super::NANOS_PER_MILLISECOND;
 use super::test_client::Event::{Idled, Resumed};
 use super::test_client::Pair;
 use crate::handlers::pass::PassState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use stilra_sys::time::monotonic_ns;
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 #[stilra_unit::test]
 fn notification_minimum_timeout_starts_at_its_creation() {

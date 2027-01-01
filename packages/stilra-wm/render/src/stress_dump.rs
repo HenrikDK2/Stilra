@@ -1,13 +1,14 @@
 //! Numeric state at the headless dump barrier. Only the private stress fixture requests this
 //! instead of pixels. Return indices into its allowlist, never titles, commands or typed input.
 
-use crate::State;
-use crate::state::contracts::SessionLockSurfaceState as _;
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use wm_core::{config::Combo, keymap::Mods};
+use wm_core_api::keymap::Mods;
+use wm_links::contracts::SessionLockSurfaceState as _;
+use wm_settings::config::Combo;
+use wm_state::State;
 
-pub(super) fn write(out: &mut impl Write, state: &State, spec: &str) -> io::Result<()> {
+pub fn write(out: &mut impl Write, state: &State, spec: &str) -> io::Result<()> {
     let (roles, keys) = spec
         .split_once('|')
         .ok_or_else(|| io::Error::other("stress spec"))?;

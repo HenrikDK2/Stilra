@@ -26,7 +26,7 @@ impl GpuLazyPeerRenderer for Renderer {
 pub(super) fn upload_commits(
     uploads: &mut Uploads<'_>,
     damage: &mut std::collections::HashMap<u32, ((i32, i32), crate::render::Damage)>,
-    holds: &mut super::shm_holds::Holds,
+    holds: &mut wm_gpu_model::holds::Holds,
     id: u32,
 ) -> Result<()> {
     let stats = uploads.commit_stats_take(id);

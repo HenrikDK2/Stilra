@@ -2,9 +2,9 @@
 use crate::handlers::session::session_lock::presented::display_unlit;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::session::idle::blank::IdleBlankState as _;
-use crate::session::idle::stages::IdleStagesState as _;
 use crate::state::contracts::SessionLockPresentedState as _;
 use crate::testing::pass::session_lock::LockPeer;
+use wm_idle::stages::IdleStagesState as _;
 
 /// Screen-off: every output composed its black frame, so damage under it is dropped.
 fn dark() -> LockPeer {

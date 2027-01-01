@@ -2,12 +2,12 @@
 
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::*;
-use crate::session::idle::stages::IdleStagesState as _;
 use crate::state::contracts::OutputGlobalsState as _;
 use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
     zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
 };
+use wm_idle::stages::IdleStagesState as _;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, Data(()));
@@ -33,7 +33,7 @@ requests!(
             } else {
                 power::Mode::Off
             });
-            state.session.idle.power_objects.push(object);
+            state.session.idle.power_objects.push((object, output));
         }
     }
 );
@@ -43,7 +43,12 @@ tracked_requests!(
     Data<u32>,
     |state, object, request, data, _init| {
         if let power::Request::SetMode { mode } = request
-            && state.session.idle.power_objects.contains(object)
+            && state
+                .session
+                .idle
+                .power_objects
+                .iter()
+                .any(|(held, _)| held == object)
         {
             match mode {
                 WEnum::Value(power::Mode::On) if !state.session.lock.locked() => {
@@ -61,8 +66,8 @@ tracked_requests!(
 
 pub(crate) fn forget_output_power(state: &mut State, id: u32) {
     state.session.idle.outputs_off.retain(|held| *held != id);
-    state.session.idle.power_objects.retain(|object| {
-        if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
+    state.session.idle.power_objects.retain(|(object, output)| {
+        if *output == id {
             object.failed();
             return false;
         }

@@ -2,6 +2,7 @@
 
 use super::start::watch_or_restore;
 use super::{callbacks, cursor, display, dmabuf, dumb, lost};
+use crate::capture::WindowIntake as _;
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
 use crate::render::entry::EntryState as _;
@@ -119,7 +120,7 @@ impl GpuModState for State {
                 self.trace.push(crate::trace::Event::Text(text.into()));
             }
 
-            dmabuf::land_reads(self);
+            dmabuf::land_reads(self, State::capture_commit);
             self.finish_gpu_capture()?;
             self.present_emulated()?;
 

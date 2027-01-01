@@ -1,18 +1,19 @@
 //! Idle state machine: input and inhibit changes, stage and notification deadlines, the timer.
 
-use crate::session::idle::stages::IdleStagesState as _;
-use crate::session::idle::supply::IdleSupplyState as _;
+use crate::stages::IdleStagesState as _;
+use crate::supply::IdleSupplyState as _;
 use std::io;
 
 use wayland_server::Resource;
-use wm_core::config::Idle as IdleConfig;
+use wm_settings::config::Idle as IdleConfig;
 
-use crate::state::State;
-use crate::trace::Event;
-use wm_session::idle::battery;
-use wm_session::idle::stage::{
+use crate::battery;
+use wm_seat_model::idle::NANOS_PER_MILLISECOND;
+use wm_session_api::idle::stage::{
     Stage, {self},
 };
+use wm_state::State;
+use wm_trace_model::Event;
 
 /// Keeps the earlier of two deadlines.
 fn earliest(next: &mut Option<u64>, due: u64) {
@@ -20,7 +21,7 @@ fn earliest(next: &mut Option<u64>, due: u64) {
 }
 
 /// Idle evaluate behaviour of the compositor.
-pub(crate) trait IdleEvaluateState {
+pub trait IdleEvaluateState {
     /// Registers the timers that wake the main loop on their own.
     fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()>;
     /// Applies the `idle { }` settings at startup and on reload.
@@ -109,7 +110,7 @@ impl IdleEvaluateState for State {
 
         if !self.idle_watches_suppressed() {
             self.session.idle.last_input_ns = now;
-            self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+            self.session.idle.reidle_after_ns = now.saturating_add(NANOS_PER_MILLISECOND);
             if self.session.idle.away(true) {
                 self.idle_wake(true);
             }
@@ -130,7 +131,7 @@ impl IdleEvaluateState for State {
 
         self.session.idle.input_seen = false;
         self.session.idle.last_input_ns = now;
-        self.session.idle.reidle_after_ns = now.saturating_add(super::NANOS_PER_MILLISECOND);
+        self.session.idle.reidle_after_ns = now.saturating_add(NANOS_PER_MILLISECOND);
 
         // Awake with a timer armed: the timer finds the new input time when it fires.
         if self.session.idle.away(!self.idle_watches_suppressed()) {
@@ -349,28 +350,5 @@ impl IdleEvaluateState for State {
         }
 
         self.session.idle.deadline = next;
-    }
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::super::test_client::Pair;
-    use super::super::{NANOS_PER_MILLISECOND, stage};
-    use crate::session::idle::evaluate::IdleEvaluateState as _;
-    use std::time::Duration;
-
-    #[stilra_unit::test]
-    fn long_stage_deadline_stays_in_the_future() {
-        let mut pair = Pair::new();
-        // This is the largest whole-millisecond duration accepted by the config parser.
-        pair.state.session.idle.config.dim =
-            Some(Duration::from_millis(u64::MAX / NANOS_PER_MILLISECOND));
-        pair.state.session.idle.config.on_battery = 1.;
-        let now = 2 * NANOS_PER_MILLISECOND;
-        let mut next = None;
-        pair.state.run_due_stages(now, now, false, &mut next);
-        assert_eq!(next, Some(u64::MAX));
-        assert_eq!(pair.state.session.idle.fired, [false; stage::COUNT]);
-        assert!(!pair.state.session.idle.veil.active());
     }
 }

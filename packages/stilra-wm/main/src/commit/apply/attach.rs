@@ -3,12 +3,12 @@ use super::*;
 use crate::commit::dmabuf::import::DmabufImportStateOps as _;
 use crate::commit::shm::ShmStateOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
-use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 use crate::window_management::lifecycle::LifecycleState as _;
 use crate::window_management::window::WindowSurface as _;
 use finish::FirstMap;
 use wm_buffer::SolidPixel;
+use wm_commit_model::direct::DirectPresent;
 
 /// `State` operations of this module.
 pub(crate) trait ApplyAttachStateOps {

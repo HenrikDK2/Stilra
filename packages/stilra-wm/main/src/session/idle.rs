@@ -6,13 +6,12 @@
 //! fires at its old deadline, re-checks the last input time and re-arms.
 
 pub(crate) mod blank;
-pub(crate) mod evaluate;
 pub(crate) use wm_ops_base::idle::logind;
 pub(crate) mod screensaver;
-pub(crate) mod stages;
-pub(crate) mod supply;
 pub(crate) use wm_ops_base::idle::veil;
 
+#[cfg(feature = "unit-tests")]
+mod evaluate_tests;
 #[cfg(feature = "unit-tests")]
 mod inhibit_tests;
 #[cfg(feature = "unit-tests")]
@@ -25,6 +24,7 @@ mod notification_tests;
 mod test_client;
 
 pub(crate) use veil::{shade_rgb, shade_xr30};
+#[cfg(feature = "unit-tests")]
 use wm_seat_model::idle::NANOS_PER_MILLISECOND;
 pub(crate) use wm_seat_model::idle::{SUPPLY_TOKEN, TOKEN, Watch};
 #[cfg(feature = "unit-tests")]

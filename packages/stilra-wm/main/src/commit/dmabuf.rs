@@ -9,6 +9,7 @@ pub(crate) mod half;
 pub(crate) mod held;
 pub(crate) mod import;
 pub(crate) mod lease;
+pub(crate) mod recolor;
 pub(crate) use wm_commit_dmabuf::renderer_damage;
 pub(crate) use wm_commit_intake::sampled;
 pub(crate) mod half_float;

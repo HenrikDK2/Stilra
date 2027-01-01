@@ -192,7 +192,7 @@ fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
         .unwrap();
     state.surfaces[1].layer_shell.role = Some(layer.clone());
     state.surfaces[1].mapped = true;
-    state.session.idle.power_objects.push(power.clone());
+    state.session.idle.power_objects.push((power.clone(), 0));
 
     // Prime quiet state so only tracked destruction can trigger the full sweep.
     state.dispatch_clients(&mut display).unwrap();
