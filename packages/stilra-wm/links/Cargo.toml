@@ -1,0 +1,26 @@
+[package]
+name = "wm-links"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-state/unit-tests"]
+
+[dependencies]
+wm-output.workspace = true
+wayland-server = "0.31"
+wm-anim.workspace = true
+wm-capture.workspace = true
+wm-core-api.workspace = true
+wm-focus.workspace = true
+wm-input.workspace = true
+wm-ops-base.workspace = true
+wm-seat-model.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+
+[lib]
+doctest = false

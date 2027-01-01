@@ -2839,6 +2839,7 @@ dependencies = [
  "wm-kms-heads",
  "wm-kms-scanout",
  "wm-kms-timing",
+ "wm-links",
  "wm-ops-base",
  "wm-output",
  "wm-profile-glue",
@@ -3509,6 +3510,23 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-links"
+version = "0.1.0"
+dependencies = [
+ "wayland-server",
+ "wm-anim",
+ "wm-capture",
+ "wm-core-api",
+ "wm-focus",
+ "wm-input",
+ "wm-ops-base",
+ "wm-output",
+ "wm-seat-model",
+ "wm-state",
+ "wm-trace-model",
 ]
 
 [[package]]
