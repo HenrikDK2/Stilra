@@ -15,9 +15,10 @@ const SHARING: Meta = Meta {
            shared",
     doc: "docs/usage/samba.md",
     paths: &[
-        "packages/stilra-files/main/src/app/network/sharing.rs",
-        "packages/stilra-files/main/src/app/network/sharing",
-        "packages/stilra-files/ops/src/devices/local/sharing",
+        "packages/stilra-files/app-input/src/network/sharing.rs",
+        "packages/stilra-files/sharing-ui/src",
+        "packages/stilra-files/devices/src/local/sharing",
+        "packages/stilra-files/devices/src/local/sharing.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -29,8 +30,8 @@ const SHARED_FOLDER_GOES: Meta = Meta {
            folder of that name is open to the same people, or nothing says that sharing ended",
     doc: "docs/usage/samba.md",
     paths: &[
-        "packages/stilra-files/ops/src/fileops/sharing.rs",
-        "packages/stilra-files/ops/src/devices/local/sharing/folders.rs",
+        "packages/stilra-files/fileops/src/sharing.rs",
+        "packages/stilra-files/devices/src/local/sharing/folders.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
