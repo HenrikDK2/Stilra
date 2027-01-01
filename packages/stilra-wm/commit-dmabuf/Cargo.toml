@@ -7,6 +7,13 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+wm-output.workspace = true
+wm-view-model.workspace = true
+wm-gpu-model.workspace = true
+wm-gpu.workspace = true
+wm-core-api.workspace = true
+stilra-trace.workspace = true
+stilra-color.workspace = true
 stilra-sys.workspace = true
 stilra-sys-display.workspace = true
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }

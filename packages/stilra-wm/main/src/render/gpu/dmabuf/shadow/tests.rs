@@ -5,14 +5,14 @@ mod scaled;
 
 use super::super::Sampling;
 use super::{Drawn, transform};
-use crate::commit::dmabuf::sampled::mode::decide;
-use crate::commit::dmabuf::sampled::mode::places;
 use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::shaders;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
 use wm_buffer::dmabuf::Image;
+use wm_commit_dmabuf::sampled_mode::decide;
+use wm_commit_dmabuf::sampled_mode::places;
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 48;

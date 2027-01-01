@@ -1,8 +1,8 @@
 use super::{Rect, State, Surface};
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::render::popup_place::PopupPlaceState as _;
 use crate::{render::corner_key::detect_corners, scale::resample::Source};
 use wm_buffer::shm::Buffer;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 /// Behaviour of [`State`] for this module.
 pub(crate) trait RenderOutlineState: Sized {

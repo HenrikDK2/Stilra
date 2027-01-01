@@ -1,10 +1,10 @@
 //! The renderer's copies of commits that go straight to a surface's texture.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::shm::holds::{GpuShmHoldsNearRenderer as _, GpuShmHoldsRenderer as _};
 use crate::gpu::Renderer;
 use crate::state::{PixelStorage, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::DetachedRows;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_core::layout::Rect;
 use wm_gpu::area;
 

@@ -1,6 +1,4 @@
 //! Importing client buffers, and marking or dropping what a surface samples.
-use crate::commit::dmabuf::copier;
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::state::{PixelStorage, Surface};
 use stilra_sys_vulkan::vk::external::{ImageSize, Plane};
 use stilra_sys_vulkan::vk::{Canvas, DmabufTexture};
@@ -8,6 +6,8 @@ use wayland_server::Resource as _;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps as _;
+use wm_commit_model::copier;
 use wm_gpu::lost;
 use wm_gpu_model::dmabuf::{Imports, Sampling};
 use wm_state::ImportsDestroy as _;

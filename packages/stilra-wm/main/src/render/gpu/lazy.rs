@@ -1,12 +1,12 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::Renderer;
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::{
     commit::lazy_leave::LazyLeaveStateOps as _,
     state::{State, Surface},
 };
 use std::io::Result;
 use stilra_sys_vulkan::vk::Uploads;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 /// Gpu lazy behaviour of the renderer.
 pub(super) trait GpuLazyPeerRenderer {

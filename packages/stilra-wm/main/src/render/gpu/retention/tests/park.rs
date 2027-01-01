@@ -9,6 +9,7 @@ use crate::{
     scale::surface::Placement,
     session::idle::evaluate::IdleEvaluateState as _,
 };
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 const BUFFER: (i32, i32) = (2048, 1536);
 const TARGET: (i32, i32) = (1024, 768);

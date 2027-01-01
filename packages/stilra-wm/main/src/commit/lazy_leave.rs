@@ -1,5 +1,5 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use super::{PixelStorage, Rect, State, Surface};
 use crate::commit::lazy::renderer::GpuLazyRenderer;

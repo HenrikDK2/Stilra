@@ -1,6 +1,6 @@
 //! Uploads of downscaled surfaces: buffer-size damage resampled into a
 //! physical-size texture by the GPU (`commit::scaled::Downscale`, `vk::Downscale`).
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use super::{
     super::{coalesce, lazy, pinned, scene},

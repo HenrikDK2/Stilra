@@ -1,5 +1,6 @@
 //! Importing client buffers and binding what a surface shows.
 use super::*;
+use crate::commit::dmabuf::sampled::import::ImportsImport;
 
 pub(in crate::render::gpu) trait ImportsSample {
     /// Moves import outcomes since the last compose to `trace`.

@@ -3,11 +3,11 @@
 //! While `Surface::lazy`, a native-scaled surface keeps its `Swapped` record with empty
 //! pixels: the record carries the texture's buffer size, the texture holds the image,
 //! and `State::materialize_pixels` reads it back into the record for CPU readers.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::{
     commit::{lazy_leave::LazyLeaveStateOps as _, scaled::gpu::ScaledGpuSurfaceOps as _},
     state::{PixelStorage, State, Surface},
 };
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 /// `Surface` operations of this module.
 pub(crate) trait ScaledTextureSurfaceOps {

@@ -5,7 +5,6 @@
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
@@ -20,6 +19,7 @@ use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::Prepared;
 use wm_buffer::shm::rows::PendingRows;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 pub(crate) mod renderer;
 mod staging;

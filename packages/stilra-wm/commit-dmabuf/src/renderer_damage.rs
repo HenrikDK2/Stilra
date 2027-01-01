@@ -1,12 +1,11 @@
 //! Records committed damage for the renderer: its upload damage and what propagation spreads.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
-use crate::gpu::Renderer;
-use crate::state::Surface;
+use crate::sampled_surface::SampledSurfaceOps as _;
 use wm_gpu::visible;
 use wm_gpu_model::propagation::Propagation;
+use wm_state::Surface;
 
 /// Tracking of committed changes in `Propagation`.
-pub(crate) trait PropagationCommit {
+pub trait PropagationCommit {
     /// Records the committed damage of `surface`.
     fn commit(&mut self, surface: &Surface);
     /// Records a full-surface pixel change without reading pending commit damage.
@@ -14,6 +13,7 @@ pub(crate) trait PropagationCommit {
 }
 
 impl PropagationCommit for Propagation {
+    #[inline]
     fn commit(&mut self, surface: &Surface) {
         if surface.rect.is_none() {
             if surface.damage.is_empty() {
@@ -25,13 +25,14 @@ impl PropagationCommit for Propagation {
             return;
         }
 
-        crate::render::animated::project_damage(surface, |rect| {
+        wm_state::picture::project_damage(surface, |rect| {
             self.changes.push((surface.id, rect));
         });
     }
 
+    #[inline]
     fn commit_full(&mut self, surface: &Surface) {
-        if let Some(place) = crate::render::animated::Placement::of(surface) {
+        if let Some(place) = wm_state::picture::Placement::of(surface) {
             let area = place.image.clip(place.content.clip(place.tile));
             if visible(area) {
                 self.changes.push((surface.id, area));
@@ -51,7 +52,8 @@ pub trait GpuDamageRenderer {
     fn clear_blur_caches(&mut self);
 }
 
-impl GpuDamageRenderer for Renderer {
+impl GpuDamageRenderer for wm_state::GpuRenderer {
+    #[inline]
     fn damage(&mut self, surface: &Surface) {
         if surface.image.w <= 0 || surface.image.h <= 0 || surface.damage.is_empty() {
             return;
@@ -73,6 +75,7 @@ impl GpuDamageRenderer for Renderer {
         }
     }
 
+    #[inline]
     fn damage_full(&mut self, surface: &Surface) {
         if surface.image.w <= 0 || surface.image.h <= 0 {
             return;
@@ -86,8 +89,8 @@ impl GpuDamageRenderer for Renderer {
         }
 
         if surface.native_scaled_image().is_none() {
-            let mut damage = crate::render::Damage::new(surface.image.w, surface.image.h);
-            damage.add(wm_core::layout::Rect::new(
+            let mut damage = wm_core_api::damage::Damage::new(surface.image.w, surface.image.h);
+            damage.add(wm_core_api::layout::Rect::new(
                 0,
                 0,
                 surface.image.w,

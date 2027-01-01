@@ -1,7 +1,3 @@
-#[cfg(feature = "unit-tests")]
-use crate::commit::dmabuf::sampled::mode::decide;
-use crate::commit::dmabuf::sampled::mode::sampling;
-use crate::render::gpu::dmabuf::ImportsPlacement as _;
 use crate::{
     commit::{color::ColorSurfaceOps as _, dmabuf::lease::DmabufLeaseStateOps as _},
     state::State,
@@ -9,6 +5,10 @@ use crate::{
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
+use wm_commit_dmabuf::sampled_mode::ImportsPlacement;
+#[cfg(feature = "unit-tests")]
+use wm_commit_dmabuf::sampled_mode::decide;
+use wm_commit_dmabuf::sampled_mode::sampling;
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_model::dmabuf::Sampling;

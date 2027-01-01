@@ -12,11 +12,9 @@ use wm_gpu_model::dmabuf::Sampling;
 
 pub(crate) mod half_float;
 pub(crate) mod import;
-pub(crate) mod mode;
-pub(crate) mod surface;
 
-use import::{ImportsImport as _, ImportsMark as _};
-use mode::{ImportsPlacement as _, places, sampling};
+use crate::commit::dmabuf::sampled::import::{ImportsImport as _, ImportsMark as _};
+use wm_commit_dmabuf::sampled_mode::{ImportsPlacement as _, places, sampling};
 
 /// The device of the open renderer, which the dma-buf copier shares.
 #[inline]

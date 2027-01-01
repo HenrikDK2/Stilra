@@ -1,4 +1,5 @@
 use crate::window_management::overview::OverviewControlState as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 mod fullscreen;
 mod park;
 

@@ -3187,14 +3187,21 @@ dependencies = [
 name = "wm-commit-dmabuf"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-sys",
  "stilra-sys-display",
+ "stilra-trace",
  "wayland-protocols",
  "wayland-server",
  "wm-buffer",
  "wm-commit-model",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
  "wm-kms-scanout",
+ "wm-output",
  "wm-state",
+ "wm-view-model",
 ]
 
 [[package]]

@@ -1,23 +1,24 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
-use crate::commit::timing::Scheduler;
-use crate::state::{InputRegionUpdate, State, Surface};
+use wm_commit_model::timing::Scheduler;
+use wm_state::{InputRegionUpdate, State, Surface};
 
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
 
 /// What the queued commits wait for.
-pub(crate) struct TimedQueue {
+pub struct TimedQueue {
     pub queued: bool,
     pub deadline: Option<u64>,
     pub ready: bool,
 }
 
 /// `State` operations of this module.
-pub(crate) trait DmabufCommitStateOps {
+pub trait DmabufCommitStateOps {
     fn timed_queue_state(&self) -> TimedQueue;
 }
 
 impl DmabufCommitStateOps for State {
+    #[inline]
     fn timed_queue_state(&self) -> TimedQueue {
         let mut queued = false;
         let mut next = None;
@@ -50,6 +51,7 @@ trait DmabufCommitStateLocal {
 }
 
 impl DmabufCommitStateLocal for State {
+    #[inline]
     fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64> {
         let Some(tree) = &head.tree else {
             return head_deadline(surface, head);
@@ -92,9 +94,10 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
         .deadline(&surface.frames.timing, surface.rect.is_some())
 }
 
-pub(crate) use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
+pub use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
 
-pub(super) fn snapshot_commit(
+#[inline]
+pub fn snapshot_commit(
     surface: &mut Surface,
     callbacks: Option<usize>,
     fence: Option<OwnedFd>,
@@ -108,7 +111,7 @@ pub(super) fn snapshot_commit(
         .staged
         .buffer
         .as_set()
-        .and_then(crate::render::direct::DirectPresent::from_resource);
+        .and_then(wm_commit_model::direct::DirectPresent::from_resource);
     Commit {
         roleless: !surface.has_role(),
         copy: if needs_copy {
@@ -152,7 +155,8 @@ pub(super) fn snapshot_commit(
     }
 }
 
-pub(super) fn enqueue_commit(mut commit: Commit, surface: &mut Surface, scheduler: &mut Scheduler) {
+#[inline]
+pub fn enqueue_commit(mut commit: Commit, surface: &mut Surface, scheduler: &mut Scheduler) {
     swap_commit(&mut commit, surface);
     surface.dma.coalesce(&mut commit);
     stilra_trace::profile::instant!(
@@ -170,7 +174,8 @@ pub(super) fn enqueue_commit(mut commit: Commit, surface: &mut Surface, schedule
 
 // Exchange just the state owned by this commit. Requests received while its
 // fence is pending stay on the surface for the next commit.
-pub(crate) fn swap_commit(commit: &mut Commit, surface: &mut Surface) {
+#[inline]
+pub fn swap_commit(commit: &mut Commit, surface: &mut Surface) {
     std::mem::swap(
         &mut commit.profile_received_ns,
         &mut surface.trace.received_ns,

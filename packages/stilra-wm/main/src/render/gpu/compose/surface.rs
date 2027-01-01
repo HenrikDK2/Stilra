@@ -1,5 +1,5 @@
 //! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use super::{
     super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds},

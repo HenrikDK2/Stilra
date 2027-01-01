@@ -1,5 +1,4 @@
 use super::{Rect, fill_solid_rows, post_placement_error};
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     commit::{
@@ -18,6 +17,7 @@ use crate::{
     state::{PixelStorage, State, Surface},
 };
 use wm_buffer::dmabuf::Image;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use wayland_server::Resource;
 
@@ -36,7 +36,7 @@ impl ScaledGpuStateOps for State {
 
         match surface.scaling.current.place(size, surface.scale) {
             Ok(placement)
-                if crate::commit::dmabuf::sampled::mode::keeps_sampling(
+                if wm_commit_dmabuf::sampled_mode::keeps_sampling(
                     &self.render.gpu,
                     surface,
                     &buffer,
@@ -211,6 +211,7 @@ impl ScaledGpuSurfaceOps for Surface {
 mod tests {
     use super::*;
     use crate::commit::lazy::LazyStateOps as _;
+    use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
     #[stilra_unit::test]
     fn resize_sampled_drops_pixels_without_eager_allocation() {

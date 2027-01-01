@@ -17,8 +17,6 @@ mod shadow;
 mod stale;
 
 use super::lost;
-pub(super) use crate::commit::dmabuf::sampled::import::ImportsImport;
-pub(super) use crate::commit::dmabuf::sampled::mode::ImportsPlacement;
 pub(crate) use crate::commit::dmabuf::sampled::{adopt, converts, samples_current};
 use crate::commit::syncobj::ShownAcquire;
 use crate::state::{State, Surface};

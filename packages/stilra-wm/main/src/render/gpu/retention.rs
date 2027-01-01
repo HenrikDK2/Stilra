@@ -1,6 +1,6 @@
 //! Per-frame surface membership for GPU resources. The scene itself is in
 //! stacking order, so repeated id lookups there would scan it once per resource.
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use super::{banner, color, cursor, ghost, hdr, overview};
 use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;

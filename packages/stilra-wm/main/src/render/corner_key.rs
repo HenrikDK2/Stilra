@@ -7,7 +7,7 @@
 //! from that buffer (`buffer_corners`). Only without a usable buffer (none attached, a
 //! placed or 10-bit image) is the texture read into a temporary image once
 //! (`State::detect_corners`).
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use super::{
     Rect,

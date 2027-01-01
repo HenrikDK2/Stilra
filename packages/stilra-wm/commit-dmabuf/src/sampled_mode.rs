@@ -1,21 +1,22 @@
 //! Which buffers the renderer samples in place, in which mode and at which placement.
-use crate::gpu::Renderer;
-use crate::scale::surface::Placement;
-use crate::state::Surface;
 use stilra_color::ColorDescription;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::Image;
 use wm_commit_model::sampling;
 use wm_gpu_model::dmabuf::{Imports, Sampling};
+use wm_output::scale::surface::Placement;
+use wm_state::Surface;
 
 /// `Gain` where `signal_gain` allows it; `Convert` for other packed RGB buffers:
 /// ten-bit buffers and those whose description needs a color transform.
-pub(crate) fn sampling(image: &Image, color: &ColorDescription, adjust: bool) -> Option<Sampling> {
+#[inline]
+pub fn sampling(image: &Image, color: &ColorDescription, adjust: bool) -> Option<Sampling> {
     decide(&image.format, image.yuv.is_some(), color, adjust)
 }
 
 /// `sampling` for a buffer of DRM `format`, Y'CbCr or not.
-pub(crate) fn decide(
+#[inline]
+pub fn decide(
     format: &[u8; 4],
     yuv: bool,
     color: &ColorDescription,
@@ -52,14 +53,15 @@ fn signal_gain(format: &[u8; 4], color: &ColorDescription, adjust: bool) -> Opti
 }
 
 /// Whether `mode` can draw `image` under `placement`.
-pub(crate) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
+#[inline]
+pub fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
     match mode {
         Sampling::Gain(_) => sampling::samples_placement(image, placement),
         Sampling::Convert => sampling::converts_placement(image, placement),
     }
 }
 
-pub(crate) trait ImportsPlacement {
+pub trait ImportsPlacement {
     /// Whether the imported `buffer` can be drawn in `mode` as `placement` (none: 1:1).
     /// Conversion samples the buffer itself, so an eight-bit one needs a device that filters
     /// it to be scaled as the CPU path does. Ten-bit ones are not filtered.
@@ -74,6 +76,7 @@ pub(crate) trait ImportsPlacement {
 }
 
 impl ImportsPlacement for Imports {
+    #[inline]
     fn places(
         &self,
         (buffer, image): (&WlBuffer, &Image),
@@ -90,6 +93,7 @@ impl ImportsPlacement for Imports {
         })
     }
 
+    #[inline]
     fn keeps(&self, id: u32, buffer: (&WlBuffer, &Image), placement: Placement) -> bool {
         self.stale
             .get(&id)
@@ -98,8 +102,9 @@ impl ImportsPlacement for Imports {
 }
 
 /// Whether the renderer can keep sampling the buffer `surface` shows as `placement`.
-pub(crate) fn keeps_sampling(
-    gpu: &Option<Renderer>,
+#[inline]
+pub fn keeps_sampling(
+    gpu: &Option<wm_state::GpuRenderer>,
     surface: &Surface,
     buffer: &WlBuffer,
     placement: Placement,

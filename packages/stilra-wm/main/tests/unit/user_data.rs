@@ -83,8 +83,14 @@ fn every_user_data_lookup_names_declared_data() {
     let mut errors = Vec::new();
     let mut lookups = 0;
 
-    // wm-capture reads user data of State's objects too.
-    for (file, text) in sources("src").into_iter().chain(sources("../capture/src")) {
+    // Crates above and beside main read user data of State's objects too.
+    for (file, text) in sources("src")
+        .into_iter()
+        .chain(sources("../capture/src"))
+        .chain(sources("../commit/src"))
+        .chain(sources("../commit-dmabuf/src"))
+        .chain(sources("../profile-glue/src"))
+    {
         // Test sources look up client proxies too.
         if file.contains("/tests") || file.contains("test_client") {
             continue;

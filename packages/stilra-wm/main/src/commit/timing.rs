@@ -5,7 +5,7 @@ use crate::commit::dmabuf::commit::{DmabufCommitStateOps as _, TimedQueue};
 use crate::commit::drain::DrainStateOps as _;
 use stilra_sys::time::monotonic_ns;
 
-pub(crate) use wm_commit_model::timing::{Scheduler, TOKEN};
+pub(crate) use wm_commit_model::timing::TOKEN;
 
 /// `State` operations of this module.
 pub(crate) trait TimingStateOps {

@@ -39,7 +39,7 @@ impl ImportsStale for Imports {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::commit::dmabuf::sampled::import::ImportsMark as _;
+    use crate::commit::dmabuf::sampled::import::ImportsMark;
 
     #[stilra_unit::test]
     fn stale_pixels_reclaims_repopulated_cpu_pixels_on_repeat_calls() {

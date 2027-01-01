@@ -1,6 +1,5 @@
 //! Compact one hidden image without submitting GPU work or blocking the SHM queue.
 use super::{Retention, State, keep_texture};
-use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::{
     commit::{
         lazy_leave::LazyLeaveSurfaceOps as _, scaled::downscale::ScaledDownscaleStateOps as _,
@@ -18,6 +17,7 @@ use std::{
     },
 };
 use stilra_sys_dmabuf::pool::Background;
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use wm_gpu_model::retention::Snapshot;
 

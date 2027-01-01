@@ -33,7 +33,7 @@ packages/<component>/<crate>/
     state/           wm-state: `State`, `Surface`, the renderer and animation records, id index and parents; above the model crates
     ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket)
     anim/            wm-anim: animation behaviour over `State` (dock peek, tiling drop zone)
-    commit-dmabuf/   wm-commit-dmabuf: dma-buf commit behaviour over `State` (held buffers, release, scanout feedback)
+    commit-dmabuf/   wm-commit-dmabuf: dma-buf commit behaviour over `State` (held buffers, release, scanout feedback, sampling mode, renderer damage)
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints)
     profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
