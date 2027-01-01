@@ -1,6 +1,6 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
-use super::{Resource, State, Surface, WlSurface};
+use super::{Resource, State, WlSurface};
 use crate::commit::apply::ApplyStateOps as _;
 use crate::commit::dmabuf::fence::DmabufFenceStateOps as _;
 use crate::commit::fast::FastStateOps as _;
@@ -65,10 +65,16 @@ impl SubsurfacesStateOps for State {
         let callbacks_only = self.callbacks_only(index);
         self.surfaces[index].staged.dirty = false;
 
+        let apply = |state: &mut State| {
+            if let Some(cached) = state.commit_staged(obj) {
+                state.commit_tree(obj, cached);
+            }
+        };
+
         if !callbacks_only {
-            self.commit_staged(obj);
+            apply(self);
         } else if crate::render::frame_callbacks::verify_fast_path() {
-            self.verify_callbacks_only(obj, |state| state.commit_staged(obj));
+            self.verify_callbacks_only(obj, apply);
         } else {
             self.commit_callbacks(index);
         }
@@ -138,7 +144,9 @@ impl SubsurfacesStateOps for State {
             if member == root && !cached {
                 self.commit_now(member, None, Some(&tree));
             } else {
-                self.apply_cache(member, Some(&tree));
+                self.apply_cache(member, |state, callbacks| {
+                    state.commit_now(member, Some(callbacks), Some(&tree))
+                });
             }
         }
 
@@ -160,7 +168,9 @@ trait SubsurfacesStateLocal {
 impl SubsurfacesStateLocal for State {
     fn commit_alone(&mut self, root: &WlSurface, cached: bool) {
         if cached {
-            self.apply_cache(root, None);
+            self.apply_cache(root, |state, callbacks| {
+                state.commit_now(root, Some(callbacks), None)
+            });
         } else {
             self.commit_now(root, None, None);
         }

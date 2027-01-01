@@ -1,36 +1,38 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
-use super::{Resource, State, Surface, Tree, WlSurface};
+use crate::state::{State, Surface};
 use crate::{
     commit::{
-        representation::RepresentationSurfaceOps as _, subsurfaces::SubsurfacesStateOps as _,
-        syncobj::SyncobjSurfaceOps as _, viewport::ViewportSurfaceOps as _,
+        representation::RepresentationSurfaceOps as _, syncobj::SyncobjSurfaceOps as _,
+        viewport::ViewportSurfaceOps as _,
     },
     render::presentation::PresentationSurface as _,
 };
-use std::rc::Rc;
-use wayland_server::protocol::wl_buffer;
+use wayland_server::Resource;
+use wayland_server::protocol::{wl_buffer, wl_surface::WlSurface};
 use wm_commit_shm::settled::SettledState;
 
 /// `State` operations of this module.
 pub(crate) trait SubsurfacesCacheStateOps {
-    /// Caches or applies the pending state of `obj`.
-    fn commit_staged(&mut self, obj: &WlSurface);
+    /// Caches or applies the pending state of `obj`. Some when the caller has to commit
+    /// its tree, with whether `obj` is a subsurface.
+    fn commit_staged(&mut self, obj: &WlSurface) -> Option<bool>;
 
-    fn apply_cache(&mut self, obj: &WlSurface, tree: Option<&Rc<Tree>>);
+    /// Applies what `obj` cached through `apply`, which takes its frame callback count.
+    fn apply_cache(&mut self, obj: &WlSurface, apply: impl FnOnce(&mut Self, usize) -> bool);
 }
 
 impl SubsurfacesCacheStateOps for State {
-    fn commit_staged(&mut self, obj: &WlSurface) {
+    fn commit_staged(&mut self, obj: &WlSurface) -> Option<bool> {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
-            return;
+            return None;
         };
 
         if !s.commit_sync(&mut self.sync.release.syncobj) {
-            return;
+            return None;
         }
 
         if s.hints.representation.is_some() && !s.validate_representation(s.next_buffer_is_rgb()) {
-            return;
+            return None;
         }
 
         s.commit_viewport_damage();
@@ -88,7 +90,7 @@ impl SubsurfacesCacheStateOps for State {
                     crate::profile::surfaces::committed(surface, true);
                 }
 
-                return;
+                return None;
             }
         }
 
@@ -96,10 +98,10 @@ impl SubsurfacesCacheStateOps for State {
             .surface_mut(obj)
             .inspect(|surface| crate::profile::surfaces::committed(surface, false))
             .is_some_and(|surface| surface.sub.is_some());
-        self.commit_tree(obj, cached);
+        Some(cached)
     }
 
-    fn apply_cache(&mut self, obj: &WlSurface, tree: Option<&Rc<Tree>>) {
+    fn apply_cache(&mut self, obj: &WlSurface, apply: impl FnOnce(&mut Self, usize) -> bool) {
         let Some(s) = self.surface_mut(obj) else {
             return;
         };
@@ -117,7 +119,7 @@ impl SubsurfacesCacheStateOps for State {
         std::mem::swap(&mut s.damage, &mut sub.damage);
         std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
         let lease = sub.lease.take();
-        let applied = self.commit_now(obj, Some(callbacks), tree);
+        let applied = apply(self, callbacks);
         drop(lease);
 
         if let Some(s) = self.surface_mut(obj)
