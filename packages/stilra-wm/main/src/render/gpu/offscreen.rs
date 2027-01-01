@@ -1,8 +1,8 @@
 use super::scene;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use std::io::Result;
+use wm_compose::gpu_targets::GpuTargetState;
 use wm_state::GpuRenderer as Renderer;
 
 /// Gpu offscreen behaviour of the renderer.

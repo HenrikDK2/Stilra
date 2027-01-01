@@ -17,7 +17,7 @@ use wm_core::sprite::sprite_rect;
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
 pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     let Some(output) = &state.render.output_color else {
-        let shade = super::display::sdr_shade(state);
+        let shade = wm_gpu_paint::display::sdr_shade(state);
         return paint.submit_with_overlay(&shade, super::scene::indicator(state, false));
     };
 
@@ -29,7 +29,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         // Display-only codes, after captures copied the frame: a veil a capture must not
         // show, then the pointer over the frame's SDR codes.
         scratch.shown.clear();
-        let veiled = super::display::veil_after_capture(state);
+        let veiled = wm_gpu_paint::display::veil_after_capture(state);
         let mut pointer_veil = 0;
 
         if veiled {

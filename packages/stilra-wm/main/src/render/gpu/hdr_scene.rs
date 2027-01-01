@@ -246,7 +246,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     )
     .then(|| output.sdr_capture_color());
 
-    let shade = super::display::sdr_shade(state);
+    let shade = wm_gpu_paint::display::sdr_shade(state);
     let sprites = super::cursor::sdr_sprites(state);
     let overlay: Vec<(Area, [f32; 4])> = super::scene::indicator(state, true).collect();
 

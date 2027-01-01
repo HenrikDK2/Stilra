@@ -42,7 +42,7 @@ pub(in super::super) fn paint_overlays(
         drew = true;
     }
 
-    if state.veil_active() && !super::super::super::display::veil_after_capture(state) {
+    if state.veil_active() && !wm_gpu_paint::display::veil_after_capture(state) {
         for (shade, alpha) in state.veil_areas(damage) {
             frame.fill_sdr(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
             drew = true;

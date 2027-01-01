@@ -4,10 +4,10 @@ use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::gpu::kms::GpuKmsState;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::render::output_color;
 use crate::scanout::KmsScanoutState;
 use stilra_sys_vulkan::vk::Format as VkFormat;
+use wm_compose::gpu_targets::GpuTargetState;
 
 #[stilra_unit::test]
 fn dumb_primary_clears_the_offsets_of_the_previous_cropped_buffer() {

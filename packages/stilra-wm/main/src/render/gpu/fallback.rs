@@ -4,7 +4,6 @@
 use super::{callbacks, lost::Recovery, options};
 use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::lazy::GpuLazyPeerRenderer;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::{
     commit::{
         dmabuf::{
@@ -18,6 +17,7 @@ use crate::{
 };
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+use wm_compose::gpu_targets::GpuTargetState;
 use wm_state::GpuRenderer as Renderer;
 
 #[cfg(feature = "unit-tests")]

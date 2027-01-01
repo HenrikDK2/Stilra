@@ -182,7 +182,7 @@ impl HdrScratch {
         }
 
         self.sdr_shade.clear();
-        if !super::display::veil_after_capture(state) {
+        if !wm_gpu_paint::display::veil_after_capture(state) {
             return;
         }
         for entry in &self.sdr_damage {
