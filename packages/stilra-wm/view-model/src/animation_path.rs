@@ -1,9 +1,9 @@
 //! How an animated window's on-screen rectangle and opacity follow progress.
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Opening and closing windows scale from or to this fraction of their size.
-pub(super) const ZOOM: f32 = 0.92;
+pub const ZOOM: f32 = 0.92;
 
 /// Where and how strongly a window is drawn this frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -28,7 +28,7 @@ impl Visual {
 
 /// How a track moves its window.
 #[derive(Clone, Copy)]
-pub(super) enum Path {
+pub enum Path {
     /// Scale about the tile's center from one size fraction to another and fade
     /// in or out. `base` is fixed for snapshots, else the live tile.
     Zoom {
@@ -51,7 +51,7 @@ pub(super) enum Path {
 
 impl Path {
     /// Visual at eased progress `t`; `None` without a tile to animate.
-    pub(super) fn visual(self, progress: f32, live: Option<Rect>) -> Option<Visual> {
+    pub fn visual(self, progress: f32, live: Option<Rect>) -> Option<Visual> {
         match self {
             Self::Zoom {
                 from,
@@ -107,7 +107,7 @@ fn mix(from: f32, to: f32, progress: f32) -> f32 {
     from + (to - from) * progress
 }
 
-pub(super) fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
+pub fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
     let x = mix(from.x as f32, to.x as f32, progress).round() as i32;
     let y = mix(from.y as f32, to.y as f32, progress).round() as i32;
     let right = mix((from.x + from.w) as f32, (to.x + to.w) as f32, progress).round() as i32;
@@ -117,7 +117,7 @@ pub(super) fn mix_rect(from: Rect, to: Rect, progress: f32) -> Rect {
 }
 
 /// `rect` scaled by `fraction` about its center.
-pub(super) fn zoom(rect: Rect, fraction: f32) -> Rect {
+pub fn zoom(rect: Rect, fraction: f32) -> Rect {
     let w = ((rect.w as f32 * fraction).round() as i32).max(1);
     let h = ((rect.h as f32 * fraction).round() as i32).max(1);
 
@@ -125,7 +125,7 @@ pub(super) fn zoom(rect: Rect, fraction: f32) -> Rect {
 }
 
 /// Maps `r`, given in `base` coordinates, into `tile` (the animated image of `base`).
-pub(crate) fn map(rect: Rect, base: Rect, tile: Rect) -> Rect {
+pub fn map(rect: Rect, base: Rect, tile: Rect) -> Rect {
     if base.w == tile.w && base.h == tile.h {
         return Rect::new(
             tile.x + (rect.x - base.x),
