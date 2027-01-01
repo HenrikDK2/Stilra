@@ -5,7 +5,7 @@
 use super::{State, Surface, SurfaceIndex};
 use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
 use crate::output::outputs;
-use crate::render::outline::RenderOutlineState as _;
+use crate::render::corner_key::CornerOutlineState as _;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;
