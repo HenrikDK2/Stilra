@@ -1,8 +1,8 @@
 //! Direct protocol sessions over the shared off-screen window image.
 
 use super::{Window, buffer_bounds, find};
-use crate::capture::ApplyExclusions as _;
 use crate::capture::ComposeWindow as _;
+use crate::{capture::ApplyExclusions as _, prelude::*};
 use crate::{
     capture::{
         CaptureEvent, Content, Session, StopReason,

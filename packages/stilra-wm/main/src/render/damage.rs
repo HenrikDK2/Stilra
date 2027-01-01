@@ -9,10 +9,22 @@ impl wm_core::damage::Decorated for super::Surface {
     }
 }
 
-impl super::Surface {
+/// Damage behaviour of the surface.
+pub(crate) trait DamageSurface {
     /// Damages what arranging the window at `rect` changes: its area, its border and the mark of
     /// the focused window.
-    pub(crate) fn damage_arrangement(
+    fn damage_arrangement(
+        &mut self,
+        dirty: &mut Damage,
+        rect: Option<Rect>,
+        border: bool,
+        active: bool,
+        floating: bool,
+    );
+}
+
+impl DamageSurface for super::Surface {
+    fn damage_arrangement(
         &mut self,
         dirty: &mut Damage,
         rect: Option<Rect>,

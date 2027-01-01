@@ -21,6 +21,7 @@ use wm_kms::scanout::retry;
 mod fake_cursor;
 
 use crate::{
+    prelude::*,
     render::planes::{CursorPath, Format, MAX_OVERLAYS, PlaneModel, Primary, Slot},
     state::State,
     trace::Event,

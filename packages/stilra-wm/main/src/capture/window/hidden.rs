@@ -5,7 +5,7 @@
 //! (`docs/usage/display.md` `# Presentation feedback`).
 
 use super::tree;
-use crate::capture::FrameObject;
+use crate::{capture::FrameObject, prelude::*};
 use crate::{render::presentation, state::State};
 
 impl State {

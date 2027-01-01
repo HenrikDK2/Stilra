@@ -7,6 +7,7 @@ use super::{
 
 use crate::{
     backend::kms::gpu_target::{self, GpuTargets},
+    prelude::*,
     render::planes::{Format, PlaneModel, Slot},
     state::State,
     trace::{Event, Trace},

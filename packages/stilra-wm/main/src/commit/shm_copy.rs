@@ -12,7 +12,7 @@
 //! supersede or are superseded: anything else could hold the newer commit back.
 
 use super::{Rect, State};
-use crate::trace::Event;
+use crate::{prelude::*, trace::Event};
 use wayland_server::Resource;
 use wm_buffer::shm::{
     Buffer,

@@ -23,9 +23,9 @@ use super::{
     stream_cursor::{self, Mode},
     window,
 };
-use crate::capture::ApplyExclusions as _;
 use crate::capture::ComposeWindow as _;
 use crate::capture::ResolveSource as _;
+use crate::{capture::ApplyExclusions as _, prelude::*};
 use wm_capture_model::Failed;
 
 use crate::{

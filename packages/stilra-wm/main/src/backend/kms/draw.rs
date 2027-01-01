@@ -17,7 +17,7 @@ use super::{
     plan::{self, Plan, Result},
     power::Power,
 };
-use crate::{render::direct::PresentPath, state::State};
+use crate::{prelude::*, render::direct::PresentPath, state::State};
 use stilra_sys_display::drm;
 
 /// What came of a frame.

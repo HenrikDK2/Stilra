@@ -1,7 +1,7 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
-use crate::render::brightness_white::BrightnessWhiteState;
 use crate::state::State;
+use crate::{prelude::*, render::brightness_white::BrightnessWhiteState};
 pub(super) use wm_view_model::white_ease::{EASE_NS, Ease, WhiteEase};
 
 /// White ease behaviour of the compositor.

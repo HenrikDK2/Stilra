@@ -2,7 +2,7 @@ use super::{State, Surface};
 use crate::prelude::*;
 use wm_core::layout::Rect;
 
-mod occlusion;
+pub(crate) mod occlusion;
 pub(crate) mod overdue;
 
 pub(crate) use wm_surface_model::frame_callbacks::FrameCallbacks;
@@ -28,9 +28,14 @@ impl Mix {
     }
 }
 
-impl Surface {
+/// Frame callbacks behaviour of the surface.
+pub(crate) trait FrameCallbacksSurface {
     /// Eligibility now; `hidden` must be the sorted set returned by `occluded_ids`.
-    pub(crate) fn callback_visible(&self, hidden: &[u32], overview: bool, pointer: bool) -> bool {
+    fn callback_visible(&self, hidden: &[u32], overview: bool, pointer: bool) -> bool;
+}
+
+impl FrameCallbacksSurface for Surface {
+    fn callback_visible(&self, hidden: &[u32], overview: bool, pointer: bool) -> bool {
         overview && self.mapped
             || pointer
             || self.rect.is_some() && hidden.binary_search(&self.id).is_err()
@@ -55,8 +60,30 @@ impl PendingCallbacks {
     }
 }
 
-impl State {
-    pub fn pending_callbacks(&self) -> bool {
+/// Frame callbacks behaviour of the compositor.
+pub trait FrameCallbacksState {
+    fn pending_callbacks(&self) -> bool;
+    /// Single-pass check for pending frame callbacks, animations, releases, or feedback.
+    /// Avoids computing `occluded_ids()` when zero placed surfaces wait on callbacks, and
+    /// hands any computed occlusion set to the caller so vblank arming never scans twice.
+    fn pending_callback_check(&self) -> Option<PendingCallbacks>;
+    /// Sorted ids of surfaces with frame callbacks waiting that nothing of can show: opaque
+    /// surfaces above cover their whole image. A throttled surface gets its callbacks on
+    /// the frame that uncovers it, because uncovering is damage, or once `overdue`. Partially visible,
+    /// captured, animated and translucent-covered surfaces keep their callbacks.
+    ///
+    /// The occluded set of all placed surfaces is cached between frames while nothing it
+    /// depends on changes (`Occlusion`), so a callback loop does not rebuild it per draw.
+    ///
+    /// Pass the result to `Occlusion::recycle` when done with it.
+    fn occluded_ids(&self) -> Vec<u32>;
+    /// Effective cover and paint-order inputs of placed surfaces.
+    fn occlusion_key(&self) -> u64;
+    fn callbacks(&mut self, headless_hz: Option<u32>);
+}
+
+impl FrameCallbacksState for State {
+    fn pending_callbacks(&self) -> bool {
         match self.pending_callback_check() {
             Some(check) => {
                 check.recycle(self);
@@ -66,10 +93,7 @@ impl State {
         }
     }
 
-    /// Single-pass check for pending frame callbacks, animations, releases, or feedback.
-    /// Avoids computing `occluded_ids()` when zero placed surfaces wait on callbacks, and
-    /// hands any computed occlusion set to the caller so vblank arming never scans twice.
-    pub(crate) fn pending_callback_check(&self) -> Option<PendingCallbacks> {
+    fn pending_callback_check(&self) -> Option<PendingCallbacks> {
         if self.sync.release.pending() {
             return Some(PendingCallbacks {
                 callbacks_only: false,
@@ -158,16 +182,7 @@ impl State {
         }
     }
 
-    /// Sorted ids of surfaces with frame callbacks waiting that nothing of can show: opaque
-    /// surfaces above cover their whole image. A throttled surface gets its callbacks on
-    /// the frame that uncovers it, because uncovering is damage, or once `overdue`. Partially visible,
-    /// captured, animated and translucent-covered surfaces keep their callbacks.
-    ///
-    /// The occluded set of all placed surfaces is cached between frames while nothing it
-    /// depends on changes (`Occlusion`), so a callback loop does not rebuild it per draw.
-    ///
-    /// Pass the result to `Occlusion::recycle` when done with it.
-    pub(crate) fn occluded_ids(&self) -> Vec<u32> {
+    fn occluded_ids(&self) -> Vec<u32> {
         let mut hidden = self.callbacks.occlusion.scratch.take();
         hidden.clear();
 
@@ -214,7 +229,6 @@ impl State {
         hidden
     }
 
-    /// Effective cover and paint-order inputs of placed surfaces.
     fn occlusion_key(&self) -> u64 {
         let bounds = self.bounds();
         let mut key = Mix::default();
@@ -265,7 +279,7 @@ impl State {
         key.0
     }
 
-    pub fn callbacks(&mut self, headless_hz: Option<u32>) {
+    fn callbacks(&mut self, headless_hz: Option<u32>) {
         // arg1 is `callbacks-throttled`: callbacks held back this tick (hidden surfaces).
         let mut callbacks = stilra_trace::profile::span!("frame-callbacks");
         let mut throttled = 0_u64;

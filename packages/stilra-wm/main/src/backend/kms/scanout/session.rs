@@ -5,6 +5,7 @@ mod tests;
 use super::{CardDevice, CursorImage, request::Assignment};
 use crate::{
     backend::kms::{Head, plan::Result},
+    prelude::*,
     state::State,
 };
 

@@ -1,6 +1,6 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
 use super::{Head, Phase, Seat, Session, plan::Result};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::{io, os::fd::AsFd};
 
 #[cfg(feature = "unit-tests")]

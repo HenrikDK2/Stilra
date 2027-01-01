@@ -12,6 +12,7 @@ use wm_capture_model::Failed;
 pub(super) use wm_capture_model::main_copy::Delivery;
 
 use crate::{
+    prelude::*,
     state::{Output, State},
     trace::Event,
 };

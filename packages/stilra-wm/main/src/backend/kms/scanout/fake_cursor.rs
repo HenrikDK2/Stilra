@@ -1,4 +1,5 @@
 use super::{CursorImage, Event, Rect, Slot, State, request};
+use crate::prelude::*;
 
 impl State {
     /// The cursor sprite of fake-device frames.

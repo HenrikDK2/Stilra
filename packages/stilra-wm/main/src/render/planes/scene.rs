@@ -59,8 +59,21 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
     }
 }
 
-impl State {
-    pub(in crate::render) fn plane_cursor(&self) -> Cursor {
+/// Planes scene behaviour of the compositor.
+pub(crate) trait PlanesSceneState {
+    fn plane_cursor(&self) -> Cursor;
+    fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer;
+    /// Replans the output's planes from the current scene; traces each new plan.
+    fn plan_planes(&mut self);
+    /// A new cursor image can move the cursor between its plane and composition:
+    /// damage one pixel so the next frame replans (a no-op without the planner).
+    fn cursor_image_changed(&mut self);
+    /// False when the plane planner runs and keeps surface `id` off the primary plane.
+    fn primary_allows(&self, id: u32) -> bool;
+}
+
+impl PlanesSceneState for State {
+    fn plane_cursor(&self) -> Cursor {
         let image = self.pointer.cursor.image();
         let (x, y) = self.pointer.hover.position;
         let position = Rect::new(x as i32, y as i32, image.width as i32, image.height as i32);
@@ -105,8 +118,7 @@ impl State {
         }
     }
 
-    /// Replans the output's planes from the current scene; traces each new plan.
-    pub(crate) fn plan_planes(&mut self) {
+    fn plan_planes(&mut self) {
         let Some(mut planner) = self.direct.planes.take() else {
             return;
         };
@@ -218,16 +230,13 @@ impl State {
         self.direct.planes = Some(planner);
     }
 
-    /// A new cursor image can move the cursor between its plane and composition:
-    /// damage one pixel so the next frame replans (a no-op without the planner).
-    pub(crate) fn cursor_image_changed(&mut self) {
+    fn cursor_image_changed(&mut self) {
         if self.direct.planes.is_some() {
             self.dirty.add(Rect::new(0, 0, 1, 1));
         }
     }
 
-    /// False when the plane planner runs and keeps surface `id` off the primary plane.
-    pub(crate) fn primary_allows(&self, id: u32) -> bool {
+    fn primary_allows(&self, id: u32) -> bool {
         self.direct.planes.as_ref().is_none_or(|planner| {
             planner
                 .current()

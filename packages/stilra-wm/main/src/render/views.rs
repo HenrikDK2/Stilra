@@ -4,6 +4,9 @@
 //! are connected each has a [`View`] here; drawing one, or completing its flip, exchanges
 //! its view with what `State` holds ([`State::in_view`]). The parts of one of them, its home,
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
+mod api;
+pub(crate) use api::ViewsState;
+
 use super::{
     Damage, direct::DirectScanout, output_color::OutputColor, sdr_hardware::SdrHardware,
     sdr_output::SdrOutput,
@@ -13,7 +16,7 @@ use std::io;
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
-mod frame;
+pub(crate) mod frame;
 #[cfg(feature = "unit-tests")]
 pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
@@ -178,9 +181,8 @@ impl Views {
     }
 }
 
-impl State {
-    /// Draws `outputs` separately from now on. The first one keeps what `State` holds.
-    pub(crate) fn split_views(&mut self, outputs: &[u32]) {
+impl ViewsState for State {
+    fn split_views(&mut self, outputs: &[u32]) {
         for &id in outputs {
             if self.views.index(id).is_none() {
                 let home = self.views.list.is_empty();
@@ -196,9 +198,7 @@ impl State {
         self.place_views();
     }
 
-    /// Forgets the monitor of `output`, whose planes are off. The last one that is left
-    /// shows the whole desktop again.
-    pub(crate) fn drop_view(&mut self, output: u32) {
+    fn drop_view(&mut self, output: u32) {
         let Some(gone) = self.views.index(output) else {
             return;
         };
@@ -227,8 +227,7 @@ impl State {
         self.join_views();
     }
 
-    /// The only monitor draws the whole desktop again.
-    pub(crate) fn join_views(&mut self) {
+    fn join_views(&mut self) {
         if self.views.list.len() != 1 {
             return;
         }
@@ -243,8 +242,7 @@ impl State {
         self.announce_output_color();
     }
 
-    /// Follows a change of the output layout: every monitor repaints its area.
-    pub(crate) fn place_views(&mut self) {
+    fn place_views(&mut self) {
         self.capture.invalidate_frame();
         let size = (self.w, self.h);
 
@@ -266,8 +264,7 @@ impl State {
         }
     }
 
-    /// Hands the damage of the desktop to the monitors that show it.
-    pub(crate) fn deal_damage(&mut self) {
+    fn deal_damage(&mut self) {
         debug_assert!(self.views.entered.is_none());
 
         if self.dirty.is_empty() {
@@ -283,9 +280,7 @@ impl State {
         self.dirty.clear();
     }
 
-    /// Runs `act` with the parts of the monitor of `output`. Without views, or when that
-    /// monitor's turn it is already, that changes nothing.
-    pub(crate) fn in_view<T>(&mut self, output: u32, act: impl FnOnce(&mut Self) -> T) -> T {
+    fn in_view<T>(&mut self, output: u32, act: impl FnOnce(&mut Self) -> T) -> T {
         let Some(index) = self.views.index(output) else {
             return act(self);
         };
@@ -310,8 +305,7 @@ impl State {
         result
     }
 
-    /// Runs `act` once with the parts of each monitor, or once without views.
-    pub(crate) fn every_view(&mut self, act: impl Fn(&mut Self)) {
+    fn every_view(&mut self, act: impl Fn(&mut Self)) {
         if !self.views.several() {
             return act(self);
         }
@@ -321,12 +315,7 @@ impl State {
         }
     }
 
-    /// Like [`Self::in_view`], for a frame: the monitor gets images first when it has none.
-    pub(crate) fn draw_view<T>(
-        &mut self,
-        output: u32,
-        draw: impl FnOnce(&mut Self) -> T,
-    ) -> io::Result<T> {
+    fn draw_view<T>(&mut self, output: u32, draw: impl FnOnce(&mut Self) -> T) -> io::Result<T> {
         if let Some(index) = self.views.index(output) {
             self.give_images(index)?;
         }
@@ -345,7 +334,6 @@ impl State {
         self.views.list[index].dirty.take_beside(&mut self.dirty);
     }
 
-    /// The renderer is made for one monitor; another gets its images with its first frame.
     fn give_images(&mut self, index: usize) -> io::Result<()> {
         let view = &mut self.views.list[index];
 
@@ -394,8 +382,7 @@ impl State {
         }
     }
 
-    /// The renderer is gone, and the images of every monitor with it.
-    pub(crate) fn forget_view_images(&mut self) {
+    fn forget_view_images(&mut self) {
         for view in &mut self.views.list {
             view.dirty.add(view.area);
 

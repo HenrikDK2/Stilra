@@ -1,6 +1,6 @@
 //! Night light fade: timer driven steps instead of a vblank per frame.
 
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use stilra_color::NEUTRAL_KELVIN;
 
 impl State {

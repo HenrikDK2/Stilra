@@ -3,6 +3,7 @@ use super::{CursorImages, flip::commit_plane_visibility, sanitize_cursor_size};
 use crate::{
     backend::kms::{Plan, plan::Result},
     cursor_theme::Image,
+    prelude::*,
     render::output_color::OutputColor,
 };
 use stilra_sys_display::drm;

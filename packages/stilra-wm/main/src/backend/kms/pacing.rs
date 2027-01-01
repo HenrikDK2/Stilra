@@ -1,5 +1,4 @@
 use super::{Head, Phase, frame_trace, timing};
-#[cfg(feature = "unit-tests")]
 use crate::prelude::*;
 use crate::{commit::hints::ContentKind, state::State};
 use std::io;

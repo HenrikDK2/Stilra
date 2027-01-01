@@ -1,6 +1,6 @@
 //! Effects data lives in `wm-effects`; this module re-exports it at the old
 //! paths and keeps the glue that reads `State` and `Surface`.
-mod animated;
+pub(crate) mod animated;
 
 use crate::{
     render::{animated::Placement, outline::Outline},
@@ -15,16 +15,33 @@ pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;
 
 pub(crate) use wm_surface_model::look::Backdrop;
 
-impl Surface {
+/// Effects behaviour of the surface.
+pub trait EffectsSurface: Sized {
     /// A size change can expose an unfilled edge or change whether a region
     /// covers the whole buffer without changing the region itself.
-    pub(crate) fn effect_format_changed(&self, (alpha, w, h): (bool, i32, i32)) -> bool {
+    fn effect_format_changed(&self, _: (bool, i32, i32)) -> bool;
+    fn wallpaper_source(&self) -> bool;
+    fn client_backdrop(&self, owner: &Self) -> Backdrop;
+    fn region_backdrop(&self, app: Option<&str>, layer: Option<&str>, child: bool) -> Backdrop;
+    /// Output-space rectangle around the blur region, clipped to the surface.
+    /// Blur samples clamp into it, so what lies beside the region never
+    /// changes what is blurred inside it.
+    fn blur_bounds(&self) -> Option<Rect>;
+    fn blur_limited(&self) -> bool;
+    /// Output-space parts of `area` behind which the backdrop is blurred.
+    fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_;
+    /// What this surface contributes to the backdrops above it.
+    fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry>;
+}
+
+impl EffectsSurface for Surface {
+    fn effect_format_changed(&self, (alpha, w, h): (bool, i32, i32)) -> bool {
         alpha != self.image.alpha
             || (self.material.force_opaque || self.blur_limited())
                 && (w, h) != (self.image.w, self.image.h)
     }
 
-    pub(crate) fn wallpaper_source(&self) -> bool {
+    fn wallpaper_source(&self) -> bool {
         self.order.layer == -2
             && self.layer_shell.namespace == "wallpaper"
             && self.mapped
@@ -65,24 +82,22 @@ impl Surface {
         }
     }
 
-    /// Output-space rectangle around the blur region, clipped to the surface.
-    /// Blur samples clamp into it, so what lies beside the region never
-    /// changes what is blurred inside it.
-    pub fn blur_bounds(&self) -> Option<Rect> {
+    #[inline]
+    fn blur_bounds(&self) -> Option<Rect> {
         self.material.blur.bounds_at(self.buffer_rect())
     }
 
-    pub fn blur_limited(&self) -> bool {
+    #[inline]
+    fn blur_limited(&self) -> bool {
         self.material.blur.limited()
     }
 
-    /// Output-space parts of `area` behind which the backdrop is blurred.
-    pub fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
+    #[inline]
+    fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
         self.material.blur.pieces_at(self.buffer_rect(), area)
     }
 
-    /// What this surface contributes to the backdrops above it.
-    pub fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
+    fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
         // Vulkan samples animated placements. Software backdrop sampling uses
         // layout geometry, even while the output paints animated windows.
         let visible_outline = self.decoration.border && self.outline_color(false)[3] != 0;
@@ -122,8 +137,13 @@ impl Surface {
     }
 }
 
-impl State {
-    pub fn resolve_effects(&mut self) {
+/// Effects behaviour of the compositor.
+pub trait EffectsState {
+    fn resolve_effects(&mut self);
+}
+
+impl EffectsState for State {
+    fn resolve_effects(&mut self) {
         let mut enabled = false;
         let parents = crate::state::SurfaceIndex::build(&self.surfaces);
 

@@ -1,5 +1,5 @@
 use super::{Session, plan::Result};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;

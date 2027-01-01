@@ -4,7 +4,7 @@
 //! output-space image from the buffer itself, and readers that need pixels
 //! read the buffer back first (`gpu::dmabuf::capture_pixels`).
 use super::{Image, hdr_content};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 

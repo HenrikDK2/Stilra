@@ -2,4 +2,4 @@
 //! from the scene.
 pub(crate) use wm_kms::planes::*;
 
-mod scene;
+pub(crate) mod scene;

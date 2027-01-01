@@ -1,6 +1,7 @@
 //! Presentation feedback, from the commit that asked to the frame that showed it.
 
 use crate::{
+    prelude::*,
     state::{State, Surface},
     trace::{Event, Trace},
 };
@@ -11,14 +12,34 @@ use wayland_server::{Resource, protocol::wl_output};
 
 const SECOND: u64 = 1_000_000_000;
 
-impl Surface {
-    pub fn cache_feedback(&mut self, trace: &mut Trace) {
+/// Presentation behaviour of the surface.
+pub trait PresentationSurface {
+    fn cache_feedback(&mut self, trace: &mut Trace);
+    fn commit_feedback(&mut self, trace: &mut Trace);
+    fn ready_feedback(&self) -> bool;
+    fn submitted_feedback(&self) -> bool;
+    /// Retire an abandoned renderer submission without touching newer feedback.
+    fn discard_submitted_feedback(&mut self, trace: &mut Trace);
+    fn submit_feedback(&mut self, zero_copy: bool);
+    /// The surface moved to another monitor before the frame it was submitted with was
+    /// shown: the next frame there reports its feedback.
+    fn recall_feedback(&mut self);
+    /// Hand ready feedback of a hidden captured surface to the capture frame.
+    fn submit_captured_feedback(&mut self);
+    /// Runs every wake. Leave quiet hidden surfaces untouched.
+    /// Returns `true` when any queued presentation feedback was discarded.
+    fn hide_feedback(&mut self, trace: &mut Trace) -> bool;
+    fn destroy_feedback(&mut self, trace: &mut Trace);
+}
+
+impl PresentationSurface for Surface {
+    fn cache_feedback(&mut self, trace: &mut Trace) {
         let f = &mut self.frames.presentation;
         discard(&mut f.cached, self.id, trace);
         std::mem::swap(&mut f.cached, &mut f.pending);
     }
 
-    pub fn commit_feedback(&mut self, trace: &mut Trace) {
+    fn commit_feedback(&mut self, trace: &mut Trace) {
         let timing = std::mem::take(self.frames.timing.slot(self.sub.is_some()));
         self.frames.timing.ready |= timing.set && self.rect.is_some();
         let f = &mut self.frames.presentation;
@@ -32,21 +53,22 @@ impl Surface {
         std::mem::swap(&mut f.ready, source);
     }
 
-    pub fn ready_feedback(&self) -> bool {
+    #[inline]
+    fn ready_feedback(&self) -> bool {
         !self.frames.presentation.ready.is_empty()
     }
 
-    pub(crate) fn submitted_feedback(&self) -> bool {
+    #[inline]
+    fn submitted_feedback(&self) -> bool {
         !self.frames.presentation.submitted.is_empty()
     }
 
-    /// Retire an abandoned renderer submission without touching newer feedback.
-    pub(crate) fn discard_submitted_feedback(&mut self, trace: &mut Trace) {
+    fn discard_submitted_feedback(&mut self, trace: &mut Trace) {
         self.frames.timing.submitted = false;
         discard(&mut self.frames.presentation.submitted, self.id, trace);
     }
 
-    pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
+    fn submit_feedback(&mut self, zero_copy: bool) {
         if self.rect.is_some() {
             self.frames.timing.submitted |= std::mem::take(&mut self.frames.timing.ready);
 
@@ -61,9 +83,7 @@ impl Surface {
         }
     }
 
-    /// The surface moved to another monitor before the frame it was submitted with was
-    /// shown: the next frame there reports its feedback.
-    pub(crate) fn recall_feedback(&mut self) {
+    fn recall_feedback(&mut self) {
         let presentation = &mut self.frames.presentation;
 
         if !presentation.submitted.is_empty() {
@@ -74,8 +94,7 @@ impl Surface {
         self.frames.timing.ready |= std::mem::take(&mut self.frames.timing.submitted);
     }
 
-    /// Hand ready feedback of a hidden captured surface to the capture frame.
-    pub(crate) fn submit_captured_feedback(&mut self) {
+    fn submit_captured_feedback(&mut self) {
         if self.frames.presentation.submitted.is_empty() {
             std::mem::swap(
                 &mut self.frames.presentation.submitted,
@@ -84,10 +103,8 @@ impl Surface {
         }
     }
 
-    /// Runs every wake. Leave quiet hidden surfaces untouched.
-    /// Returns `true` when any queued presentation feedback was discarded.
     #[inline]
-    pub fn hide_feedback(&mut self, trace: &mut Trace) -> bool {
+    fn hide_feedback(&mut self, trace: &mut Trace) -> bool {
         if self.rect.is_some() {
             return false;
         }
@@ -112,7 +129,7 @@ impl Surface {
         discarded
     }
 
-    pub fn destroy_feedback(&mut self, trace: &mut Trace) {
+    fn destroy_feedback(&mut self, trace: &mut Trace) {
         let f = &mut self.frames.presentation;
         discard(&mut f.pending, self.id, trace);
         discard(&mut f.cached, self.id, trace);
@@ -273,8 +290,13 @@ impl Frame {
     }
 }
 
-impl State {
-    pub fn submit_feedback(&mut self) {
+/// Presentation behaviour of the compositor.
+pub trait PresentationState {
+    fn submit_feedback(&mut self);
+}
+
+impl PresentationState for State {
+    fn submit_feedback(&mut self) {
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
 
         let scope = self.frame_scope();

@@ -1,7 +1,7 @@
 use crate::backend::kms::{
     FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing, vblank::Vblank,
 };
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 
 impl Session<'_> {

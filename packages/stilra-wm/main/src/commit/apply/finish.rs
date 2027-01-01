@@ -1,5 +1,5 @@
 use super::State;
-use crate::xwayland::XSurface;
+use crate::{prelude::*, xwayland::XSurface};
 
 /// An X11 dialog can need launch feedback even when the desktop model
 /// does not place it. Override-redirect windows bypass that feedback.

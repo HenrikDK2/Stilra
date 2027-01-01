@@ -2,9 +2,17 @@
 
 use crate::{prelude::*, state::State};
 
-impl State {
+/// Entry behaviour of the compositor.
+pub trait EntryState {
     /// Presents a frame already selected by `prepare_present`.
-    pub(crate) fn present_direct(&mut self) {
+    fn present_direct(&mut self);
+    fn compose(&mut self) -> bool;
+    /// The presented client buffer is the frame: records its damage for captures.
+    fn compose_pixels(&mut self) -> bool;
+}
+
+impl EntryState for State {
+    fn present_direct(&mut self) {
         self.scan_out_fake();
         if self.direct.presented.is_none() {
             return;
@@ -27,7 +35,7 @@ impl State {
         }
     }
 
-    pub fn compose(&mut self) -> bool {
+    fn compose(&mut self) -> bool {
         let _compose = stilra_trace::profile::span!("compose");
         let start = crate::diagnostics::Frames::start(self.clock.presentation);
         let changed = self.compose_pixels();
@@ -37,7 +45,6 @@ impl State {
         changed
     }
 
-    /// The presented client buffer is the frame: records its damage for captures.
     fn compose_pixels(&mut self) -> bool {
         debug_assert!(
             self.direct.presented.is_some(),

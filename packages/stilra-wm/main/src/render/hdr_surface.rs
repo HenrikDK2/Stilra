@@ -9,7 +9,10 @@ mod paths;
 mod pixels;
 mod shown;
 use super::image_rect;
-use crate::state::{PixelStorage, State, Surface};
+use crate::{
+    prelude::*,
+    state::{PixelStorage, State, Surface},
+};
 
 use gpu::reread_stale_half_floats;
 pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};

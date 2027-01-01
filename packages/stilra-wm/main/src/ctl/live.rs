@@ -7,6 +7,7 @@ use super::{
 
 use crate::{
     backend::kms::{Options, hdr_switch},
+    prelude::*,
     render::output_color::{Settings, gamut_text},
     state::{Output, State},
 };
