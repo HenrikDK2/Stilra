@@ -4,15 +4,15 @@ use crate::user_data::Data;
 mod pad;
 mod tool;
 
-use self::pad::Pad;
 use crate::handlers::*;
-use stilra_input::tablet::{PadAxes, PadMotion, TabletFrame};
-use tool::Tool;
+use stilra_input::tablet::TabletFrame;
 use wayland_protocols::wp::tablet::zv2::server::{
     zwp_tablet_manager_v2 as manager, zwp_tablet_pad_group_v2 as group,
     zwp_tablet_pad_ring_v2 as ring, zwp_tablet_pad_strip_v2 as strip, zwp_tablet_pad_v2 as pad_v2,
     zwp_tablet_seat_v2 as seat, zwp_tablet_tool_v2 as tool_v2, zwp_tablet_v2 as tablet,
 };
+use wm_seat_model::tablet::{Device, Subscription};
+pub(crate) use wm_seat_model::tablet::{Hardware, Tablets};
 
 global!(manager::ZwpTabletManagerV2);
 requests!(seat::ZwpTabletSeatV2);
@@ -34,11 +34,8 @@ impl Dispatch<manager::ZwpTabletManagerV2, Data<()>> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         if let manager::Request::GetTabletSeat { tablet_seat, .. } = request {
-            state
-                .seat
-                .handlers
-                .tablets
-                .subscribe(init.init(tablet_seat, Data(())), display.clone());
+            let seat = init.init(tablet_seat, Data(()));
+            subscribe(&mut state.seat.handlers.tablets, seat, display.clone());
         }
     }
 }
@@ -47,156 +44,59 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwpTabletManagerV2, _>(1, Data(()));
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Hardware {
-    Pen { pressure: bool },
-    Pad(PadAxes),
+fn subscribe(tablets: &mut Tablets, seat: seat::ZwpTabletSeatV2, display: DisplayHandle) {
+    let mut subscription = Subscription {
+        seat,
+        display,
+        tools: Vec::new(),
+        pads: Vec::new(),
+    };
+
+    for device in &tablets.devices {
+        announce(&mut subscription, device);
+    }
+
+    tablets.subscriptions.push(subscription);
 }
 
-struct Device {
-    id: usize,
-    name: String,
-    hardware: Hardware,
+pub(crate) fn add(tablets: &mut Tablets, id: usize, name: &str, hardware: Hardware) {
+    let device = Device {
+        id,
+        name: name.to_owned(),
+        hardware,
+    };
+
+    for subscription in &mut tablets.subscriptions {
+        announce(subscription, &device);
+    }
+
+    tablets.devices.push(device);
 }
 
-struct Subscription {
-    seat: seat::ZwpTabletSeatV2,
-    display: DisplayHandle,
-    tools: Vec<(usize, Tool)>,
-    pads: Vec<(usize, Pad)>,
-}
+fn announce(subscription: &mut Subscription, device: &Device) {
+    let Some(client) = subscription.seat.client() else {
+        return;
+    };
 
-impl Subscription {
-    fn announce(&mut self, device: &Device) {
-        let Some(client) = self.seat.client() else {
-            return;
-        };
-
-        match device.hardware {
-            Hardware::Pen { pressure } => {
-                if let Some(tool) =
-                    Tool::announce(&self.seat, &client, &self.display, &device.name, pressure)
-                {
-                    self.tools.push((device.id, tool));
-                }
-            }
-            Hardware::Pad(axes) => {
-                if let Some(pad) = Pad::announce(&self.seat, &client, &self.display, axes) {
-                    self.pads.push((device.id, pad));
-                }
+    match device.hardware {
+        Hardware::Pen { pressure } => {
+            if let Some(tool) = tool::announce(
+                &subscription.seat,
+                &client,
+                &subscription.display,
+                &device.name,
+                pressure,
+            ) {
+                subscription.tools.push((device.id, tool));
             }
         }
-    }
-}
-
-/// One subscription per tablet seat resource.
-#[derive(Default)]
-pub(crate) struct Tablets {
-    devices: Vec<Device>,
-    subscriptions: Vec<Subscription>,
-    active: Option<usize>,
-}
-
-impl Tablets {
-    fn subscribe(&mut self, seat: seat::ZwpTabletSeatV2, display: DisplayHandle) {
-        let mut subscription = Subscription {
-            seat,
-            display,
-            tools: Vec::new(),
-            pads: Vec::new(),
-        };
-
-        for device in &self.devices {
-            subscription.announce(device);
-        }
-
-        self.subscriptions.push(subscription);
-    }
-
-    pub fn add(&mut self, id: usize, name: &str, hardware: Hardware) {
-        let device = Device {
-            id,
-            name: name.to_owned(),
-            hardware,
-        };
-
-        for subscription in &mut self.subscriptions {
-            subscription.announce(&device);
-        }
-
-        self.devices.push(device);
-    }
-
-    pub fn remove(&mut self, device: usize, serial: u32, time: u32) {
-        self.devices.retain(|d| d.id != device);
-
-        if self.active == Some(device) {
-            self.active = None;
-        }
-
-        for subscription in &mut self.subscriptions {
-            subscription.pads.retain_mut(|(id, pad)| {
-                if *id == device || self.active.is_none() {
-                    pad.leave(serial, time);
-                }
-
-                if *id == device {
-                    pad.object.removed();
-                }
-
-                *id != device
-            });
-            subscription.tools.retain_mut(|(id, tool)| {
-                if *id == device {
-                    tool.remove(serial, time);
-                }
-
-                *id != device
-            });
-        }
-    }
-
-    pub fn pad_button(&mut self, device: usize, time: u32, button: u32, down: bool) {
-        for subscription in &self.subscriptions {
-            // perf-ok: small bounded `pads`; linear scan beats building an index
-            if let Some((_, pad)) = subscription.pads.iter().find(|(id, _)| *id == device) {
-                pad.button(time, button, down);
+        Hardware::Pad(axes) => {
+            if let Some(pad) =
+                pad::announce(&subscription.seat, &client, &subscription.display, axes)
+            {
+                subscription.pads.push((device.id, pad));
             }
         }
-    }
-
-    pub fn pad_motion(&mut self, device: usize, time: u32, motion: PadMotion) {
-        for subscription in &mut self.subscriptions {
-            if let Some((_, pad)) = subscription.pads.iter_mut().find(|(id, _)| *id == device) {
-                pad.motion(time, motion);
-            }
-        }
-    }
-
-    pub fn clear_focus(&mut self, serial: u32, time: u32) {
-        self.active = None;
-
-        for subscription in &mut self.subscriptions {
-            for (_, tool) in &mut subscription.tools {
-                tool.leave(serial, time);
-            }
-
-            for (_, pad) in &mut subscription.pads {
-                pad.leave(serial, time);
-            }
-        }
-    }
-
-    pub fn cleanup(&mut self) {
-        self.subscriptions.retain_mut(|subscription| {
-            subscription
-                .tools
-                .retain(|(_, tool)| tool.object.is_alive() || tool.tablet.is_alive());
-            subscription.pads.retain(|(_, pad)| pad.object.is_alive());
-            subscription.seat.is_alive()
-                || !subscription.tools.is_empty()
-                || !subscription.pads.is_empty()
-        });
     }
 }
 
@@ -239,9 +139,12 @@ impl State {
                 && !tool.select(
                     kind,
                     &subscription.seat,
-                    &subscription.display,
                     serial,
                     time,
+                    |client, kind, pressure| {
+                        let (seat, display) = (&subscription.seat, &subscription.display);
+                        tool::announce_kind(seat, client, display, kind, pressure)
+                    },
                 )
             {
                 continue;

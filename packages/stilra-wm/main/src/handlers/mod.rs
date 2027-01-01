@@ -176,7 +176,6 @@ pub(crate) use desktop::panel;
 pub(crate) use output::drm_lease;
 pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
-pub(crate) use seat::pointer_gestures;
 pub(crate) use seat::tablet;
 pub(crate) use selection::data_control::OwnerData;
 pub(crate) use selection::data_device::ClipboardData;

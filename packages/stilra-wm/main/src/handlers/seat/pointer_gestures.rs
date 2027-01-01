@@ -12,7 +12,6 @@ use wayland_protocols::wp::pointer_gestures::zv1::server::{
 
 use wayland_server::protocol::wl_pointer::WlPointer;
 use wm_core::{action::Action, config::SwipeAction};
-pub(crate) use wm_seat_model::gestures::Gestures;
 use wm_seat_model::gestures::{Swipe, Travel};
 
 /// Where one event of a client's gesture stands in it.

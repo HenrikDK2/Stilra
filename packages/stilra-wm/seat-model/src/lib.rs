@@ -5,8 +5,11 @@
 pub mod client;
 pub mod coalesce;
 pub mod drag;
+pub mod drag_press;
 pub mod fixed_axis;
 pub mod gestures;
+pub mod grab;
+pub mod handlers;
 pub mod idle;
 pub mod input_lock;
 pub mod mimes;
@@ -15,3 +18,4 @@ pub mod pointer;
 pub mod quiet;
 pub mod recorder;
 pub mod sources;
+pub mod tablet;

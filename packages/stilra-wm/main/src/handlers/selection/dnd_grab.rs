@@ -3,27 +3,7 @@ use wayland_server::Resource;
 
 mod icon;
 
-pub(crate) use wm_shell_model::selection::Grab;
-
-pub(crate) struct Press {
-    surface: WlSurface,
-    serial: u32,
-    grab: Grab,
-    held: bool,
-    used_for_drag: bool,
-}
-
-impl Press {
-    pub(crate) fn new(surface: WlSurface, serial: u32, grab: Grab) -> Self {
-        Self {
-            surface,
-            serial,
-            grab,
-            held: true,
-            used_for_drag: false,
-        }
-    }
-}
+pub(crate) use wm_seat_model::{drag_press::Press, grab::Grab};
 
 impl State {
     /// Seat reset and session lock cancel interactions before synthesizing their final releases.
@@ -54,7 +34,7 @@ impl State {
             .handlers
             .grab_press
             .as_ref()
-            .is_some_and(|press| press.held && !matches!(press.grab, Grab::Keyboard(_)))
+            .is_some_and(|press| press.held() && !matches!(press.grab(), Grab::Keyboard(_)))
         {
             return;
         }
@@ -71,12 +51,15 @@ impl State {
     pub(super) fn drag_grab(&self, origin: &WlSurface, serial: u32) -> Option<Grab> {
         let press = self.seat.handlers.grab_press.as_ref()?;
 
-        if &press.surface != origin || press.serial != serial || !press.held || press.used_for_drag
+        if press.surface() != origin
+            || press.serial() != serial
+            || !press.held()
+            || press.used_for_drag()
         {
             return None;
         }
 
-        let held = match press.grab {
+        let held = match press.grab() {
             // The press remains valid when a motion crosses the origin's edge
             // before the client's start_drag request reaches the compositor.
             Grab::Pointer(_) => true,
@@ -91,22 +74,22 @@ impl State {
             Grab::Touch { .. } => true,
         };
 
-        held.then_some(press.grab)
+        held.then_some(press.grab())
     }
 
     pub(super) fn take_drag_press(&mut self) {
         if let Some(press) = &mut self.seat.handlers.grab_press {
-            press.used_for_drag = true;
+            press.use_for_drag();
         }
     }
 
     pub(in crate::handlers) fn popup_grab_allowed(&self, popup: &WlSurface, serial: u32) -> bool {
         !self.session.lock.locked()
             && self.seat.handlers.grab_press.as_ref().is_some_and(|press| {
-                press.serial == serial
-                    && !press.used_for_drag
-                    && press.surface.is_alive()
-                    && press.surface.id().same_client_as(&popup.id())
+                press.serial() == serial
+                    && !press.used_for_drag()
+                    && press.surface().is_alive()
+                    && press.surface().id().same_client_as(&popup.id())
             })
     }
 
@@ -137,11 +120,11 @@ impl State {
 
         if !down
             && let Some(press) = &mut self.seat.handlers.grab_press
-            && press.held
-            && grabbed(press.grab)
+            && press.held()
+            && grabbed(press.grab())
         {
-            press.held = false;
-            consumed_release = press.used_for_drag;
+            press.release();
+            consumed_release = press.used_for_drag();
         }
 
         let Some(drag) = &self.selection.drag_drop else {
@@ -162,14 +145,14 @@ impl State {
     pub(crate) fn dnd_key(&mut self, key: u32, down: bool) -> bool {
         if !down
             && let Some(press) = &mut self.seat.handlers.grab_press
-            && matches!(press.grab, Grab::Keyboard(held) if held == key)
+            && matches!(press.grab(), Grab::Keyboard(held) if held == key)
             && !self
                 .seat
                 .keyboards
                 .iter()
-                .any(|keyboard| keyboard.holds(key, &press.surface))
+                .any(|keyboard| keyboard.holds(key, press.surface()))
         {
-            press.held = false;
+            press.release();
         }
         if let Some(drag) = &self.selection.drag_drop {
             if down && key == 1 {
@@ -206,9 +189,9 @@ impl State {
         };
 
         if let Some(press) = &mut self.seat.handlers.grab_press
-            && press.grab.is_contact(device, Some(slot))
+            && press.grab().is_contact(device, Some(slot))
         {
-            press.grab = touch;
+            press.retarget(touch);
         }
 
         if let Some(drag) = &mut self.selection.drag_drop
@@ -223,10 +206,10 @@ impl State {
 
     pub(crate) fn dnd_touch_end(&mut self, device: usize, slot: Option<u32>) -> bool {
         if let Some(press) = &mut self.seat.handlers.grab_press
-            && press.grab.is_contact(device, slot)
+            && press.grab().is_contact(device, slot)
         {
             if slot.is_some() {
-                press.held = false;
+                press.release();
             } else {
                 self.seat.handlers.grab_press = None;
             }

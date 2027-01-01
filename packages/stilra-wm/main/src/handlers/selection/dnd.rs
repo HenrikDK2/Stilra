@@ -7,7 +7,8 @@ use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
-use wm_shell_model::selection::{DragDrop, Grab, Source, Target};
+use wm_seat_model::grab::Grab;
+use wm_shell_model::selection::{DragDrop, Source, Target};
 
 unbound!(std::sync::Mutex<Source>);
 
