@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -21,6 +21,8 @@ packages/<component>/<crate>/
     profile-probe/   motion/surface/app-id profiler instants; no State
     trace-model/     wm-trace-model: compositor trace payload types and their text/profiler rendering; no State
     view-model/      wm-view-model: window style and message banner built from config; no State
+    surface-model/   wm-surface-model: toplevel icons and xdg-foreign registry; no State
+    capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost

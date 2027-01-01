@@ -8,7 +8,7 @@ const MAX_SIDE: i32 = 512;
 const MAX_COPY_ATTEMPTS: usize = 8;
 
 /// Copy a square shm buffer's pixels, downscaling accepted variants larger than `MAX_STORED_SIDE`.
-pub(super) fn read(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {
+pub fn read(shm: &Buffer, scale: i32, attempts: &mut usize) -> Option<IconImage> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
         stilra_sys_profiling::heap_profile::Subsystem::Icons,
     );

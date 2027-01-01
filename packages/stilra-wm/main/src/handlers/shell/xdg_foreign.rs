@@ -13,9 +13,8 @@ use wayland_protocols::xdg::foreign::zv2::server::{
     zxdg_importer_v2 as importer,
 };
 
-mod registry;
-pub use registry::Registry;
-use registry::{Export, Import};
+pub(crate) use wm_surface_model::foreign::Registry;
+use wm_surface_model::foreign::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, exporter::ZxdgExporterV2, _>(1, Data(()));
