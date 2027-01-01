@@ -634,14 +634,13 @@ jobs:
             cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-resources -p wm-gpu -p wm-buffer \
               --success-output immediate -E "
-              (binary_id(stilra-sys-vulkan) & test(vk::dmabuf_frame::tests))
-              | (binary_id(stilra-sys-vulkan-memory) & test(commit_pool::tests::))
+              (binary_id(stilra-sys-vulkan-memory) & test(commit_pool::tests::))
               | (binary_id(stilra-sys-vulkan-resources) & test(effect_pool::tests::))
               | (binary_id(wm-gpu) & test(capture::tests)) | binary_id(wm-gpu::readback)
               | (binary_id(wm-buffer) & (test(shm::copies::orphans)
                 | test(truncated_worker_copy_and_inline_retries_fail_until_the_pool_recovers)))
               | (binary_id(stilra-sys-vulkan::all) & (test(vk_blit::) | test(vk_blur::)
-                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::)
+                | test(vk_capture::) | test(vk_commit_copy::) | test(vk_retention::) | test(vk_dmabuf_frame::)
                 | test(vk_hdr_frame::) | test(vk_hdr_ultrawide::)))"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
               test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)

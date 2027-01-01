@@ -1,4 +1,6 @@
+//! Dma-buf frames, through the crates the facade is built from.
 #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
+#![expect(unsafe_code, reason = "Frame tests build the unsafe inner canvas.")]
 
 use std::io::Result;
 use std::os::fd::AsFd;
@@ -307,4 +309,5 @@ fn explicit_none_then_implicit_on_shared_dmabuf_waits_implicit_once() {
     canvas.reap_completed().unwrap();
 }
 
+#[path = "vk_dmabuf_frame/crop.rs"]
 mod crop;
