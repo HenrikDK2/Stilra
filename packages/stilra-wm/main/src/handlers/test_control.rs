@@ -9,11 +9,11 @@
 //! disconnects the client.
 
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::render::gpu::dump::GpuDumpState;
 use crate::input::FocusStateApi as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::space::PointerSpaceState as _;
+use crate::render::gpu::dump::GpuDumpState;
 use crate::state::State;
 use crate::user_data::Data;
 use ::wayland_server;

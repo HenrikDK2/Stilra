@@ -12,8 +12,8 @@ use crate::backend::{self};
 use crate::config;
 use crate::ctl;
 use crate::gpu::emulated::FRAMES_CURSOR;
-use crate::render::gpu::dump::GpuDumpState;
 use crate::input::layouts::LayoutState as _;
+use crate::render::gpu::dump::GpuDumpState;
 use crate::state::State;
 
 use std::io;

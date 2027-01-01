@@ -1,5 +1,6 @@
 //! Popup placement on screen: outline detection and arrange move popups as well as the
 //! shell protocol does.
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::state::place::PlaceState as _;
 use crate::state::{Configure, State};
 use wm_core::layout::Rect;

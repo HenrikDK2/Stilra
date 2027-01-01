@@ -1,6 +1,5 @@
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::output::outputs::drop_on_output;
