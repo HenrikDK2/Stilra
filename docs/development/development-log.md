@@ -26,11 +26,11 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-seat-model` splits, `journey-wm`.
 
-[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
+[Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 
 [Trusted networks](../usage/samba-networks.md) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
 
-Apps share clipboard readiness, key symbols, menu sizing, configs. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
+Apps share clipboard readiness, key symbols, menu sizing, configs, link-watches. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
 Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps. WM tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
 

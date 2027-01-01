@@ -304,6 +304,8 @@ mod wayland_pool_tests;
 
 pub use heap::tune_heap;
 pub use mapping::file_system;
+#[cfg(feature = "test-switches")]
+pub use mapping::isolate_pool_reads;
 pub(crate) use mapping::size_sealed;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};

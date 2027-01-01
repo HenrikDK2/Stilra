@@ -8,6 +8,7 @@ fn key_recordings_are_opaque_even_while_locked() {
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.trace = crate::trace::Trace::new(Some(path.clone()), 128).unwrap();
+    let _profiler = stilra_test::profiler_lock();
     profile::start();
     for locked in [false, true] {
         state.session.lock.locked = locked;

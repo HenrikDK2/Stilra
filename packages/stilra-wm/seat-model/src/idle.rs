@@ -162,6 +162,7 @@ impl Idle {
         if self.watches.is_empty() && self.inhibitors.is_empty() && self.power_objects.is_empty() {
             return;
         }
+
         self.watches.retain(|watch| watch.object.is_alive());
         let before = self.inhibitors.len();
         self.inhibitors

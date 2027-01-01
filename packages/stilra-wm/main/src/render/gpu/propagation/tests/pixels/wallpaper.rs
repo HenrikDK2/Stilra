@@ -18,7 +18,7 @@ fn paint(state: &State, canvas: &mut Canvas, texture_alpha: bool, source: Rect) 
     frame
         .overwrite(scene::area(state.bounds()), [1., 0., 1., 1.])
         .unwrap();
-    // Process-wide counters are diagnostic only. Run this test in isolation.
+    // The counters are diagnostic only.
     let report = std::env::var_os("STILRA_PIXEL_DIR").is_some();
     if report {
         sim_counters::take();

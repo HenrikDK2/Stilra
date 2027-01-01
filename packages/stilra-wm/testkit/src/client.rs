@@ -18,8 +18,8 @@ use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor, wl_registry,
-        wl_shm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
+        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor, wl_shm,
+        wl_shm_pool::WlShmPool, wl_surface::WlSurface,
     },
 };
 
@@ -206,8 +206,9 @@ pub fn solid_buffer(
     color: u32,
 ) -> io::Result<WlBuffer> {
     let path = std::env::temp_dir().join(format!(
-        "wm-fixture-shm-{}-{w}x{h}-{color:08x}",
-        std::process::id()
+        "wm-fixture-shm-{}-{:?}-{w}x{h}-{color:08x}",
+        std::process::id(),
+        std::thread::current().id()
     ));
     let mut file = std::fs::File::options()
         .read(true)
@@ -226,24 +227,7 @@ pub fn solid_buffer(
     Ok(buffer)
 }
 
-impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
-    fn event(
-        state: &mut Self,
-        registry: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
-        qh: &QueueHandle<Self>,
-    ) {
-        let wl_registry::Event::Global {
-            name,
-            interface,
-            version,
-        } = event
-        else {
-            return;
-        };
-
+stilra_wlclient::on_global!(Handlers: |state, registry, name, interface, version, qh| {
         match interface.as_str() {
             "wl_compositor" => {
                 state.compositor = Some(registry.bind(name, version.min(6), qh, ()));
@@ -266,8 +250,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             }
             _ => {}
         }
-    }
-}
+});
 
 impl Dispatch<WlCallback, u32> for Handlers {
     fn event(

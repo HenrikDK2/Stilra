@@ -47,6 +47,7 @@ impl ToplevelIcon {
             self.images.push(image);
             return;
         };
+
         let replaced = std::mem::replace(&mut self.images[old], image);
         let freed = replaced.pixels.len() * 4;
         self.charged_bytes -= freed;

@@ -25,6 +25,8 @@ stilra-sys-dmabuf = { workspace = true }
 [features]
 # GPU buffer producer for test and bench clients (vk::external::producer).
 flow-client = ["stilra-sys-vulkan-import/flow-client"]
+# Test binaries only: see `stilra-sys-vulkan-pipelines`.
+per-thread-counters = ["stilra-sys-vulkan-pipelines/per-thread-counters"]
 
 # Link the Vulkan integration modules together.
 [[test]]

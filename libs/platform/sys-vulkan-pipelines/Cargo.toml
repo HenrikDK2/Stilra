@@ -6,6 +6,10 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# For test binaries that draw on many threads: `sim_counters::take` returns this thread's work.
+per-thread-counters = []
+
 [dependencies]
 stilra-sys-vulkan-api.workspace = true
 stilra-sys-vulkan-ffi.workspace = true

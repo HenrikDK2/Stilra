@@ -31,6 +31,19 @@ pub(super) struct LazyMap {
 /// A client mapping was read since the last [`take_pool_read`].
 static ANY_READ: AtomicBool = AtomicBool::new(false);
 
+#[cfg(feature = "test-switches")]
+thread_local! {
+    /// `Some` once this thread keeps its reads to itself.
+    static OWN_READS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Unit tests share a process: from now on, reads on this thread and its
+/// [`take_pool_read`] see each other and nothing of other threads.
+#[cfg(feature = "test-switches")]
+pub fn isolate_pool_reads() {
+    OWN_READS.set(Some(false));
+}
+
 /// Whether any [`Mapping`] was read since the last call. Readers leave the file's pages
 /// in this process's page tables; the owner of the mappings uses this to time a release
 /// ([`Mapping::take_read`], [`Mapping::discard_resident_pages`]).
@@ -48,6 +61,12 @@ static ANY_READ: AtomicBool = AtomicBool::new(false);
 /// assert!(!map.take_read());
 /// ```
 pub fn take_pool_read() -> bool {
+    #[cfg(feature = "test-switches")]
+    if let Some(read) = OWN_READS.get() {
+        OWN_READS.set(Some(false));
+        return read;
+    }
+
     // A plain load keeps the idle loop from dirtying the cache line every turn.
     ANY_READ.load(Relaxed) && ANY_READ.swap(false, Relaxed)
 }
@@ -308,6 +327,13 @@ impl Mapping {
     /// Record a read through this mapping; every reader calls it before touching pages.
     pub(super) fn note_read(&self) {
         self.read.store(true, Relaxed);
+
+        #[cfg(feature = "test-switches")]
+        if OWN_READS.get().is_some() {
+            OWN_READS.set(Some(true));
+            return;
+        }
+
         ANY_READ.store(true, Relaxed);
     }
 

@@ -75,9 +75,11 @@ fn downscale_square(source: &[u8], src_side: usize, dst_side: usize, opaque: u32
                     for (acc, &byte) in sum.iter_mut().zip(&source[off..off + 4]) {
                         *acc += u32::from(byte);
                     }
+
                     count += 1;
                 }
             }
+
             let pixel = sum.map(|channel| (channel / count) as u8);
             out.push(u32::from_le_bytes(pixel) | opaque);
         }

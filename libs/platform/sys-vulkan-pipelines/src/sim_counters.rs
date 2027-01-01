@@ -31,9 +31,17 @@ const COUNTERS: usize = Counter::RenderCpuNs as usize + 1;
 /// These only grow, so a bench reads them beside a compositor that takes every frame.
 static SUMS: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 /// The sums at the last [`take`].
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "per-thread-counters")))]
 static TAKEN: [AtomicU64; COUNTERS] = [const { AtomicU64::new(0) }; COUNTERS];
 static BENCH_REGISTERED: AtomicBool = AtomicBool::new(false);
+
+/// The wrappers hold one driver's entry points for the life of the process. Test binaries
+/// drop their last device between tests, and a reloaded driver would go uncounted.
+#[cfg(feature = "per-thread-counters")]
+pub(crate) fn keep_driver_loaded(device: &std::rc::Rc<stilra_sys_vulkan_device::Device>) {
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| std::mem::forget(std::rc::Rc::clone(device)));
+}
 
 /// Work recorded since the previous [`take`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -60,7 +68,7 @@ pub struct Frame {
 #[inline]
 pub fn add(counter: Counter, amount: u64) {
     SUMS[counter as usize].fetch_add(amount, Relaxed);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "per-thread-counters"))]
     fixtures::add(counter, amount);
 }
 
@@ -76,9 +84,9 @@ pub fn render_cpu(ns: u64) {
 
 /// Work since the last call.
 pub fn take() -> Frame {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "per-thread-counters"))]
     let sum = fixtures::take;
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "per-thread-counters")))]
     let sum = |counter: Counter| {
         let sum = SUMS[counter as usize].load(Relaxed);
         sum.wrapping_sub(TAKEN[counter as usize].swap(sum, Relaxed))
@@ -136,7 +144,7 @@ fn should_instrument_for(in_test: bool, is_lavapipe: bool, bench_registered: boo
     in_test || is_lavapipe || bench_registered
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "per-thread-counters"))]
 mod fixtures;
 #[cfg(test)]
 mod tests;

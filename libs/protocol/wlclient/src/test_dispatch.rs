@@ -33,6 +33,37 @@ macro_rules! ignore_registry {
     };
 }
 
+/// Run `body` for every global the registry announces:
+/// `on_global!(Client: |state, registry, name, interface, version, qh| { .. })`.
+#[macro_export]
+macro_rules! on_global {
+    ($client:ty: |$state:ident, $registry:ident, $name:ident, $interface:ident, $version:ident,
+        $qh:ident| $body:block) => {
+        impl
+            $crate::wayland_client::Dispatch<
+                $crate::wayland_client::protocol::wl_registry::WlRegistry,
+                (),
+            > for $client
+        {
+            fn event(
+                $state: &mut Self,
+                $registry: &$crate::wayland_client::protocol::wl_registry::WlRegistry,
+                event: $crate::wayland_client::protocol::wl_registry::Event,
+                _: &(),
+                _: &$crate::wayland_client::Connection,
+                $qh: &$crate::wayland_client::QueueHandle<Self>,
+            ) {
+                if let $crate::wayland_client::protocol::wl_registry::Event::Global {
+                    name: $name,
+                    interface: $interface,
+                    version: $version,
+                } = event
+                    $body
+            }
+        }
+    };
+}
+
 /// Answer every `xdg_wm_base` ping with a pong.
 #[macro_export]
 macro_rules! xdg_ping {
