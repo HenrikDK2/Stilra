@@ -151,6 +151,7 @@ fn placed_region_samples_like_the_whole_buffer() {
 
 #[stilra_unit::test]
 fn sealed_probe_reads_only_the_requested_alpha_bytes() {
+    use super::Probe;
     use std::os::unix::fs::FileExt;
     use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
 
@@ -167,7 +168,15 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     seal_size(&file).unwrap();
     let map = Mapping::new(&file, 52).unwrap();
     let mut scratch = Vec::new();
-    let mut probe = |offset, size| super::hash_block(19, &map, (offset, 20), size, &mut scratch);
+    let mut probe = |offset, (width, rows)| {
+        let probe = Probe {
+            offset,
+            stride: 20,
+            width,
+            rows,
+        };
+        super::hash_block(19, &map, probe, &mut scratch)
+    };
     assert_eq!(probe(4, (8, 3)), Some(expected));
     assert_eq!(probe(4, (0, 3)), Some(19));
     assert_eq!(probe(4, (8, 0)), Some(19));
@@ -178,13 +187,24 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     assert_ne!(probe(4, (8, 3)).unwrap(), expected);
     assert_eq!(scratch.capacity(), 0);
     assert_eq!(
-        super::hash_block(19, &map, (5, 20), (8, 3), &mut scratch),
+        super::hash_block(
+            19,
+            &map,
+            Probe {
+                offset: 5,
+                stride: 20,
+                width: 8,
+                rows: 3
+            },
+            &mut scratch
+        ),
         None
     );
 }
 
 #[stilra_unit::test]
 fn truncated_unsealed_probe_is_rejected() {
+    use super::Probe;
     use stilra_sys::memory::{Mapping, anonymous_file};
     let file = anonymous_file().unwrap();
     file.set_len(8192).unwrap();
@@ -193,7 +213,17 @@ fn truncated_unsealed_probe_is_rejected() {
     file.set_len(4096).unwrap();
     let mut scratch = Vec::new();
     assert_eq!(
-        super::hash_block(19, &map, (0, 4096), (4, 2), &mut scratch),
+        super::hash_block(
+            19,
+            &map,
+            Probe {
+                offset: 0,
+                stride: 4096,
+                width: 4,
+                rows: 2
+            },
+            &mut scratch
+        ),
         None
     );
 }

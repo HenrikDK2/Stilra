@@ -2825,6 +2825,7 @@ dependencies = [
  "wm-commit-dmabuf",
  "wm-commit-intake",
  "wm-commit-model",
+ "wm-commit-pixels",
  "wm-commit-shm",
  "wm-core",
  "wm-ctl",
@@ -3240,6 +3241,7 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-vulkan-canvas",
  "stilra-trace",
+ "wayland-protocols",
  "wayland-server",
  "wm-buffer",
  "wm-capture",
@@ -3288,6 +3290,43 @@ dependencies = [
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-commit-pixels"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-pixels",
+ "stilra-sys-profiling",
+ "stilra-sys-vulkan-canvas",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-model",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-commit-shm",
+ "wm-core-api",
+ "wm-focus",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-input",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
 ]
 
 [[package]]

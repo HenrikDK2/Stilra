@@ -19,7 +19,7 @@ workspace = true
 # (`src/handlers/test_control.rs`); never in product builds.
 testing = ["stilra-sys/virtual-time-control", "stilra-sys-display/fake-timeline", "wm-buffer/testing", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing", "wm-capture-model/testing", "wm-capture-window/testing", "wm-commit-model/testing", "wm-gpu-model/testing", "wm-session/testing", "wm-seat-model/testing", "wm-idle/testing", "wm-scanout-model/testing", "wm-diagnostics-model/testing", "dep:stilra-wlclient", "dep:stilra-wm-control", "dep:wm-testkit"]
 # Unit tests compiled into the library and run by the `unit` test binary (`stilra-unit`).
-unit-tests = ["testing", "wm-state/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit/unit-tests", "wm-focus/unit-tests", "wm-scene/unit-tests", "wm-window/unit-tests", "wm-links/unit-tests", "wm-idle/unit-tests", "wm-render/unit-tests", "wm-kms-scanout/unit-tests", "stilra-sys-vulkan/per-thread-counters", "wm-capture-model/unit-tests", "wm-capture-window/unit-tests", "wm-commit-model/unit-tests", "wm-testkit/unit-tests", "wm-gpu-paint/unit-tests", "wm-commit-intake/unit-tests", "wm-seat-model/unit-tests", "wm-scanout-model/unit-tests", "wm-diagnostics-model/unit-tests", "stilra-share-protocol/client", "wayland-protocols-misc/client", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
+unit-tests = ["testing", "wm-state/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit/unit-tests", "wm-focus/unit-tests", "wm-scene/unit-tests", "wm-window/unit-tests", "wm-links/unit-tests", "wm-commit-pixels/unit-tests", "wm-idle/unit-tests", "wm-render/unit-tests", "wm-kms-scanout/unit-tests", "stilra-sys-vulkan/per-thread-counters", "wm-capture-model/unit-tests", "wm-capture-window/unit-tests", "wm-commit-model/unit-tests", "wm-testkit/unit-tests", "wm-gpu-paint/unit-tests", "wm-commit-intake/unit-tests", "wm-seat-model/unit-tests", "wm-scanout-model/unit-tests", "wm-diagnostics-model/unit-tests", "stilra-share-protocol/client", "wayland-protocols-misc/client", "dep:stilra-unit", "dep:stilra-test", "dep:stilra-image", "dep:stilra-score"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
@@ -89,6 +89,7 @@ wm-idle.workspace = true
 wm-links.workspace = true
 wm-gpu-paint.workspace = true
 wm-commit-intake.workspace = true
+wm-commit-pixels.workspace = true
 wm-render.workspace = true
 wm-profile-glue.workspace = true
 stilra-display = { workspace = true }

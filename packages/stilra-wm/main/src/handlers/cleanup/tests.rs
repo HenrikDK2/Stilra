@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     commit::{apply::ApplyStateOps as _, fast::FastStateOps as _},
     user_data::Data,
-    window_management::surface_scale::SurfaceScaleState as _,
+    window_management::surface_scale::SurfaceTargetScaleState as _,
 };
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;

@@ -27,12 +27,11 @@ pub(crate) mod subsurfaces;
 pub(crate) mod sync;
 pub(crate) mod syncobj;
 pub(crate) mod timing;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit::viewport;
 
-use crate::{
-    render::Damage,
-    state::{PixelStorage, State, Surface},
-    trace::Event,
-};
+#[cfg(feature = "unit-tests")]
+use crate::{render::Damage, state::PixelStorage};
+use crate::{state::State, trace::Event};
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;
