@@ -1,4 +1,5 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
+use super::cursor::SpriteFrame;
 use super::lost;
 use crate::state::State;
 use std::os::fd::AsFd;

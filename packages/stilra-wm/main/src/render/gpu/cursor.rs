@@ -13,6 +13,8 @@ use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
 
+pub(super) use wm_scanout_model::views::Sprite;
+
 /// Texture id of the sprite; below the overview chrome, above surface ids.
 pub(super) const TEXTURE: u32 = u32::MAX - 5;
 
@@ -28,18 +30,17 @@ pub(super) fn frames_cursor() -> bool {
         .is_some_and(|path| std::path::Path::new(&path).exists())
 }
 
-#[derive(Default)]
-pub(super) struct Sprite {
-    /// Visible sprite rectangle of the last drawn frame.
-    drawn: Option<Rect>,
-    /// Cursor generation the texture holds.
-    uploaded: Option<u64>,
-}
-
-impl Sprite {
+/// Drawing a [`Sprite`] from compositor state.
+pub(super) trait SpriteFrame {
     /// Decides whether this frame's light pass draws the pointer and damages the
     /// rectangles a moved, replaced or hidden sprite touches.
-    pub(super) fn sync(&mut self, state: &mut State, enabled: bool) {
+    fn sync(&mut self, state: &mut State, enabled: bool);
+
+    fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()>;
+}
+
+impl SpriteFrame for Sprite {
+    fn sync(&mut self, state: &mut State, enabled: bool) {
         state.pointer.cursor.pass = enabled.then(|| {
             let (x, y) = state.pointer.hover.position;
 
@@ -68,7 +69,7 @@ impl Sprite {
         self.drawn = now;
     }
 
-    pub(super) fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
+    fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
         if state.pointer.cursor.pass.is_none() {
             self.uploaded = None;
 

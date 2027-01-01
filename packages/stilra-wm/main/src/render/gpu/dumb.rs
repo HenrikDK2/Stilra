@@ -1,5 +1,6 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
+use super::cursor::SpriteFrame;
 use super::{Renderer, lost};
 use crate::state::State;
 use std::io::Result;

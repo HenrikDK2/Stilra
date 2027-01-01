@@ -94,7 +94,7 @@ impl State {
             .buffer
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
-        let sdr = !self.views.any_hdr(&self.render);
+        let sdr = !self.views.any_hdr(self.render.output_color.is_some());
         let gpu = &mut self.render.gpu;
         let gpu_image = image.filter(|image| {
             image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)

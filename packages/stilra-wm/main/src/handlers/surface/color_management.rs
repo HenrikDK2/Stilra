@@ -148,7 +148,7 @@ impl State {
     }
 
     fn output_description(&mut self, id: Option<u32>) -> Image {
-        let several = self.views.color_of(id, &self.render);
+        let several = self.views.color_of(id, self.render.output_color.as_deref());
         let sdr = several.is_none() && self.sdr_description(id);
         let c = &mut self.displays.color;
 

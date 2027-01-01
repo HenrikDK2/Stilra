@@ -3516,15 +3516,18 @@ dependencies = [
 name = "wm-scanout-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-log",
  "stilra-sys-display",
  "stilra-sys-vulkan-canvas",
  "wayland-server",
  "wm-commit-model",
  "wm-core-api",
+ "wm-gpu",
  "wm-input",
  "wm-kms-plan",
  "wm-kms-scanout",
+ "wm-settings",
  "wm-trace-model",
  "wm-view-model",
 ]

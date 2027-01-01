@@ -35,10 +35,10 @@ fn primary_output(state: &State, surface: &Surface) -> Option<u32> {
 
 /// Destination SDR reference white in cd/m² for `surface`'s SDR shadow.
 pub(crate) fn shadow_white(state: &State, surface: &Surface) -> f32 {
-    if let Some(color) = state
-        .views
-        .color_of(primary_output(state, surface), &state.render)
-    {
+    if let Some(color) = state.views.color_of(
+        primary_output(state, surface),
+        state.render.output_color.as_deref(),
+    ) {
         return sdr_description(color.luminance.reference_white)
             .luminance
             .reference_white;

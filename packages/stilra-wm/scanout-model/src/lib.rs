@@ -13,3 +13,4 @@ pub mod dumb_gauge;
 pub mod imports;
 pub mod retirement;
 pub mod scanout;
+pub mod views;

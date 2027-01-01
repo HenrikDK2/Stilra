@@ -1,6 +1,7 @@
 mod downscale;
 mod surface;
 
+use super::cursor::SpriteFrame;
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};

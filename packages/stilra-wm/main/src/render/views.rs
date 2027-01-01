@@ -4,12 +4,10 @@
 //! are connected each has a [`View`] here; drawing one, or completing its flip, exchanges
 //! its view with what `State` holds ([`State::in_view`]). The parts of one of them, its home,
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
-use super::{
-    Damage, direct::DirectScanout, output_color::OutputColor, sdr_hardware::SdrHardware,
-    sdr_output::SdrOutput,
-};
+use super::Damage;
 use crate::state::State;
 use std::io;
+#[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
@@ -19,164 +17,8 @@ pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-#[derive(Default)]
-pub(crate) struct Views {
-    /// Empty while one monitor shows the whole desktop.
-    list: Vec<View>,
-    /// Index of the monitor whose turn it is.
-    entered: Option<usize>,
-}
-
-struct View {
-    /// Id of the output it shows.
-    output: u32,
-    area: Rect,
-    /// What the monitor still has to draw; while it is drawn, the damage of the desktop.
-    dirty: Damage,
-    /// `None` for the one at home; another one holds the home parts during its turn.
-    parts: Option<Box<Parts>>,
-}
-
-#[derive(Default)]
-struct Parts {
-    direct: DirectScanout,
-    presentation_seq: u64,
-    color: Color,
-    /// Made when the monitor is drawn next.
-    gpu: Option<crate::gpu::View>,
-}
-
-/// How a monitor's colours leave the renderer.
-#[derive(Default)]
-struct Color {
-    sdr_output: Option<Box<SdrOutput>>,
-    sdr_source: Option<(
-        wm_core::config::ColorTuning,
-        Option<stilra_color::IccProfile>,
-    )>,
-    sdr_hardware: SdrHardware,
-    output_color: Option<Box<OutputColor>>,
-    control: super::color_control::MonitorColor,
-}
-
-impl Parts {
-    /// Those of another monitor, with the policy of `direct`.
-    fn beside(direct: &DirectScanout) -> Self {
-        let mut parts = Self::default();
-        parts.direct.allow_tearing = direct.allow_tearing;
-        parts
-    }
-
-    /// The monitor shows `area` from now on. The images of `State` follow when drawn.
-    fn show(&mut self, area: Rect, resized: bool) {
-        if resized {
-            self.lose_images();
-        } else if let Some(gpu) = &mut self.gpu {
-            gpu.move_to(area);
-        }
-    }
-
-    fn lose_images(&mut self) {
-        self.gpu = None;
-
-        if let Some(scanout) = &mut self.direct.scanout {
-            scanout.gpu.lose_targets();
-        }
-    }
-}
-
-impl Views {
-    fn index(&self, output: u32) -> Option<usize> {
-        self.list.iter().position(|view| view.output == output)
-    }
-
-    /// Whether the parts of `output`'s monitor are kept here now, not in `State`.
-    pub(crate) fn keeps(&self, output: u32) -> bool {
-        let held = |view: &View| view.output == output && view.parts.is_some();
-
-        // perf-ok: small fixed list (one per monitor).
-        self.list.iter().any(held) && self.entered != self.index(output)
-    }
-
-    /// Whether the frame at hand is for `output`; one frame is for all without views.
-    pub(crate) fn draws(&self, output: u32) -> bool {
-        self.entered
-            .is_none_or(|index| self.list[index].output == output)
-    }
-
-    /// Whether the brightness of a monitor that is not at hand moves.
-    pub(crate) fn easing(&self) -> bool {
-        let parts = self.list.iter().filter_map(|view| view.parts.as_deref());
-
-        parts
-            .map(|parts| &parts.color.control.eased)
-            .any(super::white_ease::WhiteEase::active)
-    }
-
-    /// The colours the monitor of `output` shows; `None` while one frame is for all. Outside
-    /// every monitor the first one counts.
-    pub(crate) fn color_of(
-        &self,
-        output: Option<u32>,
-        render: &super::Renderer,
-    ) -> Option<ColorDescription> {
-        let index = output.and_then(|output| self.index(output)).unwrap_or(0);
-
-        self.several().then(|| {
-            self.output_color(index, render)
-                .map_or_else(Default::default, |color| color.description)
-        })
-    }
-
-    /// The HDR stage of a monitor, in `State` or here.
-    fn output_color<'a>(
-        &'a self,
-        index: usize,
-        render: &'a super::Renderer,
-    ) -> Option<&'a OutputColor> {
-        self.held_parts(index)
-            .map_or(&render.output_color, |parts| &parts.color.output_color)
-            .as_deref()
-    }
-
-    fn held_parts(&self, index: usize) -> Option<&Parts> {
-        let parts = |index: usize| self.list.get(index).and_then(|view| view.parts.as_deref());
-        // The monitor whose turn it is left the home parts in its place.
-        match (self.entered, parts(index)) {
-            (Some(entered), _) if entered == index => None,
-            (Some(entered), None) => parts(entered),
-            (_, held) => held,
-        }
-    }
-
-    pub(super) fn monitor_color<'a>(
-        &'a self,
-        output: u32,
-        render: &'a super::Renderer,
-    ) -> (&'a super::color_control::MonitorColor, bool) {
-        match self.index(output).and_then(|index| self.held_parts(index)) {
-            Some(parts) => (&parts.color.control, parts.color.output_color.is_some()),
-            None => (&render.color_control.monitor, render.output_color.is_some()),
-        }
-    }
-
-    /// Whether any monitor shows HDR.
-    pub(crate) fn any_hdr(&self, render: &super::Renderer) -> bool {
-        let others = self.list.iter().filter_map(|view| view.parts.as_deref());
-
-        render.output_color.is_some() || { others }.any(|parts| parts.color.output_color.is_some())
-    }
-
-    /// The outputs drawn one at a time.
-    pub(crate) fn outputs(&self) -> Vec<u32> {
-        self.list.iter().map(|view| view.output).collect()
-    }
-
-    /// Whether several monitors are drawn one at a time.
-    pub(crate) fn several(&self) -> bool {
-        !self.list.is_empty()
-    }
-}
+pub(crate) use wm_scanout_model::views::Views;
+use wm_scanout_model::views::{Parts, View};
 
 impl State {
     /// Draws `outputs` separately from now on. The first one keeps what `State` holds.
