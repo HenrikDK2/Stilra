@@ -29,7 +29,7 @@ pub(crate) trait DmabufFenceStateOps {
         &mut self,
         index: usize,
         callbacks: Option<usize>,
-        tree: Option<&std::rc::Rc<crate::commit::subsurfaces::Tree>>,
+        tree: Option<&std::rc::Rc<wm_commit_model::queue::Tree>>,
     ) -> bool;
 }
 
@@ -38,7 +38,7 @@ impl DmabufFenceStateOps for State {
         &mut self,
         index: usize,
         callbacks: Option<usize>,
-        tree: Option<&std::rc::Rc<crate::commit::subsurfaces::Tree>>,
+        tree: Option<&std::rc::Rc<wm_commit_model::queue::Tree>>,
     ) -> bool {
         let Ok(acquire) = self.take_acquire(index) else {
             return true;

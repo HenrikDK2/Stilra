@@ -15,10 +15,7 @@
 //! [`mark`]. The test below keeps both rules complete for new extensions.
 
 use crate::{
-    commit::dmabuf,
-    handlers::shell::{positioner::Positioner, toplevel::toplevel_surface},
-    state::State,
-    user_data::Data,
+    commit::dmabuf, handlers::shell::toplevel::toplevel_surface, state::State, user_data::Data,
 };
 use stilra_scale::Region;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
@@ -37,6 +34,7 @@ use wayland_server::{
     },
 };
 use wm_buffer::dmabuf::Account;
+use wm_shell_model::positioner::Positioner;
 
 /// Which surface an object's requests leave with pending state, told by its user data.
 ///

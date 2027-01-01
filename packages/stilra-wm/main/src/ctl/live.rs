@@ -1,10 +1,8 @@
 //! The running compositor as a control target.
 
-use super::{
-    hdr::{OutputStatus, Target},
-    report,
-};
 use crate::render::views::ViewsState as _;
+use wm_ctl::hdr::{OutputStatus, Target};
+use wm_kms_api::report;
 
 use crate::{
     backend::kms::{Options, hdr_switch},

@@ -56,45 +56,14 @@ pub(super) fn stop_recording() {
     });
 }
 
-/// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
-pub(super) fn name_wakeups(own: impl IntoIterator<Item = (u64, &'static str)>) {
+/// Name the event-loop tokens the loop dispatches, so wakeup reports read as sources.
+pub(super) fn name_wakeups(
+    loop_tokens: &[(u64, &'static str)],
+    own: impl IntoIterator<Item = (u64, &'static str)>,
+) {
     use stilra_sys::event::name_wakeup;
 
-    for (token, name) in [
-        (1, "client accept"),
-        (2, "wayland clients"),
-        (3, "signals"),
-        (5, "headless tick"),
-        (6, "drm flip events"),
-        (7, "repaint timer"),
-        (crate::render::gpu::COMPLETE, "gpu complete"),
-        (crate::render::gpu::lost::RETRY, "gpu retry timer"),
-        (crate::render::gpu::CAPTURE, "gpu frame fence"),
-        (crate::render::gpu::STAGING_IDLE, "gpu staging idle"),
-        (crate::render::gpu::SHM_HOLD, "shm hold deadline"),
-        (crate::render::gpu::HIDDEN_SNAPSHOT, "hidden snapshot"),
-        (
-            crate::render::frame_callbacks::overdue::TOKEN,
-            "overdue frames",
-        ),
-        (crate::xwayland::WIRE, "xwayland wire"),
-        (8, "config saved"),
-        (10, "overlay timer"),
-        (crate::commit::dmabuf::fence::TOKEN, "dma-buf fence"),
-        (crate::commit::timing::TOKEN, "commit timing"),
-        (crate::diagnostics::MAP_TIMEOUT, "map timeout"),
-        (crate::commit::shm_warm::TOKEN, "shm pool release"),
-        (crate::capture::TOKEN, "capture fence"),
-        (crate::session::idle::TOKEN, "idle timer"),
-        (crate::session::idle::SUPPLY_TOKEN, "power supply"),
-        (crate::input::pointer::MOTION, "pointer motion coalescing"),
-        (crate::config::RELOAD_TOKEN, "config reload"),
-        (crate::render::night_light::TOKEN, "night light timer"),
-        (crate::session::autostart::TOKEN, "autostart"),
-    ]
-    .into_iter()
-    .chain(own)
-    {
+    for (token, name) in loop_tokens.iter().copied().chain(own) {
         name_wakeup(token, name);
     }
 }

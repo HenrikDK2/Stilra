@@ -1,5 +1,6 @@
 use super::workspace::Announce;
 use crate::capture::share::ShareActions as _;
+use crate::handlers::capture::share::preview::SharePreviews as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::handlers::desktop::panel::keyboard::PanelKeyboardState as _;

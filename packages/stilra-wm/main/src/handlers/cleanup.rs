@@ -3,7 +3,6 @@
 use crate::capture::consent::ConsentState as _;
 use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
 use crate::drag::DragState as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
@@ -26,6 +25,7 @@ use crate::window_management::window::WindowSurface as _;
 use quiet::LifecycleQuietState;
 use std::collections::HashMap;
 use wayland_server::Resource;
+use wm_render::subsurface_cache::SubsurfacesCacheSurfaceOps as _;
 use wm_state::BufferImports;
 use wm_surface_model::roles::Dialog;
 

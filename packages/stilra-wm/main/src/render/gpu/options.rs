@@ -2,9 +2,10 @@
 //! and trims staging on the renderer's timer.
 use crate::render::gpu::dmabuf::ImportsRetention as _;
 use crate::render::gpu::lost::GpuLostPeerState;
-use crate::{session::notice::SessionNoticeState as _, state::State};
+use crate::state::State;
 use stilra_sys::event::Poll;
 pub use wm_gpu::options::*;
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 /// Gpu options behaviour of the compositor.
 pub(crate) trait GpuOptionsCrateState {

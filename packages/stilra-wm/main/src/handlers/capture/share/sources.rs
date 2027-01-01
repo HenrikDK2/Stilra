@@ -4,6 +4,7 @@ use super::protocol::{
     wm_share_source_v1::WmShareSourceV1,
     wm_share_v1::{self as manager, WmShareV1},
 };
+use crate::handlers::capture::share::session::ShareSessionEnds as _;
 
 use crate::capture::source::{Part, Pin, ShareSource};
 use crate::handlers::*;
