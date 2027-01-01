@@ -3558,6 +3558,7 @@ dependencies = [
 name = "wm-surface-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-sys",
  "stilra-sys-profiling",
  "wayland-protocols",
  "wayland-server",

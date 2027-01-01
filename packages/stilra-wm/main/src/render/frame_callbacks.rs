@@ -1,28 +1,10 @@
 use super::{State, Surface};
-use std::cell::{Cell, RefCell};
 use wm_core::layout::Rect;
 
 mod occlusion;
 pub(crate) mod overdue;
 
-/// Which surfaces get frame callbacks: the hidden ones, and those waiting too long.
-#[derive(Default)]
-pub(crate) struct FrameCallbacks {
-    /// Occluded surfaces, kept while nothing they depend on changes.
-    pub(crate) occlusion: Occlusion,
-    pub(crate) overdue: overdue::Overdue,
-}
-
-/// The occluded surfaces of the last frame, keyed by what they depend on.
-#[derive(Default)]
-pub(crate) struct Occlusion {
-    cached: RefCell<Option<(u64, Vec<u32>)>>,
-    /// The buffer `occluded_ids` fills; `recycle` hands it back, so the callback loop
-    /// allocates nothing per frame.
-    scratch: Cell<Vec<u32>>,
-    /// Full commits applied so far: any of them may change a surface's cover.
-    pub(crate) commits: u64,
-}
+pub(crate) use wm_surface_model::frame_callbacks::FrameCallbacks;
 
 /// A 64-bit multiplicative hash of the occlusion inputs.
 #[derive(Default)]
@@ -42,23 +24,6 @@ impl Mix {
             }
             None => self.add(0),
         }
-    }
-}
-
-impl Occlusion {
-    /// Return an `occluded_ids` result for reuse by the next call.
-    pub(crate) fn recycle(&self, ids: Vec<u32>) {
-        self.scratch.set(ids);
-    }
-
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn clear_cache_for_test(&self) {
-        *self.cached.borrow_mut() = None;
-    }
-
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn cache_populated_for_test(&self) -> bool {
-        self.cached.borrow().is_some()
     }
 }
 

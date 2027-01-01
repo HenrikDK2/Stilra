@@ -186,14 +186,14 @@ fn pending_callback_check_early_exits_and_distinguishes_occluded_vs_visible() {
         // Zero pending callbacks: early-exit without touching occlusion cache.
         state.surfaces[0].frames.committed = 0;
         state.surfaces[1].frames.committed = 0;
-        state.callbacks.occlusion.clear_cache_for_test();
+        state.callbacks.occlusion.cached.take();
         assert!(state.pending_callback_check().is_none());
-        assert!(!state.callbacks.occlusion.cache_populated_for_test());
+        assert!(!state.callbacks.occlusion.cached.borrow().is_some());
 
         // Only occluded surface waiting: returns None after checking occlusion.
         state.surfaces[0].frames.committed = 1;
         assert!(state.pending_callback_check().is_none());
-        assert!(state.callbacks.occlusion.cache_populated_for_test());
+        assert!(state.callbacks.occlusion.cached.borrow().is_some());
 
         // Visible covering surface also waiting: returns callbacks_only=true with cached hidden set.
         state.surfaces[1].frames.committed = 1;
@@ -205,14 +205,14 @@ fn pending_callback_check_early_exits_and_distinguishes_occluded_vs_visible() {
         check.recycle(state);
 
         // Commit timing ready requires a full flip (`callbacks_only=false`) without occlusion scan.
-        state.callbacks.occlusion.clear_cache_for_test();
+        state.callbacks.occlusion.cached.take();
         state.surfaces[1].frames.timing.ready = true;
         let check = state
             .pending_callback_check()
             .expect("commit timing needs flip");
         assert!(!check.callbacks_only);
         assert!(check.hidden.is_none());
-        assert!(!state.callbacks.occlusion.cache_populated_for_test());
+        assert!(!state.callbacks.occlusion.cached.borrow().is_some());
         check.recycle(state);
     });
 }

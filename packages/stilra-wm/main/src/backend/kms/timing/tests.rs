@@ -221,9 +221,9 @@ fn callback_vblank_and_submit_reuse_precomputed_occlusion_without_rescanning() {
 
     // Clear cache before arming vblank; if `submit_callback_vblank` rescanned
     // `occluded_ids()`, the cache would be repopulated.
-    state.callbacks.occlusion.clear_cache_for_test();
+    state.callbacks.occlusion.cached.take();
     submit_callback_vblank(&mut state, check.hidden);
-    assert!(!state.callbacks.occlusion.cache_populated_for_test());
+    assert!(!state.callbacks.occlusion.cached.borrow().is_some());
     assert_eq!(state.surfaces[0].frames.vblank, 0);
     assert_eq!(state.surfaces[1].frames.vblank, 1);
 
@@ -232,9 +232,9 @@ fn callback_vblank_and_submit_reuse_precomputed_occlusion_without_rescanning() {
     let check = state
         .pending_callback_check()
         .expect("visible covering surface still waiting");
-    state.callbacks.occlusion.clear_cache_for_test();
+    state.callbacks.occlusion.cached.take();
     submit(&mut state, check.hidden);
-    assert!(!state.callbacks.occlusion.cache_populated_for_test());
+    assert!(!state.callbacks.occlusion.cached.borrow().is_some());
     assert_eq!(state.surfaces[0].frames.submitted, 0);
     assert_eq!(state.surfaces[1].frames.submitted, 1);
 }

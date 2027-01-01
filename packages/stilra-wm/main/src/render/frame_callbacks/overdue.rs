@@ -13,16 +13,6 @@ use wayland_server::{Resource, backend::ObjectId};
 pub(crate) const TOKEN: u64 = (1 << 57) + 23;
 const PATIENCE_NS: u64 = 1_000_000_000;
 
-#[derive(Default)]
-pub(crate) struct Overdue {
-    timer: Option<Timer>,
-    armed: bool,
-    /// The oldest unanswered callback of each waiting surface when the timer was armed.
-    waiting: Vec<(u32, ObjectId)>,
-    /// Another session has the display.
-    away: bool,
-}
-
 impl Surface {
     /// How many of the oldest callbacks a frame answers, either in flight or already done.
     fn answered_by_frames(&self) -> usize {

@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-sys = { workspace = true }
 stilra-sys-profiling = { workspace = true }
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
 wayland-server = "0.31"
