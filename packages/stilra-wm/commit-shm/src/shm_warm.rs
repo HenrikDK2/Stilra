@@ -1,0 +1,106 @@
+//! Releases the wm's page-table entries for client SHM pools that went quiet,
+//! and drops the CPU row-diff scratch buffer once CPU row-diffing goes idle.
+//! The pool list itself is `wm_commit_model::warm`.
+
+use stilra_sys::event::Timer;
+
+pub use wm_commit_model::warm::{PERIOD_NS, TOKEN};
+use wm_core_api::pixels::PixelStorage;
+use wm_state::State;
+
+/// `State` operations of this module.
+pub trait ShmWarmStateOps {
+    /// End of a loop turn: retire abandoned pools and time the release of quiet ones.
+    fn settle_shm(&mut self);
+
+    /// The quiet pools' timer (`TOKEN`) fired.
+    fn release_quiet_pools(&mut self);
+}
+
+impl ShmWarmStateOps for State {
+    #[inline]
+    fn settle_shm(&mut self) {
+        self.shm.retirement.submit();
+
+        if !self.shm.warm.armed
+            && (stilra_sys::memory::take_pool_read() || self.shm.row_scratch_used)
+        {
+            self.arm_pool_release();
+        }
+    }
+
+    #[inline]
+    fn release_quiet_pools(&mut self) {
+        let warm = &mut self.shm.warm;
+        warm.armed = false;
+
+        if let Some(timer) = &warm.timer
+            && let Err(error) = timer.consume_shared()
+        {
+            stilra_log::warn!("shm", "cannot read the pool release timer: {error}");
+        }
+
+        // Reads during the period are counted by the sweep, not by the next turn.
+        stilra_sys::memory::take_pool_read();
+
+        if self.sweep_quiet_shm() {
+            self.arm_pool_release();
+        }
+    }
+}
+
+pub trait ShmWarmStateLocal {
+    /// Sweeps quiet pools and drops `row_scratch` after one idle period without CPU row-diffing.
+    /// Returns whether another sweep is needed.
+    fn sweep_quiet_shm(&mut self) -> bool;
+
+    fn arm_pool_release(&mut self);
+
+    fn finish_arm_pool_release(&mut self, armed: std::io::Result<()>);
+}
+
+impl ShmWarmStateLocal for State {
+    #[inline]
+    fn sweep_quiet_shm(&mut self) -> bool {
+        let warm_pools = self.shm.warm.sweep();
+        let scratch_active = if std::mem::take(&mut self.shm.row_scratch_used) {
+            !self.shm.row_scratch.is_empty()
+        } else {
+            if !self.shm.row_scratch.is_empty() {
+                self.shm.row_scratch = PixelStorage::default();
+            }
+            false
+        };
+
+        warm_pools || scratch_active
+    }
+
+    #[inline]
+    fn arm_pool_release(&mut self) {
+        let warm = &mut self.shm.warm;
+
+        let armed = match &warm.timer {
+            Some(timer) => timer.set(PERIOD_NS),
+            None => Timer::registered(&self.sync.poll, TOKEN).and_then(|timer| {
+                timer.set(PERIOD_NS)?;
+                warm.timer = Some(timer);
+                Ok(())
+            }),
+        };
+
+        self.finish_arm_pool_release(armed);
+    }
+
+    #[inline]
+    fn finish_arm_pool_release(&mut self, armed: std::io::Result<()>) {
+        match armed {
+            Ok(()) => self.shm.warm.armed = true,
+            // Pools stay mapped, as before this release existed; consume the row-scratch
+            // trigger too so quiet turns do not retry and spam warnings.
+            Err(error) => {
+                self.shm.row_scratch_used = false;
+                stilra_log::warn!("shm", "cannot time the pool release: {error}");
+            }
+        }
+    }
+}

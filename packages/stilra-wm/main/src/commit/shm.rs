@@ -382,6 +382,6 @@ pub(super) fn set_copied(span: &mut Option<stilra_trace::profile::Span>, pixels:
     }
 }
 
-pub(crate) mod holds;
+pub(crate) use wm_commit_shm::holds;
 #[cfg(feature = "unit-tests")]
 mod tests;

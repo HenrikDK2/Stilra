@@ -4,6 +4,7 @@ use crate::{
     user_data::Data,
 };
 use stilra_sys::memory::anonymous_file;
+use wm_state::State;
 
 fn resident_kib(map_len: usize) -> usize {
     let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();

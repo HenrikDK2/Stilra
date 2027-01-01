@@ -1,6 +1,5 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
 use super::{Resource, State, Surface, Tree, WlSurface};
-use crate::commit::fast::settled::SettledState as _;
 use crate::{
     commit::{
         representation::RepresentationSurfaceOps as _, subsurfaces::SubsurfacesStateOps as _,
@@ -10,6 +9,7 @@ use crate::{
 };
 use std::rc::Rc;
 use wayland_server::protocol::wl_buffer;
+use wm_commit_shm::settled::SettledState;
 
 /// `State` operations of this module.
 pub(crate) trait SubsurfacesCacheStateOps {

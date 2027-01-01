@@ -212,7 +212,7 @@ jobs:
             -p panel-render -p panel-input -p panel-session -p panel-rail -p panel-rail-tray -p panel-dashboard -p panel-dashboard-ui -p panel-zerotier-ui \
             -p panel-zerotier-model -p panel-zerotier-service -p screenshot-annotations -p screenshot-toolbar \
             -p task-core -p task-metrics -p task-views -p task-paint -p wm-portal-picker-ui \
-            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-commit-shm -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             -p wm-profile-memory -p wm-profile-report \
             --features "$DEV_FEATURES"
@@ -300,7 +300,7 @@ jobs:
             -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
-            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-commit-shm -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             -p wm-profile-memory -p wm-profile-report \
             --all-targets -- -D warnings
@@ -729,7 +729,7 @@ jobs:
             -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
-            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-state -p wm-ops-base -p wm-anim -p wm-commit-dmabuf -p wm-commit -p wm-commit-shm -p wm-profile-glue -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             -p wm-profile-memory -p wm-profile-report -p wm-portal-picker-ui \
             --features "$DEV_FEATURES" \

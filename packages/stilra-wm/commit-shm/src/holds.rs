@@ -1,19 +1,18 @@
 //! Holding a client SHM buffer for the renderer to copy on the GPU.
-use crate::gpu::Renderer;
 use stilra_sys::event::Poll;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_dmabuf::shm_route::Cause;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_commit_model::direct::DirectPresent;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_gpu::shm_import::ShmImport;
 use wm_gpu_model::holds::{Held, Miss};
 
 /// Smallest image worth pinning for the GPU copy.
-pub(crate) const MIN_PINNED_BYTES: usize = 256 * 1024;
+pub const MIN_PINNED_BYTES: usize = 256 * 1024;
 
 /// Gpu shm holds behaviour of the renderer.
-pub(crate) trait GpuShmHoldsRenderer {
+pub trait GpuShmHoldsRenderer {
     /// Holds `attachment` for a GPU copy of `damage` into texture `id` in the next
     /// frame. False when the buffer copies on the CPU.
     fn hold_shm(
@@ -40,7 +39,8 @@ pub(crate) trait GpuShmHoldsRenderer {
     fn holds_shm(&self, id: u32) -> bool;
 }
 
-impl GpuShmHoldsRenderer for Renderer {
+impl GpuShmHoldsRenderer for wm_state::GpuRenderer {
+    #[inline]
     fn hold_shm(
         &mut self,
         id: u32,
@@ -86,6 +86,7 @@ impl GpuShmHoldsRenderer for Renderer {
         matches!(self.core.shm_import, ShmImport::Udmabuf(_))
     }
 
+    #[inline]
     fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
         if self.core.direct || !self.copies_shm() {
             self.shm_holds.refuse(Miss::Direct);
@@ -106,6 +107,7 @@ impl GpuShmHoldsRenderer for Renderer {
         self.shm_holds.cause()
     }
 
+    #[inline]
     fn flush_shm_hold(&mut self, id: u32) -> std::io::Result<()> {
         // Every CPU commit and reader asks; most surfaces hold nothing.
         if !self.shm_holds.holds(id) {
@@ -124,12 +126,12 @@ impl GpuShmHoldsRenderer for Renderer {
 }
 
 /// Gpu shm holds behaviour of the renderer.
-pub(crate) trait GpuShmHoldsNearRenderer {
+pub trait GpuShmHoldsNearRenderer {
     /// Texture `id` is replaced or gone: its held buffer is released uncopied.
     fn drop_shm_hold(&mut self, id: u32);
 }
 
-impl GpuShmHoldsNearRenderer for Renderer {
+impl GpuShmHoldsNearRenderer for wm_state::GpuRenderer {
     #[inline]
     fn drop_shm_hold(&mut self, id: u32) {
         self.shm_holds.drop_hold(id);

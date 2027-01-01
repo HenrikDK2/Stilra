@@ -1,5 +1,4 @@
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::fast::settled::SettledState as _;
 use crate::commit::subsurfaces::{Subsurface, SubsurfacesStateOps as _};
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
@@ -8,6 +7,7 @@ use crate::render::Damage;
 use crate::state::{NestingError, check_nesting};
 use crate::user_data::Data;
 use wl_surface::WlSurface;
+use wm_commit_shm::settled::SettledState;
 
 #[cfg(feature = "unit-tests")]
 mod depth_tests;

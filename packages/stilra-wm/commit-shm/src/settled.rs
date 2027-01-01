@@ -1,13 +1,13 @@
 //! Whether a commit to a surface would change nothing its subsurfaces are waiting on.
-use crate::state::{State, Surface};
 use std::collections::HashMap;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_commit_model::subsurface::Subsurface;
+use wm_state::{State, Surface};
 
 /// Reads of the subsurface tree.
-pub(crate) trait SettledState {
+pub trait SettledState {
     fn synchronized(&self, obj: &WlSurface) -> bool;
 
     /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:
@@ -18,6 +18,7 @@ pub(crate) trait SettledState {
 }
 
 impl SettledState for State {
+    #[inline]
     fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
 
@@ -38,6 +39,7 @@ impl SettledState for State {
         false
     }
 
+    #[inline]
     fn subsurfaces_settled(&self, obj: &WlSurface, own: Option<&Subsurface>) -> bool {
         if own.is_some_and(|sub| sub.cached) || own.is_some() && self.synchronized(obj) {
             return false;
@@ -111,6 +113,7 @@ fn child_settled<'a>(
 struct Children(HashMap<ObjectId, Vec<usize>>);
 
 impl Children {
+    #[inline]
     fn build(surfaces: &[Surface]) -> Self {
         let mut children = HashMap::<ObjectId, Vec<usize>>::new();
 
@@ -123,6 +126,7 @@ impl Children {
         Self(children)
     }
 
+    #[inline]
     fn of(&self, parent: &WlSurface) -> &[usize] {
         self.0.get(&parent.id()).map_or(&[], Vec::as_slice)
     }

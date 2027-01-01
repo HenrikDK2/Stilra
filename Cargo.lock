@@ -2823,6 +2823,7 @@ dependencies = [
  "wm-commit",
  "wm-commit-dmabuf",
  "wm-commit-model",
+ "wm-commit-shm",
  "wm-core",
  "wm-ctl",
  "wm-diagnostics-model",
@@ -3230,6 +3231,22 @@ dependencies = [
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-commit-shm"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "wayland-server",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-output",
+ "wm-state",
 ]
 
 [[package]]
