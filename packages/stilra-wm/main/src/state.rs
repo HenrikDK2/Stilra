@@ -4,6 +4,7 @@ pub use pixel_storage::PixelStorage;
 
 pub mod contracts;
 mod cursor_shape;
+pub(crate) mod input_lock;
 pub use crate::output::outputs::Output;
 pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;

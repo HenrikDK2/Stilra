@@ -1,5 +1,5 @@
 //! Integer-boundary coverage stays in the pure geometry helper.
-use super::confined_position;
+use crate::input::pointer::constrain::confined_position;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

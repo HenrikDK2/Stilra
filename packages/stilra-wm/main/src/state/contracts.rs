@@ -10,15 +10,7 @@ use wayland_server::protocol::{wl_pointer, wl_surface};
 use wayland_server::{DataInit, New};
 use wm_core::layout::Rect;
 
-/// Where real pointer motion takes the pointer once constraints apply.
-pub enum Motion {
-    /// The pointer moves to this position (confined surfaces clamp it).
-    To(f64, f64),
-    /// A lock holds the pointer in place; only relative motion was sent.
-    Held,
-}
-
-/// What lower layers ask of `handlers` (seat/input_lock); implemented there.
+/// Shortcut inhibition and constraint upkeep; implemented in `state/input_lock`.
 pub trait SeatInputLockState: Sized {
     /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
     fn input_lock_focus(&mut self);
@@ -40,16 +32,6 @@ pub trait SeatInputLockState: Sized {
 
     /// The pointer left its surface: deactivate that surface's lock or confinement.
     fn input_lock_pointer_left(&mut self);
-
-    /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
-    /// delta to relative pointers of the client under the pointer.
-    fn constrain_motion(
-        &mut self,
-        time: u32,
-        position: (f64, f64),
-        delta: (f64, f64),
-        unaccelerated: (f64, f64),
-    ) -> Motion;
 }
 
 /// What lower layers ask of `handlers` (seat/input_method/popup); implemented there.
