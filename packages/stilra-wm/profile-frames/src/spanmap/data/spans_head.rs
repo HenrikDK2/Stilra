@@ -59,7 +59,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/mod.rs",
+            "packages/stilra-wm/main/src/render/gpu/frame_plan.rs",
             "merge_dirty",
         )],
     ),
