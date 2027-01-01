@@ -2,6 +2,7 @@
 mod shadows;
 
 use super::{Path, foreground, hdr_content};
+use crate::render::image_rect;
 use crate::{
     effects::Scene,
     render::{
@@ -244,7 +245,7 @@ fn record_foregrounds(
         }
 
         for &piece in native {
-            if !foregrounds.add(upper, piece) {
+            if !foregrounds.add(upper.id, image_rect(upper), piece) {
                 return None;
             }
         }

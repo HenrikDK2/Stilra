@@ -1,6 +1,6 @@
 use wm_view_model::coverage;
 mod foreground;
-pub(crate) use foreground::Foregrounds;
+pub(crate) use wm_view_model::foregrounds::Foregrounds;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;

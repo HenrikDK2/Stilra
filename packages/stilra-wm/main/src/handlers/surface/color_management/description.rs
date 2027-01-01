@@ -9,7 +9,7 @@ pub(super) const TRANSFERS: &[(T, Transfer)] = &[
     (T::Hlg, Transfer::Hlg),
     (T::ExtLinear, Transfer::Linear),
 ];
-pub(super) struct Image {
+pub(crate) struct Image {
     pub color: ColorDescription,
     pub id: u32,
     pub information: bool,

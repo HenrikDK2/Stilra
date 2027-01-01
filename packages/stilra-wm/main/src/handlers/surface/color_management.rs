@@ -37,24 +37,12 @@ global!(manager::WpColorManagerV1, |_s, obj| {
     obj.done();
 });
 
-/// Most color-management output objects one client may track at once.
-const MAX_OUTPUTS_PER_CLIENT: usize = 32;
-/// Hard cap across all clients on tracked color-management output objects.
-const MAX_TOTAL_OUTPUTS: usize = 256;
-/// Most color-management surface-feedback objects one client may track at once.
-const MAX_FEEDBACK_PER_CLIENT: usize = 64;
-/// Hard cap across all clients on tracked color-management surface-feedback objects.
-const MAX_TOTAL_FEEDBACK: usize = 512;
-
-/// Most descriptions of other monitors remembered for their identity.
-const MAX_DESCRIBED: usize = 32;
-
-fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
-    items
-        .iter()
-        .filter(|item| item.is_alive() && item.id().same_client_as(&new.id()))
-        .count()
-}
+#[cfg(feature = "unit-tests")]
+use wm_view_model::color_protocol::MAX_OUTPUTS_PER_CLIENT;
+pub use wm_view_model::color_protocol::OutputColor;
+use wm_view_model::color_protocol::{
+    MAX_DESCRIBED, MAX_FEEDBACK_PER_CLIENT, MAX_TOTAL_FEEDBACK, client_count,
+};
 
 requests!(
     manager::WpColorManagerV1,
@@ -100,33 +88,25 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-#[derive(Default)]
-pub struct OutputColor {
-    description: ColorDescription,
-    identity: u32,
-    /// Image descriptions of other monitors while several are lit, newest last.
-    others: Vec<(ColorDescription, u32)>,
-    sdr_identity: u32,
-    serial: u32,
-    pending_done: Vec<info::WpImageDescriptionInfoV1>,
-    outputs: Vec<output::WpColorManagementOutputV1>,
-    feedback: Vec<feedback::WpColorManagementSurfaceFeedbackV1>,
+/// The parts of [`OutputColor`] that read user data or build images.
+pub(crate) trait ColorProtocol {
+    fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool;
+    fn image(&mut self) -> Image;
+    /// The image of a monitor with the colours `color`, one identity for equal ones.
+    fn image_of(&mut self, color: ColorDescription) -> Image;
+    fn sdr_image(&mut self) -> Image;
+    fn cleanup(&mut self);
+    /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
+    /// HDR frame, `color` what it shows when each monitor has its own.
+    fn surface_preferred(
+        &mut self,
+        surface: &WlSurface,
+        sdr: bool,
+        color: Option<ColorDescription>,
+    );
 }
 
-impl OutputColor {
-    fn track_output(&mut self, handle: output::WpColorManagementOutputV1) -> bool {
-        if self.outputs.len() >= MAX_OUTPUTS_PER_CLIENT {
-            self.outputs.retain(Resource::is_alive);
-        }
-        if self.outputs.len() >= MAX_TOTAL_OUTPUTS
-            || client_count(&self.outputs, &handle) >= MAX_OUTPUTS_PER_CLIENT
-        {
-            return false;
-        }
-        self.outputs.push(handle);
-        true
-    }
-
+impl ColorProtocol for OutputColor {
     fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool {
         if self.feedback.len() >= MAX_FEEDBACK_PER_CLIENT {
             self.feedback.retain(|entry| {
@@ -143,12 +123,6 @@ impl OutputColor {
         }
         self.feedback.push(handle);
         true
-    }
-
-    fn next_id(&mut self) -> u32 {
-        // Zero means unassigned; a wrapped serial only repeats after 2^32 images.
-        self.serial = self.serial.wrapping_add(1).max(1);
-        self.serial
     }
 
     fn image(&mut self) -> Image {
@@ -201,23 +175,7 @@ impl OutputColor {
         }
     }
 
-    pub(crate) fn flush_pending_done(&mut self) -> bool {
-        if self.pending_done.is_empty() {
-            return false;
-        }
-
-        let mut sent = false;
-
-        // The Wayland backend installs new object data after the request returns.
-        for info in self.pending_done.drain(..).filter(Resource::is_alive) {
-            info.done();
-            sent = true;
-        }
-
-        sent
-    }
-
-    pub fn cleanup(&mut self) {
+    fn cleanup(&mut self) {
         if self.pending_done.is_empty() && self.outputs.is_empty() && self.feedback.is_empty() {
             return;
         }
@@ -233,7 +191,7 @@ impl OutputColor {
 
     /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
     /// HDR frame, `color` what it shows when each monitor has its own.
-    pub(crate) fn surface_preferred(
+    fn surface_preferred(
         &mut self,
         surface: &WlSurface,
         sdr: bool,

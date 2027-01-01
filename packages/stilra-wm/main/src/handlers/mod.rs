@@ -169,11 +169,11 @@ mod selection;
 mod session;
 mod shell;
 mod surface;
+pub(crate) use surface::color_management::ColorProtocol;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 
 pub(crate) use desktop::panel;
-pub(crate) use output::drm_lease;
 pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
 pub(crate) use seat::pointer_gestures;
@@ -186,7 +186,6 @@ pub(crate) use session::system_bell;
 pub(crate) use shell::ShellState;
 pub(crate) use shell::toplevel_icon;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
-pub(crate) use surface::color_management;
 
 pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
