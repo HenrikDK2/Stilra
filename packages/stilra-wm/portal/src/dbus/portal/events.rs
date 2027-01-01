@@ -52,7 +52,7 @@ impl Portal {
         let mut events = std::mem::take(&mut self.wm_events);
 
         if let Err(error) = wm.dispatch(&mut events) {
-            stilra_log::info!("app", "wm-portal: compositor connection lost: {error}");
+            stilra_log::warn!("app", "wm-portal: compositor connection lost: {error}");
             return Ok(false);
         }
 

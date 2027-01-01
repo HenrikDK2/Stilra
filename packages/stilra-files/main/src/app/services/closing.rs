@@ -4,6 +4,7 @@ use files_app_ops::prelude::*;
 use std::ops::ControlFlow;
 
 use super::{App, Result};
+use crate::app::services::launch::LaunchImpl;
 
 impl App {
     pub(super) fn close_step(&mut self, now: u64) -> Result<ControlFlow<(), Option<u64>>> {
@@ -16,11 +17,13 @@ impl App {
         let thumbnails = self.finish_thumbnails_on_close(now);
         let size_cache = self.finish_size_cache_on_close(now);
         let bookmarks = self.finish_bookmarks_on_close(now);
+        let runs = self.0.finish_runs_on_close(now);
         if let Some(due) = operations
             .into_iter()
             .chain(thumbnails)
             .chain(size_cache)
             .chain(bookmarks)
+            .chain(runs)
             .min()
         {
             let loader = self.lanes.advance(now)?;

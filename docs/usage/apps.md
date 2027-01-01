@@ -2,7 +2,7 @@
 
 Notifications, volume and power controls, the image viewer and Task Manager.
 
-If an updater renames the old AppImage without keeping its original name, the dock pin stays old: unpin, pin again.
+Unpin and pin again if an updater renamed an AppImage away, or an old pin's AppImage is not executable.
 
 ## Notifications
 

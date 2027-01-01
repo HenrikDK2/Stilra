@@ -131,6 +131,15 @@ impl Portal {
         Ok(())
     }
 
+    /// Kills and reaps the child and forgets a pending respawn.
+    pub fn stop(&mut self) {
+        if let Some(child) = self.child.take() {
+            super::kill_and_reap(child);
+        }
+
+        self.pending = false;
+    }
+
     /// Arms the backoff timer once the child has exited.
     pub fn reap(&mut self) -> io::Result<()> {
         let Some(child) = &mut self.child else {
@@ -170,9 +179,7 @@ impl Portal {
 
 impl Drop for Portal {
     fn drop(&mut self) {
-        if let Some(child) = self.child.take() {
-            super::kill_and_reap(child);
-        }
+        self.stop();
     }
 }
 
@@ -230,6 +237,12 @@ impl super::Programs {
     /// Collects an exited portal and schedules its respawn.
     pub fn reap_portal(&mut self) -> std::io::Result<()> {
         self.portal.reap()
+    }
+
+    /// Stops the portal before the compositor closes its connection, so a
+    /// normal exit is not a lost compositor to it.
+    pub fn stop_portal(&mut self) {
+        self.portal.stop();
     }
 
     /// Resets the respawn backoff; the portal sent `wm_share_v1.ready`.

@@ -22,21 +22,21 @@ Requires GVfs SMB support ([troubleshooting](troubleshooting.md#network-folders-
 
 ## Moving and deleting
 
-Shared cuts paste once, in queue order. **Shift** changes **Move to Trash** to **Delete permanently** and **Extract** to **Extract and Trash Archive**. **Shift+Delete** requires confirmation. Mount-containing folders stay protected. Pre-confirmation checks reject replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Dropping onto **Trash** trashes items or confirms deletion inside Trash. Permission errors authenticate via Polkit (`org.stilra.files.remove` / `stilra-files-remove`).
+Shared cuts paste once, in queue order. **Shift** changes **Move to Trash** to **Delete permanently** and **Extract** to **Extract and Trash Archive**. **Shift+Delete** requires confirmation. Mount-containing folders stay protected. Pre-confirmation checks reject replacements during deletion and Trash cleanup. **Restore** preserves filename bytes without overwriting. Dropping onto **Trash** trashes items or confirms deletion inside Trash. Polkit authenticates permission errors (`org.stilra.files.remove` / `stilra-files-remove`).
 
 Cross-disk moves verify originals before deletion. Unsafe cleanup restores originals or gives recovery locations. Failed claims keep both copies. Closing cancels operations and waits for disk writers.
 
 ## Opening files
 
-Enter opens selections. Executables, AppImages and copied launchers require confirmation. Local **Run in terminal** keeps a prompt. Menus support `run-in-terminal`. Background commands use this folder. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). In **Properties** (**Alt+Enter**), hover or focus values to copy.
+Enter opens selections. Executables, AppImages and copied launchers require confirmation; Run rechecks files; closing waits ≤5 s. Local **Run in terminal** keeps a prompt. Menus support `run-in-terminal`. Background commands use this folder. **Open With** chooses apps or defaults, including the [image viewer](apps.md#image-viewer). **Properties** (**Alt+Enter**) values copy on hover or focus.
 
 ## Archives
 
-**Compress** asks for name and format. Archives from search results go in the current folder and keep relative member paths. Passwords require ZIP (AES-256). Names and metadata remain visible. Free space before retrying extraction. Canceled jobs stay canceled.
+**Compress** asks name and format. Search-result archives use the current folder and relative member paths. Passwords require ZIP (AES-256). Names and metadata remain visible. Free space before retrying extraction. Canceled jobs stay canceled.
 
 ## Previews
 
-Videos retry after two quiet seconds. Preview AppImage, `.exe`, `.dll` and Linux icons without execution. Content also names **AppImage**, **Desktop app**, **Executable**. Launcher previews retry alternate formats and theme directories within preview limits. Local Linux programs use launcher icons, sibling files (`tool.png` for `tool`), embedded artwork, then generic executable icons.
+Videos retry after two quiet seconds. Preview AppImage, `.exe`, `.dll` and Linux icons without execution. Content also names **AppImage**, **Desktop app**, **Executable**. Launcher previews retry alternate formats and theme directories within limits. Local Linux programs use launcher icons, sibling files (`tool.png` for `tool`), embedded artwork, then generic executable icons.
 
 URI commands accept `mailto:`. File commands receive local paths.
 

@@ -49,6 +49,9 @@ pub enum MountRefresh {
 pub struct Services<D: 'static> {
     pub places_pending: bool,
     pub text_pending: bool,
+    /// Confirmed Runs not yet started; closing waits for them.
+    pub runs_pending: usize,
+    pub runs_close_due_ns: Option<u64>,
     pub mount_refresh: MountRefresh,
     pub gvfs: Option<stilra_app::system_bus::SystemHandle<'static, D, MountTracker>>,
     pub udisks: Option<stilra_app::system_bus::SystemHandle<'static, D, stilra_udisks::Client>>,
@@ -64,6 +67,8 @@ impl<D: 'static> Default for Services<D> {
         Self {
             places_pending: false,
             text_pending: false,
+            runs_pending: 0,
+            runs_close_due_ns: None,
             mount_refresh: MountRefresh::default(),
             gvfs: None,
             udisks: None,

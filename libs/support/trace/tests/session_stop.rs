@@ -23,6 +23,19 @@ fn status() -> String {
     String::from_utf8(text).unwrap()
 }
 
+fn status_number(name: &str) -> u64 {
+    let text = status();
+    let value = text.split(&format!("\"{name}\":")).nth(1).unwrap();
+
+    value
+        .split([',', '}'])
+        .next()
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
 #[test]
 fn a_stopped_session_reads_its_segments_only_when_asked() {
     let sandbox = Sandbox::new("stilra-session-stop");
@@ -45,6 +58,17 @@ fn a_stopped_session_reads_its_segments_only_when_asked() {
 
     let stopped = profile::stop();
     assert!(ids(&stopped).into_iter().eq(0..EVENTS));
+
+    // The writer counts a block as queued until its segment is listed, so under one flush it is
+    // idle, and nothing queues after the stop. Hiding the directory earlier would fail its write.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+
+    while status_number("queued_bytes") >= status_number("ram_flush_bytes") {
+        assert!(std::time::Instant::now() < deadline, "the writer is busy");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    assert_eq!(status_number("dropped_samples"), 0);
 
     // `stop` followed by a dump.
     let dumped = profile::snapshot_deferred().finish();

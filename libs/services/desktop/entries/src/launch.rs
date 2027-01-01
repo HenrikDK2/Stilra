@@ -4,7 +4,6 @@
 use std::{
     ffi::OsStr,
     io,
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
 };
@@ -45,7 +44,6 @@ const PRIVATE_ENV: [&str; 3] = [
 pub struct Launch {
     command: Command,
     app_id: Option<String>,
-    grant_app_image_execute: bool,
 }
 
 impl Launch {
@@ -62,12 +60,11 @@ impl Launch {
         Self {
             command,
             app_id: None,
-            grant_app_image_execute: false,
         }
     }
 
-    /// Runs an absolute file path in its containing directory.
-    /// At spawn, a regular AppImage without any execute bits receives owner execute permission.
+    /// Runs an absolute file path in its containing directory. Starting never changes its
+    /// permissions; pinning is what grants them.
     ///
     /// ```no_run
     /// use std::path::Path;
@@ -77,8 +74,6 @@ impl Launch {
     /// ```
     pub fn file(path: &Path) -> Self {
         let mut launch = Self::new(path);
-        launch.grant_app_image_execute = is_app_image(path);
-
         if let Some(directory) = path.parent() {
             launch.command.current_dir(directory).env("PWD", directory);
         }
@@ -160,23 +155,6 @@ impl Launch {
         self
     }
 
-    fn prepare_file(&self) -> io::Result<()> {
-        if self.grant_app_image_execute {
-            let path = Path::new(self.command.get_program());
-            let file = stilra_sys::fs::open_regular(path).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular AppImage")
-            })?;
-            let mut permissions = file.metadata()?.permissions();
-
-            if permissions.mode() & 0o111 == 0 {
-                permissions.set_mode(permissions.mode() | 0o100);
-                file.set_permissions(permissions)?;
-            }
-        }
-
-        Ok(())
-    }
-
     /// The desktop ID, falling back to the program's basename.
     pub fn id(&self) -> &str {
         let program = self.command.get_program();
@@ -190,7 +168,6 @@ impl Launch {
 
     /// Start an app and capture its output when the process logger is active.
     pub fn spawn(&mut self) -> io::Result<AppChild> {
-        self.prepare_file()?;
         let program = self.command.get_program();
         let fallback_id = Path::new(program)
             .file_name()
@@ -274,35 +251,5 @@ impl Children {
 
     pub fn is_empty(&self) -> bool {
         self.running.is_empty()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::symlink;
-
-    #[test]
-    fn prepare_file_rejects_symlink_without_chmodding_target() {
-        let dir = std::env::temp_dir().join(format!(
-            "stilra-launch-sym-{}-{}",
-            std::process::id(),
-            stilra_sys::time::monotonic_ns()
-        ));
-        std::fs::create_dir(&dir).unwrap();
-        let target = dir.join("target.bin");
-        let link = dir.join("fake.AppImage");
-        std::fs::write(&target, b"not exec").unwrap();
-        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600)).unwrap();
-        symlink(&target, &link).unwrap();
-
-        let mut launch = Launch::new(&link);
-        launch.grant_app_image_execute = true;
-        let err = launch.prepare_file().unwrap_err();
-        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
-        let _ = std::fs::remove_dir_all(&dir);
-
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
-        assert_eq!(mode, 0o600);
     }
 }
