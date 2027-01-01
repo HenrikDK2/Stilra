@@ -5,6 +5,7 @@ use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
 use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::dumb::GpuDumbState;
+use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::views::ViewsState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
@@ -56,7 +57,7 @@ fn a_monitor_waits_for_the_running_frame_of_another() {
 
         done.signal(1).unwrap();
         assert_eq!(poll.wait().unwrap(), crate::gpu::CAPTURE);
-        state.gpu_capture_wake(&poll);
+        state.gpu_capture_wake(&poll, State::gpu_lost);
         assert!(!taken(state, waiting));
         assert!(state.render.gpu.is_some(), "waiting is no lost device");
     }
@@ -135,7 +136,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     arm(&mut state);
     state.gpu_compose_dumb(false).unwrap();
     let poll = state.sync.poll.clone();
-    state.gpu_capture_wake(&poll);
+    state.gpu_capture_wake(&poll, State::gpu_lost);
     assert!(state.render.gpu.is_some(), "capture wake kept the renderer");
     state.dirty.add(Rect::new(0, 0, 8, 8));
     assert!(state.has_fresh_gpu_capture());
@@ -167,7 +168,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     // next-frame damage is queued immediately after readback finishes.
     state.gpu_compose_dumb(false).unwrap();
     let poll = state.sync.poll.clone();
-    state.gpu_capture_wake(&poll);
+    state.gpu_capture_wake(&poll, State::gpu_lost);
     assert!(state.render.gpu.is_some(), "capture wake kept the renderer");
     state.dirty.add(Rect::new(0, 0, 8, 8));
     assert!(state.has_fresh_gpu_capture());
@@ -205,7 +206,7 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
         })
         .unwrap();
     let poll = state.sync.poll.clone();
-    state.gpu_capture_wake(&poll);
+    state.gpu_capture_wake(&poll, State::gpu_lost);
     assert!(state.render.gpu.is_some());
     state.in_view(1, |state| state.dirty.add(Rect::new(0, 0, 8, 8)));
 
@@ -230,7 +231,7 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
         })
         .unwrap();
     let poll = state.sync.poll.clone();
-    state.gpu_capture_wake(&poll);
+    state.gpu_capture_wake(&poll, State::gpu_lost);
     assert!(state.render.gpu.is_some());
     assert!(state.in_view(2, |state| state.views.entered_has_gpu()));
     assert!(state.in_view(2, |state| state.gpu_capture_fresh()));
@@ -248,7 +249,7 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
         })
         .unwrap();
     let poll = state.sync.poll.clone();
-    state.gpu_capture_wake(&poll);
+    state.gpu_capture_wake(&poll, State::gpu_lost);
     assert!(state.render.gpu.is_some());
     assert!(state.has_fresh_gpu_capture());
     assert_eq!(state.stale_areas(), vec![monitor1]);

@@ -5,6 +5,7 @@ use crate::backend::kms::vblank::Vblank;
 use crate::backend::kms::{FlipMode, Head, Session, frame_trace, timing};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::gpu::options::GpuOptionsRenderer;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
@@ -58,7 +59,7 @@ impl Head<'_> {
         state.finish_dma_release();
 
         // The fence signals before the flip it gates, so its time is known here.
-        if let Some(signalled) = state.gpu_signalled(&state.sync.poll.clone()) {
+        if let Some(signalled) = state.gpu_signalled(&state.sync.poll.clone(), State::gpu_lost) {
             self.pace
                 .timing
                 .gpu_done_after(signalled, state.gpu_client_wait());
