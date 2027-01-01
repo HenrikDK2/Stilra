@@ -28,13 +28,11 @@ mod consent;
 mod pool;
 pub(crate) mod preview;
 mod session;
-pub(crate) use pool::SharePools;
-pub(crate) use preview::SharePreviews;
-pub(crate) use session::{ShareSessionEnds, ShareSessions};
 
 mod sources;
 
 /// `wm_share_v1` server bindings (generated in `stilra-protocols`).
+pub(crate) use session::ShareSessions;
 pub(crate) use stilra_protocols::server::share as protocol;
 #[cfg(feature = "unit-tests")]
 use wm_capture_model::share::MAX_PORTAL_INHIBITS;

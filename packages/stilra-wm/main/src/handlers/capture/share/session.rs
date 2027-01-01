@@ -12,6 +12,7 @@ use crate::capture::share::picker::PickerFeed as _;
 use crate::capture::{
     HdrCapture as _, ResolveSource as _, ShareStreams as _, StreamPacing as _, WindowIntake as _,
 };
+use crate::handlers::capture::share::pool::SharePools as _;
 use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 
