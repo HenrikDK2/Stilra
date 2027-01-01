@@ -1,5 +1,7 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::{Rect, State};
+use crate::commit::lazy::LazySurfaceOps as _;
+use crate::commit::shm::ShmSurfaceOps as _;
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
 use stilra_sys_dmabuf::shm_route::Cause;
@@ -36,8 +38,12 @@ fn route(surface: u32, stage: u64, miss: Option<Miss>, cause: Cause, bounds: Rec
     });
 }
 
-impl State {
+trait ShmGpuStateLocal {
     /// Whether the state lets a frame copy `damage` from a client buffer: a frame will come.
+    fn gpu_copy_eligible(&self, has_damage: bool) -> Result<(), Miss>;
+}
+
+impl ShmGpuStateLocal for State {
     fn gpu_copy_eligible(&self, has_damage: bool) -> Result<(), Miss> {
         // Whole-image damage is not row-diffed here: the diff copies every row out of
         // the pool and hashes it on the CPU (two passes over the buffer per commit),
@@ -54,15 +60,27 @@ impl State {
 
         Ok(())
     }
+}
 
+/// `State` operations of this module.
+pub(super) trait ShmGpuStateOps {
     /// Whether the pending commit of shm buffer `resource` to surface `index` would
     /// be held for a GPU copy, so that no copy off the loop starts for it.
-    pub(super) fn gpu_copy_expected(
+    fn gpu_copy_expected(&mut self, index: usize, resource: &WlBuffer, bounds: Rect) -> bool;
+
+    /// Holds `attachment` for the next frame's GPU copy instead of copying its damage
+    /// now. False when the commit copies on the CPU; a buffer still held for the
+    /// surface is copied first then, so staging keeps the commit order.
+    fn commit_from_client_pages(
         &mut self,
         index: usize,
-        resource: &WlBuffer,
+        attachment: &DirectPresent,
         bounds: Rect,
-    ) -> bool {
+    ) -> std::io::Result<bool>;
+}
+
+impl ShmGpuStateOps for State {
+    fn gpu_copy_expected(&mut self, index: usize, resource: &WlBuffer, bounds: Rect) -> bool {
         // Without imports nothing is asked of the commit: the copy path is as it was.
         if !self.render.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
             return false;
@@ -99,10 +117,7 @@ impl State {
         answer.is_ok()
     }
 
-    /// Holds `attachment` for the next frame's GPU copy instead of copying its damage
-    /// now. False when the commit copies on the CPU; a buffer still held for the
-    /// surface is copied first then, so staging keeps the commit order.
-    pub(super) fn commit_from_client_pages(
+    fn commit_from_client_pages(
         &mut self,
         index: usize,
         attachment: &DirectPresent,

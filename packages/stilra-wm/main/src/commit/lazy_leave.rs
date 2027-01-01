@@ -1,11 +1,22 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
 use crate::profile::storage::{self, Read};
 use wm_buffer::shm::Buffer;
 
-impl Surface {
-    pub(crate) fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
+/// `Surface` operations of this module.
+pub(crate) trait LazyLeaveSurfaceOps {
+    fn install_downscale_snapshot(&mut self, pixels: PixelStorage);
+}
+
+impl LazyLeaveSurfaceOps for Surface {
+    fn install_downscale_snapshot(&mut self, pixels: PixelStorage) {
         self.keep_source_rows();
         self.image.upload.rows.discard();
         self.scaling.placement = None;
@@ -26,22 +37,34 @@ impl Surface {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait LazyLeaveStateOps {
     /// Rebuilds `Surface::pixels` from the texture and the commits not yet uploaded.
-    pub(crate) fn materialize_pixels(&mut self, index: usize, cause: Read) {
+    fn materialize_pixels(&mut self, index: usize, cause: Read);
+
+    /// `materialize_pixels` while the renderer is out of `State` during composition.
+    fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer, cause: Read);
+
+    /// Leaves the textured-only state before `buffer` is copied the ordinary way.
+    fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect);
+
+    /// The texture will be replaced: nothing to read back.
+    fn drop_lazy(&mut self, index: usize);
+
+    /// A non-SHM replacement reads the old pixels first. On a null attachment
+    /// only an eligible close animation needs them, decided at unmap.
+    fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool);
+}
+
+impl LazyLeaveStateOps for State {
+    fn materialize_pixels(&mut self, index: usize, cause: Read) {
         if let Some(mut gpu) = self.render.gpu.take() {
             self.materialize_from(index, &mut gpu, cause);
             self.render.gpu = Some(gpu);
         }
     }
 
-    /// `materialize_pixels` while the renderer is out of `State` during composition.
-    pub(crate) fn materialize_from(
-        &mut self,
-        index: usize,
-        gpu: &mut crate::gpu::Renderer,
-        cause: Read,
-    ) {
+    fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer, cause: Read) {
         if !self.surfaces[index].image.upload.lazy {
             return;
         }
@@ -102,8 +125,7 @@ impl State {
         storage::backing(surface, storage::Change::Restore);
     }
 
-    /// Leaves the textured-only state before `buffer` is copied the ordinary way.
-    pub(super) fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect) {
+    fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect) {
         let surface = &self.surfaces[index];
 
         if !surface.image.upload.lazy {
@@ -125,8 +147,7 @@ impl State {
         }
     }
 
-    /// The texture will be replaced: nothing to read back.
-    pub(crate) fn drop_lazy(&mut self, index: usize) {
+    fn drop_lazy(&mut self, index: usize) {
         let id = self.surfaces[index].id;
 
         if let Some(gpu) = &mut self.render.gpu {
@@ -139,9 +160,7 @@ impl State {
         surface.forget_native_texture();
     }
 
-    /// A non-SHM replacement reads the old pixels first. On a null attachment
-    /// only an eligible close animation needs them, decided at unmap.
-    pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
+    fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
         let s = &mut self.surfaces[index];
 
         if shm || s.staged.buffer.is_preserved() {
@@ -158,6 +177,8 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+    use crate::commit::shm::ShmStateOps as _;
     use wm_buffer::staged::Update;
 
     #[stilra_unit::test]

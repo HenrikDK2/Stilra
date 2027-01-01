@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
 
 #[stilra_unit::test]
 fn viewport_changes_repaint_every_pixel_of_a_reused_image() {

@@ -2,6 +2,9 @@
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
 use super::{banner, color, cursor, ghost, hdr, overview};
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;

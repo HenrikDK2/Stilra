@@ -1,6 +1,7 @@
 //! Surfaces whose CPU pixels do not hold the buffer the renderer samples in place.
 use super::{Imports, Sampling};
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::state::{PixelStorage, State, Surface};
 
 impl Imports {

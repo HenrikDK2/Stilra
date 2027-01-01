@@ -28,6 +28,7 @@ impl State {
         }
     }
 }
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 pub(crate) use wm_surface_model::look::Corners;
 
 /// The committed geometry and how far in from each corner detection probes, or

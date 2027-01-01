@@ -27,6 +27,7 @@ use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
 
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 

@@ -1,4 +1,5 @@
 use super::Renderer;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::state::Surface;
 
 impl Renderer {

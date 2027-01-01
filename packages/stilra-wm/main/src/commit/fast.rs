@@ -11,10 +11,11 @@
 //! path would take and panics when it leaves the observable state different from the
 //! fast path's result: callbacks moved, nothing else changed.
 
-mod digest;
+pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
 use super::{State, Surface};
+use crate::commit::fast::digest::FastDigestStateOps as _;
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
 
@@ -30,9 +31,24 @@ pub(crate) fn verify() -> bool {
     *VERIFY.get_or_init(|| stilra_sys::test_var!("WM_TEST_VERIFY_COMMIT").is_some_and(|v| v == "1"))
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait FastStateOps {
     /// Whether committing surface `index` would apply nothing but its frame callbacks.
-    pub(crate) fn callbacks_only(&self, index: usize) -> bool {
+    fn callbacks_only(&self, index: usize) -> bool;
+
+    /// The fast path: the pending callbacks become due at the next frame.
+    fn commit_callbacks(&mut self, index: usize);
+
+    /// Runs `full`, the ordinary commit of `obj`, and panics unless it left the state
+    /// the fast path would have.
+    fn verify_callbacks_only(&mut self, obj: &WlSurface, full: impl FnOnce(&mut Self));
+
+    /// A floating tile follows the size the client committed; whether it does already.
+    fn tile_settled(&self, surface: &Surface) -> bool;
+}
+
+impl FastStateOps for State {
+    fn callbacks_only(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
 
         !surface.staged.dirty
@@ -43,8 +59,7 @@ impl State {
             && self.subsurfaces_settled(&surface.obj, surface.sub.as_deref())
     }
 
-    /// The fast path: the pending callbacks become due at the next frame.
-    pub(crate) fn commit_callbacks(&mut self, index: usize) {
+    fn commit_callbacks(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         surface.frames.committed = surface.frames.callbacks.len();
         crate::profile::surfaces::committed(surface, false);
@@ -52,9 +67,7 @@ impl State {
         stilra_sys::event::note_work();
     }
 
-    /// Runs `full`, the ordinary commit of `obj`, and panics unless it left the state
-    /// the fast path would have.
-    pub(crate) fn verify_callbacks_only(&mut self, obj: &WlSurface, full: impl FnOnce(&mut Self)) {
+    fn verify_callbacks_only(&mut self, obj: &WlSurface, full: impl FnOnce(&mut Self)) {
         let expected = self.commit_digest(obj, true);
         full(self);
         let actual = self.commit_digest(obj, false);
@@ -65,6 +78,24 @@ impl State {
         );
     }
 
+    fn tile_settled(&self, surface: &Surface) -> bool {
+        let floating = self.model.floating(surface.id) && !self.model.fullscreen(surface.id);
+
+        !floating
+            || match (surface.rect, self.model.rect(surface.id)) {
+                (Some(tile), Some(wanted)) => {
+                    surface.tile(wanted, true, surface.decoration.border) == tile
+                }
+                _ => true,
+            }
+    }
+}
+
+trait FastStateLocal {
+    fn scale_settled(&self, index: usize) -> bool;
+}
+
+impl FastStateLocal for State {
     fn scale_settled(&self, index: usize) -> bool {
         let decoration = self.target_scale(index);
         let surface = &self.surfaces[index];
@@ -76,19 +107,6 @@ impl State {
         };
 
         surface.decoration.scale == decoration && surface.scale == scale
-    }
-
-    /// A floating tile follows the size the client committed; whether it does already.
-    pub(super) fn tile_settled(&self, surface: &Surface) -> bool {
-        let floating = self.model.floating(surface.id) && !self.model.fullscreen(surface.id);
-
-        !floating
-            || match (surface.rect, self.model.rect(surface.id)) {
-                (Some(tile), Some(wanted)) => {
-                    surface.tile(wanted, true, surface.decoration.border) == tile
-                }
-                _ => true,
-            }
     }
 }
 

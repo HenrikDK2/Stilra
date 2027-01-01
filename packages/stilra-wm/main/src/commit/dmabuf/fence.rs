@@ -29,6 +29,7 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 const FENCED_PER_CLIENT: usize = 128;
 
 use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
 pub(crate) use wm_commit_model::queue::Pending;

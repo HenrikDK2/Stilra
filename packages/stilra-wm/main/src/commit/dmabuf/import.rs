@@ -7,6 +7,7 @@ use crate::{
 
 use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 use std::{io, os::fd::AsFd};
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};

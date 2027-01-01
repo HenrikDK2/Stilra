@@ -2,6 +2,8 @@
 
 use super::super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds};
 use super::{State, Surface, texture_alpha};
+use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::profile::surfaces;
 use lazy::upload_commits;
 use std::{collections::HashMap, io::Result};

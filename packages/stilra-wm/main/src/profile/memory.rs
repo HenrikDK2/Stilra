@@ -13,6 +13,8 @@ use stilra_sys_profiling::heap_profile::SamplingAllocator;
 static ALLOCATOR: SamplingAllocator = SamplingAllocator;
 
 use crate::State;
+use crate::commit::shm::ShmStateOps as _;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
 use stilra_trace::profile;
 
 pub(super) fn sample(state: &State) -> Option<Window> {

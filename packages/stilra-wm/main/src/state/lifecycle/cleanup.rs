@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::profile::storage::Change;
 use std::collections::HashMap;
 

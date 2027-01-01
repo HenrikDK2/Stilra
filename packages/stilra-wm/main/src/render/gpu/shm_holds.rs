@@ -1,4 +1,5 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
 use crate::render::gpu::{Renderer, shm_import::ShmImport};
 use crate::state::State;
 use stilra_sys::event::Poll;

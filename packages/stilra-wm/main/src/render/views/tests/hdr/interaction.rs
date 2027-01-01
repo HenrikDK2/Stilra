@@ -2,6 +2,7 @@
 mod peak;
 
 use super::*;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 
 // The central strip of the 5120×1440 reproduction keeps the dither phase
 // and actual horizontal coordinates without repeated full-height readbacks.

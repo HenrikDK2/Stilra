@@ -292,4 +292,5 @@ fn child_settled<'a>(
 mod cache;
 mod layout;
 use crate::commit::dmabuf::fence::DmabufFenceStateOps as _;
+use crate::commit::fast::FastStateOps as _;
 pub use wm_commit_model::subsurface::Subsurface;

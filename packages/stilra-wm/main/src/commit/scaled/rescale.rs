@@ -1,10 +1,25 @@
 use super::{Rect, State};
+use crate::commit::scaled::ScaledStateOps as _;
+use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
+use crate::commit::scaled::gpu::ScaledGpuStateOps as _;
+use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureStateOps as _;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ScaledRescaleStateOps {
     /// After a surface scale change: rebuilds the shown image of surface
     /// `index` from its buffer-size pixels at the new physical size.
     /// Surfaces without CPU pixels catch up on their next commit.
-    pub(crate) fn rescale_image(&mut self, index: usize) {
+    fn rescale_image(&mut self, index: usize);
+
+    /// Makes the buffer-size image in `Surface::pixels` the shown one at the surface
+    /// scale: placement, resample and damage as after a commit of that whole image.
+    fn show_buffer_image(&mut self, index: usize);
+}
+
+impl ScaledRescaleStateOps for State {
+    fn rescale_image(&mut self, index: usize) {
         if crate::gpu::dmabuf::samples_current(&self.render.gpu, &self.surfaces[index]) {
             self.restore_dma_placement(index);
             return;
@@ -57,13 +72,18 @@ impl State {
         self.show_source(index);
     }
 
-    /// Makes the buffer-size image in `Surface::pixels` the shown one at the surface
-    /// scale: placement, resample and damage as after a commit of that whole image.
-    pub(in crate::commit) fn show_buffer_image(&mut self, index: usize) {
+    #[inline]
+    fn show_buffer_image(&mut self, index: usize) {
         self.surfaces[index].scaling.downscale.snapshot_buffer = None;
         self.show_source(index);
     }
+}
 
+trait ScaledRescaleStateLocal {
+    fn show_source(&mut self, index: usize);
+}
+
+impl ScaledRescaleStateLocal for State {
     fn show_source(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let buffer = (surface.image.w, surface.image.h);
@@ -111,6 +131,8 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+    use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
     use crate::{scale::Scale, state::PixelStorage};
 
     #[stilra_unit::test]

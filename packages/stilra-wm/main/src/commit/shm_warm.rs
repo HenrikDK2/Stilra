@@ -16,9 +16,18 @@ pub(crate) use wm_commit_model::warm::{PERIOD_NS, TOKEN};
 
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ShmWarmStateOps {
     /// End of a loop turn: retire abandoned pools and time the release of quiet ones.
-    pub(crate) fn settle_shm(&mut self) {
+    fn settle_shm(&mut self);
+
+    /// A timer that releases idle pages fired: quiet SHM pools here, or the capture
+    /// targets' (`capture::IDLE_PAGES`). The main loop matches the two as one range.
+    fn idle_pages(&mut self, token: u64) -> std::io::Result<()>;
+}
+
+impl ShmWarmStateOps for State {
+    fn settle_shm(&mut self) {
         self.shm.retirement.submit();
 
         if !self.shm.warm.armed
@@ -28,9 +37,7 @@ impl State {
         }
     }
 
-    /// A timer that releases idle pages fired: quiet SHM pools here, or the capture
-    /// targets' (`capture::IDLE_PAGES`). The main loop matches the two as one range.
-    pub(crate) fn idle_pages(&mut self, token: u64) -> std::io::Result<()> {
+    fn idle_pages(&mut self, token: u64) -> std::io::Result<()> {
         if token == TOKEN {
             self.release_quiet_pools();
             return Ok(());
@@ -38,9 +45,21 @@ impl State {
 
         self.capture_idle_pages_ready()
     }
+}
 
+trait ShmWarmStateLocal {
     /// Sweeps quiet pools and drops `row_scratch` after one idle period without CPU row-diffing.
     /// Returns whether another sweep is needed.
+    fn sweep_quiet_shm(&mut self) -> bool;
+
+    fn release_quiet_pools(&mut self);
+
+    fn arm_pool_release(&mut self);
+
+    fn finish_arm_pool_release(&mut self, armed: std::io::Result<()>);
+}
+
+impl ShmWarmStateLocal for State {
     fn sweep_quiet_shm(&mut self) -> bool {
         let warm_pools = self.shm.warm.sweep();
         let scratch_active = if std::mem::take(&mut self.shm.row_scratch_used) {

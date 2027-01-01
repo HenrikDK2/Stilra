@@ -2,6 +2,7 @@
 //! test fixture, so both serve these tokens the same way.
 
 use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::render::frame_callbacks::overdue;
 use crate::{State, capture, commit, diagnostics, gpu, handlers, input, profile, render, session};
 use stilra_sys::event::Poll;

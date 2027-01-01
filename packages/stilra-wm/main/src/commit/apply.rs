@@ -1,6 +1,8 @@
 mod finish;
 use super::*;
 use crate::commit::dmabuf::yuv::DmabufYuvStateOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 
 mod attach;
 mod steps;

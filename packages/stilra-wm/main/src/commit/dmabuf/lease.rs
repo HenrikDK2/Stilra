@@ -12,6 +12,7 @@ use crate::{
 
 use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
 use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 pub(crate) mod recovery;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::fast::FastStateOps as _;
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 

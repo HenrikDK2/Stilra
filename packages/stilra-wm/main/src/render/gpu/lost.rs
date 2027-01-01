@@ -3,6 +3,7 @@
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
 use super::{Renderer, callbacks, options::Selection};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::commit::lazy::LazyStateOps as _;
 use crate::{state::State, trace::Event};
 use std::io::{Error, Result};
 use std::os::fd::AsFd;

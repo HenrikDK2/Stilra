@@ -4,6 +4,7 @@ use super::super::commit::{CopyState, swap_commit};
 use super::*;
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 
 /// `State` operations of this module.

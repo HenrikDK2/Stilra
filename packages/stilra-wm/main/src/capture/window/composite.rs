@@ -4,6 +4,7 @@
 //! Covered and hidden windows composite like visible ones.
 
 use super::tree::Member;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::{render::direct::DirectPresent, state::Surface};
 use wm_commit_model::direct::Pixel;
 use wm_core::layout::Rect;

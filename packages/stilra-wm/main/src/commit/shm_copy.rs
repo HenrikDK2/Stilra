@@ -12,6 +12,9 @@
 //! supersede or are superseded: anything else could hold the newer commit back.
 
 use super::{Rect, State};
+use crate::commit::lazy::LazyStateOps as _;
+use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
+use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wm_buffer::shm::{
@@ -19,13 +22,25 @@ use wm_buffer::shm::{
     copies::{RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped, enabled, large_damage},
 };
 
-mod pixel_copy;
+pub(crate) mod pixel_copy;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ShmCopyStateOps {
     /// Starts the off-loop copy of surface `index`'s pending shm commit when it is
     /// large and will apply to the texture; `plain` when the commit has no timing
     /// constraint and no tree. May add a superseded commit's damage to the pending one.
-    pub(crate) fn start_shm_copy(&mut self, index: usize, plain: bool) -> Option<Ticket> {
+    fn start_shm_copy(&mut self, index: usize, plain: bool) -> Option<Ticket>;
+
+    /// Copies whose commit went with a destroyed surface give their staging back.
+    fn sweep_shm_copies(&mut self);
+
+    /// Traces how many copies hold staging whenever that changes; flows check that it
+    /// returns to zero.
+    fn trace_shm_copies(&mut self);
+}
+
+impl ShmCopyStateOps for State {
+    fn start_shm_copy(&mut self, index: usize, plain: bool) -> Option<Ticket> {
         if !enabled() {
             return None;
         }
@@ -97,6 +112,32 @@ impl State {
         ticket
     }
 
+    #[inline]
+    fn sweep_shm_copies(&mut self) {
+        self.shm.copies.sweep(self.render.canvas());
+        self.trace_shm_copies();
+    }
+
+    #[inline]
+    fn trace_shm_copies(&mut self) {
+        if let Some(held) = self.shm.copies.held_changed() {
+            self.trace.push(Event::Number("shm-copy-held", held as u64));
+        }
+    }
+}
+
+trait ShmCopyStateLocal {
+    fn submit_shm_copy(
+        &mut self,
+        index: usize,
+        buffer: &Buffer,
+        damage: Vec<Rect>,
+        plain: bool,
+        waiting: &mut Waiting,
+    ) -> Option<Ticket>;
+}
+
+impl ShmCopyStateLocal for State {
     fn submit_shm_copy(
         &mut self,
         index: usize,
@@ -125,20 +166,6 @@ impl State {
         self.shm
             .copies
             .copy_rows(copy, waiting, self.render.canvas(), &wake)
-    }
-
-    /// Copies whose commit went with a destroyed surface give their staging back.
-    pub(crate) fn sweep_shm_copies(&mut self) {
-        self.shm.copies.sweep(self.render.canvas());
-        self.trace_shm_copies();
-    }
-
-    /// Traces how many copies hold staging whenever that changes; flows check that it
-    /// returns to zero.
-    pub(crate) fn trace_shm_copies(&mut self) {
-        if let Some(held) = self.shm.copies.held_changed() {
-            self.trace.push(Event::Number("shm-copy-held", held as u64));
-        }
     }
 }
 

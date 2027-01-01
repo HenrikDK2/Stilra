@@ -2,6 +2,7 @@
 
 use super::{Live, Pass, Result, Source};
 use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::xwayland::XwmState;
 use crate::{backend, profile, session};
 

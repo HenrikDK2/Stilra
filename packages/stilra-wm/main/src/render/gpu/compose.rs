@@ -5,6 +5,9 @@ use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
 
+use crate::commit::lazy::LazyStateOps as _;
+use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
+use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::state::{State, Surface};
 use std::{io::Result, os::fd::OwnedFd};

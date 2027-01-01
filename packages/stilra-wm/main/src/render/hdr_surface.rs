@@ -22,6 +22,8 @@ use stilra_color::{ColorDescription, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
 
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};
 
 /// Wider-gamut, PQ, HLG or extended-range content: it takes the HDR light pass. SDR-range
