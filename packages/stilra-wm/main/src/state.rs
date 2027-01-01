@@ -3,7 +3,6 @@ pub use pixel_storage::PixelStorage;
 
 mod access;
 mod arrange;
-mod clock;
 mod geometry;
 mod init;
 pub(crate) mod layers;
@@ -14,14 +13,13 @@ mod parents;
 pub(crate) use id_index::IdLookups;
 pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
 mod pass;
-mod size_sync;
 mod surface;
 mod surface_outputs;
 pub(crate) use surface_outputs::output_bit;
 mod surface_scale;
-pub use size_sync::SizeSync;
 pub use surface::Surface;
 pub(crate) use surface::{Decoration, FocusIndicator, InputRegionUpdate, Material};
+pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
 mod window;
 
@@ -72,7 +70,7 @@ pub struct State {
     pub(crate) direct: crate::render::direct::DirectScanout,
     /// The monitors while several are drawn; one of them has its parts in this struct.
     pub(crate) views: crate::render::views::Views,
-    pub(crate) clock: clock::FrameClock,
+    pub(crate) clock: wm_view_model::frame_clock::FrameClock,
     pub(crate) frame: PixelStorage,
     pub(crate) shm: crate::commit::shm_state::ShmState,
     pub(crate) dirty: Damage,

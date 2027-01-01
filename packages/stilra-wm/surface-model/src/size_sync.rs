@@ -14,6 +14,7 @@ pub struct SizeSync {
 impl SizeSync {
     /// A configure went out with `serial`. A pending size stays owed through
     /// later configures, and only their latest serial answers it.
+    #[inline]
     pub fn configured(&mut self, size_changed: bool, serial: u32) {
         if size_changed || self.serial.is_some() {
             self.serial = Some(serial);
@@ -21,6 +22,7 @@ impl SizeSync {
         }
     }
 
+    #[inline]
     pub fn acked(&mut self, serial: u32) {
         if self.serial == Some(serial) {
             self.acked = true;
@@ -28,6 +30,8 @@ impl SizeSync {
     }
 
     /// The client committed. Returns whether this answered the owed size.
+    #[inline]
+    #[must_use]
     pub fn committed(&mut self) -> bool {
         if !self.acked {
             return false;
@@ -38,6 +42,8 @@ impl SizeSync {
         true
     }
 
+    #[inline]
+    #[must_use]
     pub fn waiting(self) -> bool {
         self.serial.is_some()
     }
