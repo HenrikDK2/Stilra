@@ -11,6 +11,7 @@ pub mod content_hints;
 pub mod copier;
 pub mod cursor_pixels;
 pub mod direct;
+pub mod downscale;
 
 pub mod fallback;
 pub mod feedback;
@@ -30,4 +31,5 @@ pub mod surface_image;
 pub mod sync;
 pub mod syncobj;
 pub mod timing;
+pub mod viewport;
 pub mod warm;

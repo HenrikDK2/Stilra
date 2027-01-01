@@ -1,5 +1,6 @@
 //! A real toplevel configure recipient; pixel residency is supplied without a GPU.
 use super::State;
+use crate::state::Configure as ShellConfigure;
 use crate::state::PixelStorage;
 use stilra_wlclient::{noop_core, xdg_ping};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
@@ -147,7 +148,12 @@ impl Wire {
                 .fill(if index == 0 { 0x31 } else { 0x64 });
         }
         let surface = &mut wire.state.surfaces[0];
-        surface.configures.sent = Some((WIDTH, HEIGHT, true, false));
+        surface.configures.sent = Some(ShellConfigure {
+            w: WIDTH,
+            h: HEIGHT,
+            active: true,
+            fullscreen: false,
+        });
         surface.configures.next = None;
         surface.configures.resend = true;
         wire.state.flush_configures();

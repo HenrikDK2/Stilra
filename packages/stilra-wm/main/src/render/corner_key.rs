@@ -1,6 +1,6 @@
 //! What rounded-corner detection depends on, without the surface's pixels.
 //!
-//! `Corners::from_surface` reads alpha near the four geometry corners. A textured-only
+//! `corners_from_surface` reads alpha near the four geometry corners. A textured-only
 //! surface has no CPU pixels, so each commit hashes the alpha of those corner blocks
 //! straight from the client's buffer. While the hash and the geometry stay the same the
 //! detected radii stand; when either changes, detection runs on the corner blocks copied
@@ -18,7 +18,7 @@ use wm_buffer::shm::Buffer;
 pub(crate) use wm_surface_model::look::CornerKey;
 
 impl Surface {
-    /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
+    /// Whether corner radii come from the surface's alpha pixels (`corners_from_surface`).
     pub(crate) fn has_pixel_corners(&self) -> bool {
         !self.material.force_opaque
             && (self.window.toplevel.is_some()

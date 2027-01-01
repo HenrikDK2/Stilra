@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::Configure;
 use crate::user_data::Data;
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
@@ -223,7 +224,12 @@ fn wallpaper_layer_drops_pool_instead_of_pinning_and_requests_repaint_on_loss() 
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "wallpaper".into();
-    surface.configures.sent = Some((w, h, false, false));
+    surface.configures.sent = Some(Configure {
+        w,
+        h,
+        active: false,
+        fullscreen: false,
+    });
 
     let buffer = Buffer::test_shm(&client, w, h);
     let file = buffer.file.clone();

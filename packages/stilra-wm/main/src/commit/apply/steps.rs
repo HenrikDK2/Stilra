@@ -1,5 +1,6 @@
 use super::*;
 use crate::render::direct::DirectPresent;
+use crate::state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
 pub(super) struct Staged {
@@ -148,7 +149,12 @@ impl State {
                 self.serial = self.serial.wrapping_add(1);
                 x.configure(self.serial);
                 p.pending_configure = false;
-                s.configures.sent = Some((r.w, r.h, false, false));
+                s.configures.sent = Some(Configure {
+                    w: r.w,
+                    h: r.h,
+                    active: false,
+                    fullscreen: false,
+                });
             } else if let Some(p) = &mut s.popups.xdg {
                 p.pending_configure = true;
             } else if let Some(role) = &s.layer_shell.role {
@@ -171,7 +177,12 @@ impl State {
                 self.serial = self.serial.wrapping_add(1);
                 let (w, h) = s.scale.size_to_logical((r.w, r.h));
                 role.configure(self.serial, w as u32, h as u32);
-                s.configures.sent = Some((r.w, r.h, false, false));
+                s.configures.sent = Some(Configure {
+                    w: r.w,
+                    h: r.h,
+                    active: false,
+                    fullscreen: false,
+                });
             } else if s.window.toplevel.is_some() {
                 s.window.prefer_size = s.starts_floating(&self.style.apps, &self.model);
                 s.queue_initial_toplevel_configure(&self.model, bounds, &self.style.apps);

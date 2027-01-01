@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::Configure;
 
 impl State {
     /// Places layer surfaces and picks who should hold keyboard focus: the lock
@@ -137,9 +138,9 @@ impl State {
             s.active = active;
             if active != was_active
                 && s.window.toplevel.is_some()
-                && let Some((w, h, _, full)) = s.configures.next.or(s.configures.sent)
+                && let Some(last) = s.configures.next.or(s.configures.sent)
             {
-                s.configures.next = Some((w, h, active, full));
+                s.configures.next = Some(Configure { active, ..last });
             }
         }
 

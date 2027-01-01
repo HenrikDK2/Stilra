@@ -12,6 +12,7 @@ pub mod color_control;
 pub mod coverage;
 pub mod frame_clock;
 pub mod hdr_icc;
+pub mod hdr_policy;
 pub mod hdr_white;
 pub mod login_note;
 pub mod night_light;

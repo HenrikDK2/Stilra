@@ -70,7 +70,7 @@ requests!(
                 }
 
                 if let Some(top) = s.surface_mut(surface) {
-                    top.content.pending = Some((x, y, width, height));
+                    top.content.pending = Some(Rect::new(x, y, width, height));
                 }
             }
             xdg_surface::Request::GetToplevel { id } => {

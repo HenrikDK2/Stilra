@@ -13,7 +13,7 @@ mod vpn;
 pub use panel_zerotier_service as zerotier;
 
 use std::{
-    io,
+    env, io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::Path,
 };
@@ -22,6 +22,11 @@ use stilra_backlight::{Backlight, SYSFS};
 
 use stilra_dbus::{BusEndpoint, Connection, Service, ServiceBus, unavailable};
 use stilra_login::SessionControl;
+
+/// Neither `TZ` nor `/etc/localtime` names a zone: the system zone is UTC, which is not a fault.
+fn unconfigured_zone(error: &io::Error, tz_is_set: bool) -> bool {
+    !tz_is_set && error.kind() == io::ErrorKind::NotFound
+}
 
 /// Service whose snapshot changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,10 +102,13 @@ impl System {
         let clock = match TimeZone::load() {
             Ok(tz) => tz,
             Err(error) => {
-                stilra_log::warn!(
-                    "panel-system",
-                    "timezone load failed, falling back to UTC: {error}"
-                );
+                if !unconfigured_zone(&error, env::var_os("TZ").is_some()) {
+                    stilra_log::warn!(
+                        "panel-system",
+                        "timezone load failed, falling back to UTC: {error}"
+                    );
+                }
+
                 TimeZone::utc()
             }
         };
@@ -281,5 +289,25 @@ impl System {
 
     pub fn take_error(&mut self) -> Option<String> {
         self.last_error.take()
+    }
+}
+
+#[cfg(test)]
+mod zone_tests {
+    use super::unconfigured_zone;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn only_an_unconfigured_system_zone_is_quiet() {
+        let absent = Error::from(ErrorKind::NotFound);
+        assert!(unconfigured_zone(&absent, false));
+        assert!(!unconfigured_zone(&absent, true), "TZ names a missing zone");
+
+        let unreadable = Error::from(ErrorKind::PermissionDenied);
+        assert!(!unconfigured_zone(&unreadable, false));
+        assert!(!unconfigured_zone(
+            &Error::from(ErrorKind::InvalidData),
+            false
+        ));
     }
 }

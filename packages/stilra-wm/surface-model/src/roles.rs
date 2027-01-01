@@ -69,3 +69,35 @@ pub struct XwaylandRole {
     pub role: bool,
     pub pending_serial: Option<u64>,
 }
+
+/// One `xdg_toplevel` or layer surface configure: the size in physical pixels and states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Configure {
+    pub w: i32,
+    pub h: i32,
+    pub active: bool,
+    pub fullscreen: bool,
+}
+
+/// Sizes and states sent to the client.
+#[derive(Default)]
+pub struct Configures {
+    pub next: Option<Configure>,
+    pub sent: Option<Configure>,
+    /// `xdg_toplevel` `suspended` as last sent (xdg-shell v6): hidden and shown by nothing.
+    pub suspended: bool,
+    /// Send the toplevel's current configure again (new serial, same state): its client
+    /// repaints when its texture was lost and it has no other reason to commit.
+    pub resend: bool,
+}
+
+/// `xdg_surface` window geometry: the part of the image that is the window, without shadows.
+#[derive(Default)]
+pub struct ContentArea {
+    /// `set_window_geometry` as sent, logical; applied on commit.
+    pub pending: Option<Rect>,
+    /// Committed, logical.
+    pub committed: Option<Rect>,
+    /// In image pixels, clamped to the image; `None` is the whole image.
+    pub pixels: Option<Rect>,
+}
