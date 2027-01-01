@@ -60,13 +60,13 @@ mod tests {
         profile::instant!("sim-test-thread");
     }
 
-    /// What this thread recorded as `name`: other tests draw while the profiler is on.
-    fn own<'a>(recording: &'a Snapshot, name: &str) -> Vec<&'a Sample> {
+    /// What this thread recorded under a `wanted` name: other tests draw while the profiler is on.
+    fn own<'a>(recording: &'a Snapshot, wanted: impl Fn(&str) -> bool) -> Vec<&'a Sample> {
         let samples = recording.samples().iter();
         let marker = samples.clone().find(|s| s.name == "sim-test-thread");
         let thread = marker.expect("the thread marker").thread;
         samples
-            .filter(|s| s.thread == thread && s.name == name)
+            .filter(|s| s.thread == thread && wanted(s.name))
             .collect()
     }
 
@@ -133,9 +133,9 @@ mod tests {
         record_with(true, drain);
         let recording = stilra_trace::profile::stop();
 
-        let sim = own(&recording, "gpu-sim");
-        let data = own(&recording, "gpu-sim-data");
-        let cost = own(&recording, "gpu-sim-cost");
+        let sim = own(&recording, |name| name == "gpu-sim");
+        let data = own(&recording, |name| name == "gpu-sim-data");
+        let cost = own(&recording, |name| name == "gpu-sim-cost");
 
         assert_eq!(sim.len(), 1);
         assert_eq!(sim[0].args, [1, 1, 1, 2]);
@@ -158,12 +158,10 @@ mod tests {
 
         assert_eq!(*drain_calls.borrow(), 2);
         assert_eq!(pending.borrow().draws, 2);
-        for name in ["gpu-sim", "gpu-sim-data", "gpu-sim-cost"] {
-            assert!(
-                own(&uninstrumented, name).is_empty(),
-                "uninstrumented canvas must not emit {name}"
-            );
-        }
+        assert!(
+            own(&uninstrumented, |name| name.starts_with("gpu-sim")).is_empty(),
+            "uninstrumented canvas must not emit gpu-sim* instants"
+        );
     }
 
     #[stilra_unit::test]
@@ -192,9 +190,9 @@ mod tests {
         record(canvas.sim_counters_active());
         let recording = stilra_trace::profile::stop();
 
-        let sim = own(&recording, "gpu-sim");
-        let data = own(&recording, "gpu-sim-data");
-        let cost = own(&recording, "gpu-sim-cost");
+        let sim = own(&recording, |name| name == "gpu-sim");
+        let data = own(&recording, |name| name == "gpu-sim-data");
+        let cost = own(&recording, |name| name == "gpu-sim-cost");
 
         assert_eq!(sim.len(), 1);
         assert_eq!(sim[0].args[0], 1, "frame 1 should count only its own pass");

@@ -233,7 +233,7 @@ fn idle_row_scratch_is_released_after_quiet_sweep_and_kept_while_active() {
 #[stilra_unit::test]
 fn arm_pool_release_failure_clears_row_scratch_trigger() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    stilra_sys::memory::take_pool_read();
+    stilra_sys::memory::isolate_pool_reads();
     state.shm.row_scratch_used = true;
 
     state.finish_arm_pool_release(Err(std::io::Error::other("fd limit")));
@@ -276,8 +276,8 @@ fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
     let map = Arc::new(Mapping::new(&file, LEN).unwrap());
     state.shm.warm.track(&map);
 
-    // Drain any prior global read flag, then read exclusively through rows::diff_with_abort.
-    stilra_sys::memory::take_pool_read();
+    // Forget earlier reads, then read exclusively through rows::diff_with_abort.
+    stilra_sys::memory::isolate_pool_reads();
     let diff = rows::diff_with_abort(rows::DiffParams {
         map: &map,
         source: 0,
