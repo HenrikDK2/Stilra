@@ -4,7 +4,6 @@
 
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::window_management::layers::LayersSurface as _;
 mod constraints;
 mod inhibit;
 mod relative;

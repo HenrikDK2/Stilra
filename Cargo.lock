@@ -3733,6 +3733,7 @@ dependencies = [
  "stilra-trace",
  "stilra-ui-core",
  "wayland-protocols",
+ "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
  "wm-capture-model",

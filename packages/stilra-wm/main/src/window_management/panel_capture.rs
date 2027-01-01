@@ -3,7 +3,6 @@
 
 use crate::state::State;
 use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::layers::LayersSurface as _;
 
 pub(crate) trait PanelCaptureLive {
     /// Notifications are hidden: locked, or a capture runs and the setting asks for it.

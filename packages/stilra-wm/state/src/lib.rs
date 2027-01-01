@@ -12,6 +12,7 @@ mod parents;
 pub mod picture;
 mod queries;
 mod renderer;
+mod roles;
 mod state;
 mod surface;
 

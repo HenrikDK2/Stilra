@@ -145,11 +145,13 @@ pub fn project_damage(surface: &Surface, mut add: impl FnMut(Rect)) {
     if surface.damage.is_empty() {
         return;
     }
+
     let (image, clip) = if surface.visual.is_some() {
         let Some(place) = Placement::of(surface) else {
             return;
         };
         let clip = place.content.clip(place.tile);
+
         if (place.image.w, place.image.h) != (surface.image.w, surface.image.h) {
             // Resampling may affect adjacent pixels beyond a rounded patch.
             add(place.image.clip(clip));

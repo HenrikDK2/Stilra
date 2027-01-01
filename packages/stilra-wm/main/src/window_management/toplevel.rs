@@ -6,8 +6,6 @@ use wm_core::layout::Rect;
 use wm_surface_model::roles::Opening;
 
 pub(crate) trait ToplevelSurface {
-    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure>;
-
     fn queue_initial_toplevel_configure(
         &mut self,
         model: &Desktop,
@@ -19,45 +17,6 @@ pub(crate) trait ToplevelSurface {
 }
 
 impl ToplevelSurface for Surface {
-    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure> {
-        let Configure {
-            w,
-            h,
-            active,
-            fullscreen: full,
-        } = self.configures.next?;
-
-        if self.window.resize_serial.is_some()
-            && self
-                .configures
-                .sent
-                .is_some_and(|cfg| cfg.fullscreen == full)
-            && model.floating(self.id)
-        {
-            return None;
-        }
-
-        self.configures.next = None;
-
-        if full && self.mapped {
-            // The fullscreen buffer must not become the saved floating size.
-            self.window.prefer_size = false;
-        }
-
-        let (w, h) = if self.window.prefer_size && !full {
-            (0, 0)
-        } else {
-            (w, h)
-        };
-
-        Some(Configure {
-            w,
-            h,
-            active,
-            fullscreen: full,
-        })
-    }
-
     fn queue_initial_toplevel_configure(
         &mut self,
         model: &Desktop,

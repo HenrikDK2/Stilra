@@ -5,7 +5,6 @@ use crate::commit::shm::ShmStateOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;
-use crate::window_management::layers::LayersSurface as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use crate::window_management::window::WindowSurface as _;
 use finish::FirstMap;

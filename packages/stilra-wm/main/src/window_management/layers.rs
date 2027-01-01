@@ -3,64 +3,6 @@ use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
-/// Layers behaviour of the surface.
-pub(crate) trait LayersSurface {
-    /// `Some(exclusive)` for a layer surface, `None` for other roles.
-    fn layer_exclusive(&self) -> Option<bool>;
-    fn exclusive_keyboard(&self) -> bool;
-    fn is_notification(&self) -> bool;
-    fn is_wallpaper(&self) -> bool;
-    fn arranged_layer_rect(&self) -> Rect;
-}
-
-impl LayersSurface for Surface {
-    fn layer_exclusive(&self) -> Option<bool> {
-        self.layer_shell
-            .role
-            .is_some()
-            .then(|| self.exclusive_keyboard())
-    }
-
-    #[inline]
-    fn exclusive_keyboard(&self) -> bool {
-        self.layer_shell.layout.keyboard == KeyboardInteractivity::Exclusive
-    }
-
-    fn is_notification(&self) -> bool {
-        self.layer_shell.role.is_some()
-            && self.layer_shell.namespace == wm_core::config::NOTIFICATIONS_LAYER
-    }
-
-    #[inline]
-    fn is_wallpaper(&self) -> bool {
-        self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
-    }
-
-    fn arranged_layer_rect(&self) -> Rect {
-        let layout = self.layer_shell.layout.to_physical(self.scale);
-        let mut rect = layout.rect(self.layer_shell.bounds);
-
-        // Look's fixed-size overlay has internal padding above its query.
-        // A 56 px layer inset puts the visible query near 72 logical px.
-        if self.layer_shell.namespace == "lookapp"
-            && layout.stack == 2
-            && layout.anchor.is_empty()
-            && layout.zone <= 0
-            && layout.size.0 > 0
-            && layout.size.1 > 0
-        {
-            let top = self
-                .layer_shell
-                .bounds
-                .y
-                .saturating_add(self.scale.to_physical(56));
-            rect.y = rect.y.min(top);
-        }
-
-        rect
-    }
-}
-
 pub(crate) use wm_surface_model::layer_layout::LayerLayout;
 
 /// Whether a fullscreen window is current on top-layer surface `s`'s output.

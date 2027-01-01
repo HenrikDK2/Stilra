@@ -10,6 +10,7 @@ workspace = true
 unit-tests = []
 
 [dependencies]
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
 stilra-color.workspace = true
 stilra-sys-vulkan-canvas.workspace = true
 stilra-sys.workspace = true
