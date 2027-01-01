@@ -1,8 +1,7 @@
 use super::*;
 use crate::effects::Backdrop;
 use std::rc::Rc;
-use stilra_sys_vulkan::vk::Blurred;
-use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
+use stilra_sys_vulkan::vk::{Blurred, Canvas, Device, QuadPipelines};
 
 fn empty_cache(area: Rect) -> BlurCaches {
     let key = Key {

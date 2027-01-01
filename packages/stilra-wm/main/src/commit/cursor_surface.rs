@@ -6,17 +6,16 @@
 //! candidates are small and rare), so `set_cursor` may come before or after the
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
+use crate::cursor_theme::Image;
 use crate::output::output_scale::OutputScaleState as _;
-use crate::{
-    cursor_theme::Image,
-    render::planes::scene::PlanesSceneState as _,
-    state::{State, Surface, window::WindowSurface as _},
-    trace::{Event, protocol::ProtocolEvent},
-};
-use wayland_server::{
-    Resource,
-    protocol::{wl_pointer, wl_surface::WlSurface},
-};
+use crate::render::planes::scene::PlanesSceneState as _;
+use crate::state::{State, Surface};
+use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
+use crate::window_management::window::WindowSurface as _;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_pointer;
+use wayland_server::protocol::wl_surface::WlSurface;
 use wm_buffer::dmabuf;
 use wm_input::cursor::Source;
 

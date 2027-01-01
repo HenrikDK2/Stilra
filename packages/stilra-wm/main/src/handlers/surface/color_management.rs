@@ -1,9 +1,8 @@
-use crate::{
-    handlers::*,
-    render::color_announce::ColorState as _,
-    state::{access::AccessState as _, lifecycle::cleanup::LifecycleCleanupState as _},
-    user_data::Data,
-};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::*;
+use crate::render::color_announce::ColorState as _;
+use crate::state::access::AccessState as _;
+use crate::user_data::Data;
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{
     wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
@@ -23,7 +22,8 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpColorManagerV1, _>(1, Data(()));
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
-    use manager::{Feature::*, RenderIntent};
+    use manager::Feature::*;
+    use manager::RenderIntent;
     obj.supported_intent(RenderIntent::Perceptual);
 
     for f in [Parametric, SetLuminances, SetMasteringDisplayPrimaries] {

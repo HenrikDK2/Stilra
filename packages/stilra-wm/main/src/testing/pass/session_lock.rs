@@ -3,10 +3,11 @@
 use crate::State;
 use crate::render::direct::DirectState;
 use std::os::unix::net::UnixStream;
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::wl_registry};
-use wayland_protocols::ext::session_lock::v1::client::{
-    ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager,
-    ext_session_lock_v1::{self as lock, ExtSessionLockV1 as Lock},
+use wayland_client::protocol::wl_registry;
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::{
+    ExtSessionLockV1 as Lock, {self as lock},
 };
 use wayland_server::Display;
 

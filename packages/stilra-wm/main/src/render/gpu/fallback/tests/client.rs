@@ -1,10 +1,10 @@
 //! A real toplevel configure recipient; pixel residency is supplied without a GPU.
 use super::State;
-use crate::state::{
-    Configure as ShellConfigure, PixelStorage, arrange::configure::ArrangeConfigureState as _,
-};
+use crate::state::{Configure as ShellConfigure, PixelStorage};
+use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use stilra_wlclient::{noop_core, xdg_ping};
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
+use wayland_client::protocol::*;
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_server::Display;
 use wm_core::layout::Rect;

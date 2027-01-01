@@ -1,12 +1,9 @@
-use crate::{
-    handlers::*,
-    state::{
-        access::AccessState as _,
-        lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},
-        window::WindowSurface as _,
-    },
-    user_data::Data,
-};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::role::RoleState as _;
+use crate::handlers::*;
+use crate::state::access::AccessState as _;
+use crate::user_data::Data;
+use crate::window_management::window::WindowSurface as _;
 use wm_surface_model::layer_layout::stack;
 restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
@@ -78,7 +75,7 @@ tracked_requests!(
 );
 
 fn update_pending(
-    layout: &mut crate::state::layers::LayerLayout,
+    layout: &mut crate::window_management::layers::LayerLayout,
     req: zwlr_layer_surface_v1::Request,
 ) {
     use zwlr_layer_surface_v1::Request::*;

@@ -7,7 +7,7 @@
 
 use super::WmPanelV1;
 use crate::state::State;
-use crate::state::panel_capture::PanelCaptureLive as _;
+use crate::window_management::panel_capture::PanelCaptureLive as _;
 use wayland_server::Resource;
 
 /// First protocol version with `notification_hold`.

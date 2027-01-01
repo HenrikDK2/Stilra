@@ -1,16 +1,17 @@
-use super::{dnd_offer::DragOffer, toplevel_drag::AttachedSurface};
+use super::dnd_offer::DragOffer;
+use super::toplevel_drag::AttachedSurface;
+use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::drag_icon::DragIconState as _;
+use crate::drag::DragState as _;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::*;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
-use crate::{
-    commit::cursor_surface::CursorSurfaceSurfaceOps as _,
-    drag::DragState as _,
-    handlers::{selection::dnd_grab::DndGrabState as _, *},
-    output::outputs::drop_on_output,
-    profile::surfaces::ProfileSurfacesState as _,
-    state::{access::AccessState as _, window::WindowSurface as _},
-};
+use crate::output::outputs::drop_on_output;
+use crate::profile::surfaces::ProfileSurfacesState as _;
+use crate::state::access::AccessState as _;
+use crate::window_management::window::WindowSurface as _;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;

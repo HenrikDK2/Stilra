@@ -1,8 +1,7 @@
 use super::*;
+use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
+use crate::output::output_size::display_replaced;
 use crate::render::direct::DirectState;
-use crate::{
-    commit::scaled::rescale::ScaledRescaleStateOps as _, output::output_size::display_replaced,
-};
 
 #[stilra_unit::test]
 fn a_popup_preserves_the_output_peak_for_all_pq_content_descriptions() {

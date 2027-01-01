@@ -1,16 +1,12 @@
 //! Where animations start: first buffer, unmap, arrangement and focus changes.
 
-use super::{
-    Animations, Fade, Ghost, HOLD_NS, Track,
-    path::{Path, ZOOM},
-};
-use crate::state::window::WindowSurface as _;
+use super::path::{Path, ZOOM};
+use super::{Animations, Fade, Ghost, HOLD_NS, Track};
+use crate::window_management::window::WindowSurface as _;
 
-use crate::{
-    render::Damage,
-    state::{State, Surface},
-    trace::Event,
-};
+use crate::render::Damage;
+use crate::state::{State, Surface};
+use crate::trace::Event;
 
 use wm_core::layout::Rect;
 

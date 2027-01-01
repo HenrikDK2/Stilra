@@ -1,19 +1,14 @@
-use crate::{
-    commit::{
-        cursor_surface::CursorSurfaceSurfaceOps as _,
-        subsurfaces::{Subsurface, SubsurfacesStateOps as _, cache::SubsurfacesCacheStateOps as _},
-    },
-    handlers::*,
-    render::Damage,
-    state::{
-        NestingError,
-        access::AccessState as _,
-        check_nesting,
-        lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},
-        window::WindowSurface as _,
-    },
-    user_data::Data,
-};
+use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
+use crate::commit::subsurfaces::{Subsurface, SubsurfacesStateOps as _};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::role::RoleState as _;
+use crate::handlers::*;
+use crate::render::Damage;
+use crate::state::access::AccessState as _;
+use crate::state::{NestingError, check_nesting};
+use crate::user_data::Data;
+use crate::window_management::window::WindowSurface as _;
 use wl_surface::WlSurface;
 
 #[cfg(feature = "unit-tests")]

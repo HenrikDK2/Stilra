@@ -6,13 +6,13 @@
 //! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
 //! without the sprite before the copy.
 use super::scene::{area, visible};
-use crate::{
-    render::{sprite::sdr_under, views::frame::ViewsFrameState as _},
-    session::idle::veil::IdleVeilState as _,
-    state::State,
-};
+use crate::render::sprite::sdr_under;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
+use crate::state::State;
 use stilra_sys_vulkan::vk::{Area, Shown};
-use wm_core::{layout::Rect, sprite::sprite_rect};
+use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 pub(super) use wm_gpu_model::sprite::{Sprite, TEXTURE};
 
 /// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,

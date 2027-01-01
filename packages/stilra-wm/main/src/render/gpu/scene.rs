@@ -5,23 +5,19 @@ use crate::render::tile_preview::TilePreviewState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use sink::SceneSink;
 mod backdrop;
-pub(super) use backdrop::opaque_wallpaper;
-pub(super) use backdrop::paint_below;
+pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
 mod primitives;
-use super::effects::Backdrops;
-use super::effects::{self};
+use super::effects::{
+    Backdrops, {self},
+};
 use super::ghost;
 use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Placement;
 use crate::render::tile_preview::paint_zone;
-use crate::state::State;
-use crate::state::Surface;
-pub(super) use primitives::blit;
-pub(super) use primitives::border;
-use primitives::handle;
-use primitives::premultiplied;
-pub(super) use primitives::solid;
+use crate::state::{State, Surface};
+pub(super) use primitives::{blit, border, solid};
+use primitives::{handle, premultiplied};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
@@ -83,8 +79,7 @@ pub(super) fn background(pixel: [u8; 4]) -> [f32; 4] {
     [red, green, blue, 1.0]
 }
 
-pub(super) use wm_gpu::area;
-pub(super) use wm_gpu::visible;
+pub(super) use wm_gpu::{area, visible};
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     paint_region(state, frame, backdrops, state.drawn_area())
@@ -137,8 +132,7 @@ pub(super) fn paint_whole_excluding(
     )
 }
 
-use super::occlusion::paint_area;
-use super::occlusion::pixels;
+use super::occlusion::{paint_area, pixels};
 
 fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
     stilra_trace::profile::instant!("scene-cover", {

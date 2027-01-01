@@ -1,36 +1,27 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::{
-    super::{
-        Head, Phase,
-        blobs::Blobs,
-        cursor::CursorPlane,
-        frame_trace,
-        head::Company,
-        pacing,
-        plan::{Plan, Result},
-        power::BUSY_NS,
-        restore::ColorRestore,
-        timing,
-    },
-    paint_dumb,
-    reuse::Link,
-};
-use crate::render::direct::DirectState;
-use crate::{
-    backend::kms::{buffer::BufferPaint, scanout::retirement::scanout_modeset},
-    commit::dmabuf::release::DmabufReleaseStateOps as _,
-    render::{
-        animation::login::{AnimationLoginState as _, report::LoginReportState as _},
-        direct::PresentPath,
-        frame_callbacks::FrameCallbacksState as _,
-        gpu::capture::CaptureStateOps as _,
-        views::frame::ViewsFrameState as _,
-        white_ease::WhiteEaseState as _,
-    },
-    state::{State, pass::PassState as _},
-    trace::{Event, TraceState as _},
-};
+use super::super::blobs::Blobs;
+use super::super::cursor::CursorPlane;
+use super::super::head::Company;
+use super::super::plan::{Plan, Result};
+use super::super::power::BUSY_NS;
+use super::super::restore::ColorRestore;
+use super::super::{Head, Phase, frame_trace, pacing, timing};
+use super::paint_dumb;
+use super::reuse::Link;
+use crate::backend::kms::buffer::BufferPaint;
+use crate::backend::kms::scanout::retirement::scanout_modeset;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::handlers::pass::PassState as _;
+use crate::render::animation::login::AnimationLoginState as _;
+use crate::render::animation::login::report::LoginReportState as _;
+use crate::render::direct::{DirectState, PresentPath};
+use crate::render::frame_callbacks::FrameCallbacksState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::render::white_ease::WhiteEaseState as _;
+use crate::state::State;
+use crate::trace::{Event, TraceState as _};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 

@@ -1,19 +1,21 @@
 //! Ordinary seat events reach an in-process client.
 use super::Client;
+use crate::handlers::pass::PassState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::state::{access::AccessState as _, pass::PassState as _};
+use crate::state::access::AccessState as _;
 
 #[stilra_unit::test]
 fn motion_and_wheel_reach_the_pointer_before_composition() {
-    use crate::testing::{Input, PassHarness, input::Devices};
-    use std::{os::fd::AsFd, time::Duration};
-    use wayland_client::{WEnum, protocol::wl_pointer};
-    use wl_pointer::{
-        Axis::{HorizontalScroll as H, VerticalScroll as V},
-        Event,
-    };
+    use crate::testing::input::Devices;
+    use crate::testing::{Input, PassHarness};
+    use std::os::fd::AsFd;
+    use std::time::Duration;
+    use wayland_client::WEnum;
+    use wayland_client::protocol::wl_pointer;
+    use wl_pointer::Axis::{HorizontalScroll as H, VerticalScroll as V};
+    use wl_pointer::Event;
 
     let (mut harness, socket) = PassHarness::new(false);
     let mut client = Client::connect(socket).unwrap();
@@ -81,7 +83,8 @@ fn motion_and_wheel_reach_the_pointer_before_composition() {
 }
 
 fn wheel_frame(state: &mut crate::State, id: usize, horizontal: i32, vertical: i32) {
-    use stilra_input::{Raw, codes::*};
+    use stilra_input::Raw;
+    use stilra_input::codes::*;
 
     let frame = [
         (EV_REL, REL_HWHEEL_HI_RES, horizontal),

@@ -5,7 +5,8 @@
 //! surface), hotspot included. Every cursor change is read once per loop pass,
 //! so pointer motion itself does no capture work and adds no wakeup.
 
-use super::{Content, policy::Verdict};
+use super::Content;
+use super::policy::Verdict;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::share::ShareConfig as _;
 

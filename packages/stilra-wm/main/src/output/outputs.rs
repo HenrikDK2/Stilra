@@ -2,9 +2,11 @@
 //! and `outputs::*` paths keep working. Here: the `State` side (adding,
 //! tracing, hit-testing, moving windows across outputs).
 
-use crate::{state::arrange::ArrangeState as _, user_data::Data};
+use crate::user_data::Data;
+use crate::window_management::arrange::ArrangeState as _;
 use stilra_scale::Transform;
-use wayland_server::{Resource, protocol::wl_output::WlOutput};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_output::WlOutput;
 pub use wm_output::outputs::*;
 
 /// Output id carried by a `wl_output` object; 0 for foreign objects.

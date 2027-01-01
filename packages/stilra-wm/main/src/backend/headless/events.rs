@@ -1,11 +1,10 @@
 use super::{arm_callbacks, dump};
-use crate::render::gpu::callbacks::GpuCallbacksCrateState;
-use crate::render::gpu::callbacks::GpuCallbacksState;
-use crate::{
-    backend::kms::fake_clock, commit::dmabuf::lease::DmabufLeaseStateOps as _,
-    render::white_ease::WhiteEaseState as _, session::idle::blank::IdleBlankState as _,
-    state::pass::PassState as _,
-};
+use crate::backend::kms::fake_clock;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::handlers::pass::PassState as _;
+use crate::render::gpu::callbacks::{GpuCallbacksCrateState, GpuCallbacksState};
+use crate::render::white_ease::WhiteEaseState as _;
+use crate::session::idle::blank::IdleBlankState as _;
 use std::io;
 
 pub struct Events {

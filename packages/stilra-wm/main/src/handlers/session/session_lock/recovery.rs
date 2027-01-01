@@ -2,8 +2,12 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
-use crate::{handlers::session_lock::finish_unlock, state::arrange::ArrangeState as _};
-use std::{io, path::Path, process::Command, time::Duration};
+use crate::handlers::session_lock::finish_unlock;
+use crate::window_management::arrange::ArrangeState as _;
+use std::io;
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
 use stilra_sys::time::monotonic_ns;
 use wm_seat_model::recovery::Recovery;
 

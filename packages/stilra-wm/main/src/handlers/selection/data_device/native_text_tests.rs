@@ -1,21 +1,18 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
-use crate::{
-    handlers::selection::data_control::{announce_controls, control_select},
-    state::lifecycle::LifecycleState as _,
-};
+use crate::handlers::selection::data_control::{announce_controls, control_select};
+use crate::window_management::lifecycle::LifecycleState as _;
 
 use crate::xwayland::XwmState;
-use std::{
-    fs::File,
-    io::{Read, Write},
-    os::{fd::OwnedFd, unix::net::UnixStream},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
-use wayland_server::{Display, backend::ObjectId, protocol::wl_data_source::WlDataSource};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use wayland_server::Display;
+use wayland_server::backend::ObjectId;
+use wayland_server::protocol::wl_data_source::WlDataSource;
 use wm_shell_model::selection::ControlSource;
 use wm_xwayland::XwmHost;
 

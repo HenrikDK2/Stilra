@@ -3,36 +3,36 @@
 //! a driver was chosen: then they fail.
 
 use super::super::held_by_login;
-use crate::{
-    backend::kms::pacing::Pace,
-    commit::timing::TimingStateOps as _,
-    output::output_size::display_replaced,
-    render::animation::login::report::LoginReportState as _,
-    state::{State, lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-    testing::{PassHarness, peer},
-};
-use std::{collections::BTreeMap, io::Write, os::fd::AsFd};
+use crate::backend::kms::pacing::Pace;
+use crate::commit::timing::TimingStateOps as _;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
+use crate::output::output_size::display_replaced;
+use crate::render::animation::login::report::LoginReportState as _;
+use crate::state::State;
+use crate::testing::{PassHarness, peer};
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::os::fd::AsFd;
 use stilra_sys::event::{Poll, Timer};
 use stilra_wlclient::noop_core;
-use wayland_client::{
-    Connection, Dispatch, QueueHandle,
-    protocol::{
-        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_output::WlOutput, wl_shm,
-        wl_shm_pool::WlShmPool, wl_surface::WlSurface,
-    },
+use wayland_client::protocol::wl_buffer::WlBuffer;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_output::WlOutput;
+use wayland_client::protocol::wl_shm;
+use wayland_client::protocol::wl_shm_pool::WlShmPool;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_surface_v1::{
+    ExtSessionLockSurfaceV1 as LockSurface, {self as lock_surface},
 };
-use wayland_protocols::ext::session_lock::v1::client::{
-    ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
-    ext_session_lock_surface_v1::{
-        ExtSessionLockSurfaceV1 as LockSurface, {self as lock_surface},
-    },
-    ext_session_lock_v1::ExtSessionLockV1 as Lock,
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::{
+    Layer, ZwlrLayerShellV1 as LayerShell,
 };
-use wayland_protocols_wlr::layer_shell::v1::client::{
-    zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1 as LayerShell},
-    zwlr_layer_surface_v1::{
-        Anchor, ZwlrLayerSurfaceV1 as LayerSurface, {self as layer_surface},
-    },
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+    Anchor, ZwlrLayerSurfaceV1 as LayerSurface, {self as layer_surface},
 };
 use wayland_server::Display;
 use wm_commit_model::direct::Pixel;

@@ -1,18 +1,18 @@
 //! Idle state machine: input and inhibit changes, stage and notification deadlines, the timer.
 
-use crate::{
-    session::idle::{stages::IdleStagesState as _, supply::IdleSupplyState as _},
-    state::access::AccessState as _,
-};
+use crate::session::idle::stages::IdleStagesState as _;
+use crate::session::idle::supply::IdleSupplyState as _;
+use crate::state::access::AccessState as _;
 use std::io;
 
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use crate::{state::State, trace::Event};
-use wm_session::idle::{
-    battery,
-    stage::{self, Stage},
+use crate::state::State;
+use crate::trace::Event;
+use wm_session::idle::battery;
+use wm_session::idle::stage::{
+    Stage, {self},
 };
 
 /// Keeps the earlier of two deadlines.
@@ -355,7 +355,8 @@ impl IdleEvaluateState for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use super::super::{NANOS_PER_MILLISECOND, stage, test_client::Pair};
+    use super::super::test_client::Pair;
+    use super::super::{NANOS_PER_MILLISECOND, stage};
     use crate::session::idle::evaluate::IdleEvaluateState as _;
     use std::time::Duration;
 

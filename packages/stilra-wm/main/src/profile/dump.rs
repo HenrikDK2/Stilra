@@ -1,12 +1,10 @@
 //! `dump` and `rolling` commands: the loop thread copies, a worker renders and replies.
 use super::{evidence, frames, memory, offload, remember_live_app_ids, session};
 use crate::State;
-use std::{
-    io,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock},
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use stilra_trace::profile;
 

@@ -1,5 +1,6 @@
 use super::*;
-use crate::state::{PixelStorage, lifecycle::LifecycleState as _};
+use crate::state::PixelStorage;
+use crate::window_management::lifecycle::LifecycleState as _;
 
 #[derive(Default)]
 struct BoundaryRecorder {

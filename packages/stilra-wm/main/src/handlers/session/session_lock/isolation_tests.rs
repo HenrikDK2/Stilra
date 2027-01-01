@@ -1,10 +1,9 @@
 //! Regression tests for C1 (drag/DnD lock isolation) and C2 (Wayland clipboard & primary selection lock isolation).
 
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
 use crate::render::direct::DirectState;
-use crate::state::{
-    arrange::ArrangeState as _, lifecycle::cleanup::LifecycleCleanupState as _,
-    pass::PassState as _,
-};
+use crate::window_management::arrange::ArrangeState as _;
 mod clipboard;
 mod drag;
 

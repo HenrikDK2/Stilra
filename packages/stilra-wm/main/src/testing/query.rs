@@ -1,7 +1,8 @@
 //! Read-only answers from compositor state; each is a scan of `State` in memory.
 
 use super::{AnimationState, WindowInfo};
-use crate::{State, render::effects::Scene};
+use crate::State;
+use crate::render::effects::Scene;
 use wm_core::layout::Rect;
 
 fn array(rect: Rect) -> [i32; 4] {

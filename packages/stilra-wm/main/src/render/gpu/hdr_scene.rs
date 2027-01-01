@@ -2,21 +2,24 @@
 //! for pure HDR GPU outputs: mode selection, native HDR surface quads, post-capture
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
-use crate::{
-    output::output_scale::mixed_hdr,
-    render::{
-        animated::Placement, effects::animated::EffectsAnimatedSurface as _,
-        gpu::capture::CaptureStateOps as _, hdr_surface, hdr_surface::shown::hdr_output_copy,
-        output_color::SceneColor, views::frame::ViewsFrameState as _,
-    },
-    state::{State, Surface, access::AccessState as _},
-};
-use std::{io::Result, os::fd::OwnedFd};
+use crate::output::output_scale::mixed_hdr;
+use crate::render::animated::Placement;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::hdr_surface;
+use crate::render::hdr_surface::shown::hdr_output_copy;
+use crate::render::output_color::SceneColor;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::access::AccessState as _;
+use crate::state::{State, Surface};
+use std::io::Result;
+use std::os::fd::OwnedFd;
 use stilra_sys_vulkan::vk::{
     Area, CapturePlanes, ColorQuad, HdrPostCapture, HdrSceneParams, HdrSceneSubmit, Paint,
 };
 use wayland_server::Resource;
-use wm_core::{layout::Rect, sprite::sprite_rect};
+use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 
 /// Re-exports `hdr::shader` for `OutputColor`'s unified HDR transform helpers.
 pub(crate) fn shader_color(

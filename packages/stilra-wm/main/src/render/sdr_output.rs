@@ -5,11 +5,10 @@
 //! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
 
-use crate::{
-    output::output_scale::mixed_hdr,
-    render::{night_light::night_temperature, views::frame::ViewsFrameState as _},
-    state::State,
-};
+use crate::output::output_scale::mixed_hdr;
+use crate::render::night_light::night_temperature;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::State;
 use wm_kms::sdr::read_profile;
 pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
 pub(crate) use wm_view_model::sdr_stage::SdrOutput;

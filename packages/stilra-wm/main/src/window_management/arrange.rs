@@ -1,7 +1,6 @@
 use super::*;
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::FocusStateApi as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
@@ -13,14 +12,13 @@ use crate::render::effects::EffectsState as _;
 use crate::render::hdr_surface::HdrState;
 use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::Configure;
-use crate::state::arrange::configure::ArrangeConfigureSurface as _;
-use crate::state::layers::LayersState as _;
-use crate::state::layers::LayersSurface as _;
-use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::state::place::PlaceState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
-use crate::state::surface_scale::SurfaceScaleState as _;
-use crate::state::window::WindowSurface as _;
+use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
+use crate::window_management::layers::{LayersState as _, LayersSurface as _};
+use crate::window_management::panel_capture::PanelCaptureLive as _;
+use crate::window_management::surface_scale::SurfaceScaleState as _;
+use crate::window_management::window::WindowSurface as _;
 
 /// Arrange behaviour of the compositor.
 pub trait ArrangeState {

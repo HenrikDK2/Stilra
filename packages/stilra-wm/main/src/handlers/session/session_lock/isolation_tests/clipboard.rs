@@ -1,14 +1,14 @@
 //! Regression tests for C2 (Wayland clipboard & primary selection lock isolation).
 
 use super::{PrimaryManager, PrimarySource, Rig};
-use crate::{
-    handlers::selection::data_device::DataDeviceState as _, state::arrange::ArrangeState as _,
-};
-use std::os::{fd::AsFd, unix::net::UnixStream};
-use wayland_client::protocol::{
-    wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager,
-    wl_data_offer::WlDataOffer, wl_seat::WlSeat,
-};
+use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::window_management::arrange::ArrangeState as _;
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
+use wayland_client::protocol::wl_data_offer::WlDataOffer;
+use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1 as PrimaryOffer;
 
 fn setup_app_selections(rig: &mut Rig) -> (PrimarySource, WlDataOffer, PrimaryOffer) {

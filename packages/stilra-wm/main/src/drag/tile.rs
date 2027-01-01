@@ -1,9 +1,10 @@
 use super::{Drag, State};
-use crate::{
-    output::outputs::output_at, render::animation::preview::AnimationPreviewState as _,
-    state::arrange::ArrangeState as _, trace::Event,
-};
-use wm_core::{keymap::SHIFT, layout::Rect};
+use crate::output::outputs::output_at;
+use crate::render::animation::preview::AnimationPreviewState as _;
+use crate::trace::Event;
+use crate::window_management::arrange::ArrangeState as _;
+use wm_core::keymap::SHIFT;
+use wm_core::layout::Rect;
 
 /// Drag tile behaviour of the compositor.
 pub(crate) trait DragTileState {

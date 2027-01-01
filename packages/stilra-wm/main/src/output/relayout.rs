@@ -1,18 +1,17 @@
 //! What a change of the output list does to the pointer and to a window drag.
 
 use super::outputs;
+use crate::capture::CaptureLifecycle as _;
+use crate::drag::DragState as _;
+use crate::handlers::output::globals::announce_scale;
+use crate::handlers::session_lock::presented::lock_outputs_changed;
 use crate::input::pointer::PointerEventState as _;
-use crate::{
-    capture::CaptureLifecycle as _,
-    drag::DragState as _,
-    handlers::{output::globals::announce_scale, session_lock::presented::lock_outputs_changed},
-    output::{
-        output_scale::follow_cursor_scale,
-        output_size::{damage_output_layout, repack_outputs, sync_output_monitors},
-        outputs::{output_at, trace_outputs},
-    },
-    state::{State, access::AccessState as _, arrange::ArrangeState as _},
-};
+use crate::output::output_scale::follow_cursor_scale;
+use crate::output::output_size::{damage_output_layout, repack_outputs, sync_output_monitors};
+use crate::output::outputs::{output_at, trace_outputs};
+use crate::state::State;
+use crate::state::access::AccessState as _;
+use crate::window_management::arrange::ArrangeState as _;
 
 /// Where the pointer was before the outputs changed.
 pub(super) struct PointerSpot {

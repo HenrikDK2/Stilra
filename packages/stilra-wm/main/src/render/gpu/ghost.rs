@@ -1,9 +1,11 @@
 //! Closing snapshots: texture ids, uploads and drawing.
 
 use super::scene::{area, blit, border, solid, visible};
+use crate::animation::Ghost;
+use crate::render::animated::Placement;
+use crate::state::State;
 #[cfg(feature = "unit-tests")]
-use crate::state::lifecycle::LifecycleState as _;
-use crate::{animation::Ghost, render::animated::Placement, state::State};
+use crate::window_management::lifecycle::LifecycleState as _;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Paint, Uploads};
 use wm_core::layout::Rect;

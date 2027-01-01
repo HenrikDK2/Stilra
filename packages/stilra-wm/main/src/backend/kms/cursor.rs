@@ -14,12 +14,19 @@ use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 pub(super) use color::ColorFacts;
 pub(super) use plane::{Pointer, target_of};
 use wm_input::cursor::Cursor;
-pub(super) use wm_scanout_model::cursor::{CursorPlane, plane};
 #[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::{
-    FlipState, LEGACY_SIZE, MAX_CURSOR_SIZE, commit_plane_visibility, sanitize_cursor_size,
-    validate_pitch,
-};
+use wm_scanout_model::cursor::FlipState;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::LEGACY_SIZE;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::MAX_CURSOR_SIZE;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::commit_plane_visibility;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::sanitize_cursor_size;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::validate_pitch;
+pub(super) use wm_scanout_model::cursor::{CursorPlane, plane};
 
 impl Head<'_> {
     /// A new cursor image redraws like a pointer move.

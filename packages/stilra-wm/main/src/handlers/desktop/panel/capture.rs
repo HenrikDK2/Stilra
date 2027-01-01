@@ -5,12 +5,12 @@
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
 use super::{Panel, wm_panel_v1};
-use crate::state::panel_capture::PanelCaptureLive as _;
-use crate::{
-    capture::{CaptureLifecycle as _, ShareStreams as _, share::ShareConfig as _, source::Label},
-    handlers::desktop::panel::hold::PanelHoldState as _,
-    state::State,
-};
+use crate::capture::share::ShareConfig as _;
+use crate::capture::source::Label;
+use crate::capture::{CaptureLifecycle as _, ShareStreams as _};
+use crate::handlers::desktop::panel::hold::PanelHoldState as _;
+use crate::state::State;
+use crate::window_management::panel_capture::PanelCaptureLive as _;
 use wm_shell_model::panel::{Grant, Named, Viewer};
 
 use std::time::Instant;

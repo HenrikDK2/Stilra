@@ -1,15 +1,13 @@
+use crate::commit::apply::attach::ApplyAttachStateOps as _;
+use crate::commit::apply::steps::ApplyStepsStateOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvStateOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 use crate::render::direct::DirectState;
-use crate::{
-    commit::{
-        apply::{attach::ApplyAttachStateOps as _, steps::ApplyStepsStateOps as _},
-        dmabuf::yuv::DmabufYuvStateOps as _,
-        lazy_leave::LazyLeaveStateOps as _,
-        scaled::ScaledStateOps as _,
-    },
-    render::views::frame::ViewsFrameState as _,
-    state::place::PlaceState as _,
-    state::{access::AccessState as _, surface_scale::SurfaceScaleState as _},
-};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::access::AccessState as _;
+use crate::state::place::PlaceState as _;
+use crate::window_management::surface_scale::SurfaceScaleState as _;
 pub(crate) mod finish;
 use super::*;
 

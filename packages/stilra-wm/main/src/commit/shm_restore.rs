@@ -12,18 +12,16 @@
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::{
-    commit::{
-        scaled::{
-            ScaledStateOps as _, rescale::ScaledRescaleStateOps as _,
-            texture::ScaledTextureSurfaceOps as _,
-        },
-        shm::ShmSurfaceOps as _,
-    },
-    state::{arrange::configure::ArrangeConfigureSurface as _, layers::LayersSurface as _},
-};
-use std::{os::unix::fs::MetadataExt, sync::Arc};
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use crate::commit::scaled::ScaledStateOps as _;
+use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::commit::shm::ShmSurfaceOps as _;
+use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
+use crate::window_management::layers::LayersSurface as _;
+use std::os::unix::fs::MetadataExt;
+use std::sync::Arc;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::{Buffer, rows};
 
 /// Largest SHM pool kept across client buffer destruction for GPU-loss recovery.

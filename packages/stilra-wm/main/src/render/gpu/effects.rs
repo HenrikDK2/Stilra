@@ -6,14 +6,11 @@
 //! backdrop changed (propagation.rs marks them stale) are filtered again.
 //! All filtering of a frame is recorded before its paint pass begins; lower
 //! filtered surfaces that show through a backdrop are brought up to date first.
-use crate::{
-    commit::hints::HintsSurfaceOps as _,
-    render::{
-        effects::{EffectsSurface as _, animated::EffectsAnimatedSurface as _},
-        fill::FillState as _,
-    },
-    state::access::AccessState as _,
-};
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::effects::EffectsSurface as _;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::fill::FillState as _;
+use crate::state::access::AccessState as _;
 mod caches;
 pub(super) use caches::BlurCaches;
 use caches::{Entry, Key, LiveCaches as _, SurfaceKey as _};
@@ -24,10 +21,8 @@ pub(super) use wm_gpu_model::blur::Backdrops;
 use super::scene::{
     area, visible, {self},
 };
-use crate::{
-    effects::{Grid, Scene},
-    state::{State, Surface},
-};
+use crate::effects::{Grid, Scene};
+use crate::state::{State, Surface};
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::{BlurSpec, HdrSceneParams, Uploads};
 use wm_core::layout::Rect;

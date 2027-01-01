@@ -1,11 +1,10 @@
 use super::{Backdrops, Placement, Rect, Visible, Visual, cover, scene};
-use crate::{
-    commit::{subsurfaces::SubsurfacesStateOps as _, timing::TimingStateOps as _},
-    scale::Scale,
-    state::State,
-    state::place::PlaceState as _,
-    testing::pass::subsurface::pair,
-};
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use crate::commit::timing::TimingStateOps as _;
+use crate::scale::Scale;
+use crate::state::State;
+use crate::state::place::PlaceState as _;
+use crate::testing::pass::subsurface::pair;
 
 const DAMAGE: Rect = Rect {
     x: 0,

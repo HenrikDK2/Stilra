@@ -1,25 +1,20 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
-use super::State;
 use crate::capture::indicator::IndicatorState as _;
 use crate::capture::share::picker::PickerState as _;
 use crate::capture::underlay::UnderlayState as _;
+use crate::handlers::desktop::panel::PanelRequestState as _;
+use crate::handlers::desktop::panel::hold::PanelHoldState as _;
+use crate::handlers::desktop::workspace::WorkspaceState as _;
+use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::output::hotplug::HotplugState as _;
-use crate::{
-    handlers::{
-        desktop::{
-            panel::{PanelRequestState as _, hold::PanelHoldState as _},
-            workspace::WorkspaceState as _,
-        },
-        shell::foreign_toplevel::ForeignToplevelState as _,
-    },
-    render::animation::advance::AnimationAdvanceState as _,
-    session::{
-        idle::evaluate::IdleEvaluateState as _, spawn::screenshot::SpawnScreenshotState as _,
-    },
-    state::{arrange::configure::ArrangeConfigureState as _, lifecycle::LifecycleState as _},
-};
+use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::spawn::screenshot::SpawnScreenshotState as _;
+use crate::state::State;
+use crate::window_management::arrange::configure::ArrangeConfigureState as _;
+use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::{Display, DisplayHandle};
 
 /// Pass behaviour of the compositor.

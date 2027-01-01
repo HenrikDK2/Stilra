@@ -1,13 +1,13 @@
-use super::{steps::Pass, *};
-use crate::{
-    commit::{dmabuf::import::DmabufImportStateOps as _, shm::ShmStateOps as _},
-    diagnostics::mapping::MappingSurface as _,
-    render::direct::DirectPresent,
-    state::{
-        Configure, layers::LayersSurface as _, lifecycle::LifecycleState as _,
-        window::WindowSurface as _,
-    },
-};
+use super::steps::Pass;
+use super::*;
+use crate::commit::dmabuf::import::DmabufImportStateOps as _;
+use crate::commit::shm::ShmStateOps as _;
+use crate::diagnostics::mapping::MappingSurface as _;
+use crate::render::direct::DirectPresent;
+use crate::state::Configure;
+use crate::window_management::layers::LayersSurface as _;
+use crate::window_management::lifecycle::LifecycleState as _;
+use crate::window_management::window::WindowSurface as _;
 use finish::FirstMap;
 use wm_buffer::SolidPixel;
 
@@ -199,7 +199,8 @@ impl ApplyAttachStateLocal for State {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn roleless_dmabuf_commit_retires_buffer() {
-    use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+    use wayland_server::Resource;
+    use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_buffer::dmabuf::Image;
 
     let mut scene = crate::testing::scene::Scene::new(1);

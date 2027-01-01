@@ -1,8 +1,7 @@
 use super::*;
-use crate::{
-    state::lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},
-    user_data::Data,
-};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::user_data::Data;
+use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::protocol::wl_surface;
 
 #[stilra_unit::test]

@@ -1,9 +1,10 @@
 //! H31: per-client cap and disconnect cleanup for `zxdg_output_v1` and `wl_output`.
 
 use super::MAX_OUTPUTS_PER_CLIENT;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
 use stilra_wlclient::noop_core;
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::*};
+use wayland_client::protocol::*;
+use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols::xdg::xdg_output::zv1::client::{
     zxdg_output_manager_v1 as client_manager, zxdg_output_v1 as client_xdg_output,
 };

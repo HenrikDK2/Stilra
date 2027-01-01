@@ -3,11 +3,9 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
-use crate::capture::ShareStreams as _;
-use crate::{
-    capture::{Purpose, source::ShareSource},
-    state::{State, Surface},
-};
+use crate::capture::source::ShareSource;
+use crate::capture::{Purpose, ShareStreams as _};
+use crate::state::{State, Surface};
 
 use stilra_protocols::server::share::wm_share_picker_v1::{
     EVT_FOCUSED_OUTPUT_SINCE, WmSharePickerV1,

@@ -1,8 +1,9 @@
 //! Live captures as the panel lists them, and the notification hold they raise.
 //! Capture and the panel handlers both report here, below either of them.
 
-use crate::state::layers::LayersSurface as _;
-use crate::state::{State, arrange::ArrangeState as _};
+use crate::state::State;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::layers::LayersSurface as _;
 
 pub(crate) trait PanelCaptureLive {
     /// Notifications are hidden: locked, or a capture runs and the setting asks for it.

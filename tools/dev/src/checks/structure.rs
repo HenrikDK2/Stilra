@@ -24,7 +24,13 @@ const COMPOSITOR: &str = "packages/stilra-wm/main/src/";
 /// Layers of the compositor's modules, lowest first. Modules that are not named here are free.
 const LAYERS: [&[&str]; 3] = [
     &["state"],
-    &["commit", "render", "capture"],
+    &[
+        "commit",
+        "render",
+        "capture",
+        "scanout",
+        "window_management",
+    ],
     &["handlers", "backend"],
 ];
 

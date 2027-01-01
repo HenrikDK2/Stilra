@@ -1,11 +1,10 @@
 use super::*;
-use crate::{
-    commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _,
-    drag::{DragState as _, float::DragFloatState as _},
-    handlers::shell::xdg_dialog::DialogSurface as _,
-    state::arrange::ArrangeState as _,
-    state::toplevel::ToplevelSurface as _,
-};
+use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
+use crate::drag::DragState as _;
+use crate::drag::float::DragFloatState as _;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::toplevel::ToplevelSurface as _;
+use wm_surface_model::roles::Dialog;
 
 /// Window behaviour of the surface.
 pub trait WindowSurface {
@@ -145,7 +144,7 @@ impl WindowSurface for Surface {
             .unwrap_or_else(|| {
                 self.window.limits.starts_floating(
                     self.window.parent_id.is_some(),
-                    self.x.preferred.is_some() || self.is_dialog(),
+                    self.x.preferred.is_some() || self.window.dialog != Dialog::None,
                 )
             })
     }

@@ -1,14 +1,14 @@
-use super::{Content, Session, copy::Source, cursor, handoff::Lender, underlay};
-use crate::{
-    capture::{
-        CaptureLifecycle as _, CursorSessions as _, DirectWindowCapture as _, HdrCapture as _,
-        StreamPacing as _, jobs::CaptureJobsDone as _,
-    },
-    render::{
-        fill::FillState as _, gpu::capture::CaptureStateOps as _,
-        views::frame::ViewsFrameState as _,
-    },
+use super::copy::Source;
+use super::handoff::Lender;
+use super::{Content, Session, cursor, underlay};
+use crate::capture::jobs::CaptureJobsDone as _;
+use crate::capture::{
+    CaptureLifecycle as _, CursorSessions as _, DirectWindowCapture as _, HdrCapture as _,
+    StreamPacing as _,
 };
+use crate::render::fill::FillState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
 pub(super) use wm_capture_model::main_copy::{Delivery, deliver};
 
 use crate::state::{Output, State};

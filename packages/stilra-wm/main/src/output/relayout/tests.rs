@@ -1,14 +1,15 @@
+use crate::drag::DragState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::{
-    drag::DragState as _,
-    output::{
-        hotplug::apply_output_states, output_scale::set_output_scales,
-        output_size::outputs_changed, outputs::add_outputs, relayout::output_at,
-    },
-    state::{State, arrange::ArrangeState as _},
-};
-use wm_core::{config::NamedOutput, layout::Rect};
+use crate::output::hotplug::apply_output_states;
+use crate::output::output_scale::set_output_scales;
+use crate::output::output_size::outputs_changed;
+use crate::output::outputs::add_outputs;
+use crate::output::relayout::output_at;
+use crate::state::State;
+use crate::window_management::arrange::ArrangeState as _;
+use wm_core::config::NamedOutput;
+use wm_core::layout::Rect;
 
 /// Three outputs side by side and what a config that turns off `names` says.
 fn three_outputs() -> (wayland_server::Display<State>, State) {

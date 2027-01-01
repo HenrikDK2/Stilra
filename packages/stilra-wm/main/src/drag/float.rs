@@ -1,8 +1,9 @@
-use crate::{
-    state::{State, arrange::ArrangeState as _, surface_scale::SurfaceScaleSurface as _},
-    trace::Event,
-};
-use wm_core::{floating::keep_corner, layout::Rect};
+use crate::state::State;
+use crate::trace::Event;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::surface_scale::SurfaceScaleSurface as _;
+use wm_core::floating::keep_corner;
+use wm_core::layout::Rect;
 
 /// Drag float behaviour of the compositor.
 pub trait DragFloatState {

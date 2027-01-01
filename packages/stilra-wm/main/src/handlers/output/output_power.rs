@@ -1,9 +1,9 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
-use crate::{
-    handlers::*, session::idle::stages::IdleStagesState as _,
-    state::lifecycle::cleanup::LifecycleCleanupState as _, user_data::Data,
-};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::*;
+use crate::session::idle::stages::IdleStagesState as _;
+use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
     zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
 };
@@ -78,13 +78,11 @@ mod tests {
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;
     use wayland_client::protocol::wl_output::WlOutput;
-    use wayland_protocols::ext::session_lock::v1::client::{
-        ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
-        ext_session_lock_v1::ExtSessionLockV1 as Lock,
-    };
-    use wayland_protocols_wlr::output_power_management::v1::client::{
-        zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1 as ClientManager,
-        zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1 as ClientPower},
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
+    use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1 as ClientManager;
+    use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::{
+        Mode, ZwlrOutputPowerV1 as ClientPower,
     };
 
     #[derive(Default)]

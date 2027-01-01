@@ -2,8 +2,8 @@
 //! feed (`picker.rs`), global shortcuts (`shortcuts.rs`) and the share key binds and
 //! scope requests (`actions.rs`). The protocol itself is `handlers/capture/share.rs`.
 
-use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::user_data::Data;
+use crate::window_management::panel_capture::PanelCaptureLive as _;
 mod actions;
 pub(crate) use actions::ShareActions;
 pub(crate) mod picker;

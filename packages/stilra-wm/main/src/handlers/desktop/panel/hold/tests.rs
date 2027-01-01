@@ -1,13 +1,12 @@
 //! The notifications daemon learns about lock and share holds, and nothing else.
 
 use super::*;
-use crate::{
-    handlers::desktop::panel::{PanelRequestState as _, WmPanelV1},
-    state::pass::PassState as _,
-};
+use crate::handlers::desktop::panel::{PanelRequestState as _, WmPanelV1};
+use crate::handlers::pass::PassState as _;
 
 use crate::user_data::Data;
-use std::{io::Read, os::unix::net::UnixStream};
+use std::io::Read;
+use std::os::unix::net::UnixStream;
 use wayland_server::Client;
 
 /// Event opcode of `notification_hold` in `wm-panel-v1.xml`.

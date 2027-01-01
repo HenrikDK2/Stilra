@@ -1,5 +1,10 @@
-use super::*;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::state::State;
+use crate::state::Surface;
 use crate::testing::scene::Scene;
+use crate::window_management::lifecycle::LifecycleState as _;
+use wayland_server::Resource as _;
+use wm_core::layout::Rect;
 
 #[stilra_unit::test]
 fn unmap_surface_clears_floating_rect_and_marks_dirty() {

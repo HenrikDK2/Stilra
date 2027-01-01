@@ -1,6 +1,7 @@
 //! Icon replacement over a Wayland socket, including destroy before sync.
 use super::{Client, solid_buffer};
-use crate::{state::pass::PassState as _, testing::PassHarness};
+use crate::handlers::pass::PassState as _;
+use crate::testing::PassHarness;
 use wayland_protocols::xdg::toplevel_icon::v1::client::xdg_toplevel_icon_v1 as icon;
 
 #[stilra_unit::test]

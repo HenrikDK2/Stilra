@@ -5,22 +5,19 @@
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
+use crate::handlers::*;
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::{
-    handlers::*,
-    state::{
-        Surface, SurfaceIndex, access::AccessState as _, arrange::ArrangeState as _, check_nesting,
-        window::WindowSurface as _,
-    },
-    user_data::Data,
-};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::atomic::Ordering::Relaxed,
-};
+use crate::state::access::AccessState as _;
+use crate::state::{Surface, SurfaceIndex, check_nesting};
+use crate::user_data::Data;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::window::WindowSurface as _;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::Ordering::Relaxed;
 use wayland_protocols::xdg::dialog::v1::server::{
     xdg_dialog_v1 as dialog, xdg_wm_dialog_v1 as manager,
 };
+use wm_surface_model::roles::Dialog;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::XdgWmDialogV1, _>(1, Data(()));
@@ -49,34 +46,23 @@ requests!(
             );
         } else if let Some(role) = toplevel.data::<Toplevel>()
             && let Some(s) = state.surfaces.iter_mut().find(|s| s.obj == role.surface)
-            && s.float_from_hint(&mut state.model, &state.style.apps, &mut state.trace)
         {
-            state.arrange_after_hint();
+            s.window.dialog = Dialog::Plain;
+            if s.float_from_hint(&mut state.model, &state.style.apps, &mut state.trace) {
+                state.arrange_after_hint();
+            }
         }
     }
 );
-
-pub(crate) trait DialogSurface {
-    fn is_dialog(&self) -> bool;
-}
-
-impl DialogSurface for Surface {
-    fn is_dialog(&self) -> bool {
-        self.window
-            .toplevel
-            .as_ref()
-            .and_then(|top| top.data::<Toplevel>())
-            .is_some_and(|role| role.dialog.load(Relaxed))
-    }
-}
 
 requests!(
     dialog::XdgDialogV1,
     Data<xdg_toplevel::XdgToplevel>,
     |state, _object, req, toplevel, _init| {
-        let modal = match req {
-            dialog::Request::SetModal => true,
-            dialog::Request::UnsetModal | dialog::Request::Destroy => false,
+        let dialog = match req {
+            dialog::Request::SetModal => Dialog::Modal,
+            dialog::Request::UnsetModal => Dialog::Plain,
+            dialog::Request::Destroy => Dialog::None,
             _ => return,
         };
 
@@ -92,7 +78,8 @@ requests!(
             return;
         };
 
-        if std::mem::replace(&mut surface.window.modal, modal) != modal {
+        let old = std::mem::replace(&mut surface.window.dialog, dialog);
+        if (old == Dialog::Modal) != (dialog == Dialog::Modal) {
             state.invalidate_hit_cache();
             // The blocked parent loses or regains the keyboard.
             state.arrange();
@@ -146,7 +133,7 @@ impl DialogState for State {
     fn modal_blocks(&self) -> Option<ModalBlocks> {
         self.surfaces
             .iter()
-            .any(|s| s.window.modal && s.mapped)
+            .any(|s| s.window.dialog == Dialog::Modal && s.mapped)
             .then(|| ModalBlocks {
                 windows: self.blocking_dialogs().map(|(window, _)| window).collect(),
                 parents: SurfaceIndex::build(&self.surfaces),
@@ -163,7 +150,7 @@ impl DialogStateLocal for State {
     fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
         self.surfaces
             .iter()
-            .filter(|s| s.window.modal && s.rect.is_some())
+            .filter(|s| s.window.dialog == Dialog::Modal && s.rect.is_some())
             .filter_map(|s| Some((s.window.parent_id?, s.id)))
     }
 }
@@ -200,8 +187,8 @@ fn cyclic_parent_id_is_detected_and_modal_child_terminates() {
 
     // Even if a cycle is injected directly, modal_child never returns self.
     scene.state.surfaces[a].window.parent_id = Some(id_b);
-    scene.state.surfaces[a].window.modal = true;
-    scene.state.surfaces[b].window.modal = true;
+    scene.state.surfaces[a].window.dialog = Dialog::Modal;
+    scene.state.surfaces[b].window.dialog = Dialog::Modal;
     scene.state.surfaces[a].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
     scene.state.surfaces[b].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
     assert_eq!(scene.state.modal_child(id_a), Some(id_b));

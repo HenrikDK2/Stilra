@@ -1,9 +1,8 @@
 use super::{Damage, Surface, image_rect};
+use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{
-    commit::hints::HintsSurfaceOps as _,
-    state::{State, window::WindowSurface as _},
-};
+use crate::state::State;
+use crate::window_management::window::WindowSurface as _;
 use wm_core::layout::Rect;
 
 /// Part of `area` that `surface` fully supplies with opaque pixels, if any:

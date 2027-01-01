@@ -32,7 +32,8 @@ impl XKeyState for crate::State {
     }
 
     fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
-        use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
+        use wayland_server::Resource;
+        use wayland_server::protocol::wl_keyboard::KeyState;
 
         if self.x.keys != Keys::All {
             return;

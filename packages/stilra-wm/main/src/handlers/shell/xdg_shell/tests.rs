@@ -1,22 +1,18 @@
 use super::*;
 use crate::render::direct::DirectState;
-use crate::{
-    state::arrange::ArrangeState as _,
-    testing::{PassHarness, peer},
-};
+use crate::testing::{PassHarness, peer};
+use crate::window_management::arrange::ArrangeState as _;
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
-use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
-use wayland_protocols::{
-    ext::session_lock::v1::client::{
-        ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
-        ext_session_lock_v1::ExtSessionLockV1 as Lock,
-    },
-    xdg::shell::client::{
-        xdg_popup::XdgPopup, xdg_positioner::XdgPositioner, xdg_surface::XdgSurface,
-        xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
-    },
-};
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
+use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
+use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
+use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
+use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
+use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 
 #[derive(Default)]
 pub(super) struct Probe {

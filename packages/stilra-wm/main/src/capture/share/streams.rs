@@ -1,14 +1,16 @@
 //! Stream ends and ring delivery: what the capture worker and capture ops call,
 //! so that neither names the protocol handlers.
 
-use crate::state::panel_capture::PanelCaptureLive as _;
-use crate::{
-    capture::{CaptureEvent, StopReason, Stream, WindowIntake as _, hdr_stream::XR30, ring::Ring},
-    state::{State, access::AccessState as _},
-    trace::Event,
-};
+use crate::capture::hdr_stream::XR30;
+use crate::capture::ring::Ring;
+use crate::capture::{CaptureEvent, StopReason, Stream, WindowIntake as _};
+use crate::state::State;
+use crate::state::access::AccessState as _;
+use crate::trace::Event;
+use crate::window_management::panel_capture::PanelCaptureLive as _;
 use std::os::fd::AsFd;
-use wayland_server::{Resource, backend::ClientId};
+use wayland_server::Resource;
+use wayland_server::backend::ClientId;
 use wm_capture_model::share::session_end::{fail_pending, protocol_reason};
 
 pub(crate) trait ShareStreams {

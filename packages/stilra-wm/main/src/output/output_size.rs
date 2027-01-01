@@ -2,21 +2,20 @@
 //! added at startup, a KMS output that comes back on another monitor).
 
 use super::outputs;
-use crate::{
-    capture::{jobs::CaptureJobsDone as _, share::ShareActions as _},
-    handlers::{
-        desktop::panel::primary::PanelPrimaryState as _, output::globals::announce_scale,
-        session_lock::presented::lock_outputs_changed,
-    },
-    output::{
-        hotplug::take_output,
-        output_scale::{follow_cursor_scale, sync_output_gap_scales},
-        outputs::trace_outputs,
-    },
-    render::{Damage, views::ViewsState as _},
-    session::notice::SessionNoticeState as _,
-    state::{PixelStorage, State, access::AccessState as _, arrange::ArrangeState as _},
-};
+use crate::capture::jobs::CaptureJobsDone as _;
+use crate::capture::share::ShareActions as _;
+use crate::handlers::desktop::panel::primary::PanelPrimaryState as _;
+use crate::handlers::output::globals::announce_scale;
+use crate::handlers::session_lock::presented::lock_outputs_changed;
+use crate::output::hotplug::take_output;
+use crate::output::output_scale::{follow_cursor_scale, sync_output_gap_scales};
+use crate::output::outputs::trace_outputs;
+use crate::render::Damage;
+use crate::render::views::ViewsState as _;
+use crate::session::notice::SessionNoticeState as _;
+use crate::state::access::AccessState as _;
+use crate::state::{PixelStorage, State};
+use crate::window_management::arrange::ArrangeState as _;
 use wm_core::focus::ConnectedMonitor;
 
 pub(crate) fn frame_bytes(state: &State) -> usize {

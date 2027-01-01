@@ -1,5 +1,6 @@
+use crate::handlers::pass::PassState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::{render::animation::advance::AnimationAdvanceState as _, state::pass::PassState as _};
+use crate::render::animation::advance::AnimationAdvanceState as _;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

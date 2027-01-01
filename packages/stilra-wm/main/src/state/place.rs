@@ -1,8 +1,11 @@
 //! Where surfaces that hang from a parent sit: subsurfaces and popups.
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::{MAX_NESTING_DEPTH, State, Surface, access::AccessState as _};
-use std::{cell::RefCell, collections::HashMap};
-use wayland_server::{Resource, backend::ObjectId};
+use crate::state::access::AccessState as _;
+use crate::state::{MAX_NESTING_DEPTH, State, Surface};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use wayland_server::Resource;
+use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
 thread_local! {

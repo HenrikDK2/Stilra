@@ -1,22 +1,18 @@
 //! Which HDR frames skip the light image (`Paint::light_encoded`): every damaged
 //! pixel then has one opaque source, so blending in light is not needed. Also holds
 //! reusable per-frame scratch storage for `hdr::submit`.
-use super::{
-    hdr::shader,
-    scene::{area, visible},
-};
+use super::hdr::shader;
+use super::scene::{area, visible};
+use crate::effects::Scene;
+use crate::output::output_scale::mixed_hdr;
+use crate::render::hdr_surface::Path;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{
-    effects::Scene,
-    output::output_scale::mixed_hdr,
-    render::{hdr_surface::Path, output_color::OutputColor, views::frame::ViewsFrameState as _},
-    session::idle::veil::IdleVeilState as _,
-    state::State,
-};
-use stilra_sys_vulkan::{
-    shaders::Color,
-    vk::{Area, Shown},
-};
+use crate::render::output_color::OutputColor;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
+use crate::state::State;
+use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::vk::{Area, Shown};
 use wm_core::layout::Rect;
 
 /// One visible output-space HDR surface intersecting this frame's PQ damage.

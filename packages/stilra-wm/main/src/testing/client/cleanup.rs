@@ -1,13 +1,14 @@
 //! Liveness checks at the end of real Wayland dispatch batches.
 use super::{Client, WindowId};
-use crate::{
-    State,
-    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-    testing::PassHarness,
-    user_data::Data,
-};
-use std::{os::unix::net::UnixStream, sync::Arc};
-use wayland_server::{Display, Resource, protocol::wl_output::WlOutput};
+use crate::State;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
+use crate::testing::PassHarness;
+use crate::user_data::Data;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+use wayland_server::protocol::wl_output::WlOutput;
+use wayland_server::{Display, Resource};
 
 fn window() -> (Display<State>, State, Client) {
     let (harness, stream) = PassHarness::new(false);

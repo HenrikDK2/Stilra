@@ -1,21 +1,17 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
+use crate::State;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::PointerEventStateApi as _;
-use crate::{
-    State,
-    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-    testing::{PassHarness, peer},
-};
-use wayland_client::{
-    Proxy,
-    protocol::{
-        wl_compositor::WlCompositor,
-        wl_data_device_manager::{DndAction, WlDataDeviceManager},
-        wl_data_offer::WlDataOffer,
-        wl_seat::WlSeat,
-    },
-};
-use wayland_server::{Display, protocol::wl_pointer::ButtonState};
+use crate::testing::{PassHarness, peer};
+use wayland_client::Proxy;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+use wayland_client::protocol::wl_data_offer::WlDataOffer;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_server::Display;
+use wayland_server::protocol::wl_pointer::ButtonState;
 use wm_core::layout::Rect;
 
 mod protocol;

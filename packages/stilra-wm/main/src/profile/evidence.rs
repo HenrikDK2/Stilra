@@ -1,9 +1,13 @@
 //! Extra files a profile dump carries: resources, overhead, memory snapshot and identities.
-use crate::{State, capture::policy::Origin};
-use std::io::{self, Write};
+use crate::State;
+use crate::capture::policy::Origin;
+use std::io::{
+    Write, {self},
+};
 
-use stilra_trace::profile::resources;
-use stilra_trace::profile::{self, json_string};
+use stilra_trace::profile::{
+    json_string, resources, {self},
+};
 use wayland_server::Resource;
 
 /// Ring budget (MiB) when a capture cannot spill to disk; a full ring is reported to the owner.

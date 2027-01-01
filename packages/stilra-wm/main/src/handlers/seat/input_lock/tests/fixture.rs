@@ -1,26 +1,23 @@
 //! Surface-only mapped windows, as in PassHarness; no SHM or GPU is needed.
 use super::protocol::{Peer, confined, locked, manager, relative_manager};
+use crate::State;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
 use crate::input::FocusStateApi as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::{
-    State,
-    render::animation::indicator::AnimationIndicatorState as _,
-    state::{
-        Surface, arrange::ArrangeState as _, lifecycle::cleanup::LifecycleCleanupState as _,
-        pass::PassState as _,
-    },
-    testing::PassHarness,
-};
-use wayland_client::protocol::{
-    wl_compositor::WlCompositor, wl_pointer::WlPointer, wl_seat::WlSeat, wl_surface::WlSurface,
-};
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::state::Surface;
+use crate::testing::PassHarness;
+use crate::window_management::arrange::ArrangeState as _;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_pointer::WlPointer;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_server::Display;
-use wm_core::{
-    config::{FocusIndicator, IndicatorStyle},
-    layout::Rect,
-};
+use wm_core::config::{FocusIndicator, IndicatorStyle};
+use wm_core::layout::Rect;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Mode {

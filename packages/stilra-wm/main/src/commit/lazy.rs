@@ -4,27 +4,22 @@
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::commit::shm::{ShmStateOps as _, ShmSurfaceOps as _};
+use crate::commit::shm_gpu::ShmGpuStateOps as _;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
+use crate::render::direct::DirectPresent;
 use crate::render::gpu::lazy::GpuLazyRenderer;
-use crate::{
-    commit::{
-        color::ColorSurfaceOps as _,
-        lazy_leave::LazyLeaveStateOps as _,
-        scaled::{
-            downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _,
-            texture::ScaledTextureSurfaceOps as _,
-        },
-        shm::{ShmStateOps as _, ShmSurfaceOps as _},
-        shm_gpu::ShmGpuStateOps as _,
-        shm_restore::ShmRestoreStateOps as _,
-    },
-    render::{
-        corner_key::{corner_key_supported, has_pixel_corners},
-        direct::DirectPresent,
-    },
-    state::arrange::configure::ArrangeConfigureState as _,
-};
+use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use wayland_server::Resource;
-use wm_buffer::shm::{Buffer, copies::Prepared, rows::PendingRows};
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::copies::Prepared;
+use wm_buffer::shm::rows::PendingRows;
 
 mod staging;
 use staging::{copy_inline_damage, take_damage};

@@ -3,40 +3,32 @@ use super::*;
 
 mod security_tests {
     use super::*;
-    use crate::{
-        drag::DragState as _,
-        handlers::{dnd_grab::Grab, shell::foreign_toplevel::ForeignToplevelState as _},
-        state::arrange::ArrangeState as _,
-        testing::{PassHarness, peer},
-    };
+    use crate::drag::DragState as _;
+    use crate::handlers::dnd_grab::Grab;
+    use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
+    use crate::testing::{PassHarness, peer};
+    use crate::window_management::arrange::ArrangeState as _;
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;
-    use wayland_client::{
-        Connection, Dispatch, QueueHandle,
-        protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat, wl_surface::WlSurface},
+    use wayland_client::protocol::wl_compositor::WlCompositor;
+    use wayland_client::protocol::wl_seat::WlSeat;
+    use wayland_client::protocol::wl_surface::WlSurface;
+    use wayland_client::{Connection, Dispatch, QueueHandle};
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
+    use wayland_protocols::xdg::activation::v1::client::xdg_activation_token_v1::{
+        XdgActivationTokenV1, {self as client_token},
     };
-    use wayland_protocols::{
-        ext::session_lock::v1::client::{
-            ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
-            ext_session_lock_v1::ExtSessionLockV1 as Lock,
-        },
-        xdg::{
-            activation::v1::client::{
-                xdg_activation_token_v1::{self as client_token, XdgActivationTokenV1},
-                xdg_activation_v1::XdgActivationV1,
-            },
-            shell::client::{
-                xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
-            },
-        },
+    use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::XdgActivationV1;
+    use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
+    use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
+    use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
+    use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1 as WlrHandle;
+    use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::{
+        ZwlrForeignToplevelManagerV1 as WlrManager, {self as wlr_manager},
     };
-    use wayland_protocols_wlr::foreign_toplevel::v1::client::{
-        zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1 as WlrHandle,
-        zwlr_foreign_toplevel_manager_v1::{
-            self as wlr_manager, ZwlrForeignToplevelManagerV1 as WlrManager,
-        },
-    };
-    use wm_core::{config::Config, keymap::Mods};
+    use wm_core::config::Config;
+    use wm_core::keymap::Mods;
 
     #[derive(Default)]
     struct Probe {

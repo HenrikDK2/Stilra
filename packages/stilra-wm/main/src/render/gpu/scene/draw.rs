@@ -1,19 +1,16 @@
 //! Draw an individual placed image and record its actual scissor and pass.
+use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{
-    commit::hints::HintsSurfaceOps as _,
-    state::{layers::LayersSurface as _, window::WindowSurface as _},
-};
+use crate::window_management::layers::LayersSurface as _;
+use crate::window_management::window::WindowSurface as _;
 mod overlays;
 
-use super::{
-    super::lazy, area, blit, border, effects, effects::Backdrops, pixels, premultiplied, solid,
-    visible,
-};
-use crate::{
-    render::{animated::Placement, visibility},
-    state::{State, Surface},
-};
+use super::super::lazy;
+use super::effects::Backdrops;
+use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
+use crate::render::animated::Placement;
+use crate::render::visibility;
+use crate::state::{State, Surface};
 use overlays::draw_padding;
 pub(super) use overlays::paint_overlays;
 use std::io::{Error, Result};

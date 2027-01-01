@@ -5,12 +5,13 @@
 //! program that waits for it stops everything else it does too. Whatever has waited for
 //! `PATIENCE_NS` is answered without a frame, so such a program draws about once a second.
 
-use crate::{
-    render::presentation::{PresentationSurface as _, discard},
-    state::{State, Surface},
-};
-use stilra_sys::{event::Timer, file_limit::exhausted, time::monotonic_ns};
-use wayland_server::{Resource, backend::ObjectId};
+use crate::render::presentation::{PresentationSurface as _, discard};
+use crate::state::{State, Surface};
+use stilra_sys::event::Timer;
+use stilra_sys::file_limit::exhausted;
+use stilra_sys::time::monotonic_ns;
+use wayland_server::Resource;
+use wayland_server::backend::ObjectId;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 23;
 const PATIENCE_NS: u64 = 1_000_000_000;

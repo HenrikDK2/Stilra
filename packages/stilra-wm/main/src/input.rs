@@ -1,23 +1,17 @@
+use crate::capture::share::shortcuts::PortalShortcuts as _;
+use crate::drag::tile::DragTileState as _;
+use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::selection::primary_selection::PrimaryControlState as _;
+use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::input::key_delivery::KeyDeliveryState as _;
-use crate::input::keymap::KeymapStateApi as _;
-use crate::input::keymap::KeymapStateParent as _;
+use crate::input::keymap::{KeymapStateApi as _, KeymapStateParent as _};
 use crate::input::ownership::OwnershipState as _;
 use crate::input::pass::PassState as _;
 use crate::input::virtual_input::VirtualInputState as _;
-use crate::{
-    capture::share::shortcuts::PortalShortcuts as _,
-    drag::tile::DragTileState as _,
-    handlers::{
-        selection::{
-            data_device::DataDeviceState as _, dnd_grab::DndGrabState as _,
-            primary_selection::PrimaryControlState as _,
-        },
-        shell::xdg_dialog::DialogState as _,
-    },
-    profile::surfaces::ProfileSurfacesState as _,
-    render::overview::input::OverviewInputState as _,
-};
+use crate::profile::surfaces::ProfileSurfacesState as _;
+use crate::render::overview::input::OverviewInputState as _;
 pub(crate) mod caps;
 pub(crate) mod commands;
 pub(crate) use wm_input::cursor_theme;
@@ -33,14 +27,17 @@ mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
 pub(crate) mod virtual_input;
-use crate::{state::State, trace::Event};
+use crate::state::State;
+use crate::trace::Event;
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
-use wm_input::{keyboard::KeyLane, route::KeyEvent};
+use wm_input::keyboard::KeyLane;
+use wm_input::route::KeyEvent;
 
 use wm_core::config::Combo;
 pub(crate) use wm_input::NUM_LOCK_MODIFIER;
-pub use wm_input::{KeyRoute, Keyboard, keyboard::release_window};
+pub use wm_input::keyboard::release_window;
+pub use wm_input::{KeyRoute, Keyboard};
 
 pub trait FocusStateApi {
     fn change_focus(&mut self, id: Option<u32>);

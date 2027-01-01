@@ -1,9 +1,12 @@
-use crate::{state::State, user_data::Data};
-use wayland_protocols::xdg::{decoration::zv1::server::*, shell::server::*};
+use crate::state::State;
+use crate::user_data::Data;
+use wayland_protocols::xdg::decoration::zv1::server::*;
+use wayland_protocols::xdg::shell::server::*;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
+use wayland_server::protocol::*;
 use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum, protocol::*,
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
 /// Declares that requests on objects carrying these user data types leave no surface with
@@ -160,9 +163,12 @@ macro_rules! surface_extension {
 
 mod capture;
 pub(crate) use capture::{SharePools, SharePreviews, ShareSessionEnds, ShareSessions};
+pub(crate) mod cleanup;
 pub(crate) mod desktop;
 pub(crate) mod output;
+pub(crate) mod pass;
 pub(crate) mod pending;
+pub(crate) mod role;
 mod seat;
 pub(crate) mod selection;
 pub(crate) mod session;
@@ -173,9 +179,12 @@ pub(crate) mod test_control;
 
 pub(crate) use desktop::panel;
 pub(crate) use seat::{input_lock, input_method, tablet};
-pub(crate) use selection::{data_control::OwnerData, data_device::ClipboardData, dnd_grab};
+pub(crate) use selection::data_control::OwnerData;
+pub(crate) use selection::data_device::ClipboardData;
+pub(crate) use selection::dnd_grab;
 pub(crate) use session::{security_context, session_lock, system_bell};
-pub(crate) use shell::{ShellState, xdg_dialog::ModalBlocks};
+pub(crate) use shell::ShellState;
+pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use wm_shell_model::selection::Selection;
 
 pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {

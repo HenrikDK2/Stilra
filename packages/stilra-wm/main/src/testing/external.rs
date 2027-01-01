@@ -3,13 +3,9 @@
 //! they work, and the mapped layer surfaces they create.
 
 use super::{Fixture, LayerInfo};
-use std::{
-    os::{
-        fd::{AsFd, BorrowedFd},
-        unix::net::UnixStream,
-    },
-    sync::Arc,
-};
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 
 /// Ring budget (MiB) of a case. The recorder grants a process without a control thread 2 MiB in
 /// 16 lanes, which the software renderer's events of one unlock already overflow.

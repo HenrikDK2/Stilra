@@ -1,21 +1,22 @@
 //! One pass of the product event loop: serve what woke it, then draw.
 
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::selection::dnd::DndState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::{
-    handlers::selection::dnd::DndState as _,
-    render::animation::advance::AnimationAdvanceState as _,
-    state::lifecycle::cleanup::LifecycleCleanupState as _,
-};
+use crate::render::animation::advance::AnimationAdvanceState as _;
 mod frame;
 
 use super::wake;
+use crate::handlers::security_context::security_ready;
+use crate::xwayland::XwmState;
 use crate::{
-    Parts, State, autostart, backend, config, ctl, handlers,
-    handlers::security_context::security_ready, input_devices, profile, session, socket, spawn,
-    xwayland, xwayland::XwmState,
+    Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
+    socket, spawn, xwayland,
 };
 
-use std::{cell::RefCell, path::Path, sync::mpsc::Sender};
+use std::cell::RefCell;
+use std::path::Path;
+use std::sync::mpsc::Sender;
 use stilra_sys::event::{Poll, StallWatchdog};
 use wayland_server::{Display, DisplayHandle, ListeningSocket};
 

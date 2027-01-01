@@ -1,12 +1,9 @@
 //! An outline-only repaint must reach an unchanged filtered backdrop above it.
-use super::{equivalence::resize, *};
-use crate::{
-    render::{
-        animated::{Placement, Visual},
-        outline::{Corners, Outline},
-    },
-    state::window::WindowSurface as _,
-};
+use super::equivalence::resize;
+use super::*;
+use crate::render::animated::{Placement, Visual};
+use crate::render::outline::{Corners, Outline};
+use crate::window_management::window::WindowSurface as _;
 
 fn outline_pixels(surface: &Surface, tile: Rect, animated: bool) -> Vec<bool> {
     let mut pixels = vec![false; (tile.w * tile.h) as usize];

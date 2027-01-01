@@ -2,13 +2,12 @@
 
 #[cfg(feature = "unit-tests")]
 use super::outputs::Output;
-use crate::{
-    output::{
-        hotplug::switch_outputs, output_scale::set_output_scales,
-        output_size::sync_output_monitors, relayout::change_outputs,
-    },
-    state::{State, arrange::ArrangeState as _},
-};
+use crate::output::hotplug::switch_outputs;
+use crate::output::output_scale::set_output_scales;
+use crate::output::output_size::sync_output_monitors;
+use crate::output::relayout::change_outputs;
+use crate::state::State;
+use crate::window_management::arrange::ArrangeState as _;
 use wm_core::config::{Config, NamedOutput};
 #[cfg(feature = "unit-tests")]
 use wm_view_model::monitor_settings::MonitorSettings;

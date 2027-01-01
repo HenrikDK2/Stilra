@@ -11,9 +11,9 @@
 //! relative events share the absolute motion's frame.
 //! A held motion also leaves early with a frame callback (`input/pointer/frame_motion.rs`).
 
-use crate::input::pointer::PointerEventState as _;
-use crate::input::pointer::PointerEventStateApi as _;
-use crate::input::pointer::PointerEventStateLocal as _;
+use crate::input::pointer::{
+    PointerEventState as _, PointerEventStateApi as _, PointerEventStateLocal as _,
+};
 use crate::state::State;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;

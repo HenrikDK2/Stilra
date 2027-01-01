@@ -1,5 +1,5 @@
 use super::*;
-use crate::state::window::WindowSurface as _;
+use crate::window_management::window::WindowSurface as _;
 
 #[derive(Clone, Copy, Debug)]
 enum Change {

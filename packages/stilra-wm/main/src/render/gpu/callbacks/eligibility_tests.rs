@@ -2,11 +2,10 @@
 
 use super::*;
 use crate::capture::underlay::UnderlayState as _;
-use crate::{
-    output::outputs::add_outputs,
-    render::overview::input::OverviewInputState as _,
-    state::{arrange::configure::ArrangeConfigureState as _, output_bit},
-};
+use crate::output::outputs::add_outputs;
+use crate::render::overview::input::OverviewInputState as _;
+use crate::state::output_bit;
+use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use wm_core::layout::Rect;
 
 use super::test_client::{Event, Wire};

@@ -11,15 +11,11 @@
 //! path would take and panics when it leaves the observable state different from the
 //! fast path's result: callbacks moved, nothing else changed.
 
+use crate::commit::fast::digest::FastDigestStateOps as _;
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
 use crate::output::output_scale::OutputScaleState as _;
-use crate::{
-    commit::{fast::digest::FastDigestStateOps as _, subsurfaces::SubsurfacesStateOps as _},
-    state::{
-        lifecycle::cleanup::LifecycleCleanupState as _,
-        surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _},
-        window::WindowSurface as _,
-    },
-};
+use crate::window_management::surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _};
+use crate::window_management::window::WindowSurface as _;
 pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -71,7 +67,7 @@ impl FastStateOps for State {
         let surface = &mut self.surfaces[index];
         surface.frames.committed = surface.frames.callbacks.len();
         crate::profile::surfaces::committed(surface, false);
-        self.note_callback_request();
+        self.cleanup.callback_requests += 1;
         stilra_sys::event::note_work();
     }
 

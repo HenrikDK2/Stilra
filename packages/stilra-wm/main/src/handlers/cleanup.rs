@@ -1,26 +1,32 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
-use super::*;
 use crate::capture::consent::ConsentState as _;
+use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
+use crate::diagnostics::mapping::MappingSurface as _;
+use crate::drag::DragState as _;
+use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::dnd::DndState as _;
+use crate::handlers::shell::activation::ActivationState as _;
+use crate::handlers::shell::xdg_foreign::ForeignLinkState as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::virtual_input::VirtualInputState as _;
-use crate::{
-    commit::{
-        dmabuf::fence::DmabufFenceSurfaceOps as _, shm_copy::ShmCopyStateOps as _,
-        subsurfaces::cache::SubsurfacesCacheSurfaceOps as _,
-    },
-    diagnostics::mapping::MappingSurface as _,
-    handlers::{
-        selection::{data_device::DataDeviceState as _, dnd::DndState as _},
-        shell::{activation::ActivationState as _, xdg_foreign::ForeignLinkState as _},
-    },
-    profile::storage::Change,
-    render::presentation::PresentationSurface as _,
-    state::{arrange::ArrangeState as _, lifecycle::quiet::LifecycleQuietState},
-};
+use crate::profile::storage::Change;
+use crate::render::animation::hooks::close::HooksCloseState as _;
+use crate::render::presentation::PresentationSurface as _;
+use crate::state::{PixelStorage, State, Surface};
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::lifecycle::LifecycleSurface as _;
+use crate::window_management::window::WindowSurface as _;
+use quiet::LifecycleQuietState;
 use std::collections::HashMap;
+use wayland_server::Resource;
+use wm_surface_model::roles::Dialog;
+
+pub(crate) mod quiet;
 
 /// Free places the surface list keeps when it shrinks. A place takes 5 KiB.
 const FREE_SURFACES: usize = 16;
@@ -287,7 +293,7 @@ impl LifecycleCleanupState for State {
                 s.layer_shell.role = None;
                 s.lock = None;
                 s.window.parent_id = None;
-                s.window.modal = false;
+                s.window.dialog = Dialog::None;
                 s.order.layer = 0;
 
                 return alive;
@@ -321,5 +327,7 @@ impl LifecycleCleanupState for State {
     }
 }
 
+#[cfg(feature = "unit-tests")]
+mod lifecycle_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;

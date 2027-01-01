@@ -1,6 +1,8 @@
 //! The configures a toplevel gets, and fullscreen asked for before its first buffer.
-use crate::state::{Configure, Surface, window::WindowSurface as _};
-use wm_core::{focus::Desktop, layout::Rect};
+use crate::state::{Configure, Surface};
+use crate::window_management::window::WindowSurface as _;
+use wm_core::focus::Desktop;
+use wm_core::layout::Rect;
 use wm_surface_model::roles::Opening;
 
 pub(crate) trait ToplevelSurface {

@@ -1,6 +1,8 @@
 use super::*;
-use crate::{state::lifecycle::LifecycleState as _, user_data::Data};
-use std::{os::unix::net::UnixStream, sync::Arc};
+use crate::user_data::Data;
+use crate::window_management::lifecycle::LifecycleState as _;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
 
 #[stilra_unit::test]

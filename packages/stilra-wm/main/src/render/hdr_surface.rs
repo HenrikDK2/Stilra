@@ -1,11 +1,7 @@
-use crate::{
-    commit::{
-        color::{ColorStateOps as _, ColorSurfaceOps as _},
-        lazy_leave::LazyLeaveStateOps as _,
-        scaled::gpu::ScaledGpuSurfaceOps as _,
-    },
-    render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _,
-};
+use crate::commit::color::{ColorStateOps as _, ColorSurfaceOps as _};
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
 use wm_view_model::coverage;
 mod foreground;
 pub(crate) use foreground::Foregrounds;

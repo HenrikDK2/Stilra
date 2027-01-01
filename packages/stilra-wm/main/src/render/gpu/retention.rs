@@ -2,14 +2,11 @@
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
 use super::{banner, color, cursor, ghost, hdr, overview};
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{
-    commit::scaled::{
-        downscale::ScaledDownscaleStateOps as _, gpu::ScaledGpuSurfaceOps as _,
-        texture::ScaledTextureSurfaceOps as _,
-    },
-    state::{State, Surface},
-};
+use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
 
@@ -176,11 +173,10 @@ fn keep_texture(state: &State, surface: &Surface) -> bool {
 mod dma_tests {
     use super::*;
     use crate::state::PixelStorage;
-    use std::{os::fd::AsFd, rc::Rc};
-    use stilra_sys_vulkan::vk::{
-        Area, Device, DmabufDraw, Format, QuadPipelines, WriteFence,
-        external::{ImageSize, Plane},
-    };
+    use std::os::fd::AsFd;
+    use std::rc::Rc;
+    use stilra_sys_vulkan::vk::external::{ImageSize, Plane};
+    use stilra_sys_vulkan::vk::{Area, Device, DmabufDraw, Format, QuadPipelines, WriteFence};
     use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_buffer::dmabuf::Image;
     use wm_core::layout::Rect;

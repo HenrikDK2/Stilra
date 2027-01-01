@@ -3,20 +3,19 @@
 //! (`render/hdr_surface/mirror.rs`), the renderer draws the shadow on the GPU from the
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
-use crate::{
-    commit::{color::ColorSurfaceOps as _, scaled::sampling},
-    scale::surface::Placement,
-    state::Surface,
-};
-use std::{collections::HashMap, io::Result};
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::scaled::sampling;
+use crate::scale::surface::Placement;
+use crate::state::Surface;
+use std::collections::HashMap;
+use std::io::Result;
 use stilra_color::{ColorDescription, Options, Transform};
-use stilra_sys_vulkan::{
-    shaders,
-    vk::{SteppedColor as _, Uploads},
-};
+use stilra_sys_vulkan::shaders;
+use stilra_sys_vulkan::vk::{SteppedColor as _, Uploads};
 use wm_buffer::dmabuf::Image;
 
-use super::{super::scene::area, Sampling};
+use super::super::scene::area;
+use super::Sampling;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

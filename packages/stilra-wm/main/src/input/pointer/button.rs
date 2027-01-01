@@ -1,20 +1,19 @@
 //! Pointer button dispatch.
 
 use super::{PointerEventState as _, PointerEventStateApi as _, PointerEventStateLocal as _};
+use crate::capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _};
+use crate::drag::DragState as _;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::input::pointer::grab::PointerGrabState as _;
-use crate::input::pointer::grab::PointerGrabStateParent as _;
+use crate::input::pointer::grab::{PointerGrabState as _, PointerGrabStateParent as _};
 use crate::input::pointer::recorder::PointerRecorderStateParent as _;
+use crate::render::overview::input::OverviewInputState as _;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::state::State;
-use crate::{
-    capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _},
-    drag::DragState as _,
-    handlers::{selection::dnd_grab::DndGrabState as _, shell::xdg_shell::popup::PopupState as _},
-    render::overview::input::OverviewInputState as _,
-    session::idle::evaluate::IdleEvaluateState as _,
-    state::layers::LayersState as _,
-    xwayland::{buttons::XButtonState as _, keys::XKeyState as _},
-};
+use crate::window_management::layers::LayersState as _;
+use crate::xwayland::buttons::XButtonState as _;
+use crate::xwayland::keys::XKeyState as _;
 use stilra_trace::profile::Span;
 use wayland_server::protocol::wl_pointer as server_pointer;
 pub(in crate::input) trait PointerButtonState {

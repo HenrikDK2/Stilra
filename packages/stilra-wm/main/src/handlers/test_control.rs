@@ -19,21 +19,12 @@ use crate::user_data::Data;
 use ::wayland_server;
 use std::io::Write;
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
-use wayland_server::Client;
-use wayland_server::DataInit;
-use wayland_server::Dispatch;
-use wayland_server::DisplayHandle;
-use wayland_server::GlobalDispatch;
-use wayland_server::New;
-use wayland_server::Resource;
+use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_server::protocol::wl_pointer::ButtonState;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use stilra_protocols::server::test_control::*;
-use stilra_test_control_v1::Error;
-use stilra_test_control_v1::Request;
-use stilra_test_control_v1::StilraTestControlV1;
+use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
 mod capture;
 use capture::{capture, capture_after};

@@ -1,10 +1,11 @@
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::role::RoleState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::access::AccessState as _;
-use crate::state::lifecycle::LifecycleState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 use crate::state::place::PlaceState as _;
+use crate::window_management::lifecycle::LifecycleState as _;
 #[cfg(feature = "unit-tests")]
 mod nesting_tests;
 pub(crate) mod popup;
@@ -74,9 +75,7 @@ requests!(
                 }
 
                 if top.version() >= 5 {
-                    use xdg_toplevel::WmCapabilities::Fullscreen;
-                    use xdg_toplevel::WmCapabilities::Maximize;
-                    use xdg_toplevel::WmCapabilities::Minimize;
+                    use xdg_toplevel::WmCapabilities::{Fullscreen, Maximize, Minimize};
                     top.wm_capabilities(
                         [Maximize, Fullscreen, Minimize]
                             .into_iter()

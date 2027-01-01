@@ -6,9 +6,11 @@ use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsState;
 use crate::render::gpu::targets::GpuTargetState;
-use crate::{render::views::frame::ViewsFrameState as _, state::State};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::State;
 use std::os::fd::AsFd;
-use wm_kms::scanout::{device::Device, request::CursorImage};
+use wm_kms::scanout::device::Device;
+use wm_kms::scanout::request::CursorImage;
 
 /// Gpu kms behaviour of the compositor.
 trait GpuKmsOwnState {

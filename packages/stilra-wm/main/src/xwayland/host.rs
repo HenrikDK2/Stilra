@@ -1,24 +1,25 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::output::output_scale::OutputScaleState as _;
-use crate::{
-    commit::cursor_surface::CursorSurfaceStateOps as _,
-    handlers::selection::data_device::DataDeviceState as _,
-    state::{arrange::ArrangeState as _, window::WindowState as _},
-    xwayland::{keys::XKeyFocusState as _, reconcile::XReconcileState as _},
-};
-use std::{fs::File, os::fd::OwnedFd, sync::Arc};
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::window::WindowState as _;
+use crate::xwayland::keys::XKeyFocusState as _;
+use crate::xwayland::reconcile::XReconcileState as _;
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
 
 use super::visibility::x_window_gone;
-use stilra_x11::{Event, wm::Atoms};
+use stilra_x11::Event;
+use stilra_x11::wm::Atoms;
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
 
-use crate::{
-    cursor_theme::Theme,
-    handlers::{ClipboardData, OwnerData},
-    scale::Scale,
-    state::State,
-};
+use crate::cursor_theme::Theme;
+use crate::handlers::{ClipboardData, OwnerData};
+use crate::scale::Scale;
+use crate::state::State;
 
 /// Xcursor names of the default arrow, as for Wayland clients' `default` shape.
 const ARROW: &[&str] = &["default", "left_ptr"];

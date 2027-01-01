@@ -2,14 +2,14 @@
 //! Deliver the substitute keys directly to the focused client, never to key rules,
 //! global listeners, or the Xwayland seat.
 
+use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::input::pointer::PointerEventStateLocal as _;
-use crate::{
-    capture::share::shortcuts::ShortcutOwners as _,
-    render::overview::input::OverviewInputState as _,
-    state::{State, window::WindowSurface as _},
-};
+use crate::render::overview::input::OverviewInputState as _;
+use crate::state::State;
+use crate::window_management::window::WindowSurface as _;
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
-use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_keyboard::KeyState;
 
 pub(super) trait PointerRecorderStateParent {
     fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool;

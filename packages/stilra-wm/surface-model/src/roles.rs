@@ -13,6 +13,16 @@ pub enum Opening {
     Fullscreen,
 }
 
+/// The toplevel's `xdg_dialog_v1`, if it has one.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Dialog {
+    #[default]
+    None,
+    Plain,
+    /// Blocks its parent.
+    Modal,
+}
+
 /// A window, native or X11: its identity and what it asked for.
 #[derive(Default)]
 pub struct WindowRole {
@@ -28,8 +38,7 @@ pub struct WindowRole {
     /// As the client sent them, in logical pixels; X11 limits are physical in both.
     pub pending_limits: Limits,
     pub parent_id: Option<u32>,
-    /// An `xdg_dialog_v1` marked this toplevel modal for its parent.
-    pub modal: bool,
+    pub dialog: Dialog,
     pub initial_float: Option<bool>,
     pub ever_floated: bool,
     pub prefer_size: bool,

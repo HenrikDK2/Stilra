@@ -1,23 +1,16 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
 use super::{Live, Pass, Result, Source};
-use crate::{
-    backend,
-    capture::FlushCaptures as _,
-    commit::{
-        dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _, shm_warm::ShmWarmStateOps as _,
-        timing::TimingStateOps as _,
-    },
-    diagnostics::mapping::MappingState as _,
-    profile,
-    render::{
-        frame_callbacks::overdue::FrameCallbacksOverdueState as _,
-        gpu::capture::CaptureStateOps as _,
-    },
-    session,
-    state::pass::PassState as _,
-    xwayland::XwmState,
-};
+use crate::capture::FlushCaptures as _;
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
+use crate::commit::timing::TimingStateOps as _;
+use crate::diagnostics::mapping::MappingState as _;
+use crate::handlers::pass::PassState as _;
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::xwayland::XwmState;
+use crate::{backend, profile, session};
 
 impl Live<'_, '_> {
     /// Follows up on the events before the frame is decided.

@@ -1,29 +1,24 @@
 //! Commit-time placement of buffers that do not match physical size.
 
-use crate::{
-    commit::scaled::{
-        crop::ScaledCropSurfaceOps as _,
-        downscale::ScaledDownscaleStateOps as _,
-        gpu::{ScaledGpuStateOps as _, ScaledGpuSurfaceOps as _},
-        snapshot::ScaledSnapshotSurfaceOps as _,
-        texture::ScaledTextureStateOps as _,
-    },
-    state::window::WindowSurface as _,
-};
+use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::gpu::{ScaledGpuStateOps as _, ScaledGpuSurfaceOps as _};
+use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureStateOps as _;
+use crate::window_management::window::WindowSurface as _;
 pub(crate) mod crop;
 pub(crate) mod downscale;
+use wm_commit_model::placement_error::post_placement_error;
 pub(crate) use wm_commit_model::sampling;
-use wm_commit_model::{placement_error::post_placement_error, sampling::MAX_SIDE};
+use wm_commit_model::sampling::MAX_SIDE;
 pub(crate) mod gpu;
 pub(crate) mod rescale;
 pub(crate) mod snapshot;
 pub(crate) mod texture;
 
 use super::{PixelStorage, Rect, State};
-use crate::{
-    commit::viewport::Swapped,
-    scale::resample::{Source, resample},
-};
+use crate::commit::viewport::Swapped;
+use crate::scale::resample::{Source, resample};
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;
 

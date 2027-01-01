@@ -1,12 +1,10 @@
 //! Cheap emptiness checks that let an empty-poll cleanup skip sweeps with nothing to sweep.
 
-use super::*;
-pub(super) use wm_seat_model::client::disconnect_count;
-
-pub(crate) use wm_seat_model::quiet::Cleanup;
+use crate::state::State;
+pub(crate) use wm_seat_model::client::disconnect_count;
 
 /// Lifecycle quiet behaviour of the compositor.
-pub(super) trait LifecycleQuietState {
+pub(crate) trait LifecycleQuietState {
     /// Whether this poll's tracked-object scan runs.
     fn tracked_scan_due(&mut self) -> bool;
     /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
@@ -36,8 +34,10 @@ impl LifecycleQuietState for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::handlers::cleanup::LifecycleCleanupState as _;
     use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
+    use wayland_server::Resource as _;
     use wm_seat_model::{client::note_disconnect, quiet::QuietScan};
 
     #[stilra_unit::test]

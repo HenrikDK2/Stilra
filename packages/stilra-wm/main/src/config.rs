@@ -9,8 +9,8 @@ use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::views::ViewsState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::session::notice::SessionNoticeState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::window::WindowSurface as _;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::window::WindowSurface as _;
 use companions::default_launcher;
 pub(crate) mod notice;
 use crate::handlers::system_bell::configure_bell_flash;
@@ -22,17 +22,12 @@ use std::io;
 use std::path::Path;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
-pub(crate) use wm_view_model::overlay;
-pub(crate) use wm_view_model::style;
+pub(crate) use wm_view_model::{overlay, style};
 
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::Loaded;
-pub(crate) use source::RELOAD_TOKEN;
-pub(crate) use source::Reload;
-pub(crate) use source::check;
-pub(crate) use source::read_config;
+pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
 pub struct KmsReload<'a, 'b> {
     pub parts: Option<crate::backend::kms::hdr_switch::Parts<'a, 'b>>,

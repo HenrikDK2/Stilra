@@ -4,15 +4,20 @@
 //! news the connectors are probed on a thread, then [`Session::look`] compares what is
 //! connected with what is lit. A running monitor keeps its hardware; a new one gets what is
 //! left, or stays dark with a notice that says why.
-use super::{Head, Options, Session, devices::Devices, draw::Drawn, plan::Result};
-use crate::{render::views::ViewsState as _, state::State};
-use std::{cell::RefCell, io, os::fd::AsFd};
-use stilra_sys::{
-    event::{Poll, Timer},
-    time::monotonic_ns,
-};
+use super::devices::Devices;
+use super::draw::Drawn;
+use super::plan::Result;
+use super::{Head, Options, Session};
+use crate::render::views::ViewsState as _;
+use crate::state::State;
+use std::cell::RefCell;
+use std::io;
+use std::os::fd::AsFd;
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys::time::monotonic_ns;
 use wm_core::config::NamedOutput;
-use wm_kms::heads::{probe::Probe, settle::Settle};
+use wm_kms::heads::probe::Probe;
+use wm_kms::heads::settle::Settle;
 
 mod find;
 mod lid;

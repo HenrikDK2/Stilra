@@ -1,10 +1,8 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
 use crate::handlers::*;
-use crate::state::NestingError;
-use crate::state::SurfaceIndex;
 use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::check_nesting;
+use crate::state::{NestingError, SurfaceIndex, check_nesting};
+use crate::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;
 
 pub(crate) trait PopupState {
@@ -17,9 +15,6 @@ pub(crate) trait PopupState {
         surface: &wl_surface::WlSurface,
         parent: &wl_surface::WlSurface,
     ) -> Result<(), NestingError>;
-
-    /// Ends every active popup grab (`popup_done`) without rearranging.
-    fn release_popup_grabs(&mut self);
 
     /// Whether `surface` hangs from the focused grabbing popup, as a subsurface of it or as
     /// a popup below it. A client may map a submenu without its own grab; pressing it stays
@@ -56,18 +51,6 @@ impl PopupState for State {
             |s| &s.obj,
             |s| s.popups.xdg.as_ref().map(|popup| &popup.parent),
         )
-    }
-
-    fn release_popup_grabs(&mut self) {
-        for popup in self
-            .surfaces
-            .iter_mut()
-            .filter_map(|s| s.popups.xdg.as_mut())
-            .filter(|p| p.grabbed && !p.dismissed)
-        {
-            popup.dismissed = true;
-            popup.role.popup_done();
-        }
     }
 
     fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {

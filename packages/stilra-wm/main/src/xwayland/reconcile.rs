@@ -3,21 +3,20 @@
 
 use crate::input::key_delivery::KeyDeliveryState as _;
 use crate::output::output_scale::OutputScaleState as _;
-use crate::{
-    render::effects::EffectsState as _,
-    state::{access::AccessState as _, arrange::ArrangeState as _, window::WindowSurface as _},
-};
+use crate::render::effects::EffectsState as _;
+use crate::state::access::AccessState as _;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::window::WindowSurface as _;
 use std::collections::HashMap;
-use wayland_server::{Resource, backend::ClientId};
+use wayland_server::Resource;
+use wayland_server::backend::ClientId;
 use wm_xwayland::{Managed, Placement, Reconcile, Window};
 
 mod floating;
 use floating::XFloatingState;
 
-use crate::{
-    scale::Scale,
-    state::{State, Surface},
-};
+use crate::scale::Scale;
+use crate::state::{State, Surface};
 
 pub(crate) trait XReconcileState {
     fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement;

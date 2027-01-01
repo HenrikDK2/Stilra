@@ -1,17 +1,14 @@
 //! Two ordinary Wayland clients with native toplevels and foreign-handle events.
-use crate::{
-    State,
-    state::{
-        arrange::ArrangeState as _, lifecycle::cleanup::LifecycleCleanupState as _,
-        pass::PassState as _,
-    },
-    testing::{PassHarness, peer},
-};
-use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
-use wayland_protocols::xdg::{
-    foreign::zv2::client::{zxdg_exported_v2, zxdg_imported_v2},
-    shell::client::{xdg_surface, xdg_toplevel::XdgToplevel},
-};
+use crate::State;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
+use crate::testing::{PassHarness, peer};
+use crate::window_management::arrange::ArrangeState as _;
+use wayland_client::Proxy;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_imported_v2};
+use wayland_protocols::xdg::shell::client::xdg_surface;
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 use wayland_server::{Display, Resource};
 
 mod protocol;

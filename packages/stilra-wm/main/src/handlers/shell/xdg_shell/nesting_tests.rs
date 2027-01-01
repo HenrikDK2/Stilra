@@ -4,11 +4,13 @@ use super::tests::{Probe, make_popup};
 use super::*;
 use crate::state::{MAX_NESTING_DEPTH, SurfaceIndex};
 use crate::testing::{PassHarness, peer};
-use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
-use wayland_protocols::xdg::shell::client::{
-    xdg_popup::XdgPopup, xdg_positioner::XdgPositioner, xdg_surface::XdgSurface,
-    xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
-};
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
+use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
+use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
+use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_server::Display;
 
 struct Rig {

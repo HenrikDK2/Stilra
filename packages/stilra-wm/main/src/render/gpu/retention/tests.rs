@@ -3,10 +3,12 @@ mod fullscreen;
 mod park;
 
 use super::*;
-use crate::{commit::viewport::Swapped, state::PixelStorage};
+use crate::commit::viewport::Swapped;
+use crate::state::PixelStorage;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Device, QuadPipelines};
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 

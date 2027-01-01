@@ -7,14 +7,15 @@
 //! that finds the connector disconnected stays dark and retries on the next DRM uevent
 //! or after [`RETRY_NS`].
 
-use super::{
-    Head, Phase, Plan, Session, draw::reuse::Device, frame_trace::EBUSY, head::Company,
-    plan::Result,
-};
-use crate::{
-    render::views::frame::ViewsFrameState as _, session::idle::blank::IdleBlankState as _,
-    state::State, trace::Event,
-};
+use super::draw::reuse::Device;
+use super::frame_trace::EBUSY;
+use super::head::Company;
+use super::plan::Result;
+use super::{Head, Phase, Plan, Session};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::blank::IdleBlankState as _;
+use crate::state::State;
+use crate::trace::Event;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;

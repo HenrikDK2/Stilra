@@ -1,30 +1,28 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
-use crate::{
-    State,
-    session::idle::evaluate::IdleEvaluateState as _,
-    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-    testing::{PassHarness, peer},
-};
-use std::{os::fd::AsFd, time::Duration};
-use stilra_sys::{event::wait_readable, time::monotonic_ns};
-use wayland_client::protocol::{
-    wl_compositor::WlCompositor, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface,
-};
-use wayland_protocols::{
-    ext::idle_notify::v1::client::{
-        ext_idle_notification_v1::ExtIdleNotificationV1, ext_idle_notifier_v1::ExtIdleNotifierV1,
-    },
-    wp::idle_inhibit::zv1::client::{
-        zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
-        zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
-    },
-};
-use wayland_protocols_wlr::output_power_management::v1::client::{
-    zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1,
-    zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1},
+use crate::State;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::testing::{PassHarness, peer};
+use std::os::fd::AsFd;
+use std::time::Duration;
+use stilra_sys::event::wait_readable;
+use stilra_sys::time::monotonic_ns;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_output::WlOutput;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::ExtIdleNotificationV1;
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
+use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1;
+use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::{
+    Mode, ZwlrOutputPowerV1,
 };
 use wayland_server::Display;
-use wm_core::{config::Idle as IdleConfig, layout::Rect};
+use wm_core::config::Idle as IdleConfig;
+use wm_core::layout::Rect;
 
 mod protocol;
 pub(super) use protocol::Event;

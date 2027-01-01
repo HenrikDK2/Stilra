@@ -1,6 +1,6 @@
-use crate::{
-    drag::DragState as _, output::outputs::add_outputs, state::arrange::ArrangeState as _,
-};
+use crate::drag::DragState as _;
+use crate::output::outputs::add_outputs;
+use crate::window_management::arrange::ArrangeState as _;
 
 use crate::output::output_scale::set_output_scales;
 

@@ -1,5 +1,6 @@
 use super::*;
-use crate::{state::lifecycle::cleanup::LifecycleCleanupState as _, testing::peer};
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::testing::peer;
 use std::os::fd::AsFd;
 
 pub(super) type Peer = crate::testing::peer::Peer<Probe>;

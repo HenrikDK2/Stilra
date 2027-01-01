@@ -7,16 +7,15 @@
 //! (switching workspace); anything else marks the window urgent and leaves focus
 //! alone.
 
-use crate::{
-    handlers::{
-        desktop::panel::wm_launch_metadata_v1 as metadata, panel::launch_started,
-        selection::dnd_grab::DndGrabState as _,
-        shell::foreign_toplevel::requests::ForeignRequestState as _, *,
-    },
-    state::layers::LayersState as _,
-    trace::{Event, protocol::ProtocolEvent},
-    user_data::Data,
-};
+use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
+use crate::handlers::panel::launch_started;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
+use crate::handlers::*;
+use crate::trace::Event;
+use crate::trace::protocol::ProtocolEvent;
+use crate::user_data::Data;
+use crate::window_management::layers::LayersState as _;
 use std::sync::Mutex;
 use wayland_protocols::xdg::activation::v1::server::{
     xdg_activation_token_v1 as token, xdg_activation_v1 as activation,

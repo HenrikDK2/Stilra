@@ -1,13 +1,13 @@
 //! Size limits a client sets in logical pixels, on an output whose scale changes.
 
 use super::super::Client;
+use crate::handlers::pass::PassState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::{
-    output::output_scale::set_output_scales,
-    scale::Scale,
-    state::{State, pass::PassState as _, surface_scale::SurfaceScaleState as _},
-    testing::PassHarness,
-};
+use crate::output::output_scale::set_output_scales;
+use crate::scale::Scale;
+use crate::state::State;
+use crate::testing::PassHarness;
+use crate::window_management::surface_scale::SurfaceScaleState as _;
 
 const RULE: &str = "app limited {\n floating = yes\n}\n";
 

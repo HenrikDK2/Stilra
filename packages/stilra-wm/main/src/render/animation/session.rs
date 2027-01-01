@@ -1,16 +1,17 @@
 //! Reveal only the new scene. A lock transition never owns a client image,
 //! and has no say in surface visibility, authentication or input dispatch.
 
-use crate::{
-    render::animation::login::{AnimationLoginState as _, report::LoginReportState as _},
-    state::layers::LayersSurface as _,
-};
+use crate::render::animation::login::AnimationLoginState as _;
+use crate::render::animation::login::report::LoginReportState as _;
+use crate::window_management::layers::LayersSurface as _;
 mod presentation;
 
 use super::{Animations, Clock, Motion, Settings};
-use crate::{state::State, trace::Event};
+use crate::state::State;
+use crate::trace::Event;
 use presentation::Start;
-use std::{collections::HashSet, time::Duration};
+use std::collections::HashSet;
+use std::time::Duration;
 use stilra_color::Rgba;
 use wm_core::layout::Rect;
 

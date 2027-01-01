@@ -1,21 +1,18 @@
 //! Direct protocol sessions over the shared off-screen window image.
 
 use super::{Window, buffer_bounds, find};
-use crate::{
-    capture::{
-        ApplyExclusions as _, CaptureEvent, CaptureLifecycle as _, ComposeWindow as _, Content,
-        HiddenWindowCapture as _, Session, StopReason, WindowIntake as _,
-        copy::Source,
-        cursor,
-        flush::{Delivery, deliver},
-        handoff::Lender,
-        lifecycle::send_constraints,
-        overlay::Overlay,
-    },
-    render::fill::FillState as _,
-    state::State,
-    trace::Event,
+use crate::capture::copy::Source;
+use crate::capture::flush::{Delivery, deliver};
+use crate::capture::handoff::Lender;
+use crate::capture::lifecycle::send_constraints;
+use crate::capture::overlay::Overlay;
+use crate::capture::{
+    ApplyExclusions as _, CaptureEvent, CaptureLifecycle as _, ComposeWindow as _, Content,
+    HiddenWindowCapture as _, Session, StopReason, WindowIntake as _, cursor,
 };
+use crate::render::fill::FillState as _;
+use crate::state::State;
+use crate::trace::Event;
 use wm_capture_model::Failed;
 
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;

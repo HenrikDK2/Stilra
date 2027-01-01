@@ -5,8 +5,10 @@
 //! while only one focusable area exists. The machine owns a single
 //! deadline, so an idle desktop has no timer.
 
-use crate::state::{State, arrange::ArrangeState as _};
-use stilra_sys::{event::Timer, time::monotonic_ns};
+use crate::state::State;
+use crate::window_management::arrange::ArrangeState as _;
+use stilra_sys::event::Timer;
+use stilra_sys::time::monotonic_ns;
 use wm_core::config::{FocusIndicator, IndicatorMode, IndicatorStyle};
 
 /// Token of the hold timer in the event loop.

@@ -2,16 +2,8 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 pub(crate) mod access;
-// Old paths, until the callers name `window_management` themselves.
-pub(crate) use crate::window_management::arrange;
-pub(crate) use crate::window_management::layers;
-pub(crate) use crate::window_management::lifecycle;
-pub(crate) use crate::window_management::pass;
-pub(crate) use crate::window_management::surface_scale;
-pub(crate) use crate::window_management::window;
 mod geometry;
 pub(crate) mod init;
-pub(crate) mod panel_capture;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
@@ -33,7 +25,6 @@ pub use surface::Surface;
 pub(crate) use surface_outputs::output_bit;
 pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
-pub(crate) mod toplevel;
 
 use crate::render::Damage;
 use crate::spawn::Programs;
@@ -95,7 +86,7 @@ pub struct State {
     pub(crate) next_id: u32,
     pub(crate) focused: Option<WlSurface>,
     pub(crate) demand_focus: Option<u32>,
-    pub(crate) cleanup: lifecycle::quiet::Cleanup,
+    pub(crate) cleanup: wm_seat_model::quiet::Cleanup,
     pub(crate) style: crate::config::style::Style,
 
     // Outputs. `w` and `h` span all of them, in physical pixels.

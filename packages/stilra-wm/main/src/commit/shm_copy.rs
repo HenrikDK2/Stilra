@@ -12,20 +12,17 @@
 //! supersede or are superseded: anything else could hold the newer commit back.
 
 use super::{Rect, State};
+use crate::commit::lazy::LazyStateOps as _;
+use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
+use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::render::direct::DirectState;
-use crate::{
-    commit::{
-        lazy::LazyStateOps as _, shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _,
-        shm_gpu::ShmGpuStateOps as _,
-    },
-    render::views::frame::ViewsFrameState as _,
-    state::window::WindowSurface as _,
-    trace::Event,
-};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::trace::Event;
+use crate::window_management::window::WindowSurface as _;
 use wayland_server::Resource;
-use wm_buffer::shm::{
-    Buffer,
-    copies::{RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped, enabled, large_damage},
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::copies::{
+    RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped, enabled, large_damage,
 };
 
 pub(crate) mod pixel_copy;

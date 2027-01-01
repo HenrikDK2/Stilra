@@ -1,12 +1,11 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: no copier pass,
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
-use crate::commit::{
-    color::ColorSurfaceOps as _,
-    dmabuf::{lease::DmabufLeaseStateOps as _, yuv::DmabufYuvSurfaceOps as _},
-    lazy_leave::LazyLeaveStateOps as _,
-    syncobj::SyncobjSurfaceOps as _,
-};
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
 mod color;
 mod placement;
 pub(crate) mod pq_read;
@@ -15,24 +14,23 @@ mod shadow;
 mod stale;
 
 use super::{Renderer, lost};
-use crate::{
-    commit::{dmabuf::copier, syncobj::ShownAcquire},
-    state::{State, Surface},
-    trace::{Event, Trace},
-};
+use crate::commit::dmabuf::copier;
+use crate::commit::syncobj::ShownAcquire;
+use crate::state::{State, Surface};
+use crate::trace::{Event, Trace};
 use color::sampling;
 pub(crate) use color::{Sampling, refresh_color, restore_color_pixels};
 pub(crate) use placement::keeps_sampling;
 pub(crate) use pq_read::{land_reads, pixels_color, read_half_float};
 pub(crate) use shadow::{Bind, converted_area};
 use std::collections::HashMap;
-use stilra_sys_vulkan::vk::{
-    Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
-    external::{ImageSize, Plane},
-};
-use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
+use stilra_sys_vulkan::vk::external::{ImageSize, Plane};
+use stilra_sys_vulkan::vk::{Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence};
+use wm_buffer::dmabuf::Image;
+use wm_buffer::dmabuf::yuv::conversion::Key;
 
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 
 /// Imported client buffers, one entry per wl_buffer. Client swapchains reuse
 /// two to four buffers, so each imports once.

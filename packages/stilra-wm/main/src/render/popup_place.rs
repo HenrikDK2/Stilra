@@ -7,9 +7,23 @@ use wm_core::layout::Rect;
 
 pub(crate) trait PopupPlaceState {
     fn position_popups(&mut self);
+
+    /// Ends every active popup grab (`popup_done`) without rearranging.
+    fn release_popup_grabs(&mut self);
 }
 
 impl PopupPlaceState for State {
+    fn release_popup_grabs(&mut self) {
+        for popup in self
+            .surfaces
+            .iter_mut()
+            .filter_map(|s| s.popups.xdg.as_mut())
+            .filter(|p| p.grabbed && !p.dismissed)
+        {
+            popup.dismissed = true;
+            popup.role.popup_done();
+        }
+    }
     fn position_popups(&mut self) {
         if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
             return;

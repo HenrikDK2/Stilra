@@ -1,19 +1,17 @@
 //! Capture session start and stop, and the buffer constraints a session advertises.
 
-use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
+use super::trace::CaptureEvent;
+use super::{Content, Formats, Session, StopReason};
 use crate::capture::consent::ConsentState as _;
-use crate::state::panel_capture::PanelCaptureLive as _;
-use crate::{
-    capture::{CursorSessions as _, HdrCapture as _, WindowIntake as _},
-    state::access::AccessState as _,
-};
+use crate::capture::{CursorSessions as _, HdrCapture as _, WindowIntake as _};
+use crate::state::access::AccessState as _;
+use crate::window_management::panel_capture::PanelCaptureLive as _;
 
-use crate::{state::State, trace::Event};
+use crate::state::State;
+use crate::trace::Event;
 use std::os::fd::AsFd;
-use wayland_protocols::ext::image_copy_capture::v1::server::{
-    ext_image_copy_capture_frame_v1::FailureReason,
-    ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-};
+use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::FailureReason;
+use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
 
 use wayland_server::protocol::wl_shm;
 

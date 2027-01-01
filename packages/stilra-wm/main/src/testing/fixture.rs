@@ -5,21 +5,21 @@ use super::{
     AnimationState, Client, Control, Frame, Input, Options, WindowInfo, boot, clock, frame, hdr,
     input, query,
 };
+use crate::capture::FlushCaptures as _;
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
+use crate::commit::timing::TimingStateOps as _;
+use crate::diagnostics::mapping::MappingState as _;
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
+use crate::handlers::selection::dnd::DndState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::{
-    State, backend,
-    capture::FlushCaptures as _,
-    commit::{
-        dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _, shm_warm::ShmWarmStateOps as _,
-        timing::TimingStateOps as _,
-    },
-    diagnostics::mapping::MappingState as _,
-    handlers::selection::dnd::DndState as _,
-    render::frame_callbacks::overdue::FrameCallbacksOverdueState as _,
-    run::wake,
-    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-};
-use std::{io, rc::Rc, time::Duration};
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::run::wake;
+use crate::{State, backend};
+use std::io;
+use std::rc::Rc;
+use std::time::Duration;
 use stilra_sys::event::Poll;
 use wayland_server::Display;
 

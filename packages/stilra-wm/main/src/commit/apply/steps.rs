@@ -1,23 +1,20 @@
 use super::*;
-use crate::{
-    commit::drag_icon::DragIconState as _,
-    commit::{
-        apply::finish::ApplyFinishStateOps as _, color::ColorSurfaceOps as _,
-        cursor_surface::CursorSurfaceStateOps as _, fast::FastStateOps as _,
-        representation::RepresentationSurfaceOps as _,
-    },
-    render::{
-        animation::{hooks::AnimationHooksState as _, session::AnimationSessionState as _},
-        effects::{EffectsState as _, EffectsSurface as _},
-    },
-    state::toplevel::ToplevelSurface as _,
-    state::{
-        arrange::ArrangeState as _, surface_scale::SurfaceScaleSurface as _,
-        window::WindowSurface as _,
-    },
-};
+use crate::commit::apply::finish::ApplyFinishStateOps as _;
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::commit::drag_icon::DragIconState as _;
+use crate::commit::fast::FastStateOps as _;
+use crate::commit::representation::RepresentationSurfaceOps as _;
+use crate::render::animation::hooks::AnimationHooksState as _;
+use crate::render::animation::session::AnimationSessionState as _;
+use crate::render::effects::{EffectsState as _, EffectsSurface as _};
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::surface_scale::SurfaceScaleSurface as _;
+use crate::window_management::toplevel::ToplevelSurface as _;
+use crate::window_management::window::WindowSurface as _;
 
-use crate::{render::direct::DirectPresent, state::Configure};
+use crate::render::direct::DirectPresent;
+use crate::state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
 pub(crate) struct Staged {

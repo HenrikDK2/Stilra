@@ -1,8 +1,8 @@
+use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::pass::PassState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::{
-    session::{idle::evaluate::IdleEvaluateState as _, spawn::SessionSpawnState as _},
-    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
-};
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::spawn::SessionSpawnState as _;
 pub(crate) mod autostart;
 pub(crate) mod idle;
 pub(crate) mod notice;
@@ -13,11 +13,12 @@ pub(crate) use state::SessionState;
 pub(crate) use wm_session_api::{greeter, latency};
 
 use crate::xwayland::XwmState;
-use std::{
-    io::{self, Write},
-    os::{fd::AsFd, unix::net::UnixStream},
-    path::Path,
+use std::io::{
+    Write, {self},
 };
+use std::os::fd::AsFd;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
 
 use stilra_config::WatchedConfig;
 use stilra_sys::event::Poll;
