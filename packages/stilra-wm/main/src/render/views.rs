@@ -14,7 +14,6 @@ use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
 mod frame;
-use crate::render::gpu::propagation::PropagationStateOps as _;
 #[cfg(feature = "unit-tests")]
 pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
@@ -275,7 +274,7 @@ impl State {
             return;
         }
 
-        self.spread_damage();
+        crate::render::gpu::propagation::PropagationStateOps::spread_damage(self);
 
         for view in &mut self.views.list {
             view.dirty.add_all(&self.dirty, view.area);

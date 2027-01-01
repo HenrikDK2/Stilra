@@ -1,6 +1,7 @@
 //! Commits that wait for a frame (`wp_fifo_v1`) or a time (`wp_commit_timing_v1`).
 
 use super::State;
+use crate::commit::dmabuf::commit::TimedQueue;
 use stilra_sys::time::monotonic_ns;
 
 use crate::commit::dmabuf::commit::DmabufCommitStateOps as _;
@@ -30,11 +31,19 @@ impl TimingStateOps for State {
             return Ok(());
         }
 
-        let (mut queued, mut deadline, mut ready) = self.timed_queue_state();
+        let TimedQueue {
+            mut queued,
+            mut deadline,
+            mut ready,
+        } = self.timed_queue_state();
 
         if ready {
             self.ready_dma();
-            (queued, deadline, ready) = self.timed_queue_state();
+            TimedQueue {
+                queued,
+                deadline,
+                ready,
+            } = self.timed_queue_state();
 
             if ready {
                 deadline = Some(monotonic_ns());

@@ -7,13 +7,20 @@ use crate::{
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
 
+/// What the queued commits wait for.
+pub(crate) struct TimedQueue {
+    pub queued: bool,
+    pub deadline: Option<u64>,
+    pub ready: bool,
+}
+
 /// `State` operations of this module.
 pub(crate) trait DmabufCommitStateOps {
-    fn timed_queue_state(&self) -> (bool, Option<u64>, bool);
+    fn timed_queue_state(&self) -> TimedQueue;
 }
 
 impl DmabufCommitStateOps for State {
-    fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
+    fn timed_queue_state(&self) -> TimedQueue {
         let mut queued = false;
         let mut next = None;
         let mut ready = false;
@@ -32,7 +39,11 @@ impl DmabufCommitStateOps for State {
             }
         }
 
-        (queued, next, ready)
+        TimedQueue {
+            queued,
+            deadline: next,
+            ready,
+        }
     }
 }
 

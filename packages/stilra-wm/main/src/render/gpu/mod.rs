@@ -54,7 +54,6 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
 pub use wm_gpu::COMPLETE;
 
@@ -190,7 +189,7 @@ impl State {
             self.present_emulated()?;
 
             if !self.clock.fake_kms {
-                self.finish_dma_release();
+                crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
                 let ready = callbacks::complete(self, Some(refresh));
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
@@ -336,7 +335,7 @@ impl State {
 
         if !self.clock.fake_kms && gpu.core.pending.is_none() && self.sync.release.pending() {
             self.sync.release.submit();
-            self.finish_dma_release();
+            crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
         }
 
         self.render.gpu = Some(gpu);

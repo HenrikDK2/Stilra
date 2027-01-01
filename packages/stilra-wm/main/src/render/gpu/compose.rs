@@ -264,14 +264,6 @@ impl Renderer {
     }
 }
 
-// Changing the view's alpha mode replaces the texture. A lazy surface
-// has no other copy. Keep its original alpha and let scene::draw's opaque
-// black matte supply fullscreen coverage.
-fn texture_alpha(surface: &Surface, effects: bool) -> bool {
-    let matte = effects && surface.material.force_opaque;
-    surface.image.alpha && (surface.image.upload.lazy || !matte)
-}
-
 struct SubmitFrame<'a> {
     hdr_params: Option<HdrSceneParams>,
     backdrops: &'a effects::Backdrops,

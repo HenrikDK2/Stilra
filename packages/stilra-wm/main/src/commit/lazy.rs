@@ -7,10 +7,10 @@ use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
-use wm_buffer::shm::{
-    copies::{Prepared, clipped_rects},
-    rows::PendingRows,
-};
+use wm_buffer::shm::{copies::Prepared, rows::PendingRows};
+
+mod staging;
+use staging::{copy_inline_damage, take_damage};
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
@@ -26,60 +26,6 @@ use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::commit::shm_restore::ShmRestoreStateOps as _;
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
 pub(crate) use wm_commit_model::gate;
-
-/// Take the prepared vector when possible. Only an exact match within the
-/// staging limit lets the commit use the worker's rows or hashes.
-fn take_damage(
-    current: &Damage,
-    bounds: Rect,
-    waiting: usize,
-    prepared: Option<&mut Prepared<stilra_sys_vulkan::vk::Canvas>>,
-) -> (Vec<Rect>, bool) {
-    let clipped = || clipped_rects(current.iter(), bounds);
-    let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
-        return (clipped().collect(), false);
-    };
-
-    let mut damage = std::mem::take(damage);
-    if waiting + damage.len() <= COMMIT_LIMIT && clipped().eq(damage.iter().copied()) {
-        return (damage, true);
-    }
-
-    damage.clear();
-    damage.extend(clipped());
-    (damage, false)
-}
-
-/// Stage every inline rectangle through the operation's one lazily selected view.
-fn copy_inline_damage<'a>(
-    gpu: &mut crate::gpu::Renderer,
-    id: u32,
-    buffer: &Buffer,
-    damages: Vec<Rect>,
-    mut read: impl FnMut() -> Option<&'a stilra_sys::memory::Mapping>,
-) -> bool {
-    for damage in damages {
-        let Ok(rows) = gpu.commit_rows(id, damage) else {
-            return false;
-        };
-
-        let row = damage.w as usize * 4;
-        let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
-        let Some(map) = read() else { return false };
-        if !wm_buffer::shm::packed::copy_mapping(
-            map,
-            &buffer.file,
-            source,
-            buffer.stride,
-            row,
-            rows,
-        ) {
-            return false;
-        }
-    }
-
-    true
-}
 
 /// `Surface` operations of this module.
 pub(super) trait LazySurfaceOps {
