@@ -3473,6 +3473,7 @@ dependencies = [
  "wm-profile-probe",
  "wm-seat-model",
  "wm-state",
+ "wm-trace-model",
  "wm-view-model",
 ]
 

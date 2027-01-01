@@ -6,10 +6,7 @@ use crate::output::outputs::output_id;
 use wayland_server::{Resource, protocol::wl_output};
 use wm_core::layout::Rect;
 
-/// Bit of output `id` in `Surface::entered`.
-pub(crate) fn output_bit(id: u32) -> u32 {
-    1 << (id % 32)
-}
+use wm_state::output_bit;
 
 fn overlaps(outputs: &[Output], rect: Rect) -> (u32, Option<u32>) {
     let mut mask = 0;

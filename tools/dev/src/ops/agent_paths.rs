@@ -133,6 +133,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/drag.rs", &[WINDOWING]),
     ("packages/stilra-wm/main/src/profile.rs", PERFORMANCE),
     ("packages/stilra-wm/main/src/trace.rs", TRACE),
+    ("packages/stilra-wm/ops-base/src/trace.rs", TRACE),
     ("packages/stilra-wm/main/src/diagnostics", &[DIAGNOSTICS]),
     ("packages/stilra-wm/main/src/diagnostics.rs", &[DIAGNOSTICS]),
     ("libs/toolkit/ui", UI),

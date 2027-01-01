@@ -109,7 +109,7 @@ pub(super) const TAIL: &[Span] = &[
         "surface-owner",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/main/src/trace.rs", "trace_frame")],
+        &[("packages/stilra-wm/ops-base/src/trace.rs", "trace_frame")],
     ),
     (
         "surface-commit",

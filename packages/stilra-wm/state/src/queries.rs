@@ -57,3 +57,9 @@ impl State {
                 .is_some_and(|gpu| gpu.capture_fresh(self.capture.epoch))
     }
 }
+
+/// Bit of output `id` in `Surface::entered`.
+#[inline]
+pub fn output_bit(id: u32) -> u32 {
+    1 << (id % 32)
+}

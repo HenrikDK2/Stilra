@@ -23,6 +23,7 @@ pub use outline::{Outline, extents};
 pub use parents::{
     ArrangeScratch, MAX_NESTING_DEPTH, NestingError, Scratch, SurfaceIndex, check_nesting,
 };
+pub use queries::output_bit;
 pub use renderer::Renderer;
 pub use state::State;
 pub use surface::{

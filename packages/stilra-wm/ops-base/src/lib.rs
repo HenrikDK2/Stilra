@@ -20,3 +20,4 @@ pub mod session {
     pub mod notice;
     pub mod socket;
 }
+pub mod trace;
