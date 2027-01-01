@@ -7,8 +7,11 @@ use crate::{State, args, autostart, backend, config, ctl, diagnostics, profile, 
 use wayland_server::Display;
 
 mod boot;
+mod entry;
 mod live;
 pub(crate) mod wake;
+
+pub(crate) use entry::entry;
 
 pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let Some(boot::Booted {
