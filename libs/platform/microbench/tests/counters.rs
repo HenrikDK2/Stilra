@@ -31,5 +31,11 @@ fn allocations_bytes_and_peak_are_counted_only_while_on() {
     let block = vec![0u8; 1 << 20];
     assert!(peak_bytes() >= 1 << 20);
     drop(block);
+    // Worker threads count too; only the harness's main thread is left out.
+    let before = allocation_totals();
+    std::thread::spawn(|| drop(std::hint::black_box(Vec::<u8>::with_capacity(1 << 16))))
+        .join()
+        .expect("worker");
+    assert!(allocation_totals().1 - before.1 >= 1 << 16);
     count_allocations(false);
 }

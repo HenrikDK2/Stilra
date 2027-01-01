@@ -1,7 +1,6 @@
 pub use panel_render::screen::Screen;
 
 #[cfg(test)]
-#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub(crate) fn dock() -> Screen {
     let mut screen = Screen::default();
     let plan = crate::rail::widgets::Plan {
@@ -22,6 +21,6 @@ pub(crate) fn dock() -> Screen {
         &panel_session::Desktop::default(),
         &panel_session::providers::Demo,
     ));
-    screen.dirty = vec![false; screen.rail.as_ref().unwrap().widgets.len() + 1];
+    screen.dirty = vec![false; screen.rail.as_ref().expect("rail").widgets.len() + 1];
     screen
 }
