@@ -10,9 +10,13 @@ use crate::render::gpu::audit::GpuAuditState;
 use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::dmabuf::ImportsSample as _;
+use crate::render::gpu::dumb::emulating;
 use crate::render::gpu::dumb::{GpuDumbPeerState, GpuDumbRenderer};
+use crate::render::gpu::lost::GpuLostOwnState as _;
 use crate::render::gpu::lost::GpuLostPeerState;
+use crate::render::gpu::lost::recover_or_fail;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
+use crate::render::gpu::options::GpuOptionsCrateState as _;
 use crate::render::gpu::options::GpuOptionsPeerState;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
@@ -23,11 +27,13 @@ use crate::state::State;
 use crate::state::contracts::SessionLockPresentedState as _;
 use crate::trace::Event;
 use crate::trace::TraceState as _;
+use std::io::Error;
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use wm_gpu::COMPLETE;
 use wm_gpu_model::sim;
+use wm_state::GpuRenderer as Renderer;
 
 /// Behaviour of [`State`] for this module.
 pub trait GpuModState: Sized {
@@ -36,9 +42,50 @@ pub trait GpuModState: Sized {
     fn headless_compose(&mut self, poll: &Poll) -> Result<()>;
 
     fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()>;
+
+    /// An emulated dumb buffer has the same synchronous presentation boundary as KMS.
+    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()>;
+
+    /// `gpu_lost`, then the frame that was owed, drawn at once on the fallback.
+    fn gpu_lost_compose(
+        &mut self,
+        gpu: Renderer,
+        cause: Error,
+        poll: &Poll,
+        retry: bool,
+    ) -> Result<()>;
 }
 
 impl GpuModState for State {
+    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()> {
+        if emulating()
+            && let Some(gpu) = &self.render.gpu
+            && gpu.core.pending.is_some()
+        {
+            gpu.core.canvas.completed()?;
+            let refresh = (self.drawn_output().refresh_mhz / 1000).max(1) as u32;
+            self.gpu_complete(poll, refresh)?;
+        }
+        Ok(())
+    }
+
+    fn gpu_lost_compose(
+        &mut self,
+        gpu: Renderer,
+        cause: Error,
+        poll: &Poll,
+        retry: bool,
+    ) -> Result<()> {
+        self.dirty.add(self.bounds());
+        recover_or_fail(
+            self,
+            retry,
+            cause,
+            |state, cause| state.gpu_lost(gpu, cause, poll),
+            |state| state.headless_compose_inner(poll, false),
+        )
+    }
+
     fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self
             .render
@@ -230,5 +277,28 @@ impl GpuModState for State {
         self.render.gpu = Some(gpu);
 
         self.finish_emulated_frame(poll)
+    }
+}
+
+/// Gpu lost behaviour of the compositor.
+pub trait GpuLostState {
+    /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.
+    fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()>;
+}
+
+impl GpuLostState for State {
+    fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
+        match token {
+            lost::RETRY => self.gpu_retry(poll),
+            wm_gpu::staging::STAGING_IDLE => {
+                self.gpu_staging_idle(poll);
+                Ok(())
+            }
+            super::capture::CAPTURE => {
+                self.gpu_capture_wake(poll, State::gpu_lost);
+                Ok(())
+            }
+            _ => self.gpu_complete(poll, refresh),
+        }
     }
 }

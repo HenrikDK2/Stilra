@@ -2,17 +2,12 @@
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
 use super::{callbacks, options::Selection};
-use crate::render::gpu::GpuModState as _;
 use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::fallback::GpuFallbackState;
-use crate::render::gpu::options::GpuOptionsCrateState;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::{
     commit::{dmabuf::release::DmabufReleaseStateOps as _, lazy::LazyStateOps as _},
-    render::{
-        animation::hooks::close::HooksCloseState as _, gpu::capture::CaptureStateOps as _,
-        views::ViewsState as _,
-    },
+    render::{animation::hooks::close::HooksCloseState as _, views::ViewsState as _},
     state::State,
     trace::Event,
 };
@@ -72,14 +67,6 @@ pub(crate) trait GpuLostPeerState {
     /// late failures from an older device preserve a selected replacement
     /// (`Copier::copy_failed`). The whole output repaints on the next compose.
     fn gpu_lost(&mut self, gpu: Renderer, cause: Error, poll: &Poll);
-    /// `gpu_lost`, then the frame that was owed, drawn at once on the fallback.
-    fn gpu_lost_compose(
-        &mut self,
-        gpu: Renderer,
-        cause: Error,
-        poll: &Poll,
-        retry: bool,
-    ) -> Result<()>;
 }
 
 impl GpuLostPeerState for State {
@@ -125,50 +112,10 @@ impl GpuLostPeerState for State {
         self.gpu_fallback(lost_gpu);
         let _ = notify_fixture(b"gpu-device-lost");
     }
-
-    fn gpu_lost_compose(
-        &mut self,
-        gpu: Renderer,
-        cause: Error,
-        poll: &Poll,
-        retry: bool,
-    ) -> Result<()> {
-        self.dirty.add(self.bounds());
-        recover_or_fail(
-            self,
-            retry,
-            cause,
-            |state, cause| state.gpu_lost(gpu, cause, poll),
-            |state| state.headless_compose_inner(poll, false),
-        )
-    }
 }
 
 /// Gpu lost behaviour of the compositor.
-pub trait GpuLostState {
-    /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.
-    fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()>;
-}
-
-impl GpuLostState for State {
-    fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
-        match token {
-            RETRY => self.gpu_retry(poll),
-            wm_gpu::staging::STAGING_IDLE => {
-                self.gpu_staging_idle(poll);
-                Ok(())
-            }
-            super::capture::CAPTURE => {
-                self.gpu_capture_wake(poll, Self::gpu_lost);
-                Ok(())
-            }
-            _ => self.gpu_complete(poll, refresh),
-        }
-    }
-}
-
-/// Gpu lost behaviour of the compositor.
-trait GpuLostOwnState {
+pub(super) trait GpuLostOwnState {
     /// Retry timer fired: reopens Vulkan and repaints on it, or backs off again.
     fn gpu_retry(&mut self, poll: &Poll) -> Result<()>;
     fn gpu_retry_step(&mut self, recovery: &mut Recovery, poll: &Poll) -> Result<()>;

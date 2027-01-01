@@ -27,7 +27,7 @@ mod effects;
 #[cfg(feature = "testing")]
 pub(crate) mod emulated;
 pub(crate) mod fallback;
-mod frame_loop;
+pub(crate) mod frame_loop;
 pub use frame_loop::GpuModState;
 mod ghost;
 mod hdr;

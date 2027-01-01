@@ -21,7 +21,7 @@ use crate::profile;
 use crate::render;
 use crate::render::frame_callbacks::overdue;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::render::gpu::lost::GpuLostState;
+use crate::render::gpu::frame_loop::GpuLostState;
 use crate::render::gpu::options::GpuOptionsCrateState;
 use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsState;
