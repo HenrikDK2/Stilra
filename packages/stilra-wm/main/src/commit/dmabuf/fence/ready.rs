@@ -2,13 +2,7 @@
 
 use super::super::commit::{CopyState, swap_commit};
 use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
-use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::subsurfaces::layout::SubsurfacesLayoutStateOps as _;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::prelude::*;
 
 /// `State` operations of this module.
 pub(crate) trait DmabufFenceReadyStateOps {

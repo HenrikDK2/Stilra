@@ -2,7 +2,7 @@
 
 use super::Frame;
 use crate::State;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::prelude::*;
 use wm_commit_model::direct::Pixel;
 
 /// Reads the latest composed frame the way `backend::headless::dump` does for an

@@ -1,12 +1,7 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
+use crate::prelude::*;
 use crate::profile::storage::{self, Read};
 use wm_buffer::shm::Buffer;
 
@@ -177,9 +172,7 @@ impl LazyLeaveStateOps for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::commit::apply::ApplyStateOps as _;
-    use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-    use crate::commit::shm::ShmStateOps as _;
+    use crate::prelude::*;
     use wm_buffer::staged::Update;
 
     #[stilra_unit::test]

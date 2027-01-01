@@ -1,8 +1,8 @@
 //! `zwp_linux_dmabuf_v1`: formats, feedback objects and buffer creation. Commits are applied in
 //! `commit/dmabuf.rs`.
-use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
 use crate::commit::dmabuf::{Feedback, Shared};
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
 use std::io;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{

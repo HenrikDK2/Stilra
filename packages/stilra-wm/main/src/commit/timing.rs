@@ -4,8 +4,7 @@ use super::State;
 use crate::commit::dmabuf::commit::TimedQueue;
 use stilra_sys::time::monotonic_ns;
 
-use crate::commit::dmabuf::commit::DmabufCommitStateOps as _;
-use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::prelude::*;
 pub(crate) use wm_commit_model::timing::{Scheduler, TOKEN};
 
 /// `State` operations of this module.

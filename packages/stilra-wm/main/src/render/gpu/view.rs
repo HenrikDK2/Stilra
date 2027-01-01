@@ -1,33 +1,11 @@
 //! What the renderer keeps for one monitor while several share it.
-use super::{Renderer, cursor};
+use super::Renderer;
 use std::io::Result;
-use stilra_sys_vulkan::vk;
 use wm_core::layout::Rect;
+pub(crate) use wm_scanout_model::views::Images as View;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// The images and readback of a monitor that is not being drawn.
-pub(crate) struct View {
-    screen: vk::Screen,
-    direct: bool,
-    hdr_scene: bool,
-    capture: wm_gpu::capture::Readback,
-    mirror: wm_gpu::dumb::Mirroring,
-    cursor: cursor::Sprite,
-}
-
-impl View {
-    /// The monitor is elsewhere on the desktop; its images keep their size.
-    pub(crate) fn move_to(&mut self, area: Rect) {
-        self.screen.move_to(area.x, area.y);
-    }
-
-    /// Whether this monitor's stored GPU readback completed cleanly for `epoch`.
-    pub(crate) fn capture_fresh(&self, epoch: u64) -> bool {
-        !self.direct && !self.capture.pending() && self.capture.completed_epoch() == Some(epoch)
-    }
-}
 
 impl Renderer {
     /// Whether the active monitor's GPU readback completed cleanly for `epoch`.

@@ -1,8 +1,5 @@
 use super::{PixelStorage, Rect, State, Surface};
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
+use crate::prelude::*;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
@@ -335,7 +332,7 @@ impl ShmStateLocal for State {
 }
 
 /// `Surface` operations of this module.
-pub(super) trait ShmSurfaceOps {
+pub(crate) trait ShmSurfaceOps {
     /// `commit-copy` span of one commit's damage copy: declared damage pixels inside `bounds`
     /// (arg2); the caller records the bytes it really wrote with `set_copied` (arg1).
     fn commit_copy_span(&self, bounds: Rect, path: u64) -> Option<stilra_trace::profile::Span>;

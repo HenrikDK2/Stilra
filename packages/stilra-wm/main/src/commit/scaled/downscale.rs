@@ -11,10 +11,7 @@ use crate::scale::surface::Placement;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::prelude::*;
 pub(crate) use wm_commit_model::downscale::margin;
 use wm_commit_model::downscale::pays;
 

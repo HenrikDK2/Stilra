@@ -1,7 +1,7 @@
 //! Cursors a client draws at twice the size and shrinks: GTK and SDL do it with a viewport.
 
 use super::super::{Client, wl_shm};
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::prelude::*;
 use crate::{scale::Scale, state::State, testing::PassHarness};
 use std::os::fd::AsFd;
 use stilra_sys::memory::OutputMemory;

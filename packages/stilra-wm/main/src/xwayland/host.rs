@@ -5,8 +5,8 @@ use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 use stilra_x11::{Event, wm::Atoms};
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
 
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::handlers::{ClipboardData, OwnerData};
+use crate::prelude::*;
 use crate::{cursor_theme::Theme, scale::Scale, state::State};
 
 /// Xcursor names of the default arrow, as for Wayland clients' `default` shape.

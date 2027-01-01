@@ -10,13 +10,8 @@ pub(crate) mod snapshot;
 pub(crate) mod texture;
 
 use super::{PixelStorage, Rect, State};
-use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureStateOps as _;
 use crate::commit::viewport::Swapped;
+use crate::prelude::*;
 use crate::scale::resample::{Source, resample};
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;

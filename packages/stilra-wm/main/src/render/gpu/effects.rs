@@ -13,8 +13,8 @@ pub(super) use caches::BlurCaches;
 use caches::{Entry, Key};
 
 use super::scene::{self, area, visible};
-use crate::commit::hints::HintsSurfaceOps as _;
 use crate::effects::{Grid, Scene};
+use crate::prelude::*;
 use crate::state::{State, Surface};
 use std::collections::HashMap;
 use std::io::{Error, Result};

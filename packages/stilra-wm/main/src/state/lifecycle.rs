@@ -2,7 +2,7 @@ mod cleanup;
 pub(crate) mod quiet;
 
 use super::*;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::prelude::*;
 
 /// Largest buffer side a surface tracks damage for, as for resampled buffers.
 const SURFACE_DAMAGE_SIDE: i32 = 8192;

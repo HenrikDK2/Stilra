@@ -1,5 +1,4 @@
 use super::*;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
 
 #[stilra_unit::test]
 fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {

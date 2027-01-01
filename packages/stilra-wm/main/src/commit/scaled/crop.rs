@@ -1,12 +1,12 @@
 //! A full-width viewport at 1:1 can show a range of the original rows.
 //! Keep even the invisible rows for partial imports and future crop changes.
 use super::{Rect, Swapped, fill_solid_rows};
-use crate::commit::color::ColorSurfaceOps as _;
+use crate::prelude::*;
 use crate::{scale::surface::Placement, state::Surface};
 use std::ops::Range;
 
 /// `Surface` operations of this module.
-pub(super) trait ScaledCropSurfaceOps {
+pub(crate) trait ScaledCropSurfaceOps {
     fn show_row_crop(&mut self, placement: Placement) -> bool;
 
     /// Restore the usual two-image layout before swapping or replacing pixels.

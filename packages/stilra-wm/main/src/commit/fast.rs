@@ -15,8 +15,7 @@ pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
 use super::{State, Surface};
-use crate::commit::fast::digest::FastDigestStateOps as _;
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use crate::prelude::*;
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn a_popup_preserves_the_output_peak_for_all_pq_content_descriptions() {

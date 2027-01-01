@@ -1,10 +1,5 @@
 use super::{Rect, State};
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuStateOps as _;
-use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureStateOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::prelude::*;
 
 /// `State` operations of this module.
 pub(crate) trait ScaledRescaleStateOps {
@@ -131,8 +126,7 @@ impl ScaledRescaleStateLocal for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-    use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
+    use crate::prelude::*;
     use crate::{scale::Scale, state::PixelStorage};
 
     #[stilra_unit::test]

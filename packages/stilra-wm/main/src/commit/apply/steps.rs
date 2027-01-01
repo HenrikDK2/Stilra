@@ -1,14 +1,9 @@
 use super::*;
-use crate::commit::apply::finish::ApplyFinishStateOps as _;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::commit::fast::FastStateOps as _;
-use crate::commit::representation::RepresentationSurfaceOps as _;
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
-pub(super) struct Staged {
+pub(crate) struct Staged {
     pub reconvert: bool,
     pub color_changed: bool,
     pub effects_changed: bool,
@@ -16,7 +11,7 @@ pub(super) struct Staged {
 
 /// What the pending surface state and the buffer attach decided about the layout.
 #[derive(Default)]
-pub(super) struct Pass {
+pub(crate) struct Pass {
     pub(super) map_change: bool,
     pub(super) mapped_layer: Option<bool>,
     pub(super) opened: Option<u32>,
@@ -26,7 +21,7 @@ pub(super) struct Pass {
 }
 
 /// `State` operations of this module.
-pub(super) trait ApplyStepsStateOps {
+pub(crate) trait ApplyStepsStateOps {
     /// Applies the staged protocol state (tearing, representation, colour, regions).
     fn apply_staged(&mut self, index: usize) -> Staged;
 
@@ -229,7 +224,8 @@ impl ApplyStepsStateOps for State {
 
         if self.surfaces[index].held.is_none() {
             let surface = &self.surfaces[index];
-            let needs_color_pixels = (surface.captured || self.views.any_hdr(&self.render))
+            let needs_color_pixels = (surface.captured
+                || self.views.any_hdr(self.render.output_color.is_some()))
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {

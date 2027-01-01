@@ -10,10 +10,8 @@
 
 use super::Rect;
 use super::outline::{Corners, corner_probe_area, corners_from_surface};
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::output::scale::surface::Placement;
+use crate::prelude::*;
 use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
 use stilra_sys::memory::Mapping;

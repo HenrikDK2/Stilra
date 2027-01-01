@@ -1,6 +1,6 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::prelude::*;
 use crate::state::State;
 
 impl State {

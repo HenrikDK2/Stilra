@@ -15,20 +15,12 @@ use staging::{copy_inline_damage, take_damage};
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
 
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm::ShmStateOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
-use crate::commit::shm_gpu::ShmGpuStateOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::prelude::*;
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
 pub(crate) use wm_commit_model::gate;
 
 /// `Surface` operations of this module.
-pub(super) trait LazySurfaceOps {
+pub(crate) trait LazySurfaceOps {
     /// Texture-only commits never produce row overrides. Retain the sized
     /// table for CPU fallback, but invalidate it only on transition.
     fn enter_lazy(&mut self);

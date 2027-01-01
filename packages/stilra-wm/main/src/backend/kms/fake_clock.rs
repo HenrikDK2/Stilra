@@ -19,7 +19,7 @@ use stilra_sys::{
     time::monotonic_ns,
 };
 
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::prelude::*;
 pub(crate) use controls::{NODES, POINTER};
 pub(crate) const CALLBACK_VBLANK: u64 = (1 << 55) + 4;
 

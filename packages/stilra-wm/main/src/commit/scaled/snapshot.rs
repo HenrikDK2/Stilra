@@ -1,8 +1,7 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy::LazySurfaceOps as _;
 use crate::commit::viewport::Swapped;
+use crate::prelude::*;
 use crate::scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER};
 use crate::state::{State, Surface};
 
@@ -127,9 +126,7 @@ impl ScaledSnapshotStateOps for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::commit::scaled::ScaledStateOps as _;
-    use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-    use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
+    use crate::prelude::*;
     use crate::{scale::surface::Transform, state::PixelStorage};
     use wm_buffer::staged::Update;
 

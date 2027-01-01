@@ -1,6 +1,6 @@
 use super::image_rect;
 use super::{Damage, Surface};
-use crate::commit::hints::HintsSurfaceOps as _;
+use crate::prelude::*;
 use crate::state::State;
 use wm_core::layout::Rect;
 

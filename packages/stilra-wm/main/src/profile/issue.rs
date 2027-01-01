@@ -2,51 +2,12 @@
 //! the hotkey, and the `issue-report` / `issue-facts` control lines of `stilra report`.
 use super::report::{self, Kind, Request};
 use crate::State;
-use std::{fmt::Write, io, os::fd::AsFd, path::PathBuf, time::SystemTime};
-use stilra_sys::event::Poll;
-use stilra_sys_dmabuf::pool::Background;
+use std::{fmt::Write, io, path::PathBuf, time::SystemTime};
+use wm_diagnostics_model::issue::Snapshot;
+#[cfg(feature = "unit-tests")]
+use {std::os::fd::AsFd, stilra_sys::event::Poll};
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 24;
-
-struct Snapshot {
-    home: PathBuf,
-    logs: PathBuf,
-    config: PathBuf,
-    now: SystemTime,
-    stamp: String,
-    facts: String,
-}
-
-/// Bounded background worker for hotkey issue reports (`stilra report` CLI stays synchronous).
-#[derive(Default)]
-pub(crate) struct Worker {
-    worker: Option<Background<io::Result<PathBuf>, Snapshot>>,
-    in_flight: bool,
-    done: Vec<io::Result<PathBuf>>,
-}
-
-impl Worker {
-    #[cfg(feature = "testing")]
-    pub(crate) fn in_flight(&self) -> bool {
-        self.in_flight
-    }
-
-    fn submit(&mut self, poll: &Poll, snapshot: Snapshot) -> io::Result<()> {
-        if self.worker.is_none() {
-            let worker = Background::with_jobs("issue-report", run_snapshot)?;
-            poll.watch(worker.as_fd(), TOKEN)?;
-            self.worker = Some(worker);
-        }
-
-        self.in_flight = true;
-        self.worker
-            .as_ref()
-            .expect("issue-report worker initialized")
-            .submit(snapshot);
-
-        Ok(())
-    }
-}
 
 /// Renderer, monitors and white level; no window titles, app names or anything typed.
 pub(crate) fn facts(state: &State) -> String {
@@ -173,7 +134,7 @@ pub(crate) fn write(state: &State, hdr: Option<String>) -> io::Result<PathBuf> {
 /// The report hotkey: snapshot compositor facts on the main thread, write the zip
 /// on a background worker, and announce the result when the worker wakes the loop.
 pub(crate) fn hotkey(state: &mut State) {
-    if state.diagnostics.issue.in_flight {
+    if state.diagnostics.issue.in_flight() {
         return;
     }
 
@@ -194,30 +155,28 @@ pub(crate) fn hotkey(state: &mut State) {
         facts: facts(state),
     };
 
-    if let Err(error) = state.diagnostics.issue.submit(&state.sync.poll, snapshot) {
+    let submitted = state
+        .diagnostics
+        .issue
+        .submit(&state.sync.poll, TOKEN, run_snapshot, snapshot);
+
+    if let Err(error) = submitted {
         super::announce(state, "report", "Report", &format_result(Err(error)));
     }
 }
 
 /// Drains finished background issue-report writes and announces each outcome.
 pub(crate) fn finish(state: &mut State) {
-    let Some(worker) = &state.diagnostics.issue.worker else {
+    let Some(mut done) = state.diagnostics.issue.take_finished() else {
         return;
     };
-
-    let mut done = std::mem::take(&mut state.diagnostics.issue.done);
-    worker.finished(&mut done);
-
-    if !done.is_empty() {
-        state.diagnostics.issue.in_flight = false;
-    }
 
     for result in done.drain(..) {
         let message = format_result(result);
         super::announce(state, "report", "Report", &message);
     }
 
-    state.diagnostics.issue.done = done;
+    state.diagnostics.issue.recycle(done);
 }
 
 #[cfg(feature = "unit-tests")]

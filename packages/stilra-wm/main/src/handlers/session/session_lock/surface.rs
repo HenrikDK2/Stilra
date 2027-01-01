@@ -3,7 +3,7 @@
 use super::{lock, lock_surface};
 use crate::handlers::*;
 
-pub(crate) use wm_surface_model::lock_surface::LockSurface;
+pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>> for State {
     fn request(
@@ -76,7 +76,7 @@ impl State {
         let primary = self.outputs.get(primary).map(|output| output.id);
         let shown = self.surfaces.iter().filter(|s| s.mapped).filter_map(|s| {
             let lock = s.lock.as_ref()?;
-            let output = lock.output(self.session.lock.owns(&lock.owner), &self.outputs)?;
+            let output = lock.output(&self.session.lock, &self.outputs)?;
             Some((s.id, output.id))
         });
 

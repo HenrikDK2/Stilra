@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 use stilra_sys::event::Signals;
 
 /// Uptime after which a companion crash is treated as an isolated incident
@@ -21,6 +21,7 @@ impl super::Programs {
         let Some((stream, last)) = &mut self.lock.status else {
             return;
         };
+
         let status = if !recovering {
             b'U'
         } else if mapped {
@@ -137,6 +138,7 @@ impl Companion {
         } else {
             None
         };
+
         signals.restore_in_child(launch.command_mut());
         self.child = Some(launch.command_mut().spawn()?);
         self.started_at = Some(stilra_sys::time::instant());

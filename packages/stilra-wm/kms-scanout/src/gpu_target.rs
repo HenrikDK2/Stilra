@@ -7,8 +7,8 @@
 //! and is freed after a quiet period. A frame repaints the damage of
 //! every frame since its image was last rendered (buffer age). The plane waits on the
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
-use super::scanout::Device;
 use crate::planes::Format;
+use crate::scanout::Device;
 use wm_core_api::damage::Damage;
 
 use std::io;

@@ -1,5 +1,5 @@
 use super::State;
-use crate::commit::damage::DamageStateOps as _;
+use crate::prelude::*;
 use crate::xwayland::XSurface;
 
 /// An X11 dialog can need launch feedback even when the desktop model
@@ -20,7 +20,7 @@ impl FirstMap {
 }
 
 /// `State` operations of this module.
-pub(super) trait ApplyFinishStateOps {
+pub(crate) trait ApplyFinishStateOps {
     /// Called only after a successful import and geometry update. Capture
     /// and the GPU both need the original damage before it can be cleared.
     fn finish_commit_damage(&mut self, index: usize);

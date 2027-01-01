@@ -25,7 +25,7 @@ pub(super) fn needs_full_copy(
 }
 
 /// `State` operations of this module.
-pub(super) trait ShmCopyPixelCopyStateOps {
+pub(crate) trait ShmCopyPixelCopyStateOps {
     /// Off-loop full-image copy into fresh `PixelStorage` for large resize/initial commits.
     fn start_pixel_copy(&mut self, index: usize, buffer: &Buffer, plain: bool) -> Option<Ticket>;
 

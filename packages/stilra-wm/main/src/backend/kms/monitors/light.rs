@@ -1,6 +1,6 @@
 //! Turning monitors on beside running ones, and off again.
 use super::REPAINT;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::prelude::*;
 use crate::{
     backend::kms::{
         Head, Options, Phase, Plan, Session, Start as _,

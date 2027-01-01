@@ -12,9 +12,7 @@
 //! supersede or are superseded: anything else could hold the newer commit back.
 
 use super::{Rect, State};
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
-use crate::commit::shm_gpu::ShmGpuStateOps as _;
+use crate::prelude::*;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wm_buffer::shm::{

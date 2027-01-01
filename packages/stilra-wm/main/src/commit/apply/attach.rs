@@ -1,14 +1,12 @@
 use super::steps::Pass;
 use super::*;
-use crate::commit::dmabuf::import::DmabufImportStateOps as _;
-use crate::commit::shm::ShmStateOps as _;
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 use finish::FirstMap;
 use wm_buffer::SolidPixel;
 
 /// `State` operations of this module.
-pub(super) trait ApplyAttachStateOps {
+pub(crate) trait ApplyAttachStateOps {
     /// Attaches the pending buffer (import, unmap or first map); `false` when the commit is abandoned.
     fn attach_buffer(
         &mut self,

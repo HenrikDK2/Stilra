@@ -1,7 +1,7 @@
 use super::dnd_offer::DragOffer;
 use super::toplevel_drag::AttachedSurface;
-use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::handlers::*;
+use crate::prelude::*;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;

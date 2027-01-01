@@ -23,14 +23,11 @@ use wm_buffer::shm::{Buffer, rows};
 /// GPU loss falls back to `request_repaint()` via `restore_missing_lazy_pixels`.
 const MAX_KEPT_POOL_BYTES: usize = 8 << 20;
 
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
+use crate::prelude::*;
 pub(crate) use wm_commit_model::shm_source::{Attachment, Source};
 
 /// `Surface` operations of this module.
-pub(super) trait ShmRestoreSurfaceOps {
+pub(crate) trait ShmRestoreSurfaceOps {
     fn note_shm_source(&mut self, buffer: &WlBuffer);
 
     /// The row table is about to be dropped although the attachment still holds the image:

@@ -1,4 +1,4 @@
-use crate::commit::fast::FastStateOps as _;
+use crate::prelude::*;
 use crate::testing::scene::Scene;
 use wm_core::layout::Rect;
 

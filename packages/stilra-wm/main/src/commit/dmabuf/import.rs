@@ -5,10 +5,7 @@ use crate::{
     trace::Event,
 };
 
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
+use crate::prelude::*;
 use std::{io, os::fd::AsFd};
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -77,7 +74,7 @@ fn an_unavailable_host_copy_is_a_recoverable_placeholder() {
 }
 
 /// `Surface` operations of this module.
-pub(super) trait DmabufImportSurfaceOps {
+pub(crate) trait DmabufImportSurfaceOps {
     /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
     /// all. False when client memory is unreadable.
     fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool;

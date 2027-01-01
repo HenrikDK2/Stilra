@@ -18,7 +18,7 @@ fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<u
 }
 
 /// `State` operations of this module.
-pub(in super::super) trait SubsurfacesLayoutStateOps {
+pub(crate) trait SubsurfacesLayoutStateOps {
     fn apply_tree_layout(&mut self, tree: &Tree);
 }
 

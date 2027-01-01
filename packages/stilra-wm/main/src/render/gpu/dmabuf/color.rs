@@ -5,8 +5,7 @@ use wm_buffer::dmabuf::Image;
 use wm_core::layout::Rect;
 
 use super::samples_current;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::prelude::*;
 
 /// How the Vulkan renderer draws a dma-buf it samples in place.
 #[derive(Clone, Copy, Debug, PartialEq)]

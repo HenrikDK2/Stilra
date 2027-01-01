@@ -2,7 +2,6 @@ use crate::State;
 use stilra_trace::profile;
 
 const SECOND: u64 = 1_000_000_000;
-const COOLDOWN: u64 = 300 * SECOND;
 
 pub(super) fn test_stall() -> Option<u64> {
     let ns = stilra_sys::test_string!("WM_TEST_PROFILE_STALL_NS")?
@@ -31,162 +30,31 @@ pub(super) fn test_lanes(headless: bool, marker: u64) {
     });
 }
 
-#[derive(Clone, Copy)]
-enum Trigger {
-    Severe,
-    Repeated,
-}
+pub(super) fn flush(state: &mut State) {
+    let automatic = state.diagnostics.capture.take_automatic();
+    let save = state.diagnostics.capture.take_save();
 
-#[derive(Default, PartialEq, Eq)]
-enum CursorPlane {
-    #[default]
-    Unavailable,
-    Automatic,
-    Software,
-}
+    if let Some((since, stop)) = save
+        && profile::enabled()
+    {
+        let since = since.to_string();
+        let mut command = vec!["stilra-profile", "_rolling", "manual", &since];
+        command.extend(stop.then_some("stop"));
 
-impl Trigger {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Severe => "severe",
-            Self::Repeated => "repeated",
-        }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Capture {
-    toggle: bool,
-    /// Save everything recorded since `.0` (monotonic ns); stop recording afterwards when `.1`.
-    save: Option<(u64, bool)>,
-    automatic: bool,
-    pending: Option<Trigger>,
-    last_auto: Option<u64>,
-    misses: [Option<u64>; 2],
-    pub(super) revision: u64,
-    cursor_plane: CursorPlane,
-    /// `window-grab` span covering the active window drag.
-    pub(super) grab: Option<stilra_trace::profile::Span>,
-}
-
-impl Capture {
-    pub(crate) fn request_toggle(&mut self) {
-        self.toggle = !self.toggle;
-    }
-
-    pub(super) fn take_toggle(&mut self) -> bool {
-        std::mem::take(&mut self.toggle)
-    }
-
-    pub(crate) fn configure(&mut self, setting: Option<bool>) {
-        self.automatic = setting.unwrap_or(true);
-        self.misses = [None; 2];
-        self.pending = None;
-    }
-
-    /// `profile-session-max` in MiB; default 2 GiB.
-    pub(crate) fn set_session_max(&mut self, mib: Option<u32>) {
-        profile::set_session_max_bytes(u64::from(mib.unwrap_or(2048)) << 20);
-    }
-
-    pub(crate) fn config_saved(&mut self) {
-        self.revision = self.revision.wrapping_add(1);
-        self.force_software_cursor(false);
-    }
-
-    /// Package everything recorded since `since_ns`; `stop` ends the recording once saved.
-    pub(super) fn request_save(&mut self, since_ns: u64, stop: bool) {
-        self.save = Some((since_ns, stop));
-    }
-
-    pub(crate) fn reset_misses(&mut self) {
-        self.misses = [None; 2];
-        self.pending = None;
-    }
-
-    pub(crate) fn frame(&mut self, now: u64, elapsed: u64, period: u64, missed: bool) {
-        if !self.automatic
-            || !profile::enabled()
-            || period == 0
-            || self
-                .last_auto
-                .is_some_and(|last| now.saturating_sub(last) < COOLDOWN)
-        {
-            return;
-        }
-
-        let trigger = if elapsed > period.saturating_mul(4) {
-            Trigger::Severe
-        } else if missed {
-            let oldest = self.misses[0];
-            self.misses = [self.misses[1], Some(now)];
-
-            if oldest.is_none_or(|oldest| now.saturating_sub(oldest) > SECOND) {
-                return;
-            }
-
-            Trigger::Repeated
-        } else {
-            return;
-        };
-
-        self.last_auto = Some(now);
-        self.pending = Some(trigger);
-        stilra_trace::profile::instant!("profile-auto-trigger");
-    }
-
-    pub(crate) fn software_cursor(&self) -> bool {
-        self.cursor_plane == CursorPlane::Software
-    }
-
-    pub(crate) fn set_cursor_plane(&mut self, present: bool) {
-        if !present {
-            self.cursor_plane = CursorPlane::Unavailable;
-        } else if self.cursor_plane == CursorPlane::Unavailable {
-            self.cursor_plane = CursorPlane::Automatic;
+        if let Err(error) = state.session.programs.run_session(&command) {
+            super::notify(state, &format!("Could not start stilra-profile: {error}"));
         }
     }
 
-    pub(super) fn cursor_plane(&self) -> bool {
-        self.cursor_plane != CursorPlane::Unavailable
-    }
+    let Some(trigger) = automatic.filter(|_| profile::enabled()) else {
+        return;
+    };
 
-    pub(super) fn force_software_cursor(&mut self, force: bool) {
-        if self.cursor_plane() {
-            self.cursor_plane = if force {
-                CursorPlane::Software
-            } else {
-                CursorPlane::Automatic
-            };
-        }
-    }
-
-    pub(super) fn flush(state: &mut State) {
-        let automatic = state.diagnostics.capture.pending.take();
-        let save = state.diagnostics.capture.save.take();
-
-        if let Some((since, stop)) = save
-            && profile::enabled()
-        {
-            let since = since.to_string();
-            let mut command = vec!["stilra-profile", "_rolling", "manual", &since];
-            command.extend(stop.then_some("stop"));
-
-            if let Err(error) = state.session.programs.run_session(&command) {
-                super::notify(state, &format!("Could not start stilra-profile: {error}"));
-            }
-        }
-
-        let Some(trigger) = automatic.filter(|_| profile::enabled()) else {
-            return;
-        };
-
-        let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
-        let _ = state.session.programs.run_session(&[
-            "stilra-profile",
-            "_rolling",
-            trigger.name(),
-            &cutoff.to_string(),
-        ]);
-    }
+    let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
+    let _ = state.session.programs.run_session(&[
+        "stilra-profile",
+        "_rolling",
+        trigger,
+        &cutoff.to_string(),
+    ]);
 }

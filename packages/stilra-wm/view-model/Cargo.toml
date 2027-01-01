@@ -21,6 +21,10 @@ stilra-time.workspace = true
 stilra-ui-core.workspace = true
 wm-core-api.workspace = true
 wm-settings.workspace = true
+wm-desktop-model.workspace = true
+wm-output.workspace = true
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
 
 [lib]
 doctest = false

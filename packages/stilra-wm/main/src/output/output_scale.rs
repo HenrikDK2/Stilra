@@ -1,6 +1,6 @@
 //! Applying configured output scales and positions at startup and on reload.
 
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::prelude::*;
 use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;

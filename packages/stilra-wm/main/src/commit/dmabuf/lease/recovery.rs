@@ -1,6 +1,6 @@
 //! One attempt to restore unchanged dma-bufs on a replacement renderer/copier.
 use super::{Image, State, WlBuffer};
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::prelude::*;
 use wayland_server::Resource;
 
 /// `State` operations of this module.

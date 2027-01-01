@@ -14,130 +14,25 @@ mod refusal;
 mod retirement;
 pub(super) mod session;
 mod show;
-pub(crate) use retirement::Retirement;
 pub(in crate::backend::kms) use session::apply;
 use wm_kms::scanout::retry;
+pub(crate) use wm_scanout_model::retirement::Retirement;
+pub(crate) use wm_scanout_model::scanout::{Key, MAX_PLANES, Scanout, key_index, kms_like};
 
 mod fake_cursor;
 
 use crate::{
-    render::planes::{CursorPath, Format, MAX_OVERLAYS, PlaneModel, Primary, Slot},
+    render::planes::{CursorPath, Format, MAX_OVERLAYS, Primary, Slot},
     state::State,
     trace::Event,
 };
 
 use caps::KmsPlane;
-pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
-use request::{Assignment, CursorImage, Shown};
-use std::os::fd::OwnedFd;
+#[cfg(feature = "unit-tests")]
+pub(crate) use device::FakeDevice;
+pub(crate) use device::{CardDevice, Device, FbSource};
+use request::{CursorImage, Shown};
 use wm_core::layout::Rect;
-
-/// Primary, overlays and cursor.
-const MAX_PLANES: usize = 2 + MAX_OVERLAYS;
-
-/// What TEST_ONLY validated for one plane. Framebuffer ids change every client frame;
-/// a new buffer of the same layout needs no new test.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Key {
-    plane: u32,
-    surface: Option<u32>,
-    format: Format,
-    source: Rect,
-    destination: Rect,
-}
-
-type Keys = [Option<Key>; MAX_PLANES];
-
-pub(crate) struct Scanout {
-    pub(crate) planes: Vec<KmsPlane>,
-    crtc: u32,
-    imports: import::Imports,
-    request: Vec<Assignment>,
-    keys: Keys,
-    tested: Option<Keys>,
-    /// Sync files referenced by `request`; open until the request is committed.
-    fences: Vec<OwnedFd>,
-    traced: Vec<Assignment>,
-    fake: Option<FakeDevice>,
-    is_fake: bool,
-    cursor_dropped: bool,
-    repair_leases: bool,
-    /// GPU scanout targets and this frame's image; see `composed.rs`.
-    pub(crate) gpu: composed::Composed,
-}
-
-/// Overlay and cursor planes scan out dma-bufs only; the primary plane copies shm.
-pub(crate) fn kms_like(model: &mut PlaneModel) {
-    for caps in model.overlays.iter_mut().chain(model.cursor.as_mut()) {
-        caps.shm = false;
-    }
-}
-
-impl Scanout {
-    /// Scanout on `planes` of `crtc`; `model` gives the primary formats GPU targets use.
-    pub(crate) fn new(planes: Vec<KmsPlane>, crtc: u32, model: &PlaneModel) -> Box<Self> {
-        Box::new(Self {
-            planes,
-            crtc,
-            imports: import::Imports::default(),
-            request: Vec::new(),
-            keys: [None; MAX_PLANES],
-            tested: None,
-            fences: Vec::new(),
-            traced: Vec::new(),
-            fake: None,
-            is_fake: false,
-            cursor_dropped: false,
-            repair_leases: false,
-            gpu: composed::Composed::new(model),
-        })
-    }
-
-    /// Scanout against a fake device mirroring `model`'s planes.
-    pub(crate) fn fake(mut device: FakeDevice, model: &PlaneModel) -> Box<Self> {
-        let planes = device::fake_planes(model);
-        device.set_planes(&planes);
-
-        let mut scanout = Self::new(planes, 7, model);
-        scanout.fake = Some(device);
-        scanout.is_fake = true;
-
-        scanout
-    }
-
-    pub(crate) fn request(&self) -> &[Assignment] {
-        &self.request
-    }
-
-    fn plane(&self, slot: Slot) -> Option<KmsPlane> {
-        self.planes.iter().copied().find(|plane| plane.slot == slot)
-    }
-
-    /// Drops any staged plane assignments and fences, forcing re-validation on next scanout.
-    pub(in crate::backend::kms) fn clear_request(&mut self) {
-        self.request.clear();
-        self.fences.clear();
-        self.tested = None;
-        self.cursor_dropped = false;
-        self.repair_leases = false;
-    }
-
-    /// The backend committed `request`: its framebuffers are queued for display.
-    pub(crate) fn committed(&mut self) {
-        self.imports.queue(&self.request);
-        if !self.is_fake {
-            self.request.clear();
-        }
-        self.fences.clear();
-        self.gpu.committed();
-    }
-
-    /// The queued request reached the screen; framebuffers it replaced may be freed.
-    pub(crate) fn flipped(&mut self, device: &mut (impl Device + ?Sized)) {
-        self.imports.flip(device);
-        self.gpu.flipped(device);
-    }
-}
 
 /// A plane the plan could not use: blamed slot, optional client surface, and format.
 struct Refused(Slot, Option<u32>, Format);
@@ -349,13 +244,5 @@ impl State {
         }
 
         Ok(primary_fb)
-    }
-}
-
-fn key_index(slot: Slot) -> usize {
-    match slot {
-        Slot::Primary => 0,
-        Slot::Overlay(index) => 1 + usize::from(index),
-        Slot::Cursor => MAX_PLANES - 1,
     }
 }

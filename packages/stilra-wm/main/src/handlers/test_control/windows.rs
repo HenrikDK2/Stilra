@@ -1,7 +1,7 @@
 //! Window facts for the test control: listing, change detection and the settled predicate.
 
 use super::stilra_test_control_v1::StilraTestControlV1;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::prelude::*;
 use crate::state::{State, Surface};
 use wm_input::space::canvas_to_logical;
 

@@ -1,9 +1,6 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
 use super::{Resource, State, Surface, Tree, WlSurface};
-use crate::commit::representation::RepresentationSurfaceOps as _;
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::commit::viewport::ViewportSurfaceOps as _;
+use crate::prelude::*;
 use std::rc::Rc;
 use wayland_server::protocol::wl_buffer;
 

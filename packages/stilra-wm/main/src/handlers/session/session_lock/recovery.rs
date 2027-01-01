@@ -1,20 +1,10 @@
 //! An orphaned session has no public unlock path. Only the compositor can
 //! create this socketpair and the child responsible for its PAM transaction.
 
-use super::{DisplayHandle, State, lock};
-use std::{
-    io,
-    os::unix::net::UnixStream,
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::Arc,
-    time::Duration,
-};
-use stilra_sys::{event::Signals, inherit, time::monotonic_ns};
-use wayland_server::{Client, Resource, backend::ClientData};
-
-struct Peer;
-impl ClientData for Peer {}
+use super::{DisplayHandle, State};
+use std::{io, path::Path, process::Command, time::Duration};
+use stilra_sys::time::monotonic_ns;
+use wm_seat_model::recovery::Recovery;
 
 /// A replacement that maps and then dies sooner than this counts as a crash loop.
 const QUICK: Duration = Duration::from_secs(10);
@@ -26,49 +16,6 @@ const BACKOFF: Duration = Duration::from_secs(30);
 /// Time since a `monotonic_ns` stamp, read through the stilra-sys clock.
 fn elapsed_since(stamp: u64) -> Duration {
     Duration::from_nanos(monotonic_ns().saturating_sub(stamp))
-}
-
-pub(super) struct Recovery {
-    pub(super) child: Child,
-    pub(super) client: Client,
-    pub(super) requested: bool,
-    /// When this replacement first had a mapped lock surface.
-    pub(super) mapped: Option<u64>,
-}
-
-impl Recovery {
-    fn start(mut command: Command, display: &DisplayHandle, signals: &Signals) -> io::Result<Self> {
-        let (server, socket) = UnixStream::pair()?;
-        let fd = inherit::descriptor(&mut command, socket)?;
-        command
-            .env("WAYLAND_SOCKET", fd.to_string())
-            .stdin(Stdio::null());
-        signals.restore_in_child(&mut command);
-        // The one override that call can bring back into the cleared environment.
-        command.env_remove("VK_LOADER_LAYERS_DISABLE");
-        let client = display.clone().insert_client(server, Arc::new(Peer))?;
-        let child = inherit::spawn_bound(command)?;
-        Ok(Self {
-            child,
-            client,
-            requested: false,
-            mapped: None,
-        })
-    }
-
-    pub(super) fn accepts(&self, object: &lock::ExtSessionLockV1) -> bool {
-        !self.requested
-            && object
-                .client()
-                .is_some_and(|peer| peer.id() == self.client.id())
-    }
-}
-
-impl Drop for Recovery {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
 }
 
 fn packaged() -> io::Result<Command> {
@@ -110,11 +57,11 @@ impl State {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
-        if !self.session.lock.locked || self.session.greeter {
+        if !self.session.lock.locked() || self.session.greeter {
             return;
         }
         let mapped = self.lock_surface_id().is_some();
-        if let Some(recovery) = &mut self.session.lock.recovery {
+        if let Some(recovery) = self.session.lock.recovery_mut() {
             if mapped && recovery.mapped.is_none() {
                 recovery.mapped = Some(monotonic_ns());
             }
@@ -134,8 +81,9 @@ impl State {
                     0
                 };
             }
-            self.session.lock.recovery = None;
-            self.session.lock.owner = None;
+
+            self.session.lock.clear_recovery();
+            self.session.lock.clear_owner();
             if granted {
                 self.finish_unlock();
                 return;
@@ -144,7 +92,7 @@ impl State {
         }
 
         // Retry one crashed replacement. Never spin on a missing helper.
-        if self.session.lock.owner.is_some() || self.session.lock.attempts >= 2 {
+        if self.session.lock.has_owner() || self.session.lock.attempts >= 2 {
             return;
         }
         let looping = self.session.lock.quick >= QUICK_LIMIT
@@ -162,7 +110,7 @@ impl State {
             .recovery_command()
             .and_then(|command| Recovery::start(command, display, &self.session.programs.signals))
         {
-            Ok(child) => self.session.lock.recovery = Some(child),
+            Ok(child) => self.session.lock.set_recovery(child),
             Err(error) => {
                 self.session.lock.attempts = 2;
                 stilra_log::warn!("app", "lock recovery unavailable: {error}");

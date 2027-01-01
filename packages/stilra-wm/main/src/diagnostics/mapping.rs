@@ -2,21 +2,10 @@ use crate::state::{State, Surface};
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_server::Resource;
 
+pub(crate) use wm_diagnostics_model::mapping::Mapping;
+
 pub(crate) const MAP_TIMEOUT: u64 = 17;
 const TIMEOUT_NS: u64 = 5_000_000_000;
-
-#[derive(Default)]
-pub(crate) struct Mapping {
-    timer: Option<Timer>,
-    armed: Option<u64>,
-    changed: bool,
-}
-
-impl Mapping {
-    pub(super) fn reschedule(&mut self) {
-        self.changed = true;
-    }
-}
 
 impl Surface {
     fn log_role(&self, message: &str) {

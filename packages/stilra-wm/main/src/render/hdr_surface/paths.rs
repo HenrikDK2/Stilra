@@ -2,7 +2,7 @@
 mod shadows;
 
 use super::{Path, foreground, hdr_content};
-use crate::commit::hints::HintsSurfaceOps as _;
+use crate::prelude::*;
 use crate::{
     effects::Scene,
     render::{

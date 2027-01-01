@@ -7,8 +7,6 @@ use wayland_protocols::xdg::xdg_output::zv1::server::{
     zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
 };
 
-pub(crate) type XdgOutput = xdg_output::ZxdgOutputV1;
-
 /// Most `wl_output` or `zxdg_output_v1` objects one client may hold at once.
 pub(crate) const MAX_OUTPUTS_PER_CLIENT: usize = 64;
 

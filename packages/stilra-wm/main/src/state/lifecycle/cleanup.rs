@@ -1,9 +1,7 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
-use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
-use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
+use crate::prelude::*;
 use crate::profile::storage::Change;
 use std::collections::HashMap;
 

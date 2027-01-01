@@ -5,7 +5,7 @@ use crate::state::Configure;
 use wm_core::layout::Rect;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct CommitDigest {
+pub(crate) struct CommitDigest {
     dirty: Vec<Rect>,
     windows_changed: bool,
     surfaces: Vec<SurfaceDigest>,
@@ -42,7 +42,7 @@ struct SurfaceDigest {
 }
 
 /// `State` operations of this module.
-pub(super) trait FastDigestStateOps {
+pub(crate) trait FastDigestStateOps {
     fn commit_digest(&self, obj: &WlSurface, fast: bool) -> CommitDigest;
 }
 
@@ -93,8 +93,7 @@ impl FastDigestStateOps for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::commit::apply::ApplyStateOps as _;
-    use crate::commit::fast::FastStateOps as _;
+    use crate::prelude::*;
 
     #[stilra_unit::test]
     fn callback_prediction_matches_full_finish_and_observes_other_damage() {

@@ -1,7 +1,6 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::{Rect, State};
-use crate::commit::lazy::LazySurfaceOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
+use crate::prelude::*;
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
 use stilra_sys_dmabuf::shm_route::Cause;
@@ -63,7 +62,7 @@ impl ShmGpuStateLocal for State {
 }
 
 /// `State` operations of this module.
-pub(super) trait ShmGpuStateOps {
+pub(crate) trait ShmGpuStateOps {
     /// Whether the pending commit of shm buffer `resource` to surface `index` would
     /// be held for a GPU copy, so that no copy off the loop starts for it.
     fn gpu_copy_expected(&mut self, index: usize, resource: &WlBuffer, bounds: Rect) -> bool;

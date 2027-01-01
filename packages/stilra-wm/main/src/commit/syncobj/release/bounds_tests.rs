@@ -3,8 +3,7 @@
 
 use super::super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1};
 use super::*;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
+use crate::prelude::*;
 use crate::testing::scene::Scene;
 use crate::user_data::Data;
 use stilra_sys_display::drm::syncobj::fake::Fake;

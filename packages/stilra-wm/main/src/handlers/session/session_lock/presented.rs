@@ -13,19 +13,7 @@
 use super::{State, lock};
 use crate::trace::Event;
 use wayland_server::Resource;
-
-/// Progress of the locked scene towards the display.
-#[derive(Default)]
-pub(super) struct Presentation {
-    /// The first frame composed with the locked scene, per output that waits for it.
-    frames: Vec<(u32, u64)>,
-    /// Outputs that showed it.
-    seen: Vec<u32>,
-    /// A frame of the locked scene reached every output.
-    pub(super) shown: bool,
-    /// Owner waiting for `locked`.
-    waiting: Option<lock::ExtSessionLockV1>,
-}
+use wm_seat_model::session_lock::Presentation;
 
 impl State {
     /// Sends `locked` now if the locked scene is shown, else after it is.
@@ -56,12 +44,12 @@ impl State {
 
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.
     pub(crate) fn lock_presented(&self) -> bool {
-        self.session.lock.locked && self.session.lock.presentation.shown
+        self.session.lock.locked() && self.session.lock.presentation.shown
     }
 
     /// The frame about to be composed is `seq + 1`.
     pub(crate) fn lock_composing(&mut self) {
-        if !self.session.lock.locked || self.session.lock.presentation.shown {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
             return;
         }
 
@@ -93,7 +81,7 @@ impl State {
     pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
         self.black_frame_shown(sequence);
 
-        if !self.session.lock.locked || self.session.lock.presentation.shown {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
             return;
         }
 
@@ -126,7 +114,7 @@ impl State {
     pub(crate) fn display_unlit(&mut self) {
         self.displays.unlit = true;
 
-        if self.session.lock.locked && !self.session.lock.presentation.shown {
+        if self.session.lock.locked() && !self.session.lock.presentation.shown {
             self.confirm_lock(self.clock.seq);
         }
     }

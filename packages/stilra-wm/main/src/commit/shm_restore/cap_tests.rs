@@ -1,5 +1,4 @@
 use super::*;
-use crate::commit::lazy::LazyStateOps as _;
 use crate::state::Configure;
 use crate::user_data::Data;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;

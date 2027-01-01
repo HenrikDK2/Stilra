@@ -74,7 +74,7 @@ const LOCK_KEYBIND: Meta = Meta {
     doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/stilra-wm/main/src/session/spawn.rs",
-        "packages/stilra-wm/session/src/spawn.rs",
+        "packages/stilra-wm/spawn/src/lib.rs",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/settings/src/config",
         "packages/stilra-wm/input/src",

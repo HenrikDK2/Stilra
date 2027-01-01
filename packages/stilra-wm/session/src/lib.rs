@@ -14,4 +14,4 @@ pub use wm_session_api::greeter;
 pub mod idle;
 pub use wm_session_api::latency;
 pub mod report;
-pub mod spawn;
+pub use wm_spawn as spawn;

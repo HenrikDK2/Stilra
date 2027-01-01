@@ -1,8 +1,7 @@
 use super::{Event, Ghost, State, window};
 use crate::animation::Visual;
 use crate::capture::ApplyExclusions as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::prelude::*;
 
 /// Maximum lazy texture size read back synchronously on the main thread for close animations.
 const MAX_SYNC_CLOSE_READBACK_BYTES: usize = 256 * 1024;

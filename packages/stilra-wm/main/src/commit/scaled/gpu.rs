@@ -10,15 +10,11 @@ use crate::{
 };
 use wm_buffer::dmabuf::Image;
 
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::lazy::LazySurfaceOps as _;
-use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::prelude::*;
 use wayland_server::Resource;
 
 /// `State` operations of this module.
-pub(super) trait ScaledGpuStateOps {
+pub(crate) trait ScaledGpuStateOps {
     /// Apply geometry to the sampled image, or restore pixels for CPU transforms.
     fn restore_dma_placement(&mut self, index: usize) -> bool;
 }
@@ -226,7 +222,6 @@ impl ScaledGpuSurfaceOps for Surface {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::commit::lazy::LazyStateOps as _;
 
     #[stilra_unit::test]
     fn resize_sampled_drops_pixels_without_eager_allocation() {

@@ -1,6 +1,6 @@
 //! Capture freshness isolation for uninitialized multi-monitor views.
 use super::*;
-use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn uninitialized_secondary_view_has_no_gpu_state() {

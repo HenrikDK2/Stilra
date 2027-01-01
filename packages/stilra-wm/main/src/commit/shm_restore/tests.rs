@@ -1,8 +1,4 @@
 use super::*;
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::state::Configure;
 use crate::user_data::Data;
 use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};

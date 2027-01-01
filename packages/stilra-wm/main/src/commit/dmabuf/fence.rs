@@ -28,11 +28,7 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
-use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
+use crate::prelude::*;
 pub(crate) use wm_commit_model::queue::Pending;
 
 /// `State` operations of this module.
@@ -77,7 +73,7 @@ impl DmabufFenceStateOps for State {
             .buffer
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
-        let sdr = !self.views.any_hdr(&self.render);
+        let sdr = !self.views.any_hdr(self.render.output_color.is_some());
         let gpu = &mut self.render.gpu;
         let gpu_image = image.filter(|image| {
             image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)

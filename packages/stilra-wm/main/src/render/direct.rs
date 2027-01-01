@@ -4,9 +4,8 @@ pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
 use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::commit::color::ColorStateOps as _;
 use crate::commit::hints::ContentKind;
-use crate::commit::hints::HintsSurfaceOps as _;
+use crate::prelude::*;
 use crate::trace::Event;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::Resource;
