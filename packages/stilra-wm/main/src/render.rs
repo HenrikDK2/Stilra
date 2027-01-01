@@ -23,7 +23,6 @@ pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;
 mod output_kernel;
-use wm_view_model::parallel;
 pub(crate) mod plane_lease;
 pub(crate) mod planes;
 pub(crate) mod presentation;
@@ -35,7 +34,7 @@ pub(crate) mod views;
 pub(crate) mod white_ease;
 pub use damage::Damage;
 pub use renderer::Renderer;
-pub(crate) mod fill;
+pub(crate) use wm_scene::fill;
 
 pub(crate) mod corner_key;
 pub(crate) mod outline;

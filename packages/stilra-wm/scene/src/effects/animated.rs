@@ -1,12 +1,11 @@
 //! Where a surface shows its blurred backdrop while an animation moves it.
-use crate::{
-    render::{animated::Placement, effects::EffectsSurface as _},
-    state::Surface,
-};
-use wm_core::layout::Rect;
+use crate::effects::EffectsSurface as _;
+use wm_core_api::layout::Rect;
+use wm_state::Surface;
+use wm_state::picture::Placement;
 
 /// Effects animated behaviour of the surface.
-pub(crate) trait EffectsAnimatedSurface {
+pub trait EffectsAnimatedSurface {
     /// Output part of the image, where this frame draws it: the filtered backdrop shows
     /// there. None for a surface that draws nowhere.
     fn backdrop_shown(&self) -> Option<Rect>;
@@ -24,12 +23,14 @@ pub(crate) trait EffectsAnimatedSurface {
 }
 
 impl EffectsAnimatedSurface for Surface {
+    #[inline]
     fn backdrop_shown(&self) -> Option<Rect> {
         let place = Placement::of(self)?;
 
         Some(place.image.clip(place.content))
     }
 
+    #[inline]
     fn backdrop_extent(&self) -> Option<Rect> {
         let shown = self.backdrop_shown()?;
         let Some(visual) = self.visual else {
@@ -44,16 +45,18 @@ impl EffectsAnimatedSurface for Surface {
         })
     }
 
+    #[inline]
     fn drawn_blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
         let (buffer, image) = self.drawn_image();
 
         self.material
             .blur
             .pieces_at(buffer, buffer)
-            .map(move |piece| crate::animation::map(piece, buffer, image).clip(area))
+            .map(move |piece| wm_state::picture::map(piece, buffer, image).clip(area))
             .filter(|piece| piece.w > 0 && piece.h > 0)
     }
 
+    #[inline]
     fn blur_extent(&self) -> Option<Rect> {
         let rest = self.blur_bounds()?;
 
@@ -62,7 +65,7 @@ impl EffectsAnimatedSurface for Surface {
         }
 
         let (buffer, image) = self.drawn_image();
-        let drawn = crate::animation::map(rest, buffer, image);
+        let drawn = wm_state::picture::map(rest, buffer, image);
 
         Some(if self.rect.is_some() {
             drawn.union(rest)
@@ -71,6 +74,7 @@ impl EffectsAnimatedSurface for Surface {
         })
     }
 
+    #[inline]
     fn drawn_image(&self) -> (Rect, Rect) {
         let buffer = self.buffer_rect();
         let image = Placement::of(self).map_or(buffer, |place| place.image);
