@@ -14,7 +14,12 @@ wayland-server = "0.31"
 stilra-protocols.workspace = true
 stilra-sys.workspace = true
 wm-capture.workspace = true
+wm-core-api.workspace = true
+wm-output.workspace = true
 wm-surface-model.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-scale.workspace = true
