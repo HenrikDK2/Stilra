@@ -2,6 +2,7 @@
 //! trait is declared here, below them, and implemented by the handler that owns it.
 
 use crate::state::Output;
+use crate::state::State;
 use stilra_input::Event as Input;
 use wayland_protocols_misc::zwp_input_method_v2::server::{
     zwp_input_method_v2 as method_object, zwp_input_popup_surface_v2 as popup_object,
@@ -88,6 +89,13 @@ pub trait SessionLockSurfaceState: Sized {
 /// What lower layers ask of `handlers` (output/globals); implemented there.
 pub trait OutputGlobalsState: Sized {
     fn output_by_id(&self, id: u32) -> Option<&Output>;
+}
+
+impl OutputGlobalsState for State {
+    #[inline]
+    fn output_by_id(&self, id: u32) -> Option<&Output> {
+        self.outputs.iter().find(|output| output.id == id)
+    }
 }
 
 /// What lower layers ask of `handlers` (session/session_lock/presented); implemented there.

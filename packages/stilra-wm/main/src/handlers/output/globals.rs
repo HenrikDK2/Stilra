@@ -3,6 +3,7 @@ use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
 use crate::state::Output;
+use crate::state::contracts::OutputGlobalsState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::user_data::Data;
 use wayland_protocols::xdg::xdg_output::zv1::server::{
@@ -221,14 +222,6 @@ pub fn register_output(state: &mut State, display: &DisplayHandle, index: usize)
     let id = state.outputs[index].id;
     let global = display.create_global::<State, wl_output::WlOutput, _>(4, Data(id));
     state.outputs[index].global = Some(global);
-}
-
-pub use crate::state::contracts::OutputGlobalsState;
-
-impl OutputGlobalsState for State {
-    fn output_by_id(&self, id: u32) -> Option<&Output> {
-        self.outputs.iter().find(|output| output.id == id)
-    }
 }
 
 /// Resends output geometry, scale, mode and logical size after the
