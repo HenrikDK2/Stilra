@@ -16,7 +16,7 @@ packages/<component>/<crate>/
     kms/             KMS plans/options, planes, scanout requests/retry/caps, flip timing, color persistence, display keeper process; heads: CRTC/plane routes, fallback modes, monitor identity and hotplug settling for several monitors
     ctl/             stilra-ctl socket, hdr line protocol and switching over a Target; compositor side: main src/ctl/live.rs
     capture/         client-buffer views, damage/copies/downscale, exclusion overlays, pointer, share rings/slot writes/frames/trace, copy worker, direct-capture policy and client identity
-    session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle stages/veil/battery/ScreenSaver; report writes session logs/facts/config as DEFLATE ZIP
+    session/         wm-session: bin stilra-session (launcher); resolve/spawn/respawn/reap commands/companions; greeter process, realtime scheduling, idle battery/ScreenSaver, stage and veil values in api/; report writes session logs/facts/config as DEFLATE ZIP
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     trace-model/     wm-trace-model: compositor trace payload types and their text/profiler rendering; no State
