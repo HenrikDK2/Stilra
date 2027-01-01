@@ -4,14 +4,14 @@ use super::*;
 fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {
     let (_display, mut state, _client) = super::super::cursor_state();
     let surface = state.pointer.cursor.source.clone();
-    assert!(state.cursor_motion_needs_frame());
+    assert!(cursor_motion_needs_frame(&state));
     state.pointer.cursor.source.as_mut().unwrap().surface = None;
     let generation = state.pointer.cursor.generation();
     state.apply_client_cursor();
     assert_ne!(state.pointer.cursor.generation(), generation);
-    assert!(!state.cursor_motion_needs_frame());
+    assert!(!cursor_motion_needs_frame(&state));
     state.pointer.cursor.source = surface;
-    assert!(state.cursor_motion_needs_frame());
+    assert!(cursor_motion_needs_frame(&state));
 }
 
 #[stilra_unit::test]
@@ -20,7 +20,7 @@ fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
     let model: crate::render::planes::PlaneModel = "default".parse().unwrap();
     state.direct.planes = Some(crate::render::planes::Planner::new(model));
     let size = (64, 64);
-    let rect = state.kms_cursor_rect(size);
+    let rect = kms_cursor_rect(&state, size);
     let generation = state.pointer.cursor.generation();
 
     state

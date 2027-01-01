@@ -2,7 +2,7 @@
 //! `testing` feature adds an in-process fixture (absent from product builds).
 
 mod args;
-mod backend;
+pub(crate) mod backend;
 mod capture;
 mod commit;
 mod config;

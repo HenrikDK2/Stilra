@@ -1,6 +1,7 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
+use crate::backend::kms::scanout::fake_cursor::fake_cursor_attached;
 use crate::state::State;
 use std::io;
 use stilra_trace::profile;
@@ -28,7 +29,7 @@ impl Clock {
         drop(compose);
 
         if profile::enabled() {
-            let plane = state.fake_cursor_attached();
+            let plane = fake_cursor_attached(state);
             super::super::frame_trace::planes(sequence, !plane, plane);
         }
 

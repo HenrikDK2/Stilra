@@ -1,5 +1,10 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
+use crate::backend::kms::scanout::composed::{
+    cancel_gpu_frame, drop_gpu_targets, gpu_scan_out, gpu_scanned_out, has_gpu_target,
+};
+use crate::backend::kms::scanout::refusal::{repair_scanout_leases, scanout_cursor_refused};
+use crate::backend::kms::scanout::scan_out;
 use crate::state::State;
 use std::os::fd::AsFd;
 use wm_kms::scanout::{device::Device, request::CursorImage};
@@ -46,34 +51,34 @@ impl State {
         }
 
         let client = if eligible {
-            self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
+            gpu_scan_out(self, device, &mut gpu.core.canvas, cursor)
         } else {
-            self.scan_out(device, cursor).is_some()
+            scan_out(self, device, cursor).is_some()
         };
 
         self.render.gpu = Some(gpu);
-        self.repair_scanout_leases(client);
+        repair_scanout_leases(self, client);
         let mut gpu = self
             .render
             .gpu
             .take()
             .expect("lease repair keeps the renderer");
 
-        if eligible && !client && self.has_gpu_target() {
+        if eligible && !client && has_gpu_target(self) {
             if gpu.core.direct {
                 self.dirty.add(self.drawn_area());
             }
 
-            let drawn = in_pass || self.scanout_cursor_refused();
+            let drawn = in_pass || scanout_cursor_refused(self);
             super::cursor::sync(&mut gpu.cursor, self, drawn);
             super::display::damage(self);
             gpu.prepare_frame(self);
 
             match gpu.draw(self) {
                 Ok((fence, _)) => {
-                    self.gpu_scanned_out(fence.as_fd(), false);
+                    gpu_scanned_out(self, fence.as_fd(), false);
 
-                    if self.has_gpu_target() {
+                    if has_gpu_target(self) {
                         // Watched only for a capture; the flip reads the signal time.
                         if let Err(error) = gpu.core.hold(fence, &self.sync.poll) {
                             self.gpu_lost(gpu, error, &self.sync.poll.clone());
@@ -112,7 +117,7 @@ impl State {
                 .expect("lease repair keeps the renderer");
         }
 
-        self.cancel_gpu_frame();
+        cancel_gpu_frame(self);
 
         // No GPU target: Vulkan composes into the dumb buffer through its mirror.
         let dumb = !client && self.direct.presented.is_none();
@@ -137,7 +142,7 @@ impl State {
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> (bool, bool) {
-        self.drop_gpu_targets();
+        drop_gpu_targets(self);
         (self.scan_out_with_lease_repair(device, cursor), false)
     }
 
@@ -146,8 +151,8 @@ impl State {
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> bool {
-        let client = self.scan_out(device, cursor).is_some();
-        self.repair_scanout_leases(client);
+        let client = scan_out(self, device, cursor).is_some();
+        repair_scanout_leases(self, client);
         client
     }
 }

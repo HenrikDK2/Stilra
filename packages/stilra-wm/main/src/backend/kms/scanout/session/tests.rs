@@ -1,6 +1,9 @@
 //! Regression tests for C6: stale scanout requests and closed fences across modesets.
 
 use super::{apply_with, reset_for_modeset};
+use crate::backend::kms::scanout::fake_cursor::{fake_cursor_attached, move_fake_cursor_plane};
+use crate::backend::kms::scanout::refusal::scanout_cursor_refused;
+use crate::backend::kms::scanout::{fake_cursor, scan_out, scan_out_fake};
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
 use crate::{
@@ -122,14 +125,14 @@ fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
     let device: FakeDevice = "default".parse().unwrap();
     state.direct.scanout = Some(Scanout::fake(device, &model));
 
-    state.scan_out_fake();
+    scan_out_fake(&mut state);
 
     assert!(
-        state.fake_cursor_attached(),
+        fake_cursor_attached(&state),
         "scan_out_fake() must preserve cursor plane assignments across committed() while fake is taken"
     );
     assert!(
-        state.move_fake_cursor_plane(Rect::new(10, 20, 64, 64)),
+        move_fake_cursor_plane(&mut state, Rect::new(10, 20, 64, 64)),
         "move_fake_cursor_plane() must update the retained cursor plane assignment"
     );
 }
@@ -195,9 +198,9 @@ fn a_cursor_refused_on_the_second_monitor_uses_local_coordinates_and_detaches() 
             plane: cursor,
             position: (None, None),
         };
-        state.scan_out(&mut rejecting, Some(state.fake_cursor()));
+        scan_out(state, &mut rejecting, Some(fake_cursor(state)));
         assert_eq!(rejecting.position, (Some(30), Some(22)));
-        assert!(state.scanout_cursor_refused());
-        assert!(!state.fake_cursor_attached());
+        assert!(scanout_cursor_refused(state));
+        assert!(!fake_cursor_attached(state));
     });
 }

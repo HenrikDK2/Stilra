@@ -2,6 +2,7 @@
 //! composes every frame while the GPU backs off, and the retry hands over to the GPU.
 //! Surface pixels are read back on a healthy device or restored after a failure.
 use super::{Renderer, callbacks, lost::Recovery, options};
+use crate::backend::kms::scanout::composed::drop_gpu_targets;
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
@@ -99,7 +100,7 @@ impl State {
             });
             drop(old);
             self.drop_textured_ghosts();
-            self.drop_gpu_targets();
+            drop_gpu_targets(self);
             self.forget_view_images();
         }
 

@@ -10,6 +10,8 @@ mod seat;
 mod sim_gpu;
 
 use super::{Options, Phase, plan::vrr, timing};
+use crate::backend::kms::cursor::cursor_motion_needs_frame;
+use crate::backend::kms::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
 use pause::note_pause;
 
 use crate::{state::State, trace::Event};
@@ -175,8 +177,8 @@ impl Clock {
             || !state.dirty.is_empty()
             || self.cursor_generation != state.pointer.cursor.generation()
             || self.cursor.is_none()
-            || (self.cursor != Some(state.kms_cursor_rect((0, 0)))
-                && state.cursor_motion_needs_frame());
+            || (self.cursor != Some(kms_cursor_rect(state, (0, 0)))
+                && cursor_motion_needs_frame(state));
 
         if self.waiting_callback_vblank(state, enabled) {
             return Ok(());
@@ -230,14 +232,14 @@ impl Clock {
                     .push(Event::Number("kms-vrr", u64::from(enabled)));
             }
 
-            let cursor = state.kms_cursor_rect((0, 0));
+            let cursor = kms_cursor_rect(state, (0, 0));
             let generation = state.pointer.cursor.generation();
             let cursor_only = enabled == self.enabled
                 && state.dirty.is_empty()
                 && self.cursor != Some(cursor)
                 && self.cursor_generation == generation
                 && !state.capture.blocks_direct()
-                && state.move_fake_cursor_plane(cursor);
+                && move_fake_cursor_plane(state, cursor);
             self.cursor = Some(cursor);
             self.cursor_generation = generation;
 

@@ -1,4 +1,5 @@
 use super::{Renderer, Result, State, scene};
+use crate::backend::kms::scanout::composed::{drop_gpu_targets, owns_gpu_chain};
 
 impl Renderer {
     /// Gives the images the size of the monitor this frame is for. Client buffers stay.
@@ -6,7 +7,7 @@ impl Renderer {
         let area = scene::area(state.drawn_area());
         let canvas = &mut self.core.canvas;
         let resized = canvas.show(area)?;
-        let abandoned = canvas.targets() != 0 && !state.owns_gpu_chain();
+        let abandoned = canvas.targets() != 0 && !owns_gpu_chain(state);
 
         if abandoned {
             let mut private = canvas.new_screen(area)?;
@@ -16,7 +17,7 @@ impl Renderer {
         }
 
         if resized {
-            state.drop_gpu_targets();
+            drop_gpu_targets(state);
         }
 
         if resized || abandoned {

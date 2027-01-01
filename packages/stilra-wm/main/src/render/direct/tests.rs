@@ -1,4 +1,6 @@
 use super::*;
+use crate::backend::kms::scanout::refusal::repair_scanout_leases;
+use crate::backend::kms::scanout::scan_out;
 use crate::output::output_size::display_replaced;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
@@ -271,8 +273,8 @@ fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
     assert!(state.direct.presented.is_some());
 
     let mut refusing: FakeDevice = "noimport=XR24".parse().unwrap();
-    assert!(state.scan_out(&mut refusing, None).is_none());
-    state.repair_scanout_leases(false);
+    assert!(scan_out(&mut state, &mut refusing, None).is_none());
+    repair_scanout_leases(&mut state, false);
     assert!(state.direct.presented.is_none());
     let surface = &state.surfaces[1];
     assert!(surface.held.is_none());

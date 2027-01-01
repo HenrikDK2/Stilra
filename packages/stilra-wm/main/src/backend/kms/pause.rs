@@ -1,5 +1,6 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
 use super::{Head, Phase, Seat, Session, plan::Result};
+use crate::backend::kms::scanout::retirement::clear_scanout;
 use crate::state::State;
 use std::{io, os::fd::AsFd};
 
@@ -43,7 +44,7 @@ impl Head<'_> {
         self.begin_pause(state);
         let card = self.plan.card.clone();
         self.clips.reset(&card);
-        state.clear_scanout(&card);
+        clear_scanout(state, &card);
         state.direct.planes = None;
     }
 

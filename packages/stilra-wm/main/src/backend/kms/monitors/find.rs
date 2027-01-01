@@ -1,5 +1,6 @@
 //! Finds the monitors that are connected but not lit, and the next one that can come on.
 use super::light::Ready;
+use crate::backend::kms::scanout::retirement::overlay_planes;
 use crate::{
     backend::kms::{Options, Plan, Session, devices::Devices, plan::Result},
     state::State,
@@ -122,7 +123,7 @@ impl Session<'_> {
     pub(super) fn routes(&self, state: &mut State) -> Vec<Route> {
         self.heads()
             .map(|head| {
-                let overlays = state.in_view(head.output, |state| state.overlay_planes());
+                let overlays = state.in_view(head.output, |state| overlay_planes(state));
                 head.plan.route(overlays)
             })
             .collect()

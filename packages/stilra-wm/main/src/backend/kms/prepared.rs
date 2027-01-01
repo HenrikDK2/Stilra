@@ -6,6 +6,7 @@ use super::{
     plan::Result,
 };
 use crate::State;
+use crate::backend::kms::scanout::retirement::{retire_buffers, retire_scanout};
 use stilra_sys_display::drm;
 
 pub(super) struct Prepared {
@@ -133,10 +134,10 @@ impl Head<'_> {
     /// Preparation and timer disarm succeeded; installation performs no fallible work.
     pub(super) fn install(&mut self, prepared: Prepared, state: &mut State) {
         self.vblank.cancel(state);
-        state.retire_scanout(&self.plan.card);
+        retire_scanout(state, &self.plan.card);
         let buffers = std::mem::replace(&mut self.buffers, prepared.buffers);
         let cursor = std::mem::replace(&mut self.pointer.plane, prepared.cursor_plane);
-        state.retire_buffers(self.plan.crtc, buffers, cursor);
+        retire_buffers(state, self.plan.crtc, buffers, cursor);
         self.clips.reset(&self.plan.card);
         self.plan = prepared.plan;
         // The new requests hold bypass tables: the stage is offered to them afresh.

@@ -2,6 +2,7 @@
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
 use super::{Renderer, callbacks, options::Selection};
+use crate::backend::kms::scanout::composed::drop_gpu_targets;
 use crate::{state::State, trace::Event};
 use std::io::{Error, Result};
 use std::os::fd::AsFd;
@@ -76,7 +77,7 @@ impl State {
 
         // Teardown with the device lost: every Vulkan object frees here.
         drop(gpu);
-        self.drop_gpu_targets();
+        drop_gpu_targets(self);
         self.forget_view_images();
 
         self.dirty.add(self.bounds());
