@@ -9,7 +9,7 @@ pub const REPLACED: &str = "login wallpaper replaced plain background";
 pub const AFTER_BLACK: &str = "login wallpaper arrived during black fade";
 pub const MISSING: &str = "login wallpaper still missing";
 
-pub(super) const ALL: [&str; 7] = [
+pub const ALL: [&str; 7] = [
     FIRST_WALLPAPER,
     FIRST_PLAIN,
     FIRST_BLACK,

@@ -1,11 +1,12 @@
-//! The lines a login tells in the log.
+//! The lines a login tells in the log. No `State`.
 
-use super::MS;
-use wm_session::report::sign_in;
+use wm_session_api::sign_in;
+
+const MS: u64 = 1_000_000;
 
 /// Why the first frame stopped waiting for a wallpaper.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Wait {
+pub enum Wait {
     NotWaited,
     Wallpaper,
     TimedOut,
@@ -13,14 +14,14 @@ pub(crate) enum Wait {
 
 /// Why the greeter's compositor stopped keeping its last frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HoldEnd {
+pub enum HoldEnd {
     TimedOut,
     SessionEnded,
 }
 
 /// One line of the log. It carries numbers, flags and fixed words only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Note {
+pub enum Note {
     HoldStarted,
     HoldEnded {
         reason: HoldEnd,
@@ -67,11 +68,8 @@ pub(crate) enum Note {
 }
 
 impl Note {
-    pub(in crate::render::animation::login) fn hold_ended(
-        reason: HoldEnd,
-        since: u64,
-        now: u64,
-    ) -> Self {
+    #[must_use]
+    pub fn hold_ended(reason: HoldEnd, since: u64, now: u64) -> Self {
         Self::HoldEnded {
             reason,
             held_ms: now.saturating_sub(since) / MS,
@@ -79,7 +77,8 @@ impl Note {
     }
 
     /// Whether it tells of a plain frame.
-    pub(crate) fn warns(self) -> bool {
+    #[must_use]
+    pub fn warns(self) -> bool {
         matches!(
             self,
             Self::PlainBackground { .. }
@@ -90,7 +89,7 @@ impl Note {
         )
     }
 
-    pub(super) fn log(self) {
+    pub fn log(self) {
         let level = if self.warns() {
             stilra_log::Level::Warn
         } else {

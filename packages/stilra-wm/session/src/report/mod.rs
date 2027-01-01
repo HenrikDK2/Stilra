@@ -11,7 +11,7 @@ mod closed;
 mod export;
 mod facts;
 pub mod logs;
-pub mod sign_in;
+pub use wm_session_api::sign_in;
 mod zip;
 
 #[cfg(feature = "testing")]

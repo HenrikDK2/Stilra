@@ -3,12 +3,10 @@
 //! compositor tells what the display handoff copied; the desktop tells whether
 //! its first frames had a wallpaper.
 
-mod note;
-
 use super::Screen;
 use crate::state::{State, Surface};
-pub(crate) use note::{HoldEnd, Note, Wait};
 use wm_core::layout::Rect;
+pub(crate) use wm_view_model::login_note::{HoldEnd, Note, Wait};
 
 const MS: u64 = 1_000_000;
 /// A monitor first drawn later than this after the desktop starts is no part of
