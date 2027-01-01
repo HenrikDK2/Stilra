@@ -101,7 +101,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/compose.rs",
+            "packages/stilra-wm/main/src/render/gpu/compose/submit.rs",
             "record_and_submit",
         )],
     ),
@@ -110,7 +110,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/compose.rs",
+            "packages/stilra-wm/main/src/render/gpu/compose/submit.rs",
             "record_and_submit",
         )],
     ),

@@ -148,8 +148,8 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
 | `scale` | cpu | compose | `commit/scaled.rs::finish_scaled_import` |
 | `icc` | cpu | compose | `render/gpu/color.rs::upload` |
-| `record` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
-| `submit` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
+| `record` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
+| `submit` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
 | `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
 | `frame-callbacks` | cpu | frame-callbacks | `render/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
