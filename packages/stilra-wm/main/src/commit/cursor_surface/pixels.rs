@@ -1,15 +1,15 @@
 //! Which surfaces are cursor candidates, and the sprite pixels read from their buffers.
 
+use crate::commit::dmabuf::sampled::candidate;
 use crate::cursor_theme::Image;
 use crate::state::Surface;
-use crate::window_management::window::WindowSurface as _;
 use std::rc::Rc;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf;
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_commit_model::cursor_pixels::CursorPixels;
-use wm_commit_model::cursor_pixels::{fits, image_from, read_dmabuf, read_shm};
+use wm_commit_model::cursor_pixels::{image_from, read_dmabuf, read_shm};
 
 /// The pixels of `surface`'s newly attached `buffer`, if a cursor can show them.
 pub(super) fn read_cursor(surface: &Surface, buffer: &WlBuffer) -> Option<CursorPixels> {
@@ -42,11 +42,4 @@ fn read(surface: &Surface, buffer: &WlBuffer) -> Option<Rc<Image>> {
     let bytes = copy.pixels().ok()??.get(..width * height * 4)?;
 
     Some(image_from(bytes, width, height, dma.alpha()))
-}
-
-pub(crate) fn candidate(surface: &Surface, image: &dmabuf::Image) -> bool {
-    !surface.has_role()
-        && fits(image.width, image.height)
-        && !image.inverted
-        && matches!(&image.format, b"AR24" | b"XR24")
 }

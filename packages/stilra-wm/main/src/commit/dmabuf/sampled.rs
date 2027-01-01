@@ -4,10 +4,12 @@ use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::gpu::Renderer;
 use crate::state::{State, Surface};
+use crate::window_management::window::WindowSurface as _;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_commit_model::cursor_pixels::fits;
 use wm_gpu_model::dmabuf::Sampling;
 
 pub(crate) mod half_float;
@@ -40,7 +42,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
     };
 
     // Role-less cursor candidates keep a sprite after the client buffer releases.
-    if crate::commit::cursor_surface::candidate(surface, image) {
+    if candidate(surface, image) {
         return true;
     }
 
@@ -216,4 +218,12 @@ pub(crate) fn adopt_on(
     }
 
     adopted
+}
+
+/// Whether the buffer of a surface without a role can become a cursor sprite.
+pub(crate) fn candidate(surface: &Surface, image: &Image) -> bool {
+    !surface.has_role()
+        && fits(image.width, image.height)
+        && !image.inverted
+        && matches!(&image.format, b"AR24" | b"XR24")
 }
