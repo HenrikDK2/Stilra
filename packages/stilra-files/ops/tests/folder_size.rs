@@ -4,8 +4,8 @@ use std::{
     collections::HashMap,
     fs,
     os::unix::fs::{PermissionsExt, symlink},
-    path::PathBuf,
-    sync::{Arc, atomic::AtomicBool, mpsc},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, atomic::AtomicBool, mpsc},
     time::Duration,
 };
 
@@ -96,14 +96,11 @@ fn stop_flag_aborts_measure_and_missing_root_returns_none() {
 fn pool_prevents_head_of_line_blocking_and_memoizes_subtrees() {
     let root = temp_root("pool-hol");
     let large = root.join("large");
+    fs::create_dir_all(&large).unwrap();
 
-    for d in 0..80 {
-        let sub = large.join(format!("d{d:03}/leaf"));
-        fs::create_dir_all(&sub).unwrap();
-
-        for f in 0..25 {
-            fs::write(sub.join(format!("f{f:02}")), [1u8; 8]).unwrap();
-        }
+    // Flat, and over the 1024 entries after which a walk reports progress from its worker.
+    for f in 0..2000 {
+        fs::write(large.join(format!("f{f:04}")), [1u8; 8]).unwrap();
     }
 
     let mut smalls = Vec::new();
@@ -117,33 +114,43 @@ fn pool_prevents_head_of_line_blocking_and_memoizes_subtrees() {
     }
 
     let (tx, rx) = mpsc::channel::<FolderSizeReply>();
-    let pool = FolderSizePool::start(move |reply| {
+    let (release, gate) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate);
+    let pool = FolderSizePool::start_with_progress_interval(1, move |reply| {
+        let holds_large = reply.id == 0 && !reply.is_final;
         let _ = tx.send(reply);
+
+        if holds_large {
+            // Returns once the test drops `release`.
+            let _ = gate.lock().unwrap().recv();
+        }
     })
     .unwrap();
+    // Declared after the pool, so a failing test frees the worker before the pool joins it.
+    let release = release;
 
-    // Submit the large folder FIRST (slot 0), then the 8 small folders.
-    pool.submit(FolderSizeRequest {
+    let request = |id: u32, path: &Path| FolderSizeRequest {
         generation: 7,
-        id: 0,
-        path: large,
+        id,
+        path: path.to_owned(),
         stop: Arc::new(AtomicBool::new(false)),
         priority: FolderSizePriority::Foreground,
-    });
+    };
+
+    // The large folder first (slot 0); its walk is then held part way.
+    pool.submit(request(0, &large));
+    let held = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(held.id == 0 && !held.is_final, "the large walk is not held");
 
     for (idx, dir) in smalls.iter().enumerate() {
-        pool.submit(FolderSizeRequest {
-            generation: 7,
-            id: (idx + 1) as u32,
-            path: dir.clone(),
-            stop: Arc::new(AtomicBool::new(false)),
-            priority: FolderSizePriority::Foreground,
-        });
+        pool.submit(request((idx + 1) as u32, dir));
     }
 
     let mut order = Vec::new();
     let mut results = HashMap::new();
     let mut small0_subtrees = Vec::new();
+
+    let mut release = Some(release);
 
     while results.len() < 9 {
         let reply = rx.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -161,15 +168,19 @@ fn pool_prevents_head_of_line_blocking_and_memoizes_subtrees() {
         }
 
         results.insert(reply.id, reply.bytes);
+
+        // Every small folder finished while the large one was held.
+        if results.len() == 8 {
+            drop(release.take());
+        }
     }
 
-    // At least one small folder must complete before the huge folder in slot 0.
-    let large_pos = order.iter().position(|&id| id == 0).unwrap();
-    assert!(
-        large_pos > 0,
-        "large folder blocked all small folders: completion order {order:?}"
+    assert_eq!(
+        order.last(),
+        Some(&0),
+        "the large folder finished before it was released: {order:?}"
     );
-    assert_eq!(results[&0], Some(80 * 25 * 8));
+    assert_eq!(results[&0], Some(2000 * 8));
 
     for idx in 1..=8u32 {
         assert_eq!(results[&idx], Some(16));
