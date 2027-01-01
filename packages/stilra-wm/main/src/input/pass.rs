@@ -2,14 +2,8 @@
 //! app's surface instead of the focused one, press and matching release. Xwayland
 //! rules and the drag-and-drop grab here; delivery in `wm_input::route`.
 
-use super::{key_delivery::seat_context, *};
+use super::{PassState, key_delivery::seat_context, *};
 use crate::xwayland::keys::XKeyRouteState as _;
-
-pub(super) trait PassState {
-    fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]);
-
-    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool, before: [u32; 4]) -> bool;
-}
 
 impl PassState for State {
     fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]) {

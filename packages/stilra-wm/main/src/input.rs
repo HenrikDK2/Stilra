@@ -9,7 +9,6 @@ use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::input::key_delivery::KeyDeliveryState as _;
 use crate::input::keymap::{KeymapStateApi as _, KeymapStateParent as _};
 use crate::input::ownership::OwnershipState as _;
-use crate::input::pass::PassState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::state::contracts::SeatInputLockState as _;
@@ -40,6 +39,13 @@ use wm_core::config::Combo;
 pub(crate) use wm_input::NUM_LOCK_MODIFIER;
 pub use wm_input::keyboard::release_window;
 pub use wm_input::{KeyRoute, Keyboard};
+
+/// Pass routing, implemented in `pass`.
+trait PassState {
+    fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]);
+
+    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool, before: [u32; 4]) -> bool;
+}
 
 pub trait FocusStateApi {
     fn change_focus(&mut self, id: Option<u32>);
