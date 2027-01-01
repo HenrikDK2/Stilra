@@ -11,8 +11,8 @@ use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::backend::ClientId;
 use wm_core::config::Combo;
 mod owner;
-mod policy;
-use policy::Policy;
+
+use wm_capture_model::shortcut_policy::Policy;
 
 #[derive(Clone, Copy)]
 enum Delivery {

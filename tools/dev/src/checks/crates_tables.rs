@@ -103,6 +103,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-trace-model",
             "wm-view-model",
             "wm-surface-model",
+            "wm-capture-model",
             "profile-base",
             "profile-symbols",
             "profile-proc",

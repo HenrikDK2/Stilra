@@ -2800,6 +2800,7 @@ dependencies = [
  "wayland-server",
  "wm-buffer",
  "wm-capture",
+ "wm-capture-model",
  "wm-core",
  "wm-ctl",
  "wm-effects",
@@ -3096,6 +3097,14 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
+ "wm-core-api",
+ "wm-settings",
+]
+
+[[package]]
+name = "wm-capture-model"
+version = "0.1.0"
+dependencies = [
  "wm-core-api",
  "wm-settings",
 ]

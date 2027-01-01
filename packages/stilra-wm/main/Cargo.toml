@@ -65,6 +65,7 @@ wm-xwayland = { workspace = true }
 wm-trace-model = { workspace = true }
 wm-view-model = { workspace = true }
 wm-surface-model = { workspace = true }
+wm-capture-model = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
