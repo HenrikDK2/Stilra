@@ -3,8 +3,8 @@ pub(crate) use crate::commit::dmabuf::sampled::device;
 pub use start::initial_frame;
 pub(crate) use wm_compose::gpu_audit as audit;
 pub(crate) use wm_compose::gpu_targets as targets;
+#[cfg(feature = "unit-tests")]
 use wm_gpu_paint::backdrop_rules;
-use wm_gpu_paint::banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
