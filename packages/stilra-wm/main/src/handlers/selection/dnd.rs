@@ -1,20 +1,13 @@
-use super::{dnd_grab::Grab, dnd_offer::DragOffer, toplevel_drag::Extension};
+use super::dnd_offer::DragOffer;
+use super::toplevel_drag::AttachedSurface;
 use crate::handlers::*;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
-use wl_data_offer::WlDataOffer;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
-
-#[derive(Default)]
-pub(super) struct Source {
-    pub(super) mimes: Vec<String>,
-    pub(super) actions: Option<DndAction>,
-    pub(super) used: bool,
-    pub(super) extension: Extension,
-}
+use wm_shell_model::selection::{DragDrop, Grab, Source, Target};
 
 unbound!(std::sync::Mutex<Source>);
 
@@ -22,21 +15,6 @@ pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
     object
         .data::<Data<Mutex<Source>>>()
         .expect("data source state")
-}
-
-struct Target {
-    device: WlDataDevice,
-    surface: WlSurface,
-    offer: Option<WlDataOffer>,
-}
-
-pub(crate) struct DragDrop {
-    pub(super) source: Option<WlDataSource>,
-    pub(super) origin: WlSurface,
-    pub(super) grab: Grab,
-    pub(super) icon: Option<WlSurface>,
-    moving: Option<u32>,
-    target: Option<Target>,
 }
 
 impl State {

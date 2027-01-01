@@ -1,37 +1,11 @@
-use super::data_control::{ControlDevice, ControlSource, Owner};
-use super::dnd::{Source, source};
+use super::data_control::OwnerData;
+use super::dnd::source;
 use crate::handlers::*;
 use crate::user_data::Data;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
-use wl_data_source::WlDataSource;
-#[derive(Default)]
-pub struct Clipboard {
-    devices: Vec<WlDataDevice>,
-    source: Option<WlDataSource>,
-    /// Selection owned by a data-control client; at most one of this, `source` and `x_text`.
-    pub(super) control: Option<Arc<dyn ControlSource>>,
-    /// Data-control devices, told about every selection change.
-    pub(super) controls: Vec<Box<dyn ControlDevice>>,
-    /// Primary selection, independent of the clipboard.
-    pub(super) primary: super::primary_selection::Primary,
-    generation: u64,
-    pub(super) control_generation: u64,
-    pub native_changed: bool,
-    pub x_text: Option<std::sync::Arc<[u8]>>,
-    pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
-}
-
-impl Clipboard {
-    fn is_unused(&self) -> bool {
-        self.devices.is_empty()
-            && self.source.is_none()
-            && self.control.is_none()
-            && self.controls.is_empty()
-            && self.primary.is_unused()
-    }
-}
-
+use wm_shell_model::selection::Source;
+use wm_shell_model::selection::{Clipboard, Owner};
 struct Offer {
     owner: Option<Owner>,
     generation: u64,
@@ -184,16 +158,15 @@ requests!(
         }
     }
 );
-impl Clipboard {
-    pub(super) fn drag_device(&self, surface: &wl_surface::WlSurface) -> Option<&WlDataDevice> {
-        self.devices
-            .iter()
-            .rev()
-            .find(|device| device.is_alive() && device.id().same_client_as(&surface.id()))
-    }
-
+/// The clipboard behaviour that creates protocol objects or reads their user data.
+pub(crate) trait ClipboardData {
     /// Native text that X clients can request, excluding text imported from X itself.
-    pub(crate) fn native_text(&self) -> Option<(Owner, String)> {
+    fn native_text(&self) -> Option<(Owner, String)>;
+    fn offer(&self, dev: &WlDataDevice);
+}
+
+impl ClipboardData for Clipboard {
+    fn native_text(&self) -> Option<(Owner, String)> {
         let owner = self.owner()?;
         if matches!(owner, Owner::XText(_)) {
             return None;
@@ -204,27 +177,6 @@ impl Clipboard {
             .find(|t| mimes.iter().any(|m| m == t))?;
 
         Some((owner, mime.to_owned()))
-    }
-
-    pub(super) fn take_wl_source(&mut self) -> Option<WlDataSource> {
-        self.source.take()
-    }
-
-    /// Who owns the selection now, if anyone.
-    pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self
-            .control
-            .as_ref()
-            .filter(|c| c.is_alive() && c.authorized())
-        {
-            return Some(Owner::Control(control.clone()));
-        }
-
-        if let Some(source) = self.source.as_ref().filter(|s| s.is_alive()) {
-            return Some(Owner::Wl(source.clone()));
-        }
-
-        self.x_text.clone().map(Owner::XText)
     }
 
     fn offer(&self, dev: &WlDataDevice) {

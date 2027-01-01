@@ -6,6 +6,7 @@ use wayland_protocols::xdg::toplevel_drag::v1::server::{
 };
 
 use wl_data_source::WlDataSource;
+use wm_shell_model::selection::Attachment;
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::XdgToplevelDragManagerV1, _>(1, Data(()));
@@ -13,35 +14,25 @@ pub(in crate::handlers) fn register(display: &DisplayHandle) {
 
 global!(manager::XdgToplevelDragManagerV1);
 
-#[derive(Clone)]
-pub(super) struct Attachment {
-    pub(super) top: xdg_toplevel::XdgToplevel,
-    pub(super) offset: (i32, i32),
-    pub(super) generation: u64,
+/// Valid from attachment through the next map, and invalid after its unmap.
+fn generation(surface: &Surface) -> u64 {
+    surface
+        .map_generation
+        .wrapping_sub(u64::from(surface.mapped))
 }
 
-impl Attachment {
-    /// Valid from attachment through the next map, and invalid after its unmap.
-    fn generation(surface: &Surface) -> u64 {
-        surface
-            .map_generation
-            .wrapping_sub(u64::from(surface.mapped))
-    }
+pub(super) trait AttachedSurface {
+    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface>;
+}
 
-    pub(super) fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface> {
+impl AttachedSurface for Attachment {
+    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface> {
         state.surfaces.iter().find(|surface| {
             surface.window.toplevel.as_ref() == Some(&self.top)
                 && self.top.is_alive()
-                && Self::generation(surface) == self.generation
+                && generation(surface) == self.generation
         })
     }
-}
-
-#[derive(Default)]
-pub(super) struct Extension {
-    pub(super) requested: bool,
-    pub(super) ended: bool,
-    pub(super) attached: Option<Attachment>,
 }
 
 requests!(
@@ -96,7 +87,7 @@ requests!(
                     extension.attached = Some(Attachment {
                         top: toplevel,
                         offset: (x_offset, y_offset),
-                        generation: Attachment::generation(surface),
+                        generation: generation(surface),
                     });
                     drop(source);
                     state.update_dnd(0);

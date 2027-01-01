@@ -5,7 +5,7 @@
 //! re-offered to the newly focused client. Data-control clients (ext and wlr) see every change
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
-use super::data_control::{ControlSource, Owner};
+use super::data_control::OwnerData;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
@@ -13,29 +13,10 @@ use wayland_protocols::wp::primary_selection::zv1::server::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
     zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
 };
+use wm_shell_model::selection::{ControlSource, Owner, Primary};
+pub use wm_shell_model::selection::{PrimaryDevice, PrimarySource};
 
-pub type PrimaryDevice = device::ZwpPrimarySelectionDeviceV1;
-pub type PrimarySource = source::ZwpPrimarySelectionSourceV1;
 type PrimaryOffer = offer::ZwpPrimarySelectionOfferV1;
-
-/// Primary selection state; lives inside `Clipboard`.
-#[derive(Default)]
-pub struct Primary {
-    devices: Vec<PrimaryDevice>,
-    source: Option<PrimarySource>,
-    /// Owned by a data-control client; at most one of this and `source`.
-    pub(super) control: Option<Arc<dyn ControlSource>>,
-    /// Bumped on every offer round; older offers can no longer be received.
-    generation: u64,
-    /// Bumped on every data-control announcement; stale data-control offers cannot receive.
-    pub(super) control_generation: u64,
-}
-
-impl Primary {
-    pub(super) fn is_unused(&self) -> bool {
-        self.devices.is_empty() && self.source.is_none() && self.control.is_none()
-    }
-}
 
 /// What a primary offer remembers: its owner and the round it was made in.
 struct Snapshot {
@@ -133,23 +114,11 @@ requests!(
     }
 );
 
-impl Primary {
-    /// Who owns the primary selection now, if anyone.
-    pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self
-            .control
-            .as_ref()
-            .filter(|c| c.is_alive() && c.authorized())
-        {
-            return Some(Owner::Control(control.clone()));
-        }
+pub(crate) trait PrimaryData {
+    fn offer(&self, dev: &PrimaryDevice);
+}
 
-        self.source
-            .as_ref()
-            .filter(|source| source.is_alive())
-            .map(|source| Owner::Primary(source.clone()))
-    }
-
+impl PrimaryData for Primary {
     fn offer(&self, dev: &PrimaryDevice) {
         let Some(owner) = self.owner() else {
             dev.selection(None);

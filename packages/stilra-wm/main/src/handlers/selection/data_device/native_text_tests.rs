@@ -1,13 +1,16 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
 use crate::xwayland::XwmState;
+use std::sync::Arc;
 use std::{
     fs::File,
     io::{Read, Write},
     os::{fd::OwnedFd, unix::net::UnixStream},
     sync::atomic::{AtomicBool, Ordering},
 };
+use wayland_server::protocol::wl_data_source::WlDataSource;
 use wayland_server::{Display, backend::ObjectId};
+use wm_shell_model::selection::ControlSource;
 use wm_xwayland::XwmHost;
 
 const TEXT: &[u8] = b"restored clipboard";
