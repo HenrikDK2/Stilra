@@ -113,7 +113,9 @@ impl State {
                 && surface
                     .lock
                     .as_ref()
-                    .and_then(|lock| lock.output(&self.session.lock, &self.outputs))
+                    .and_then(|lock| {
+                        lock.output(self.session.lock.owns(&lock.owner), &self.outputs)
+                    })
                     .is_some_and(|shown| shown.id == output)
         });
         let frame = Composed {

@@ -60,7 +60,7 @@ impl SessionLock {
         self.locked && self.recovery.is_some()
     }
 
-    fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
+    pub(crate) fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
         self.owner.as_ref() == Some(object)
     }
 }
