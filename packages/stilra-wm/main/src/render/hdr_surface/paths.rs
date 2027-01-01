@@ -36,7 +36,7 @@ impl Drop for Ordered<'_> {
 }
 
 pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut wm_state::GpuRenderer>) {
-    let unified = gpu.is_some() && crate::gpu::hdr_scene::supports_unified_hdr(state);
+    let unified = gpu.is_some() && state.supports_unified_hdr();
     if !prepare(state, gpu.as_deref_mut(), true, unified) {
         // A popup exceeded the partition limit. The regular scene handles it.
         prepare(state, gpu, false, unified);
@@ -45,7 +45,7 @@ pub(crate) fn plan(state: &mut State, mut gpu: Option<&mut wm_state::GpuRenderer
 
 #[cfg(feature = "unit-tests")]
 pub(crate) fn plan_unified(state: &mut State) {
-    let unified = crate::gpu::hdr_scene::supports_unified_hdr(state);
+    let unified = state.supports_unified_hdr();
     if !prepare(state, None, true, unified) {
         prepare(state, None, false, unified);
     }

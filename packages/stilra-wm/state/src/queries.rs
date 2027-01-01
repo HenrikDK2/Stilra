@@ -34,6 +34,13 @@ impl GpuRenderer {
 }
 
 impl State {
+    /// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
+    /// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
+    #[inline]
+    pub fn supports_unified_hdr(&self) -> bool {
+        self.render.output_color.is_some() && !self.mixed_hdr() && self.render.sdr_output.is_none()
+    }
+
     #[inline]
     pub fn gpu_busy(&self) -> bool {
         self.render

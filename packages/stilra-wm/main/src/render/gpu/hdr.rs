@@ -66,8 +66,7 @@ impl NativeUpload for NativeImages {
         damage: Option<&Damage>,
         merged: &mut Vec<Rect>,
     ) -> Result<bool> {
-        let overview_native =
-            state.render.anim.overview.visible() && super::hdr_scene::supports_unified_hdr(state);
+        let overview_native = state.render.anim.overview.visible() && state.supports_unified_hdr();
         self.upload_inner(uploads, surface, damage, merged, overview_native)
     }
 
@@ -173,7 +172,7 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
     }
 
     let overview = state.render.anim.overview.visible();
-    let unified_overview = overview && super::hdr_scene::supports_unified_hdr(state);
+    let unified_overview = overview && state.supports_unified_hdr();
     state.surfaces.iter().any(|surface| {
         native_texture(surface.id) == id
             && surface.mapped
