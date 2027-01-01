@@ -5,6 +5,7 @@ use std::{
     os::unix::{fs::FileExt, net::UnixStream},
 };
 use wayland_client::{Connection, EventQueue, QueueHandle, protocol::wl_registry};
+use wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1 as feedback;
 use wayland_protocols::wp::linux_dmabuf::zv1::{
     client::{
         zwp_linux_dmabuf_feedback_v1 as client_feedback, zwp_linux_dmabuf_v1 as client_manager,
@@ -185,7 +186,7 @@ impl Wire {
         self.connection.flush().unwrap();
         self.display.dispatch_clients(&mut self.server).unwrap();
         self.display.flush_clients().unwrap();
-        crate::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+        wm_testkit::wayland::dispatch_available(&mut self.queue, &mut self.probe)
             .unwrap_or_else(|error| panic!("read feedback: {error}"));
     }
 

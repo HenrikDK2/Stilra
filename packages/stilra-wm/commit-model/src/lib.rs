@@ -7,9 +7,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
+pub mod copier;
 pub mod direct;
 
 pub mod fallback;
+pub mod feedback;
 pub mod gate;
 pub mod hints;
 pub mod placement_error;

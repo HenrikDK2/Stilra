@@ -52,7 +52,9 @@ impl State {
 
         self.render.gpu = Some(Renderer::new(renderer));
         self.render.copier.reset();
-        self.render.copier.prepare(self.render.gpu.as_ref());
+        self.render
+            .copier
+            .prepare(self.render.gpu.as_ref().map(|gpu| gpu.core.device()));
         self.recover_dma_placeholders();
         self.render
             .gpu_recovery
@@ -102,7 +104,9 @@ impl State {
         }
 
         self.render.gpu = Some(next);
-        self.render.copier.replace(self.render.gpu.as_ref());
+        self.render
+            .copier
+            .replace(self.render.gpu.as_ref().map(|gpu| gpu.core.device()));
         self.recover_dma_placeholders();
         self.dirty.add(self.bounds());
     }

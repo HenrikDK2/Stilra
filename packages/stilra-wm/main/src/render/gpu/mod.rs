@@ -350,6 +350,9 @@ pub(super) fn watch_or_restore<T>(
 }
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
-    state.render.copier.prepare(state.render.gpu.as_ref());
+    state
+        .render
+        .copier
+        .prepare(state.render.gpu.as_ref().map(|gpu| gpu.core.device()));
     state.headless_compose(poll)
 }

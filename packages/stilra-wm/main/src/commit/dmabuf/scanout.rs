@@ -3,92 +3,15 @@
 //! composition. The tranche appears once a surface's candidacy has been stable for
 //! [`DEBOUNCE_FRAMES`] frames, so a window moving between candidacies does not make
 //! its client reallocate. Default feedback is untouched.
-use super::{Feedback, feedback};
 use crate::{render::planes::Planner, state::State};
+use wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1 as feedback;
 use wayland_server::{Resource, protocol::wl_surface};
-
-/// Planned frames a candidacy must hold before the tranche is sent or withdrawn
-/// (the debounce of wlroots' scene, `DMABUF_FEEDBACK_DEBOUNCE_FRAMES`).
-pub(crate) const DEBOUNCE_FRAMES: u32 = 30;
+#[cfg(feature = "unit-tests")]
+use wm_commit_model::feedback::{DEBOUNCE_FRAMES, Debounce, Feedback};
+use wm_commit_model::feedback::{Tranche, Watch};
 
 /// Most linux-dmabuf feedback objects (default + surface) one client may hold at once.
 pub(crate) const MAX_FEEDBACK_PER_CLIENT: usize = 64;
-
-/// A SCANOUT tranche: table `indices` for the display's device `target`.
-pub(crate) struct Tranche<'a> {
-    pub(crate) indices: &'a [u16],
-    pub(crate) target: &'a [u8],
-}
-
-impl Tranche<'_> {
-    pub(super) fn send(&self, obj: &feedback::ZwpLinuxDmabufFeedbackV1) {
-        obj.tranche_target_device(self.target.to_vec());
-        obj.tranche_flags(feedback::TrancheFlags::Scanout);
-        obj.tranche_formats(
-            self.indices
-                .iter()
-                .copied()
-                .flat_map(u16::to_ne_bytes)
-                .collect(),
-        );
-        obj.tranche_done();
-    }
-}
-
-/// One surface feedback object and what it was last told.
-pub(crate) struct Watch {
-    pub(crate) obj: feedback::ZwpLinuxDmabufFeedbackV1,
-    surface: wl_surface::WlSurface,
-    surface_id: Option<u32>,
-    debounce: Debounce,
-}
-
-/// Candidate table indices of the latest frame, how many frames in a row they held, and
-/// what the client holds (empty: the general tranche alone).
-#[derive(Default)]
-struct Debounce {
-    seen: Vec<u16>,
-    stable: u32,
-    sent: Vec<u16>,
-}
-
-impl Watch {
-    fn new(
-        obj: feedback::ZwpLinuxDmabufFeedbackV1,
-        surface: wl_surface::WlSurface,
-        surface_id: Option<u32>,
-    ) -> Self {
-        Self {
-            obj,
-            surface,
-            surface_id,
-            debounce: Debounce::default(),
-        }
-    }
-
-    /// The client got the plain table again.
-    pub(super) fn reset(&mut self) {
-        self.debounce = Debounce::default();
-    }
-}
-
-impl Debounce {
-    /// Notes one frame's candidate `indices`; returns them once they differ from what
-    /// the client holds and have held for [`DEBOUNCE_FRAMES`] frames.
-    fn observe(&mut self, indices: Vec<u16>) -> Option<&[u16]> {
-        if indices == self.seen {
-            self.stable = self.stable.saturating_add(1);
-        } else {
-            self.seen = indices;
-            self.stable = 0;
-        }
-
-        (self.stable >= DEBOUNCE_FRAMES && self.seen != self.sent).then(|| {
-            self.sent.clone_from(&self.seen);
-            self.sent.as_slice()
-        })
-    }
-}
 
 impl State {
     /// Prunes dead dmabuf feedback objects and checks whether `obj`'s client is under cap.
@@ -170,7 +93,7 @@ impl State {
             let indices = watch
                 .surface_id
                 .and_then(|id| planner.candidate(id))
-                .map(|candidate| table.indices(&candidate.formats, accepted))
+                .map(|candidate| indices(table, &candidate.formats, accepted))
                 .unwrap_or_default();
 
             if let Some(indices) = watch.debounce.observe(indices) {
@@ -188,27 +111,26 @@ impl State {
     }
 }
 
-impl Feedback {
-    /// Table positions of the plane `formats` that clients may also allocate.
-    fn indices(
-        &self,
-        formats: &[crate::render::planes::Format],
-        accepted: &[([u8; 4], u64, u32)],
-    ) -> Vec<u16> {
-        let plane_formats: std::collections::HashSet<([u8; 4], u64)> =
-            formats.iter().map(|f| (f.fourcc, f.modifier)).collect();
-        self.formats
-            .iter()
-            .enumerate()
-            .filter(|&(_, &(fourcc, modifier, _))| {
-                accepted
-                    .iter()
-                    .any(|&(f, m, _)| (f, m) == (fourcc, modifier))
-                    && plane_formats.contains(&(fourcc, modifier))
-            })
-            .map(|(index, _)| index as u16)
-            .collect()
-    }
+/// Table positions of the plane `formats` that clients may also allocate.
+fn indices(
+    table: &wm_commit_model::feedback::Feedback,
+    formats: &[crate::render::planes::Format],
+    accepted: &[([u8; 4], u64, u32)],
+) -> Vec<u16> {
+    let plane_formats: std::collections::HashSet<([u8; 4], u64)> =
+        formats.iter().map(|f| (f.fourcc, f.modifier)).collect();
+    table
+        .formats
+        .iter()
+        .enumerate()
+        .filter(|&(_, &(fourcc, modifier, _))| {
+            accepted
+                .iter()
+                .any(|&(f, m, _)| (f, m) == (fourcc, modifier))
+                && plane_formats.contains(&(fourcc, modifier))
+        })
+        .map(|(index, _)| index as u16)
+        .collect()
 }
 
 #[cfg(feature = "unit-tests")]

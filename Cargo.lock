@@ -3153,11 +3153,14 @@ dependencies = [
  "stilra-sys-vulkan-canvas",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-import",
+ "wayland-client",
  "wayland-protocols",
  "wayland-server",
  "wm-buffer",
  "wm-core-api",
+ "wm-gpu",
  "wm-output",
+ "wm-testkit",
 ]
 
 [[package]]

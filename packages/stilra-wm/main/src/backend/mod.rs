@@ -18,7 +18,10 @@ pub(crate) fn initial_frame(
         && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
         state.reveal_login();
-        state.render.copier.prepare(state.render.gpu.as_ref());
+        state
+            .render
+            .copier
+            .prepare(state.render.gpu.as_ref().map(|gpu| gpu.core.device()));
         headless.draw(state, poll, None)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;

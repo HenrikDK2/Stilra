@@ -1,36 +1,42 @@
 //! Selected copier capabilities and the last extended table accepted from clients.
-use super::{Copier, FORMATS, Feedback, Shared, feedback};
+use super::Copier;
+use crate::feedback::{Feedback, Shared};
 use std::{io, rc::Rc};
+use wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1 as feedback;
 use wayland_server::Resource;
+use wm_buffer::dmabuf::FORMATS;
 
-pub(in crate::commit::dmabuf) struct Selected<D> {
-    pub(super) device: Rc<D>,
-    pub(super) feedback: Option<Shared>,
+pub struct Selected<D> {
+    pub device: Rc<D>,
+    pub feedback: Option<Shared>,
 }
 
 impl<D> Copier<D> {
-    pub(crate) fn unavailable(&self) -> bool {
+    #[must_use]
+    pub fn unavailable(&self) -> bool {
         self.tried && self.selected.is_none()
     }
 
-    pub(super) fn available_feedback(&self) -> Option<&Feedback> {
+    #[must_use]
+    pub fn available_feedback(&self) -> Option<&Feedback> {
         self.selected
             .as_ref()
             .and_then(|selected| selected.feedback.as_deref())
     }
 
-    pub(crate) fn accepted_formats(&self) -> &[([u8; 4], u64, u32)] {
+    #[must_use]
+    pub fn accepted_formats(&self) -> &[([u8; 4], u64, u32)] {
         self.accepted.as_ref().map_or(FORMATS, |f| &f.formats)
     }
 
     /// A loss permits a later preparation to reopen the copier.
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         if self.selected.is_none() {
             self.tried = false;
         }
     }
 
-    pub(in crate::commit::dmabuf) fn prepare_with(
+    pub fn prepare_with(
         &mut self,
         open: impl FnOnce() -> io::Result<Selected<D>>,
     ) -> io::Result<bool> {
@@ -42,7 +48,7 @@ impl<D> Copier<D> {
         Ok(true)
     }
 
-    pub(super) fn reconsider_with(
+    pub fn reconsider_with(
         &mut self,
         open: impl FnOnce() -> io::Result<Selected<D>>,
     ) -> io::Result<bool> {
@@ -66,7 +72,7 @@ impl<D> Copier<D> {
         Ok(())
     }
 
-    pub(super) fn failed_device(&mut self, origin: &Rc<D>) -> bool {
+    pub fn failed_device(&mut self, origin: &Rc<D>) -> bool {
         let Some(selected) = &self.selected else {
             return false;
         };
@@ -112,15 +118,12 @@ impl<D> Copier<D> {
     }
 
     /// The table clients currently see: the extended one, else the linear one.
-    pub(in crate::commit::dmabuf) fn table<'a>(&'a self, linear: &'a Feedback) -> &'a Feedback {
+    #[must_use]
+    pub fn table<'a>(&'a self, linear: &'a Feedback) -> &'a Feedback {
         self.available_feedback().unwrap_or(linear)
     }
 
-    pub(crate) fn initial_feedback(
-        &self,
-        obj: feedback::ZwpLinuxDmabufFeedbackV1,
-        linear: &Feedback,
-    ) {
+    pub fn initial_feedback(&self, obj: feedback::ZwpLinuxDmabufFeedbackV1, linear: &Feedback) {
         self.available_feedback().unwrap_or(linear).send(obj);
     }
 }

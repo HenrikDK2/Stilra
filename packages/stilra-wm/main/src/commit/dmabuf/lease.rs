@@ -51,7 +51,7 @@ impl State {
             image,
             spare,
             &self.sync.poll,
-            self.render.gpu.as_ref(),
+            self.render.gpu.as_ref().map(|gpu| gpu.core.device()),
             wait,
         );
         surface.dma.restoring = surface.dma.active_copy.is_some();
@@ -72,7 +72,12 @@ impl State {
         let copy = self
             .render
             .copier
-            .copy(image, None, self.render.gpu.as_ref(), !gate_passed())
+            .copy(
+                image,
+                None,
+                self.render.gpu.as_ref().map(|gpu| gpu.core.device()),
+                !gate_passed(),
+            )
             .inspect_err(|error| stilra_log::warn!("dmabuf", "start lease dump: {error}"))
             .ok()?;
         let mut pixels = copy

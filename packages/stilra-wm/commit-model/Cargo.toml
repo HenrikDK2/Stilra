@@ -8,7 +8,7 @@ workspace = true
 
 [features]
 # Test hooks of the in-process fixture (`stilra-wm/testing`); never in product builds.
-testing = ["wm-buffer/testing"]
+testing = ["wm-buffer/testing", "wm-gpu/testing"]
 # The helpers only the compositor's unit tests call.
 unit-tests = ["testing"]
 
@@ -23,10 +23,16 @@ stilra-sys-vulkan-device = { workspace = true }
 stilra-sys-vulkan-import = { workspace = true }
 wm-buffer = { workspace = true }
 wm-core-api.workspace = true
+wm-gpu.workspace = true
 wm-output = { workspace = true }
 wayland-server = "0.31"
 # Viewporter, commit timing, fifo, color representation and syncobj objects.
-wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "server", "unstable"] }
+wm-testkit.workspace = true
