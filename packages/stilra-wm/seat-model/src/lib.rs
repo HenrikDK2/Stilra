@@ -7,6 +7,7 @@ pub mod coalesce;
 pub mod drag;
 pub mod fixed_axis;
 pub mod idle;
+pub mod input_lock;
 pub mod mimes;
 pub mod peer;
 pub mod quiet;

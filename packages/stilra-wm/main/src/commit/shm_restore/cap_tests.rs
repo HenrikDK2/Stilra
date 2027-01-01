@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::Configure;
 use crate::user_data::Data;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wm_buffer::shm::Buffer;
@@ -26,7 +27,12 @@ fn oversized_pool_is_not_pinned_and_requests_repaint_on_loss() {
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "panel".into();
-    surface.configures.sent = Some((OVER_W, OVER_H, false, false));
+    surface.configures.sent = Some(Configure {
+        w: OVER_W,
+        h: OVER_H,
+        active: false,
+        fullscreen: false,
+    });
 
     let at_cap = client
         .create_resource::<WlBuffer, _, State>(&handle, 1, Buffer::test_shm(&client, CAP_W, CAP_H))

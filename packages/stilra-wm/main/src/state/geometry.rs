@@ -84,7 +84,7 @@ impl Surface {
         let geometry = self
             .content
             .committed
-            .map(|logical| scale.rect_to_physical(logical))
+            .map(|r| scale.rect_to_physical((r.x, r.y, r.w, r.h)))
             .or(extents_geometry)
             .map(|(x, y, w, h)| Rect::new(x, y, w, h).clip(image))
             .filter(|rect| rect.w > 0 && rect.h > 0);

@@ -359,7 +359,7 @@ jobs:
         with:
           rust: 'true'
           nextest: 'true'
-          apt: dbus fonts-noto-core fonts-noto-mono
+          apt: dbus fonts-noto-core fonts-noto-mono libarchive-tools
           cache: dev
       - name: Check the smoke runner and package scope
         shell: bash tools/scripts/dev/run --tee ci-check-desktop-tooling -- bash --noprofile --norc -euo pipefail {0}

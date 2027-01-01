@@ -14,7 +14,6 @@ pub mod color_protocol;
 pub mod coverage;
 pub mod displays;
 pub mod fake_leases;
-pub mod foregrounds;
 pub mod frame_clock;
 pub mod hdr_icc;
 pub mod hdr_policy;

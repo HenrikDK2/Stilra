@@ -22,12 +22,12 @@ packages/<component>/<crate>/
     spawn/           wm-spawn: resolve/spawn/respawn/reap commands, companions, polkit agent, portal, screenshot tool; no State
     trace-model/     wm-trace-model: compositor trace payload types and their text/profiler rendering; no State
     desktop-model/   wm-desktop-model: window model (desktops, workspaces, monitors, tiling, focus); wm-core re-exports it
-    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, color control overrides, SDR white ease, SDR and HDR output stages, login log lines, frame clock, overlays, notice, bell flash, slow-frame counts, outputs with their monitor settings and HDR policy, color-management and DRM-lease objects; no State
-    surface-model/   wm-surface-model: toplevel icons, xdg-foreign registry and configured-size, map-log and frame-callback state, shell roles, surface regions and look (decoration, material, corner radii); no State
+    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, HDR policy and replayed SDR pieces, color control overrides, SDR white ease, SDR and HDR output stages, login log lines, frame clock, overlays, notice, bell flash, slow-frame counts, outputs with their monitor settings, color-management and DRM-lease objects; no State
+    surface-model/   wm-surface-model: toplevel icons, xdg-foreign registry and configured-size, map-log and frame-callback state, shell roles, surface regions and look (decoration, material, corner radii), configure and window-geometry records; no State
     capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
-    commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source, the committed and HDR images and per-surface frame state; no State
+    commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source, the committed and HDR images and per-surface frame state, surface scale and downscale pacing; no State
     gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters; no State
-    seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, session state and lock, pointer motion coalescing, hit cache and hover-focus state; no State
+    seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, session state and lock, pointer motion coalescing, hit cache, hover-focus state and the input lock records; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost

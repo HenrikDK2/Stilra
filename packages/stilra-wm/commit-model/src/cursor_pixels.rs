@@ -146,6 +146,7 @@ pub fn read_dmabuf(image: &dmabuf::Image) -> Option<Rc<Image>> {
     (copied && synced.is_ok()).then(|| image_from(&bytes, width, height, image.format[0] == b'A'))
 }
 
+#[inline]
 pub fn fits(width: i32, height: i32) -> bool {
     let side = 1..=MAX_SIDE;
 

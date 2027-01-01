@@ -29,20 +29,8 @@ fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, f64)> {
     Some((x.clamp(left, right), y.clamp(top, bottom)))
 }
 
-/// Inhibitors, pointer constraints and relative pointers of all clients.
-#[derive(Default)]
-pub(crate) struct InputLock {
-    inhibitors: Vec<inhibit::Inhibitor>,
-    constraints: Vec<constraints::Constraint>,
-    relative: Vec<relative::RelativePointer>,
-}
-
-impl InputLock {
-    /// Whether any client registered a pointer constraint or relative pointer.
-    pub(crate) fn has_pointer_hooks(&self) -> bool {
-        !self.relative.is_empty() || !self.constraints.is_empty()
-    }
-}
+pub(crate) use wm_seat_model::input_lock::InputLock;
+use wm_seat_model::input_lock::Kind;
 
 /// Picks the surface constraints apply to: `over` when it also has keyboard focus and the
 /// session is not locked.
@@ -166,7 +154,7 @@ impl State {
         };
 
         match kind {
-            constraints::Kind::Locked => {
+            Kind::Locked => {
                 // Relative events still need their pointer frame.
                 self.flush_motion();
 
@@ -178,7 +166,7 @@ impl State {
 
                 Motion::Held
             }
-            constraints::Kind::Confined => {
+            Kind::Confined => {
                 let (x, y) = content
                     .and_then(|rect| confined_position(rect, (x, y)))
                     .unwrap_or((x, y));
