@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod activation;
+pub mod data_control;
 pub mod foreign_toplevel;
 pub mod input_method;
 pub mod listeners;
