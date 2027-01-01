@@ -2,18 +2,29 @@
 //! Window titles, app IDs and X11's _NET_WM_PID are all chosen by clients.
 use super::{Combo, Delivery, State, WmShareV1};
 use crate::capture::policy::Origin;
+use crate::capture::share::shortcuts::PortalShortcuts as _;
 use std::os::fd::{AsRawFd, OwnedFd};
 use wayland_server::{Resource, backend::ClientId};
 
-impl State {
-    pub(crate) fn focused_shortcut_key(&mut self, time: u32, combo: Combo) {
+pub(crate) trait ShortcutOwners {
+    fn focused_shortcut_key(&mut self, time: u32, combo: Combo);
+
+    /// The ordinary pointer route has settled and no modal or drag took this press.
+    fn focused_shortcut_button(&mut self, time: u32, button: u32);
+
+    fn shortcut_client(&self, process: &OwnedFd) -> Option<ClientId>;
+
+    fn identify_shortcut_owner(&mut self, bind: &WmShareV1, session: String, process: OwnedFd);
+}
+
+impl ShortcutOwners for State {
+    fn focused_shortcut_key(&mut self, time: u32, combo: Combo) {
         if self.consent.share.shortcuts.has_owners() {
             self.portal_shortcut_press(time, combo, Delivery::FocusedKey);
         }
     }
 
-    /// The ordinary pointer route has settled and no modal or drag took this press.
-    pub(crate) fn focused_shortcut_button(&mut self, time: u32, button: u32) {
+    fn focused_shortcut_button(&mut self, time: u32, button: u32) {
         if !self.consent.share.shortcuts.has_owners()
             || self.drag.is_some()
             || self.selection.drag_drop.is_some()
@@ -60,12 +71,7 @@ impl State {
         clients.all(|client| client == owner).then_some(owner)
     }
 
-    pub(crate) fn identify_shortcut_owner(
-        &mut self,
-        bind: &WmShareV1,
-        session: String,
-        process: OwnedFd,
-    ) {
+    fn identify_shortcut_owner(&mut self, bind: &WmShareV1, session: String, process: OwnedFd) {
         let client = self.shortcut_client(&process);
         let shortcuts = &mut self.consent.share.shortcuts;
         let available = shortcuts.claim(bind, &session, client);

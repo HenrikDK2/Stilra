@@ -3,20 +3,21 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
+use crate::capture::ShareStreams as _;
 use crate::{
-    capture::{OUTPUT_NAME, Purpose, source::ShareSource},
+    capture::{Purpose, source::ShareSource},
     state::{State, Surface},
 };
 
 use stilra_protocols::server::share::wm_share_picker_v1::{
-    EVT_FOCUSED_OUTPUT_SINCE, ToplevelState, WmSharePickerV1,
+    EVT_FOCUSED_OUTPUT_SINCE, WmSharePickerV1,
 };
 use stilra_share_protocol::picker::Outputs;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
 mod output;
-use wm_capture_model::share::picker::{Toplevel, View};
+use wm_capture_model::share::picker::{Toplevel, View, send_region, send_toplevel};
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(crate) fn listed(surface: &Surface) -> bool {
@@ -26,40 +27,6 @@ pub(crate) fn listed(surface: &Surface) -> bool {
 }
 
 impl State {
-    pub(crate) fn open_picker(&mut self, object: WmSharePickerV1) {
-        let mut outputs = Outputs::default();
-        output::sync(&mut outputs, self, std::slice::from_ref(&object));
-        let region = &self.consent.share.picker.last_region;
-
-        for surface in self.surfaces.iter().filter(|s| listed(s)) {
-            send_toplevel(&object, &self.view(surface));
-        }
-
-        send_region(&object, region.as_ref());
-        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
-            && let Some(focused) = self.outputs.get(self.model.focused_monitor())
-        {
-            object.focused_output(focused.name.clone());
-        }
-        object.done();
-
-        // The first picker starts the change baseline; later ones may see a change twice.
-        if self.consent.share.picker.objects.is_empty() {
-            let current = self
-                .surfaces
-                .iter()
-                .filter(|s| listed(s))
-                .map(|surface| Toplevel::from(self.view(surface)))
-                .collect();
-
-            self.consent.share.picker.sent = current;
-            self.consent.share.picker.sent_outputs = outputs;
-            self.consent.share.picker.sent_region = region.clone();
-        }
-
-        self.consent.share.picker.objects.push(object);
-    }
-
     /// Track focus serials and send picker changes. Runs once per loop pass.
     pub(crate) fn flush_share(&mut self) {
         if self.consent.share.picker.focused != self.focused {
@@ -146,6 +113,60 @@ impl State {
         self.consent.share.picker.listed_ids = listed_ids;
         self.consent.share.picker.slots = slots;
     }
+}
+
+pub(crate) trait PickerFeed {
+    fn open_picker(&mut self, object: WmSharePickerV1);
+
+    fn track_focus(&mut self);
+
+    fn view<'a>(&'a self, surface: &'a Surface) -> View<'a>;
+
+    /// Thumbnails end with the picker: stop them once the client has none left.
+    fn close_picker(
+        &mut self,
+        client: &wayland_server::backend::ClientId,
+        object: &WmSharePickerV1,
+    );
+
+    /// Remember the region of a new region session for the picker's `R` key.
+    fn remember_region(&mut self, source: &ShareSource);
+}
+
+impl PickerFeed for State {
+    fn open_picker(&mut self, object: WmSharePickerV1) {
+        let mut outputs = Outputs::default();
+        output::sync(&mut outputs, self, std::slice::from_ref(&object));
+        let region = &self.consent.share.picker.last_region;
+
+        for surface in self.surfaces.iter().filter(|s| listed(s)) {
+            send_toplevel(&object, &self.view(surface));
+        }
+
+        send_region(&object, region.as_ref());
+        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
+            && let Some(focused) = self.outputs.get(self.model.focused_monitor())
+        {
+            object.focused_output(focused.name.clone());
+        }
+        object.done();
+
+        // The first picker starts the change baseline; later ones may see a change twice.
+        if self.consent.share.picker.objects.is_empty() {
+            let current = self
+                .surfaces
+                .iter()
+                .filter(|s| listed(s))
+                .map(|surface| Toplevel::from(self.view(surface)))
+                .collect();
+
+            self.consent.share.picker.sent = current;
+            self.consent.share.picker.sent_outputs = outputs;
+            self.consent.share.picker.sent_region = region.clone();
+        }
+
+        self.consent.share.picker.objects.push(object);
+    }
 
     fn track_focus(&mut self) {
         let pickers = &mut self.consent.share.picker;
@@ -196,8 +217,7 @@ impl State {
         }
     }
 
-    /// Thumbnails end with the picker: stop them once the client has none left.
-    pub(crate) fn close_picker(
+    fn close_picker(
         &mut self,
         client: &wayland_server::backend::ClientId,
         object: &WmSharePickerV1,
@@ -221,48 +241,11 @@ impl State {
         }
     }
 
-    /// Remember the region of a new region session for the picker's `R` key.
-    pub(crate) fn remember_region(&mut self, source: &ShareSource) {
+    fn remember_region(&mut self, source: &ShareSource) {
         if let ShareSource::Region { output, rect, .. } = source.content() {
             self.consent.share.picker.last_region = Some((output.clone(), *rect));
         }
     }
-}
-
-fn send_region(object: &WmSharePickerV1, region: Option<&(String, Rect)>) {
-    let (name, region) = region.map_or((OUTPUT_NAME, Rect::default()), |(name, rect)| {
-        (name.as_str(), *rect)
-    });
-    object.last_region(
-        name.into(),
-        region.x,
-        region.y,
-        region.w as u32,
-        region.h as u32,
-    );
-}
-
-fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
-    let state = if toplevel.visible {
-        ToplevelState::Visible
-    } else {
-        ToplevelState::OtherWorkspace
-    };
-
-    object.toplevel(
-        toplevel.handle,
-        toplevel.focus_serial,
-        toplevel.app_id.to_owned(),
-        toplevel.title.to_owned(),
-        toplevel.workspace,
-        state,
-        toplevel.output.to_owned(),
-        toplevel.rect.x,
-        toplevel.rect.y,
-        toplevel.rect.w as u32,
-        toplevel.rect.h as u32,
-        String::new(),
-    );
 }
 
 #[cfg(feature = "unit-tests")]

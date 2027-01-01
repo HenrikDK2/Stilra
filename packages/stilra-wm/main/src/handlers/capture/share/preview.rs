@@ -4,6 +4,7 @@ use super::{
     protocol::wm_share_session_v1::{Reason, WmShareSessionV1},
     session::SessionData,
 };
+use crate::capture::WindowIntake as _;
 
 use crate::{
     capture::{
@@ -16,14 +17,25 @@ use crate::{
 
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr;
 
-impl State {
-    pub(crate) fn preview_window(
+pub(crate) trait SharePreviews {
+    fn preview_window(
+        &mut self,
+        connection: (&Client, &DisplayHandle),
+        toplevel: u32,
+        max: (u32, u32),
+        session: New<WmShareSessionV1>,
+        init: &mut DataInit<'_, State>,
+    );
+}
+
+impl SharePreviews for State {
+    fn preview_window(
         &mut self,
         (client, display): (&Client, &DisplayHandle),
         toplevel: u32,
         (max_width, max_height): (u32, u32),
         session: New<WmShareSessionV1>,
-        init: &mut DataInit<'_, Self>,
+        init: &mut DataInit<'_, State>,
     ) {
         let trusted = client
             .get_data::<Origin>()

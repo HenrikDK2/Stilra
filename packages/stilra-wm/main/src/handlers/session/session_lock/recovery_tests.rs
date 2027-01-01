@@ -67,7 +67,7 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     drop(socket);
     display.dispatch_clients(&mut state).unwrap();
     assert!(state.session.lock.locked());
-    assert!(state.session.lock.owner.is_none());
+    assert!(!state.session.lock.has_owner());
     (display, state)
 }
 
@@ -94,7 +94,7 @@ fn refuse_public(reexec: bool) {
     state.take_lock(other.clone());
     state.unlock_from(&other);
     assert!(state.session.lock.locked());
-    assert!(state.session.lock.owner.is_none());
+    assert!(!state.session.lock.has_owner());
 }
 
 #[stilra_unit::test]
@@ -120,7 +120,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
         state.session.lock.fixture = Some(command);
         state.session.lock.attempts = 1;
         state.recover_lock(&handle);
-        let recovery = state.session.lock.recovery.as_ref().unwrap();
+        let recovery = state.session.lock.recovery().unwrap();
         let object = recovery
             .client
             .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, Data(()))
@@ -136,8 +136,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
         state
             .session
             .lock
-            .recovery
-            .as_mut()
+            .recovery_mut()
             .unwrap()
             .child
             .wait()
@@ -163,7 +162,7 @@ fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
 
 /// Ends the running replacement as a crash, `mapped` seconds after it drew.
 fn crash_replacement(state: &mut State, mapped: Option<u64>) {
-    let recovery = state.session.lock.recovery.as_mut().unwrap();
+    let recovery = state.session.lock.recovery_mut().unwrap();
     recovery.child.wait().unwrap();
     recovery.mapped = mapped.map(|secs| monotonic_ns().saturating_sub(secs * 1_000_000_000));
 }
@@ -180,18 +179,18 @@ fn replacement_that_drew_before_crashing_is_replaced_again() {
     let (display, mut state) = disconnected();
     let handle = display.handle();
     respawn(&mut state, &handle);
-    assert!(state.session.lock.recovery.is_some());
+    assert!(state.session.lock.recovery().is_some());
     crash_replacement(&mut state, Some(60));
     respawn(&mut state, &handle);
-    assert!(state.session.lock.recovery.is_some());
+    assert!(state.session.lock.recovery().is_some());
     // Without a mapped surface the next crash uses up an attempt, not all of them.
     crash_replacement(&mut state, None);
     respawn(&mut state, &handle);
-    assert!(state.session.lock.recovery.is_some());
+    assert!(state.session.lock.recovery().is_some());
     crash_replacement(&mut state, None);
     respawn(&mut state, &handle);
     assert!(
-        state.session.lock.recovery.is_none(),
+        state.session.lock.recovery().is_none(),
         "unmapped crashes stay capped"
     );
 }
@@ -205,8 +204,9 @@ fn quick_crash_loop_of_mapped_replacements_waits_before_the_next_one() {
         crash_replacement(&mut state, Some(0));
         respawn(&mut state, &handle);
     }
-    assert!(state.session.lock.recovery.is_none());
+
+    assert!(state.session.lock.recovery().is_none());
     state.session.lock.started = Some(monotonic_ns().saturating_sub(31_000_000_000));
     respawn(&mut state, &handle);
-    assert!(state.session.lock.recovery.is_some());
+    assert!(state.session.lock.recovery().is_some());
 }

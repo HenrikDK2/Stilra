@@ -3,6 +3,7 @@ use super::super::{
     protocol::{wm_share_pool_v1::WmSharePoolV1, wm_share_session_v1::WmShareSessionV1},
     session::{PoolData, SessionData},
 };
+use crate::capture::ShareStreams as _;
 use crate::{
     capture::{Stream, hdr_stream::XR30, ring::Ring, source::ShareSource, stream::XRGB8888},
     state::State,

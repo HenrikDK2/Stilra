@@ -1,8 +1,9 @@
 //! What the pickers were last sent; the feed itself is `stilra-wm`'s
 //! `capture/share/picker.rs`.
 
+use crate::trace::OUTPUT_NAME;
 use std::collections::{HashMap, HashSet};
-use stilra_protocols::server::share::wm_share_picker_v1::WmSharePickerV1;
+use stilra_protocols::server::share::wm_share_picker_v1::{ToplevelState, WmSharePickerV1};
 use stilra_share_protocol::picker::Outputs;
 use wayland_server::protocol::wl_surface;
 use wm_core_api::layout::Rect;
@@ -75,4 +76,40 @@ pub struct Pickers {
     /// Scratch sets reused across `flush_share` passes.
     pub listed_ids: HashSet<u32>,
     pub slots: HashMap<u32, usize>,
+}
+
+pub fn send_region(object: &WmSharePickerV1, region: Option<&(String, Rect)>) {
+    let (name, region) = region.map_or((OUTPUT_NAME, Rect::default()), |(name, rect)| {
+        (name.as_str(), *rect)
+    });
+    object.last_region(
+        name.into(),
+        region.x,
+        region.y,
+        region.w as u32,
+        region.h as u32,
+    );
+}
+
+pub fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
+    let state = if toplevel.visible {
+        ToplevelState::Visible
+    } else {
+        ToplevelState::OtherWorkspace
+    };
+
+    object.toplevel(
+        toplevel.handle,
+        toplevel.focus_serial,
+        toplevel.app_id.to_owned(),
+        toplevel.title.to_owned(),
+        toplevel.workspace,
+        state,
+        toplevel.output.to_owned(),
+        toplevel.rect.x,
+        toplevel.rect.y,
+        toplevel.rect.w as u32,
+        toplevel.rect.h as u32,
+        String::new(),
+    );
 }

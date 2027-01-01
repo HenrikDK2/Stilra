@@ -1,3 +1,4 @@
+use crate::capture::share::shortcuts::PortalShortcuts as _;
 mod caps;
 mod commands;
 pub(crate) use wm_input::cursor_theme;

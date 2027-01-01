@@ -3,13 +3,18 @@
 use super::{
     pool::PoolRequest,
     protocol::{
-        wm_share_pool_v1::CaptureError,
         wm_share_session_v1::{self as session, Reason, WmShareSessionV1},
         wm_share_source_v1::WmShareSourceV1,
         wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
     },
 };
+use crate::capture::HdrCapture as _;
 use crate::capture::ResolveSource as _;
+use crate::capture::ShareStreams as _;
+use crate::capture::StreamPacing as _;
+use crate::capture::WindowIntake as _;
+use crate::capture::share::picker::PickerFeed as _;
+use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,
@@ -29,7 +34,7 @@ mod retarget;
 mod tests;
 
 /// Arguments of `create_session` the stream needs.
-pub(super) struct Create<'a> {
+pub(crate) struct Create<'a> {
     /// App name for the panel's LIVE popover; may be empty.
     pub(super) app: &'a str,
     pub(super) source: &'a WmShareSourceV1,
@@ -46,14 +51,27 @@ pub(crate) struct SessionData(pub(super) u32);
 /// User data of a pool: the stream it belongs to.
 pub(crate) struct PoolData(pub(super) u32);
 
-impl State {
-    pub(super) fn create_stream(
+pub(crate) trait ShareSessions {
+    fn create_stream(
         &mut self,
         client: &Client,
         bind: &WmShareV1,
         id: New<WmShareSessionV1>,
         request: &Create<'_>,
-        init: &mut DataInit<'_, Self>,
+        init: &mut DataInit<'_, State>,
+    );
+
+    fn resolve(&self, source: &ShareSource) -> Resolved;
+}
+
+impl ShareSessions for State {
+    fn create_stream(
+        &mut self,
+        client: &Client,
+        bind: &WmShareV1,
+        id: New<WmShareSessionV1>,
+        request: &Create<'_>,
+        init: &mut DataInit<'_, State>,
     ) {
         let cursor = match request.cursor_mode {
             WEnum::Value(mode) => mode as u32 & super::CURSOR_MODES != 0,
@@ -143,82 +161,8 @@ impl State {
         self.dirty.add(self.bounds());
     }
 
-    pub(crate) fn resolve(&self, source: &ShareSource) -> Resolved {
+    fn resolve(&self, source: &ShareSource) -> Resolved {
         source.resolve(&self.desktop())
-    }
-
-    /// Stop a stream wm ends: fail pending captures, then send `stopped`.
-    pub(crate) fn stop_stream(&mut self, id: u32, reason: StopReason) {
-        if let Some(stream) = self.end_stream(id, reason) {
-            stream.object.stopped(protocol_reason(reason));
-        }
-    }
-
-    /// Stop every stream of `client` that `filter` selects.
-    pub(crate) fn stop_client_streams(
-        &mut self,
-        client: &ClientId,
-        filter: impl Fn(&Stream) -> bool,
-    ) {
-        while let Some(id) = self
-            .capture
-            .streams
-            .iter()
-            .find(|stream| stream.owner == *client && filter(stream))
-            .map(|stream| stream.id)
-        {
-            self.stop_stream(id, StopReason::Client);
-        }
-    }
-
-    /// Remove a stream; its pool turns inert and pending captures get `capture_failed(stale)`.
-    fn end_stream(&mut self, id: u32, reason: StopReason) -> Option<Stream> {
-        let index = self.capture.streams.iter().position(|s| s.id == id)?;
-        let mut stream = self.capture.streams.remove(index);
-
-        let window = stream.window.take();
-
-        if window.is_some() {
-            self.mark_captured();
-        }
-
-        fail_pending(&mut stream);
-
-        // Unmapping slot or window pixels runs on the capture worker.
-        let ring = stream.ring.take();
-        self.capture.jobs.release(&self.sync.poll, (ring, window));
-
-        if stream.traced() {
-            self.panel_capture_ended(id);
-            self.trace
-                .push(Event::Capture(CaptureEvent::Stop { id, reason }));
-        }
-
-        // Direct scanout and HDR output paths may resume.
-        self.dirty.add(self.bounds());
-
-        Some(stream)
-    }
-}
-
-pub(super) fn fail_pending(stream: &mut Stream) {
-    let (Some(ring), Some(pool)) = (&mut stream.ring, &stream.pool) else {
-        return;
-    };
-
-    for slot in ring.disarm_all() {
-        pool.capture_failed(slot, CaptureError::Stale);
-    }
-}
-
-fn protocol_reason(reason: StopReason) -> Reason {
-    match reason {
-        StopReason::Client => Reason::Client,
-        StopReason::User => Reason::User,
-        StopReason::Version => Reason::Version,
-        StopReason::SourceGone => Reason::SourceGone,
-        StopReason::Error => Reason::Error,
-        StopReason::Denied => Reason::Denied,
     }
 }
 
@@ -230,7 +174,7 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
         request: session::Request,
         data: &SessionData,
         _: &DisplayHandle,
-        init: &mut DataInit<'_, Self>,
+        init: &mut DataInit<'_, State>,
     ) {
         if let session::Request::BufferPool {
             id,
@@ -301,9 +245,13 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
     }
 }
 
-impl State {
+pub(crate) trait ShareSessionEnds {
     /// What sources resolve against: the output and mapped toplevel rectangles.
-    pub(crate) fn desktop(&self) -> Desktop<'_> {
+    fn desktop(&self) -> Desktop<'_>;
+}
+
+impl ShareSessionEnds for State {
+    fn desktop(&self) -> Desktop<'_> {
         Desktop {
             outputs: &self.outputs,
             surfaces: &self.surfaces,

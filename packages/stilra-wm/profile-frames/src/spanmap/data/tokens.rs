@@ -66,7 +66,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         13,
         "portal spawn",
-        "packages/stilra-wm/session/src/spawn/portal.rs",
+        "packages/stilra-wm/spawn/src/portal.rs",
         Some("TOKEN"),
     ),
     (

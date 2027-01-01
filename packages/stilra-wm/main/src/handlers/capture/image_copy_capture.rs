@@ -3,6 +3,11 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Cursor sessions report the
 //! pointer position; their capture sessions deliver the cursor sprite.
 
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::CursorSessions as _;
+use crate::capture::DirectWindowCapture as _;
+use crate::capture::consent::ConsentRequests as _;
+use crate::capture::policy::CapturePolicy as _;
 use crate::capture::{
     Content, CursorSession, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
     StopReason,

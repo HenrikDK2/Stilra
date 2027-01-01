@@ -4,9 +4,21 @@ use super::tree::{self, root_of};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
-impl State {
+pub(crate) trait WindowIntake {
     /// Set `Surface.captured` on every surface in a captured tree, and clear it elsewhere.
-    pub(crate) fn mark_captured(&mut self) {
+    fn mark_captured(&mut self);
+
+    /// Add a committed surface's damage to the window sessions showing its tree.
+    ///
+    /// Runs in `apply_commit` while `Surface.damage` still holds buffer-local damage.
+    fn capture_commit(&mut self, index: usize);
+
+    fn captures_toplevel(&self, toplevel: &Surface) -> bool;
+}
+
+impl WindowIntake for State {
+    #[inline]
+    fn mark_captured(&mut self) {
         let mut parents = None;
 
         for index in 0..self.surfaces.len() {
@@ -27,10 +39,7 @@ impl State {
         }
     }
 
-    /// Add a committed surface's damage to the window sessions showing its tree.
-    ///
-    /// Runs in `apply_commit` while `Surface.damage` still holds buffer-local damage.
-    pub(crate) fn capture_commit(&mut self, index: usize) {
+    fn capture_commit(&mut self, index: usize) {
         if !self.capture.sessions.iter().any(|s| s.window.is_some())
             && !self.capture.streams.iter().any(|s| s.window.is_some())
         {
@@ -138,8 +147,12 @@ impl State {
     }
 }
 
-impl Surface {
+trait SurfaceIntake {
     /// Keep a native-scaled CPU reader copy only while a window capture needs it.
+    fn set_captured(&mut self, captured: bool) -> bool;
+}
+
+impl SurfaceIntake for Surface {
     fn set_captured(&mut self, captured: bool) -> bool {
         let previous = std::mem::replace(&mut self.captured, captured);
 
@@ -154,8 +167,13 @@ impl Surface {
     }
 }
 
-impl State {
-    pub(crate) fn preview_reader(&self, index: usize) -> bool {
+pub(crate) trait WindowQueries {
+    fn preview_reader(&self, index: usize) -> bool;
+}
+
+impl WindowQueries for State {
+    #[inline]
+    fn preview_reader(&self, index: usize) -> bool {
         root_of(&self.surfaces, index).is_some_and(|root| {
             self.capture.streams.iter().any(|s| {
                 s.purpose == crate::capture::Purpose::Preview
@@ -169,6 +187,8 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::capture::CaptureLifecycle as _;
+    use crate::capture::WindowIntake as _;
     use crate::{
         capture::{ComposeWindow as _, Content, Session, StopReason, window::Window},
         commit::viewport::Swapped,

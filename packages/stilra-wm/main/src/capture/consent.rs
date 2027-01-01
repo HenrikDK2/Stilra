@@ -7,6 +7,9 @@ use super::{
     CaptureEvent, StopReason,
     policy::{Grant, List, Origin, Verdict},
 };
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::policy::CapturePolicy as _;
+use crate::capture::share::ShareConfig as _;
 use crate::user_data::Data;
 
 use crate::{state::State, trace::Event};
@@ -20,18 +23,70 @@ use wayland_server::{Client, DisplayHandle, Resource};
 pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
 
 impl State {
+    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
+    pub(crate) fn forget_dead_consents(&mut self) {
+        self.consent.policy.forget_dead_lists();
+
+        let live_sessions: std::collections::HashSet<u32> =
+            self.capture.sessions.iter().map(|s| s.id).collect();
+        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.pending)
+            .into_iter()
+            .map(|mut pending| {
+                pending.sessions.retain(|id| live_sessions.contains(id));
+                pending.lists.retain(List::is_alive);
+                pending
+            })
+            .partition(|pending| {
+                pending
+                    .client
+                    .get_data::<Origin>()
+                    .is_some_and(Origin::is_gone)
+                    || (pending.sessions.is_empty() && pending.lists.is_empty())
+            });
+
+        self.consent.pending = live;
+
+        for pending in dead {
+            if pending.consent.is_alive() {
+                pending.consent.cancelled();
+            }
+        }
+    }
+}
+
+pub(crate) trait ConsentRequests {
     /// Hold `held` until the portal answers. One dialog per client and source:
     /// only requests for the same source join it; a different source asks
     /// anew, so one answer never releases it.
     ///
     /// Without a portal that can ask, the request is denied at once.
-    pub(crate) fn hold(
-        &mut self,
+    fn hold(&mut self, client: &Client, handle: &DisplayHandle, held: Held, subject: &Subject<'_>);
+
+    /// Gate a new toplevel list by the direct-capture policy.
+    fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List);
+
+    fn request_consent(
+        &self,
         client: &Client,
         handle: &DisplayHandle,
-        held: Held,
         subject: &Subject<'_>,
-    ) {
+    ) -> Option<WmShareConsentV1>;
+
+    /// The app id of the client's first toplevel; display only.
+    fn client_app_id(&self, client: &Client) -> String;
+
+    /// Apply the portal's answer. `sticky` denials also refuse the client's later sessions.
+    fn finish_consent(&mut self, object: &WmShareConsentV1, answer: Answer, sticky: bool);
+
+    /// Let the held sessions deliver and the held lists announce.
+    fn release(&mut self, pending: &Pending);
+
+    /// A refused session ends with `denied`; a refused list stays empty.
+    fn refuse_held(&mut self, held: Held);
+}
+
+impl ConsentRequests for State {
+    fn hold(&mut self, client: &Client, handle: &DisplayHandle, held: Held, subject: &Subject<'_>) {
         let joined = self.consent.pending.iter_mut().find(|pending| {
             pending.client.id() == client.id() && pending.permission == subject.permission
         });
@@ -90,8 +145,7 @@ impl State {
         self.consent.pending.push(pending);
     }
 
-    /// Gate a new toplevel list by the direct-capture policy.
-    pub(crate) fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List) {
+    fn gate_list(&mut self, client: &Client, handle: &DisplayHandle, list: &List) {
         match self.admit_for(client, Grant::List) {
             Verdict::Allow => {}
             Verdict::Deny => {
@@ -135,7 +189,6 @@ impl State {
         Some(consent)
     }
 
-    /// The app id of the client's first toplevel; display only.
     fn client_app_id(&self, client: &Client) -> String {
         self.surfaces
             .iter()
@@ -144,13 +197,7 @@ impl State {
             .unwrap_or_default()
     }
 
-    /// Apply the portal's answer. `sticky` denials also refuse the client's later sessions.
-    pub(crate) fn finish_consent(
-        &mut self,
-        object: &WmShareConsentV1,
-        answer: Answer,
-        sticky: bool,
-    ) {
+    fn finish_consent(&mut self, object: &WmShareConsentV1, answer: Answer, sticky: bool) {
         let Some(index) = self
             .consent
             .pending
@@ -209,7 +256,6 @@ impl State {
         }
     }
 
-    /// Let the held sessions deliver and the held lists announce.
     fn release(&mut self, pending: &Pending) {
         for id in &pending.sessions {
             if let Some(session) = self.capture.session_mut(*id) {
@@ -227,7 +273,6 @@ impl State {
         self.dirty.add(self.bounds());
     }
 
-    /// A refused session ends with `denied`; a refused list stays empty.
     fn refuse_held(&mut self, held: Held) {
         let Held::Session(id) = held else {
             return;
@@ -240,36 +285,6 @@ impl State {
         }
 
         self.end_capture(id, StopReason::Denied);
-    }
-
-    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
-    pub(crate) fn forget_dead_consents(&mut self) {
-        self.consent.policy.forget_dead_lists();
-
-        let live_sessions: std::collections::HashSet<u32> =
-            self.capture.sessions.iter().map(|s| s.id).collect();
-        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.pending)
-            .into_iter()
-            .map(|mut pending| {
-                pending.sessions.retain(|id| live_sessions.contains(id));
-                pending.lists.retain(List::is_alive);
-                pending
-            })
-            .partition(|pending| {
-                pending
-                    .client
-                    .get_data::<Origin>()
-                    .is_some_and(Origin::is_gone)
-                    || (pending.sessions.is_empty() && pending.lists.is_empty())
-            });
-
-        self.consent.pending = live;
-
-        for pending in dead {
-            if pending.consent.is_alive() {
-                pending.consent.cancelled();
-            }
-        }
     }
 }
 

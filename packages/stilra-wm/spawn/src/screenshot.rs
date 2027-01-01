@@ -1,6 +1,6 @@
 use std::{ffi::OsString, io, os::unix::net::UnixStream, path::PathBuf};
 
-use stilra_desktop::{executable, is_executable};
+use stilra_desktop_launch::{executable, is_executable};
 use stilra_sys::{inherit::descriptor, peercred::PeerProcess};
 
 use super::Programs;

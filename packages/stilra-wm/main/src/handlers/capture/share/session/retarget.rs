@@ -1,15 +1,16 @@
 //! Switch sources while preserving stream ownership and output initialization.
 use super::{ShareSource, State, WmShareSessionV1, WmShareSourceV1, session};
+use crate::capture::WindowIntake as _;
+use crate::handlers::ShareSessions as _;
 use crate::user_data::Data;
 use wayland_server::Resource;
 
-impl State {
-    pub(super) fn retarget(
-        &mut self,
-        object: &WmShareSessionV1,
-        id: u32,
-        source: &WmShareSourceV1,
-    ) {
+pub(super) trait SessionRetarget {
+    fn retarget(&mut self, object: &WmShareSessionV1, id: u32, source: &WmShareSourceV1);
+}
+
+impl SessionRetarget for State {
+    fn retarget(&mut self, object: &WmShareSessionV1, id: u32, source: &WmShareSourceV1) {
         let Some(new) = source.data::<Data<ShareSource>>().map(|d| d.0.clone()) else {
             return;
         };

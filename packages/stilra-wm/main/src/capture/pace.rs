@@ -8,6 +8,10 @@
 //! The write runs on the capture worker (`jobs.rs`); `ready` follows on
 //! the main thread when it finishes. A stream has at most one write running.
 
+use crate::capture::HdrCapture as _;
+use crate::capture::HiddenWindowCapture as _;
+use crate::capture::ShareStreams as _;
+use crate::capture::hdr_stream::HdrStreams as _;
 mod copy;
 
 #[cfg(feature = "unit-tests")]
@@ -19,8 +23,8 @@ use super::{
     exclude::Exclusions,
     hdr_stream::XR30,
     source::{Desktop, Resolved},
-    stream::{Placement, Stream},
-    stream_cursor::{self, Mode},
+    stream::Stream,
+    stream_cursor::Mode,
     window,
 };
 use crate::capture::ApplyExclusions as _;
@@ -34,9 +38,8 @@ use crate::{
 };
 
 pub(super) use copy::finish;
-use copy::{Delivery, deliver};
+use copy::{Delivery, deliver, slot_pointer};
 
-use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use stilra_sys::memory::PixelLease;
 use wm_core::{config::ExcludeMode, layout::Rect};
 use wm_input::cursor::Cursor;
@@ -72,12 +75,23 @@ impl ShownStream for Stream {
     }
 }
 
-impl State {
+pub(crate) trait StreamPacing {
     /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete
     /// but for the `stale` areas; streams that show one of those wait.
     ///
     /// `pointer` is the pointer image on the output, for streams that show it.
-    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>, stale: &[Rect]) {
+    fn flush_streams(&mut self, pointer: Option<&Placed>, stale: &[Rect]);
+
+    /// Track changes to named outputs and the positions of pinned regions.
+    fn follow_sources(&mut self);
+
+    /// Send `state` where the effective state changed; the next frame shows it.
+    fn sync_stream_states(&mut self);
+}
+
+impl StreamPacing for State {
+    #[inline]
+    fn flush_streams(&mut self, pointer: Option<&Placed>, stale: &[Rect]) {
         if self.capture.streams.is_empty() {
             return;
         }
@@ -151,7 +165,6 @@ impl State {
         }
     }
 
-    /// Track changes to named outputs and the positions of pinned regions.
     fn follow_sources(&mut self) {
         let desktop = Desktop {
             outputs: &self.outputs,
@@ -224,8 +237,7 @@ impl State {
         }
     }
 
-    /// Send `state` where the effective state changed; the next frame shows it.
-    pub(crate) fn sync_stream_states(&mut self) {
+    fn sync_stream_states(&mut self) {
         let private = self.capture.private || self.session.lock.locked();
 
         for stream in &mut self.capture.streams {
@@ -304,21 +316,6 @@ fn window_frame(
     frame.hidden = (!stream.idle_traced).then_some(root);
 
     Some(frame)
-}
-
-/// The pointer image in slot pixels; none unless the stream shows live content with
-/// the pointer over its source.
-fn slot_pointer(
-    shown: Shown,
-    placement: Option<Placement>,
-    pointer: Option<&Placed>,
-    mode: Mode,
-) -> Option<Placed> {
-    if shown != Shown::Live {
-        return None;
-    }
-
-    stream_cursor::in_slot(placement?, pointer?, mode)
 }
 
 fn stream_covered<T>(is_output: bool, covered: &[T]) -> &[T] {

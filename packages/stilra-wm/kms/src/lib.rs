@@ -10,13 +10,12 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
-pub mod gpu_target;
 pub mod keeper;
 
 pub use wm_kms_api::{phase, report};
 pub use wm_kms_heads::{heads, persist};
 pub use wm_kms_plan::{plan, sdr, sdr_lut};
-pub use wm_kms_scanout::{planes, scanout};
+pub use wm_kms_scanout::{gpu_target, planes, scanout};
 pub use wm_kms_timing::{gpu_model, timing};
 
 pub use plan::{Options, Plan};

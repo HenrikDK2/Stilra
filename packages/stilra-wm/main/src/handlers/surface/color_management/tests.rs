@@ -56,15 +56,15 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
                 Data(surf.clone()),
             )
             .unwrap();
-        assert!(color.track_feedback(fb));
+        assert!(color.track_feedback(fb, surf.clone()));
     }
     let extra_fb = client
         .create_resource::<feedback::WpColorManagementSurfaceFeedbackV1, _, State>(
             &handle,
             1,
-            Data(surf),
+            Data(surf.clone()),
         )
         .unwrap();
-    assert!(!color.track_feedback(extra_fb));
+    assert!(!color.track_feedback(extra_fb, surf));
     assert_eq!(color.feedback.len(), MAX_FEEDBACK_PER_CLIENT);
 }

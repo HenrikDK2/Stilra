@@ -3,6 +3,7 @@
 
 use super::{AnimationState, Client, Control, Frame, Input, Options, WindowInfo};
 use super::{boot, clock, frame, hdr, input, query};
+use crate::capture::FlushCaptures as _;
 use crate::{State, backend, run::wake};
 use std::{io, rc::Rc, time::Duration};
 use stilra_sys::event::Poll;

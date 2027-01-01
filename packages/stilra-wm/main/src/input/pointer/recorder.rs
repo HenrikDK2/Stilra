@@ -2,6 +2,7 @@
 //! Deliver the substitute keys directly to the focused client, never to key rules,
 //! global listeners, or the Xwayland seat.
 
+use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::state::State;
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};

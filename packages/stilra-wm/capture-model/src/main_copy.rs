@@ -1,5 +1,8 @@
 //! Main-thread frame copy and the session bookkeeping around a delivery.
 
+mod deliver;
+pub use deliver::deliver;
+
 use super::{
     CaptureEvent, Session, copy,
     copy::Source,

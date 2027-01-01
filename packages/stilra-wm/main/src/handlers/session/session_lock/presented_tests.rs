@@ -84,7 +84,7 @@ fn vt_away_defers_locked_until_a_flip_after_return() {
 fn client_that_dies_before_locked_leaves_a_blank_lock() {
     let (mut peer, _) = waiting();
     peer.disconnect();
-    assert!(peer.state.session.lock.owner.is_none());
+    assert!(!peer.state.session.lock.has_owner());
     let frame = peer.compose();
     peer.state.lock_frame_shown(frame);
     assert!(peer.state.session.lock.locked());

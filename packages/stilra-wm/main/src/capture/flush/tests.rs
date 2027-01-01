@@ -1,5 +1,7 @@
 //! A locked session shows no output, region or screencopy capture anything but black,
 //! SDR or HDR, and never reads PQ pixels.
+use crate::capture::FlushCaptures as _;
+use crate::capture::jobs::CaptureJobsDone as _;
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},

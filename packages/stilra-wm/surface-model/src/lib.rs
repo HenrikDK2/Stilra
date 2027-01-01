@@ -8,7 +8,6 @@ pub mod foreign;
 pub mod frame_callbacks;
 pub mod icon;
 pub mod layer_layout;
-pub mod lock_surface;
 pub mod look;
 pub mod map_log;
 pub mod regions;

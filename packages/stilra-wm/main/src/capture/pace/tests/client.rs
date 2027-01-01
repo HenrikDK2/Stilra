@@ -1,6 +1,7 @@
 //! Private portal connection with real resources, rings and capture worker jobs.
 
 use super::events::{Probe, SIDE};
+use crate::capture::jobs::CaptureJobsDone as _;
 use crate::{
     capture::pace::{Delivery, deliver},
     state::{PixelStorage, State},

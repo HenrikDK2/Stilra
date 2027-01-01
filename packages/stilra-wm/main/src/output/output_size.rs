@@ -2,6 +2,8 @@
 //! added at startup, a KMS output that comes back on another monitor).
 
 use super::outputs;
+use crate::capture::jobs::CaptureJobsDone as _;
+use crate::capture::share::ShareActions as _;
 use crate::render::Damage;
 use crate::state::{PixelStorage, State};
 use wm_core::focus::ConnectedMonitor;

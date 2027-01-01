@@ -1,7 +1,7 @@
-//! Share worker writes and their completion for one armed slot. Starting a write is
-//! `stilra-wm`'s `capture/pace/copy.rs`.
+//! Share worker writes for one armed slot, and their completion.
 
 mod complete;
+pub mod copy;
 mod picture;
 pub use complete::{complete, finish};
 pub use picture::picture;

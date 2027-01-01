@@ -5,8 +5,12 @@ use crate::state::State;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 
-impl State {
-    pub(crate) fn capture_idle_pages_ready(&mut self) -> io::Result<()> {
+pub(crate) trait IdlePagesReady {
+    fn capture_idle_pages_ready(&mut self) -> io::Result<()>;
+}
+
+impl IdlePagesReady for State {
+    fn capture_idle_pages_ready(&mut self) -> io::Result<()> {
         let capture = &mut self.capture;
 
         if !capture.idle_pages.expire()? {

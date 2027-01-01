@@ -6,6 +6,9 @@
 //! overlap on one manager use separate sessions. `overlay_cursor` is accepted
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::consent::ConsentRequests as _;
+use crate::capture::policy::CapturePolicy as _;
 use crate::capture::{Formats, Refused};
 use crate::capture::{
     Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source, StopReason, XRGB8888,
@@ -127,8 +130,23 @@ impl Sessions {
     }
 }
 
-impl State {
+trait Screencopy {
     /// Announce the buffers a new frame accepts and make it the pending frame of `session`.
+    fn start_frame(&mut self, session: Option<u32>, object: ZwlrScreencopyFrameV1, crop: Rect);
+
+    /// A session of this manager without a pending frame, else a new one.
+    ///
+    /// A client the policy refuses gets no session: its frame fails.
+    fn frame_session(
+        &mut self,
+        client: &Client,
+        handle: &DisplayHandle,
+        sessions: &Sessions,
+        output: (u32, Rect),
+    ) -> Option<u32>;
+}
+
+impl Screencopy for State {
     fn start_frame(&mut self, session: Option<u32>, object: ZwlrScreencopyFrameV1, crop: Rect) {
         let Some(session) = session.and_then(|id| self.capture.session_mut(id)) else {
             FrameObject::Wlr(object).fail(FailureReason::Stopped);
@@ -154,9 +172,6 @@ impl State {
         session.frame = Some(Frame::new(FrameObject::Wlr(object), crop));
     }
 
-    /// A session of this manager without a pending frame, else a new one.
-    ///
-    /// A client the policy refuses gets no session: its frame fails.
     fn frame_session(
         &mut self,
         client: &Client,

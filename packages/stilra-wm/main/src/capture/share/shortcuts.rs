@@ -10,12 +10,13 @@ use crate::{state::State, trace::Event};
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wm_core::config::Combo;
 mod owner;
+pub(crate) use owner::ShortcutOwners;
 
 use wm_capture_model::share::shortcuts::owns;
 use wm_capture_model::shortcut_policy::Policy;
 
 #[derive(Clone, Copy)]
-enum Delivery {
+pub(crate) enum Delivery {
     Global,
     FocusedKey,
     FocusedButton,
@@ -28,9 +29,37 @@ pub(crate) enum Scope {
     Focused,
 }
 
-impl State {
+pub(crate) trait PortalShortcuts {
     /// `bind_shortcut`: registers the trigger and answers `shortcut_status`.
-    pub(crate) fn bind_shortcut(
+    fn bind_shortcut(
+        &mut self,
+        bind: &WmShareV1,
+        session: String,
+        id: String,
+        trigger: &str,
+        scope: Scope,
+    );
+
+    /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
+    fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str);
+
+    fn global_shortcut_press(&mut self, time: u32, combo: Combo) -> bool;
+
+    fn portal_shortcut_press(&mut self, time: u32, combo: Combo, delivery: Delivery) -> bool;
+
+    /// A pointer button went down: true when a portal shortcut took it. Not during a
+    /// drag, a locked session or a shortcut inhibitor, as for keys.
+    fn portal_shortcut_button(&mut self, time: u32, button: u32) -> bool;
+
+    /// A key or button went up: ends its activation. Only global bindings consume releases.
+    fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool;
+
+    /// Input state reset (focus loss, lock): ends every held shortcut.
+    fn portal_shortcuts_release_all(&mut self);
+}
+
+impl PortalShortcuts for State {
+    fn bind_shortcut(
         &mut self,
         bind: &WmShareV1,
         session: String,
@@ -72,12 +101,11 @@ impl State {
         bind.shortcut_status(session, id, accepted.into());
     }
 
-    /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
-    pub(crate) fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
+    fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
         self.consent.share.shortcuts.unbind(bind, session);
     }
 
-    pub(crate) fn global_shortcut_press(&mut self, time: u32, combo: Combo) -> bool {
+    fn global_shortcut_press(&mut self, time: u32, combo: Combo) -> bool {
         self.portal_shortcut_press(time, combo, Delivery::Global)
     }
 
@@ -115,9 +143,7 @@ impl State {
         pressed.global
     }
 
-    /// A pointer button went down: true when a portal shortcut took it. Not during a
-    /// drag, a locked session or a shortcut inhibitor, as for keys.
-    pub(crate) fn portal_shortcut_button(&mut self, time: u32, button: u32) -> bool {
+    fn portal_shortcut_button(&mut self, time: u32, button: u32) -> bool {
         if self.drag.is_some()
             || self.selection.drag_drop.is_some()
             || self.session.lock.locked()
@@ -134,8 +160,7 @@ impl State {
         self.global_shortcut_press(time, combo)
     }
 
-    /// A key or button went up: ends its activation. Only global bindings consume releases.
-    pub(crate) fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool {
+    fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool {
         let release_time = if self.session.lock.locked() { 0 } else { time };
         let Some(released) = self.consent.share.shortcuts.release(key, release_time) else {
             return false;
@@ -150,8 +175,7 @@ impl State {
         released.global
     }
 
-    /// Input state reset (focus loss, lock): ends every held shortcut.
-    pub(crate) fn portal_shortcuts_release_all(&mut self) {
+    fn portal_shortcuts_release_all(&mut self) {
         for key in self.consent.share.shortcuts.held_keys() {
             self.portal_shortcut_release(0, key);
         }

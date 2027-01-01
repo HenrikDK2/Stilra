@@ -8,16 +8,22 @@ use super::tree;
 use crate::capture::FrameObject;
 use crate::{render::presentation, state::State};
 
-impl State {
+pub(in crate::capture) trait HiddenWindowCapture {
     /// Present hidden tree surfaces at stream rate: once per delivered frame,
     /// and once per armed frame that found nothing new, so an idle client is not starved.
-    pub(super) fn pace_hidden(
-        &mut self,
-        index: usize,
-        root: usize,
-        armed: FrameObject,
-        delivered: bool,
-    ) {
+    fn pace_hidden(&mut self, index: usize, root: usize, armed: FrameObject, delivered: bool);
+
+    fn hidden_callbacks_ready(&self, root: usize) -> bool;
+
+    /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
+    ///
+    /// Visible tree surfaces keep the display path's timing.
+    fn present_hidden(&mut self, root: usize);
+}
+
+impl HiddenWindowCapture for State {
+    #[inline]
+    fn pace_hidden(&mut self, index: usize, root: usize, armed: FrameObject, delivered: bool) {
         let has_waiting_callbacks = self.hidden_callbacks_ready(root);
         let Some(window) = self.capture.sessions[index].window.as_deref_mut() else {
             return;
@@ -51,10 +57,7 @@ impl State {
         })
     }
 
-    /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
-    ///
-    /// Visible tree surfaces keep the display path's timing.
-    pub(in crate::capture) fn present_hidden(&mut self, root: usize) {
+    fn present_hidden(&mut self, root: usize) {
         let frame = presentation::Frame::offscreen(self.clock.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 

@@ -1,6 +1,9 @@
 //! Capture session start and stop, and the buffer constraints a session advertises.
 
 use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
+use crate::capture::CursorSessions as _;
+use crate::capture::HdrCapture as _;
+use crate::capture::WindowIntake as _;
 
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
@@ -14,11 +17,33 @@ use wayland_server::protocol::wl_shm;
 /// DRM_FORMAT_MOD_LINEAR, the only dma-buf layout the CPU copy writes.
 const LINEAR: u64 = 0;
 
-impl State {
+pub(crate) trait CaptureLifecycle {
     /// Start a capture session and advertise its buffer constraints.
     ///
     /// A wlr-screencopy session has no session object: its frames announce their own buffers.
-    pub(crate) fn start_capture(
+    fn start_capture(
+        &mut self,
+        id: u32,
+        object: Option<ExtImageCopyCaptureSessionV1>,
+        content: Content,
+        output: Option<(u32, wm_core::layout::Rect)>,
+    );
+
+    /// Outputs came, went or moved: a capture of one that kept its size goes on from its new
+    /// place on the canvas, any other capture of an output ends.
+    fn captures_follow_outputs(&mut self);
+
+    /// Stop a session whose delivery failed.
+    fn stop_failed_session(&mut self, id: u32);
+
+    /// `stopped`, then the end of the session.
+    fn stop_session(&mut self, id: u32, reason: StopReason);
+
+    fn end_capture(&mut self, id: u32, reason: StopReason);
+}
+
+impl CaptureLifecycle for State {
+    fn start_capture(
         &mut self,
         id: u32,
         object: Option<ExtImageCopyCaptureSessionV1>,
@@ -57,9 +82,7 @@ impl State {
         }
     }
 
-    /// Outputs came, went or moved: a capture of one that kept its size goes on from its new
-    /// place on the canvas, any other capture of an output ends.
-    pub(crate) fn captures_follow_outputs(&mut self) {
+    fn captures_follow_outputs(&mut self) {
         self.capture.invalidate_frame();
         let mut ended = Vec::new();
 
@@ -82,12 +105,10 @@ impl State {
         }
     }
 
-    /// Stop a session whose delivery failed.
-    pub(crate) fn stop_failed_session(&mut self, id: u32) {
+    fn stop_failed_session(&mut self, id: u32) {
         self.stop_session(id, StopReason::Error);
     }
 
-    /// `stopped`, then the end of the session.
     fn stop_session(&mut self, id: u32, reason: StopReason) {
         if let Some(session) = self.capture.session_mut(id)
             && let Some(object) = &session.object
@@ -98,7 +119,7 @@ impl State {
         self.end_capture(id, reason);
     }
 
-    pub(crate) fn end_capture(&mut self, id: u32, reason: StopReason) {
+    fn end_capture(&mut self, id: u32, reason: StopReason) {
         let Some(index) = self.capture.sessions.iter().position(|s| s.id == id) else {
             return;
         };

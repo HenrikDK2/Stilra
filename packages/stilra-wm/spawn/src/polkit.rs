@@ -88,6 +88,7 @@ fn reap_agent(
     let Some(process) = child.as_mut() else {
         return;
     };
+
     let status = match process.try_wait() {
         Ok(Some(status)) => status,
         Ok(None) => return,
@@ -101,6 +102,7 @@ fn reap_agent(
             return;
         }
     };
+
     *child = None;
 
     let retry = enabled && !status.success() && !*retried;
@@ -176,9 +178,11 @@ fn stop_with_grace(child: &mut Option<Child>, grace: std::time::Duration) {
     let Some(mut child) = child.take() else {
         return;
     };
+
     drop(child.stdin.take());
 
     let deadline = stilra_sys::time::instant() + grace;
+
     loop {
         match child.try_wait() {
             Ok(Some(_)) | Err(_) => return,

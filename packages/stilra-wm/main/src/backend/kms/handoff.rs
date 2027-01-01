@@ -5,7 +5,7 @@ mod neutral;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-pub(super) use neutral::Image;
+pub(super) use wm_scanout_model::buffer::Image;
 
 use super::{
     Buffer, Head, Phase, Session,

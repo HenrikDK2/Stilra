@@ -1,6 +1,7 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
+use crate::capture::indicator::ShareIndicator as _;
 use crate::{args::Options, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
 use stilra_config::WatchedConfig;

@@ -1,0 +1,22 @@
+[package]
+name = "wm-spawn"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-desktop-entries.workspace = true
+stilra-desktop-launch.workspace = true
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+wm-core-api.workspace = true
+wm-settings.workspace = true
+wayland-server = "0.31"
+
+[dev-dependencies]
+stilra-test = { workspace = true }
+
+[lib]
+doctest = false

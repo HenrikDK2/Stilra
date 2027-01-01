@@ -7,43 +7,16 @@
 //! not change since their last save, and layout changes damage every
 //! affected rectangle.
 
-use super::{
-    exclude::{Exclusions, Scene},
-    overlay::Overlay,
-};
+use super::exclude::Scene;
 use crate::capture::ApplyExclusions as _;
 
 use crate::state::State;
-pub(crate) use wm_capture_model::underlay::Underlay;
-
-const BYTES_PER_PIXEL: usize = 4;
-
-/// What captures draw over a copy of `frame`; `None` without exclusions. A
-/// Vulkan (`gpu`) readback in `frame` already holds the underlay (render/gpu/underlay.rs).
-pub(crate) fn overlay<'a>(
-    exclude: &'a Exclusions,
-    (_underlay, gpu): (&'a Underlay, bool),
-    frame: &'a [u8],
-    width: i32,
-    mask: [u8; 4],
-) -> Option<Overlay<'a>> {
-    if !exclude.has_overlay() {
-        return None;
-    }
-
-    Some(Overlay {
-        restored: &exclude.layout.restored,
-        covered: &exclude.layout.covered,
-        mask,
-        underlay: if gpu { frame } else { &[] },
-        frame,
-        stride: width as usize * BYTES_PER_PIXEL,
-    })
-}
+pub(crate) use wm_capture_model::underlay::overlay;
 
 impl State {
     /// Before drawing: refresh excluded content while a capture reads the
     /// output, so this compose saves what hidden content covers.
+    #[inline]
     pub(crate) fn prepare_capture(&mut self) {
         if !self.capture.reads_frame() {
             if !self.capture.exclude.is_empty() {

@@ -5,6 +5,7 @@
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
 use super::{Image, fence::gate_passed, readback::Readback};
+use crate::capture::WindowIntake as _;
 use crate::{
     state::{PixelStorage, State},
     trace::Event,

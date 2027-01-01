@@ -2,6 +2,7 @@
 //! feed and global shortcuts. The behaviour is `stilra-wm`'s `capture/share.rs`.
 
 pub mod picker;
+pub mod session_end;
 pub mod shortcuts;
 
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
@@ -20,4 +21,18 @@ pub struct Share {
     pub settings: ShareSettings,
     /// GlobalShortcuts triggers of the portal.
     pub shortcuts: shortcuts::Shortcuts,
+}
+
+pub const MAX_PORTAL_INHIBITS: usize = 128;
+
+pub fn set_portal_inhibit<K: Eq + std::hash::Hash>(
+    inhibits: &mut std::collections::HashSet<K>,
+    key: K,
+    enabled: bool,
+) -> bool {
+    if enabled {
+        inhibits.len() < MAX_PORTAL_INHIBITS && inhibits.insert(key)
+    } else {
+        inhibits.remove(&key)
+    }
 }
