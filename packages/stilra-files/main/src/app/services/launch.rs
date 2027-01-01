@@ -4,10 +4,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use files_ops::fileops::{Stamp, clipboard::Clipboard, terminal};
+use files_app_ops::prelude::*;
+use files_ops::{
+    fileops::{Stamp, clipboard::Clipboard, terminal},
+    lanes::Check,
+};
 use stilra_desktop::Launch;
 
 use super::App;
+
+/// How long a closing window waits for a confirmed Run to start.
+const RUN_CLOSE_WAIT_NS: u64 = 5_000_000_000;
 
 /// Capture the file identity and metadata of a regular executable before asking the user.
 pub(crate) fn stamp_run_target(path: &Path) -> io::Result<Stamp> {
@@ -37,7 +44,11 @@ pub(in crate::app) trait LaunchImpl {
     fn new_window(&mut self);
     fn spawn_window(&mut self, path: PathBuf);
     fn launch(&mut self, launch: Launch);
-    fn launch_prepared(&mut self, launch: Launch);
+    /// Starts `launch`; a confirmed Run's `check` is made on the lane right before it.
+    fn launch_checked(&mut self, launch: Launch, check: Option<Check>);
+    fn launch_prepared(&mut self, launch: Launch, check: Option<Check>);
+    /// The deadline until which closing waits for a confirmed Run to start.
+    fn finish_runs_on_close(&mut self, now_ns: u64) -> Option<u64>;
 }
 
 impl LaunchImpl for files_app_state::App<App> {
@@ -47,7 +58,12 @@ impl LaunchImpl for files_app_state::App<App> {
             return;
         }
 
-        if !self.lanes.program(path.to_owned()) {
+        let confirmed = path.to_owned();
+        let check: Check = Box::new(move || verify_run_stamp(&confirmed, stamp));
+
+        if self.lanes.program(path.to_owned(), check) {
+            self.services.runs_pending += 1;
+        } else {
             self.report("Launch queue is full".to_owned());
         }
     }
@@ -77,10 +93,17 @@ impl LaunchImpl for files_app_state::App<App> {
         self.instance.open(path);
     }
 
-    fn launch(&mut self, mut launch: Launch) {
+    fn launch(&mut self, launch: Launch) {
+        self.launch_checked(launch, None);
+    }
+
+    fn launch_checked(&mut self, mut launch: Launch, check: Option<Check>) {
         Clipboard::detach(launch.command_mut());
 
-        if let (Some(activation), Some(seat)) = (&self.window.activation, self.seat.wl_seat()) {
+        // A closing window asks for no token: the start must not depend on the answer.
+        if !self.window.closed
+            && let (Some(activation), Some(seat)) = (&self.window.activation, self.seat.wl_seat())
+        {
             let app_id = launch.id().to_owned();
             let app_image = launch.app_image().map(Path::to_owned);
             activation.request_with_app_image(
@@ -88,20 +111,47 @@ impl LaunchImpl for files_app_state::App<App> {
                 self.seat.serial(),
                 Some(self.window.role.surface()),
                 (&app_id, app_image.as_deref()),
-                move |app, token| app.0.launch_prepared(launch.activation_token(token)),
+                move |app, token| app.0.launch_prepared(launch.activation_token(token), check),
             );
             return;
         }
 
-        self.launch_prepared(launch);
+        self.launch_prepared(launch, check);
     }
 
-    fn launch_prepared(&mut self, mut launch: Launch) {
+    fn launch_prepared(&mut self, mut launch: Launch, check: Option<Check>) {
         self.instance.restore_in_child(launch.command_mut());
 
-        if !self.lanes.launch(launch) {
+        let Some(check) = check else {
+            if !self.lanes.launch(launch) {
+                self.report("Launch queue is full".to_owned());
+            }
+
+            return;
+        };
+
+        if !self.lanes.run(launch, check) {
+            self.services.runs_pending -= 1;
             self.report("Launch queue is full".to_owned());
         }
+
+        // Only now: a waiting copy started first would delay the app until it ends.
+        if !self.window.closed {
+            self.start_operation();
+        }
+    }
+
+    fn finish_runs_on_close(&mut self, now_ns: u64) -> Option<u64> {
+        if self.services.runs_pending == 0 {
+            return None;
+        }
+
+        let due = *self
+            .services
+            .runs_close_due_ns
+            .get_or_insert(now_ns + RUN_CLOSE_WAIT_NS);
+
+        (now_ns < due).then_some(due)
     }
 }
 

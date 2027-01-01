@@ -44,10 +44,22 @@ pub enum Priority {
     Prefetch,
 }
 
+/// Made on the lane right before a start, so a file swapped meanwhile is not run.
+pub type Check = Box<dyn FnOnce() -> io::Result<()> + Send + Sync>;
+
+fn run_checked(launch: Launch, check: Check) -> Result<(), String> {
+    check().map_err(|error| error.to_string())?;
+    launch
+        .spawn_independent()
+        .map_err(|error| format!("Could not launch: {error}"))
+}
+
 pub enum Reply {
     Search(Option<SearchUpdate>),
-    /// A file built into its launch off the UI thread, ready to start.
-    Program(Box<Launch>),
+    /// A file built into its launch off the UI thread, with the check its start must pass.
+    Program(Box<Launch>, Check),
+    /// A checked start finished; the error is the text to show.
+    Ran(Result<(), String>),
     Sharing(u64, PathBuf, Box<Action>, Box<Result<Status, Error>>),
     Loaded {
         worker: usize,
@@ -100,7 +112,8 @@ impl PropertyTask {
 
 enum Work {
     Launch(Launch),
-    Program(PathBuf),
+    Program(PathBuf, Check),
+    Run(Launch, Check),
     SetDefault(String, Box<stilra_desktop_entries::DesktopEntry>),
     Operation(Box<Operation>),
 }
@@ -135,7 +148,8 @@ impl Lanes {
         let mut engine = Engine::default();
         let operations = workers.lane("files-operations", 8, move |work| match work {
             Work::Launch(launch) => Reply::Started(launch.spawn_independent()),
-            Work::Program(path) => Reply::Program(Box::new(Launch::program(&path))),
+            Work::Program(path, check) => Reply::Program(Box::new(Launch::program(&path)), check),
+            Work::Run(launch, check) => Reply::Ran(run_checked(launch, check)),
             Work::SetDefault(mime, app) => Reply::DefaultSaved(
                 stilra_desktop_entries::MimeHandlers::set_default(&mime, &app),
             ),
@@ -287,8 +301,13 @@ impl Lanes {
     }
 
     /// Reads how to start the file at `path`; [`Reply::Program`] returns it.
-    pub fn program(&self, path: PathBuf) -> bool {
-        self.operations.submit(Work::Program(path)).is_ok()
+    pub fn program(&self, path: PathBuf, check: Check) -> bool {
+        self.operations.submit(Work::Program(path, check)).is_ok()
+    }
+
+    /// Starts `launch` if `check` still passes; [`Reply::Ran`] reports the outcome.
+    pub fn run(&self, launch: Launch, check: Check) -> bool {
+        self.operations.submit(Work::Run(launch, check)).is_ok()
     }
 
     pub fn set_default(&self, mime: String, app: stilra_desktop_entries::DesktopEntry) -> bool {

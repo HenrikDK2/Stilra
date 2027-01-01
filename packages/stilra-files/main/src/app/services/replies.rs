@@ -88,7 +88,7 @@ impl App {
         if !self.window.closed
             && matches!(
                 &reply,
-                Reply::Started(_) | Reply::Program(_) | Reply::DefaultSaved(_)
+                Reply::Started(_) | Reply::Ran(_) | Reply::DefaultSaved(_)
             )
         {
             self.start_operation();
@@ -96,7 +96,17 @@ impl App {
         match reply {
             Reply::Search(Some(update)) => self.search_update(update),
             Reply::Search(None) => {}
-            Reply::Program(launch) => LaunchImpl::launch(&mut self.0, *launch),
+            Reply::Program(launch, check) => {
+                LaunchImpl::launch_checked(&mut self.0, *launch, Some(check));
+            }
+            Reply::Ran(result) => {
+                self.services.runs_pending -= 1;
+
+                if let Err(error) = result {
+                    stilra_log::warn!("launch", "files: Run failed: {error}");
+                    self.report(error);
+                }
+            }
             Reply::Sharing(token, path, action, result) => {
                 self.lanes.sharing_finished();
                 self.sharing_reply(token, path, *action, *result);
