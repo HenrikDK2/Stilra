@@ -8,11 +8,10 @@
 use crate::{state::State, trace::Event};
 
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
-
 use wm_core::config::Combo;
 mod owner;
 
-use wm_capture_model::share::shortcuts::{Held, Owner, Shortcut, owns};
+use wm_capture_model::share::shortcuts::owns;
 use wm_capture_model::shortcut_policy::Policy;
 
 #[derive(Clone, Copy)]
@@ -42,36 +41,20 @@ impl State {
         let shortcuts = &mut self.consent.share.shortcuts;
 
         // A new trigger replaces the old one even when it is then rejected.
-        shortcuts
-            .entries
-            .retain(|entry| !(&entry.bind == bind && entry.session == session && entry.id == id));
-
-        // An older activation must not report a release to a replacement binding.
-        for held in &mut shortcuts.held {
-            if &held.bind == bind && held.session == session && held.id == id {
-                held.end(0);
-            }
-        }
+        shortcuts.forget(bind, &session, &id);
 
         let owner = if scope == Scope::Focused {
-            let Some(owner) = shortcuts
-                .owners
-                .iter()
-                .find(|owner| &owner.bind == bind && owner.session == session)
-            else {
+            let Some(owner) = shortcuts.owner(bind, &session) else {
                 bind.shortcut_status(session, id, 0);
                 return;
             };
-            Some(owner.client.clone())
+            Some(owner)
         } else {
             None
         };
         let binding = self.seat.binding();
         let policy = Policy::parse(trigger, binding).filter(|policy| {
-            let taken = shortcuts.entries.iter().any(|entry| {
-                entry.policy.overlaps(*policy) && (entry.owner.is_none() || entry.owner == owner)
-            });
-            !taken
+            !shortcuts.taken(*policy, owner.as_ref())
                 && !policy.conflicts(|combo| {
                     (matches!(combo.key, 272 | 273) && combo.modifiers == binding)
                         || self.seat.keys.action(binding, combo).is_some()
@@ -81,13 +64,7 @@ impl State {
         if let Some(policy) = policy
             && scope != Scope::Check
         {
-            shortcuts.entries.push(Shortcut {
-                bind: bind.clone(),
-                session: session.clone(),
-                id: id.clone(),
-                policy,
-                owner,
-            });
+            shortcuts.register(bind, &session, &id, policy, owner);
         }
 
         bind.shortcut_status(session, id, policy.is_some().into());
@@ -95,18 +72,7 @@ impl State {
 
     /// `unbind_shortcuts`: drops every shortcut of one session of this portal.
     pub(crate) fn unbind_shortcuts(&mut self, bind: &WmShareV1, session: &str) {
-        let shortcuts = &mut self.consent.share.shortcuts;
-        shortcuts
-            .owners
-            .retain(|owner| !(&owner.bind == bind && owner.session == session));
-        for held in &mut shortcuts.held {
-            if &held.bind == bind && held.session == session {
-                held.end(0);
-            }
-        }
-        shortcuts
-            .entries
-            .retain(|entry| !(&entry.bind == bind && entry.session == session));
+        self.consent.share.shortcuts.unbind(bind, session);
     }
 
     pub(crate) fn global_shortcut_press(&mut self, time: u32, combo: Combo) -> bool {
@@ -118,14 +84,14 @@ impl State {
         let num_lock = self.seat.mods[2] & crate::input::NUM_LOCK_MODIFIER != 0;
 
         let shortcuts = &mut self.consent.share.shortcuts;
-        if let Some(held) = shortcuts.held.iter().find(|held| held.key == key) {
-            return held.owner.is_none();
+        if let Some(global) = shortcuts.holding(key) {
+            return global;
         }
 
-        let Some(entry) = shortcuts.entries.iter().find(|entry| {
-            entry.policy.matches(combo)
-                && (!entry.policy.num || num_lock)
-                && match (delivery, &entry.owner) {
+        let Some(pressed) = shortcuts.press(key, time, |policy, owner| {
+            policy.matches(combo)
+                && (!policy.num || num_lock)
+                && match (delivery, owner) {
                     (Delivery::Global, None) => true,
                     (Delivery::FocusedKey, Some(client)) => owns(client, self.focused.as_ref()),
                     (Delivery::FocusedButton, Some(client)) => {
@@ -138,26 +104,13 @@ impl State {
             return false;
         };
 
-        shortcuts.held.push(Held {
-            key,
-            bind: entry.bind.clone(),
-            session: entry.session.clone(),
-            id: entry.id.clone(),
-            owner: entry.owner.clone(),
-            ended: false,
-        });
-
-        entry
-            .bind
-            .shortcut_activated(entry.session.clone(), entry.id.clone(), time, 1);
-
         if self.trace.enabled() {
-            let text = format!("shortcut {}:1", entry.id);
+            let text = format!("shortcut {}:1", pressed.id);
 
             self.trace.push(Event::Text(text.into()));
         }
 
-        entry.owner.is_none()
+        pressed.global
     }
 
     /// A pointer button went down: true when a portal shortcut took it. Not during a
@@ -181,37 +134,23 @@ impl State {
 
     /// A key or button went up: ends its activation. Only global bindings consume releases.
     pub(crate) fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool {
-        let held = &mut self.consent.share.shortcuts.held;
-
-        let Some(index) = held.iter().position(|held| held.key == key) else {
+        let release_time = if self.session.lock.locked() { 0 } else { time };
+        let Some(released) = self.consent.share.shortcuts.release(key, release_time) else {
             return false;
         };
 
-        let mut held = held.remove(index);
-        let release_time = if self.session.lock.locked() { 0 } else { time };
-        held.end(release_time);
-
         if self.trace.enabled() {
-            let text = format!("shortcut {}:0", held.id);
+            let text = format!("shortcut {}:0", released.id);
 
             self.trace.push(Event::Text(text.into()));
         }
 
-        held.owner.is_none()
+        released.global
     }
 
     /// Input state reset (focus loss, lock): ends every held shortcut.
     pub(crate) fn portal_shortcuts_release_all(&mut self) {
-        let keys: Vec<u32> = self
-            .consent
-            .share
-            .shortcuts
-            .held
-            .iter()
-            .map(|held| held.key)
-            .collect();
-
-        for key in keys {
+        for key in self.consent.share.shortcuts.held_keys() {
             self.portal_shortcut_release(0, key);
         }
     }
@@ -245,23 +184,20 @@ mod tests {
         };
         state.bind_shortcut(&bind, "s1".into(), "a".into(), "a", Scope::Global);
         assert!(state.global_shortcut_press(1234, combo));
-        assert_eq!(state.consent.share.shortcuts.held.len(), 1);
+        assert_eq!(state.consent.share.shortcuts.held_keys(), [30]);
 
         // Real lock transition path (`session_changed`) must release all held shortcuts.
         state.session.lock.set_locked(true);
         state.session_changed();
-        assert!(state.consent.share.shortcuts.held.is_empty());
+        assert!(state.consent.share.shortcuts.held_keys().is_empty());
         assert!(!state.portal_shortcut_release(9999, 30));
 
         // Defense-in-depth: even if a held entry existed while locked, release must send time == 0.
-        state.consent.share.shortcuts.held.push(Held {
-            key: 30,
-            bind: bind.clone(),
-            session: "s1".into(),
-            id: "a".into(),
-            owner: None,
-            ended: false,
-        });
+        state
+            .consent
+            .share
+            .shortcuts
+            .hold_for_test(30, &bind, "s1", "a");
         let _ = display.flush_clients();
         let mut drain = [0u8; 512];
         let _ = portal_peer.read(&mut drain);
