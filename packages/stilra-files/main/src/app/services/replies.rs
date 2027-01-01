@@ -13,6 +13,7 @@ use stilra_config::Look;
 use super::{App, DEVICES_TOKEN, Direction, Settings};
 
 use crate::app::ops_ui::clipboard::ClipboardImpl;
+use crate::app::services::launch::LaunchImpl;
 const TEXT_TOKEN: u64 = u64::MAX - 16;
 
 pub(in crate::app) fn queue_space_state(app: &mut files_app_state::App<App>) {
@@ -84,12 +85,18 @@ impl App {
     pub(super) fn reply(&mut self, reply: Reply) {
         // Launch and default-app work share the operation lane. Their completion
         // frees a slot for a previously accepted job that encountered backpressure.
-        if !self.window.closed && matches!(&reply, Reply::Started(_) | Reply::DefaultSaved(_)) {
+        if !self.window.closed
+            && matches!(
+                &reply,
+                Reply::Started(_) | Reply::Program(_) | Reply::DefaultSaved(_)
+            )
+        {
             self.start_operation();
         }
         match reply {
             Reply::Search(Some(update)) => self.search_update(update),
             Reply::Search(None) => {}
+            Reply::Program(launch) => LaunchImpl::launch(&mut self.0, *launch),
             Reply::Sharing(token, path, action, result) => {
                 self.lanes.sharing_finished();
                 self.sharing_reply(token, path, *action, *result);

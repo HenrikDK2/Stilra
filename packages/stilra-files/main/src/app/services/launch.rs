@@ -47,7 +47,9 @@ impl LaunchImpl for files_app_state::App<App> {
             return;
         }
 
-        self.launch(Launch::program(path));
+        if !self.lanes.program(path.to_owned()) {
+            self.report("Launch queue is full".to_owned());
+        }
     }
 
     fn run_in_terminal(&mut self, path: &Path, stamp: Stamp) {
