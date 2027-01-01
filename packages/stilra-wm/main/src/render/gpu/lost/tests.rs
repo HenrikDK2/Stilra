@@ -1,5 +1,5 @@
 use super::recover_or_fail;
-use crate::render::gpu::watch_or_restore;
+use crate::render::gpu::start::watch_or_restore;
 use std::io::{Error, ErrorKind};
 
 #[stilra_unit::test]

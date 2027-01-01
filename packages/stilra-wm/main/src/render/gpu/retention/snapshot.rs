@@ -21,6 +21,8 @@ use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
 use wm_gpu_model::retention::Snapshot;
 
+pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
+
 /// The parked surface's compaction, driven from `State`.
 pub(in crate::render::gpu) trait RetentionSnapshot {
     fn start_snapshot(&mut self, state: &State, index: usize) -> io::Result<()>;
@@ -41,10 +43,7 @@ impl RetentionSnapshot for Retention {
         }
         if queue.worker.is_none() {
             let worker = Background::new("hidden-scale")?;
-            state
-                .sync
-                .poll
-                .watch(worker.as_fd(), crate::gpu::HIDDEN_SNAPSHOT)?;
+            state.sync.poll.watch(worker.as_fd(), HIDDEN_SNAPSHOT)?;
             queue.worker = Some(worker);
         }
         let cancel = Arc::new(AtomicBool::new(false));

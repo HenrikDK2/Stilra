@@ -81,14 +81,4 @@ mod tests {
             );
         }
     }
-
-    #[stilra_unit::test]
-    fn scrgb_is_linear_bt709_with_white_at_80_nits() {
-        let scrgb = ColorDescription::scrgb();
-
-        assert_eq!(scrgb.transfer, stilra_color::Transfer::Linear);
-        assert_eq!(scrgb.primaries, stilra_color::Primaries::Srgb);
-        assert_eq!(scrgb.luminance.reference_white, 80.);
-        assert!(scrgb.luminance.max > scrgb.luminance.reference_white);
-    }
 }

@@ -29,12 +29,6 @@ pub(crate) fn shader_color(
     super::hdr::shader(transform, opaque)
 }
 
-/// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
-/// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
-pub(crate) fn supports_unified_hdr(state: &State) -> bool {
-    state.render.output_color.is_some() && !state.mixed_hdr() && state.render.sdr_output.is_none()
-}
-
 /// Whether this frame on a pure HDR output should composite in the unified
 /// 10-bpc Gamma 2.2 HDR scene instead of the single-pass Direct-to-PQ opaque fast path.
 pub(crate) fn use_unified_hdr_scene(state: &State) -> bool {
@@ -138,7 +132,7 @@ pub(super) fn draw_native_surface(
     };
     let has_native = native_ready
         && (image.output_path().is_some()
-            || (state.render.anim.overview.visible() && supports_unified_hdr(state)));
+            || (state.render.anim.overview.visible() && state.supports_unified_hdr()));
     if !has_native {
         return Ok(false);
     }

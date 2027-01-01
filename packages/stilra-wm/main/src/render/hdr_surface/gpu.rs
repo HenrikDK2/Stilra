@@ -14,7 +14,8 @@ use wm_core::layout::Rect;
 /// Keeps the HDR image of a sampled surface `index` in step with how the
 /// renderer draws it: a pixel-less image while it converts, none otherwise.
 pub(super) fn sampled(state: &mut State, index: usize) {
-    let converts = crate::gpu::dmabuf::converts(&state.render.gpu, &state.surfaces[index]);
+    let converts =
+        crate::commit::dmabuf::sampled::converts(&state.render.gpu, &state.surfaces[index]);
     sampled_with(state, index, converts);
 }
 
@@ -107,5 +108,5 @@ pub(crate) fn invalidate_shadows(state: &mut State) {
         }
     }
 
-    reread_stale_half_floats(state, crate::gpu::dmabuf::pq_read::reread_half_float);
+    reread_stale_half_floats(state, crate::commit::dmabuf::half_float::reread_half_float);
 }

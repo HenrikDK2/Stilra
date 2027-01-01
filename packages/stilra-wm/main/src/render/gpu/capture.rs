@@ -1,6 +1,5 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
-use super::Renderer;
 use crate::{
     capture::HdrCapture as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
@@ -12,6 +11,7 @@ use stilra_sys_vulkan::vk::CapturePlanes;
 use wm_core::pixels::Pixels;
 pub(crate) use wm_gpu::capture::CAPTURE;
 use wm_gpu::capture::CaptureTargets;
+use wm_state::GpuRenderer as Renderer;
 
 /// Capture follows scene damage. Scanout image repair and erasing the
 /// display-only ring are independent of changes to the captured pixels.

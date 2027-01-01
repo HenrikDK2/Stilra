@@ -1,16 +1,16 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
-use super::{Renderer, cursor, lost};
-use crate::render::gpu::GpuFramePlan;
-use crate::render::gpu::GpuModState as _;
+use super::{cursor, lost};
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::dmabuf::ImportsSample as _;
+use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
 use wm_core::layout::Rect;
+use wm_state::GpuRenderer as Renderer;
 
 /// Gpu dumb behaviour of the compositor.
 pub(crate) trait GpuDumbState {
@@ -98,25 +98,11 @@ impl GpuDumbRenderer for Renderer {
 
 /// Gpu dumb behaviour of the compositor.
 pub(super) trait GpuDumbPeerState {
-    /// An emulated dumb buffer has the same synchronous presentation boundary as KMS.
-    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()>;
     /// After a mirrored headless frame's fence, copies it into the emulated buffers.
     fn present_emulated(&mut self) -> Result<()>;
 }
 
 impl GpuDumbPeerState for State {
-    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()> {
-        if emulating()
-            && let Some(gpu) = &self.render.gpu
-            && gpu.core.pending.is_some()
-        {
-            gpu.core.canvas.completed()?;
-            let refresh = (self.drawn_output().refresh_mhz / 1000).max(1) as u32;
-            self.gpu_complete(poll, refresh)?;
-        }
-        Ok(())
-    }
-
     fn present_emulated(&mut self) -> Result<()> {
         #[cfg(feature = "testing")]
         if let Some(gpu) = self.render.gpu.as_mut()

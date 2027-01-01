@@ -3,7 +3,6 @@ use crate::{
     commit::{
         lazy::LazyStateOps as _,
         lazy_leave::{LazyLeaveStateOps as _, LazyLeaveSurfaceOps as _},
-        scaled::gpu::ScaledGpuSurfaceOps as _,
     },
     state::Configure,
     user_data::Data,
@@ -15,6 +14,7 @@ use std::{
 };
 use stilra_sys::memory::Mapping;
 use wm_buffer::{shm::Buffer, staged::Update};
+use wm_ops_base::pixels::PhysicalPixels as _;
 
 /// What the row table knows of the last commit.
 #[derive(Clone, Copy)]
