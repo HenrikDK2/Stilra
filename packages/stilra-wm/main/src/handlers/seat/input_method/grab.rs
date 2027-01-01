@@ -6,22 +6,7 @@ use super::*;
 use std::os::fd::AsFd;
 use wayland_server::protocol::wl_keyboard::{KeyState, KeymapFormat};
 
-#[derive(Default)]
-pub(super) struct Grab {
-    object: Option<grab_object::ZwpInputMethodKeyboardGrabV2>,
-    /// Keys whose press went to the grab: their release goes there too.
-    pressed: [u64; 12],
-    /// The key comes from the input method's own virtual keyboard.
-    pub(super) bypass: bool,
-}
-
-impl Grab {
-    fn active(&self) -> Option<&grab_object::ZwpInputMethodKeyboardGrabV2> {
-        self.object
-            .as_ref()
-            .filter(|grab| grab.is_alive() && !self.bypass && can_use_method(*grab))
-    }
-}
+use wm_capture::policy::access::can_use_method;
 
 /// Whether the grab may see new key presses and modifier state: never while the session is
 /// locked (the lock client alone sees keys), and only for an enabled text input.

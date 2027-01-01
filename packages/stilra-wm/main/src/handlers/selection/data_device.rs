@@ -1,37 +1,11 @@
-use super::data_control::{ControlDevice, ControlSource, Owner};
-use super::dnd::{Source, source};
+use super::data_control::OwnerData;
+use super::dnd::source;
 use crate::handlers::*;
 use crate::user_data::Data;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
-use wl_data_source::WlDataSource;
-#[derive(Default)]
-pub struct Clipboard {
-    devices: Vec<WlDataDevice>,
-    source: Option<WlDataSource>,
-    /// Selection owned by a data-control client; at most one of this, `source` and `x_text`.
-    pub(super) control: Option<Arc<dyn ControlSource>>,
-    /// Data-control devices, told about every selection change.
-    pub(super) controls: Vec<Box<dyn ControlDevice>>,
-    /// Primary selection, independent of the clipboard.
-    pub(super) primary: super::primary_selection::Primary,
-    generation: u64,
-    pub(super) control_generation: u64,
-    pub native_changed: bool,
-    pub x_text: Option<std::sync::Arc<[u8]>>,
-    pub writes: Vec<(std::fs::File, std::sync::Arc<[u8]>)>,
-}
-
-impl Clipboard {
-    fn is_unused(&self) -> bool {
-        self.devices.is_empty()
-            && self.source.is_none()
-            && self.control.is_none()
-            && self.controls.is_empty()
-            && self.primary.is_unused()
-    }
-}
-
+use wm_shell_model::selection::Source;
+use wm_shell_model::selection::{Clipboard, Owner};
 struct Offer {
     owner: Option<Owner>,
     generation: u64,
@@ -124,7 +98,9 @@ tracked_requests!(
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&dev.id()))
         {
-            if selected == s.selection.clipboard.source && s.selection.clipboard.x_text.is_none() {
+            if selected.as_ref() == s.selection.clipboard.source()
+                && s.selection.clipboard.x_text().is_none()
+            {
                 return;
             }
 
@@ -150,19 +126,18 @@ tracked_requests!(
                 data.used = true;
             }
 
-            if let Some(old) = s.selection.clipboard.source.take()
+            if let Some(old) = s.selection.clipboard.take_wl_source()
                 && old.is_alive()
             {
                 old.cancelled()
             }
 
-            if let Some(old) = s.selection.clipboard.control.take() {
+            if let Some(old) = s.selection.clipboard.take_control() {
                 old.cancel()
             }
 
-            s.selection.clipboard.x_text = None;
             s.selection.clipboard.native_changed = true;
-            s.selection.clipboard.source = selected;
+            s.selection.clipboard.set_source(selected);
             s.clipboard_focus();
             s.announce_controls();
         }
@@ -174,7 +149,7 @@ requests!(
     |s, obj, req, offer, _init| {
         if let wl_data_offer::Request::Receive { mime_type, fd } = req
             && !s.session.lock.locked()
-            && s.selection.clipboard.generation == offer.generation
+            && s.selection.clipboard.generation() == offer.generation
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&obj.id()))
@@ -184,16 +159,15 @@ requests!(
         }
     }
 );
-impl Clipboard {
-    pub(super) fn drag_device(&self, surface: &wl_surface::WlSurface) -> Option<&WlDataDevice> {
-        self.devices
-            .iter()
-            .rev()
-            .find(|device| device.is_alive() && device.id().same_client_as(&surface.id()))
-    }
-
+/// The clipboard behaviour that creates protocol objects or reads their user data.
+pub(crate) trait ClipboardData {
     /// Native text that X clients can request, excluding text imported from X itself.
-    pub(crate) fn native_text(&self) -> Option<(Owner, String)> {
+    fn native_text(&self) -> Option<(Owner, String)>;
+    fn offer(&self, dev: &WlDataDevice);
+}
+
+impl ClipboardData for Clipboard {
+    fn native_text(&self) -> Option<(Owner, String)> {
         let owner = self.owner()?;
         if matches!(owner, Owner::XText(_)) {
             return None;
@@ -204,27 +178,6 @@ impl Clipboard {
             .find(|t| mimes.iter().any(|m| m == t))?;
 
         Some((owner, mime.to_owned()))
-    }
-
-    pub(super) fn take_wl_source(&mut self) -> Option<WlDataSource> {
-        self.source.take()
-    }
-
-    /// Who owns the selection now, if anyone.
-    pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self
-            .control
-            .as_ref()
-            .filter(|c| c.is_alive() && c.authorized())
-        {
-            return Some(Owner::Control(control.clone()));
-        }
-
-        if let Some(source) = self.source.as_ref().filter(|s| s.is_alive()) {
-            return Some(Owner::Wl(source.clone()));
-        }
-
-        self.x_text.clone().map(Owner::XText)
     }
 
     fn offer(&self, dev: &WlDataDevice) {
@@ -242,7 +195,7 @@ impl Clipboard {
             dev.version(),
             Offer {
                 owner: Some(owner.clone()),
-                generation: self.generation,
+                generation: self.generation(),
             },
         ) {
             dev.data_offer(&offer);
@@ -258,23 +211,23 @@ impl Clipboard {
 
 impl State {
     pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
-        if let Some(old) = self.selection.clipboard.source.take()
+        if let Some(old) = self.selection.clipboard.take_wl_source()
             && old.is_alive()
         {
             old.cancelled();
         }
 
-        if let Some(old) = self.selection.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.take_control() {
             old.cancel();
         }
 
-        self.selection.clipboard.x_text = text;
+        self.selection.clipboard.set_x_text(text);
         self.clipboard_focus();
         self.announce_controls();
     }
 
     pub fn clipboard_focus(&mut self) {
-        self.selection.clipboard.generation = self.selection.clipboard.generation.wrapping_add(1);
+        self.selection.clipboard.next_generation();
         let locked = self.session.lock.locked();
 
         for d in &self.selection.clipboard.devices {
@@ -311,12 +264,11 @@ impl State {
         if self
             .selection
             .clipboard
-            .source
-            .as_ref()
+            .source()
             .is_some_and(|s| !s.is_alive())
         {
             self.selection.clipboard.native_changed = true;
-            self.selection.clipboard.source = None;
+            self.selection.clipboard.set_source(None);
             self.clipboard_focus();
             self.announce_controls();
         }
@@ -324,12 +276,11 @@ impl State {
         if self
             .selection
             .clipboard
-            .control
-            .as_ref()
+            .control()
             .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()))
         {
             self.selection.clipboard.native_changed = true;
-            self.selection.clipboard.control = None;
+            self.selection.clipboard.set_control(None);
             self.clipboard_focus();
             self.announce_controls();
         }

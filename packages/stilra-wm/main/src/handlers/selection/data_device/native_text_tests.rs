@@ -1,13 +1,16 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
 use crate::xwayland::XwmState;
+use std::sync::Arc;
 use std::{
     fs::File,
     io::{Read, Write},
     os::{fd::OwnedFd, unix::net::UnixStream},
     sync::atomic::{AtomicBool, Ordering},
 };
+use wayland_server::protocol::wl_data_source::WlDataSource;
 use wayland_server::{Display, backend::ObjectId};
+use wm_shell_model::selection::ControlSource;
 use wm_xwayland::XwmHost;
 
 const TEXT: &[u8] = b"restored clipboard";
@@ -167,7 +170,10 @@ fn ordinary_wayland_text_remains_available_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     case.state.control_select(None);
     source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
-    case.state.selection.clipboard.source = Some(case.owner.object.clone());
+    case.state
+        .selection
+        .clipboard
+        .set_source(Some(case.owner.object.clone()));
     assert!(XwmState(&mut case.state).has_native_text());
     assert_eq!(
         case.state

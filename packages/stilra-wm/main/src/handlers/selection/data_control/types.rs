@@ -1,12 +1,12 @@
 //! Shared types for data-control selection protocols (`ext_data_control_v1`, `zwlr_data_control_v1`).
 
-use super::super::primary_selection::PrimarySource;
 use crate::handlers::*;
 use std::{
     os::fd::{AsFd, OwnedFd},
     sync::{Arc, Mutex},
 };
 use wayland_server::backend::ObjectId;
+use wm_shell_model::selection::{ControlDevice, MAX_PENDING_WRITES, Owner};
 
 /// The mime types a data-control source announced before it was set.
 #[derive(Default)]
@@ -33,25 +33,6 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-
-/// A data-control source of either protocol.
-pub(crate) trait ControlSource: Send + Sync {
-    fn id(&self) -> ObjectId;
-    fn is_alive(&self) -> bool;
-    fn authorized(&self) -> bool;
-    fn mimes(&self) -> Vec<String>;
-
-    /// Whether the source offers `mime`, without copying the list.
-    fn offers(&self, mime: &str) -> bool {
-        self.mimes().iter().any(|offered| offered == mime)
-    }
-
-    fn send(&self, mime: &str, fd: OwnedFd);
-    fn cancel(&self);
-}
-
-/// Most pending X11 text write FDs queued at once; excess requests drop their FD.
-pub(crate) const MAX_PENDING_WRITES: usize = 64;
 
 /// What a data-control offer remembers: its owner, selection generation, and lane.
 pub(in crate::handlers::selection) struct ControlOffer {
@@ -84,34 +65,18 @@ impl ControlOffer {
     }
 }
 
-/// A data-control device of either protocol.
-pub(crate) trait ControlDevice: Send + Sync {
-    fn is_alive(&self) -> bool;
-    fn same_client(&self, id: &ObjectId) -> bool;
-
-    /// Offers the current selection, or announces that there is none.
-    fn announce(&self, owner: Option<&Owner>, generation: u64);
-
-    /// Offers the current primary selection, or announces that there is none. Ignored for
-    /// devices of a protocol version without primary selection.
-    fn announce_primary(&self, owner: Option<&Owner>, generation: u64);
-}
-
-/// Who holds the selection; offers keep the owner they were made for.
-#[derive(Clone)]
-pub(crate) enum Owner {
-    Wl(wl_data_source::WlDataSource),
-    Control(Arc<dyn ControlSource>),
-    /// A `zwp_primary_selection_source_v1`.
-    Primary(PrimarySource),
-    /// Text copied in an X11 client.
-    XText(Arc<[u8]>),
-}
-
 const TEXT_MIMES: [&str; 2] = ["text/plain;charset=utf-8", "text/plain"];
 
-impl Owner {
-    pub(crate) fn mimes(&self) -> Vec<String> {
+/// What an owner offers, read from the user data of its source.
+pub(crate) trait OwnerData {
+    fn mimes(&self) -> Vec<String>;
+    fn offers(&self, mime: &str) -> bool;
+    /// Asks the owner to write `mime` into `fd`; ignored when it does not offer `mime`.
+    fn send(&self, mime: &str, fd: OwnedFd, writes: &mut Vec<(std::fs::File, Arc<[u8]>)>);
+}
+
+impl OwnerData for Owner {
+    fn mimes(&self) -> Vec<String> {
         match self {
             Self::Wl(source) => lock(super::super::dnd::source(source)).mimes.clone(),
             Self::Control(source) => source.mimes(),
@@ -138,12 +103,7 @@ impl Owner {
     }
 
     /// Asks the owner to write `mime` into `fd`; ignored when it does not offer `mime`.
-    pub(crate) fn send(
-        &self,
-        mime: &str,
-        fd: OwnedFd,
-        writes: &mut Vec<(std::fs::File, Arc<[u8]>)>,
-    ) {
+    fn send(&self, mime: &str, fd: OwnedFd, writes: &mut Vec<(std::fs::File, Arc<[u8]>)>) {
         if !self.offers(mime) {
             return;
         }
