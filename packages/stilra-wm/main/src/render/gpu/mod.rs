@@ -5,7 +5,6 @@ pub(crate) use wm_compose::gpu_audit as audit;
 pub(crate) use wm_compose::gpu_targets as targets;
 use wm_gpu_paint::backdrop_rules;
 use wm_gpu_paint::banner;
-pub(crate) use wm_gpu_paint::targets;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;

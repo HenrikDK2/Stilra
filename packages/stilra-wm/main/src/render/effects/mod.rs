@@ -3,8 +3,6 @@
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::Backdrop;
-#[cfg(feature = "unit-tests")]
-pub use wm_scene::effects::GeometryMode;
 pub(crate) use wm_scene::effects::{EffectsState, EffectsSurface, animated};
 pub use wm_scene::effects::{Grid, Region, Scene};
 
