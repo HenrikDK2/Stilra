@@ -1,10 +1,10 @@
 //! Rearranges mapped notifications when a capture changes the notification hold.
 
-use crate::state::State;
-use crate::state::contracts::ArrangeRequestState as _;
-use crate::window_management::panel_capture::PanelCaptureLive as _;
+use crate::contracts::ArrangeRequestState as _;
+use crate::panel_capture::PanelCaptureLive as _;
+use wm_state::State;
 
-pub(crate) trait PanelCaptureHold {
+pub trait PanelCaptureHold {
     /// A stream or direct session ended.
     fn panel_capture_ended(&mut self, session: u32);
 

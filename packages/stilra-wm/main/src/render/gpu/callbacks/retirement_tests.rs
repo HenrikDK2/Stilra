@@ -1,4 +1,5 @@
 use super::*;
+use wm_render::presentation::PresentationSurface as _;
 
 use super::test_client::{Event, Wire};
 
@@ -28,14 +29,14 @@ fn abandoned_submission_discards_feedback_without_advancing_presentation() {
     assert!(wire.state.surfaces[0].frames.timing.submitted);
     assert_eq!(counts(&wire), (1, 1, 1, 0));
 
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
 
     assert_eq!(wire.events(), [Event::Discarded(1)]);
     assert_eq!(wire.state.clock.presentation_seq, 41);
     assert!(!wire.state.surfaces[0].frames.timing.submitted);
     assert!(!wire.state.surfaces[0].submitted_feedback());
     assert_eq!(counts(&wire), (1, 1, 0, 0));
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
     assert!(wire.events().is_empty());
     assert_eq!(wire.state.clock.presentation_seq, 41);
     assert_eq!(counts(&wire), (1, 1, 0, 0));
@@ -57,7 +58,7 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     assert_eq!(wire.state.surfaces[1].frames.presentation.cached.len(), 1);
     assert_eq!(wire.state.surfaces[1].frames.presentation.pending.len(), 1);
 
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
 
     assert_eq!(wire.events(), [Event::Discarded(1)]);
     assert!(wire.state.surfaces[0].ready_feedback());
@@ -65,12 +66,12 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     assert_eq!(wire.state.surfaces[1].frames.presentation.cached.len(), 1);
     assert_eq!(wire.state.surfaces[1].frames.presentation.pending.len(), 1);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Sync(2), Event::Presented(2, 1)]);
 
     wire.commit(0);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert_eq!(
         wire.events(),
         [
@@ -84,7 +85,7 @@ fn abandoning_submitted_feedback_preserves_every_newer_stage() {
     wire.commit(1);
     wire.commit(0);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Sync(5), Event::Presented(5, 3)]);
 }
 
@@ -98,7 +99,7 @@ fn committed_and_uncommitted_callbacks_survive_until_their_own_pacing_tick() {
     wire.pump();
     assert_eq!(counts(&wire), (3, 2, 1, 0));
 
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
 
     assert_eq!(counts(&wire), (3, 2, 0, 0));
     assert!(
@@ -107,21 +108,24 @@ fn committed_and_uncommitted_callbacks_survive_until_their_own_pacing_tick() {
             .all(|event| !matches!(event, Event::Callback(_)))
     );
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert!(
         wire.events()
             .iter()
             .all(|event| !matches!(event, Event::Callback(_)))
     );
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(1), Event::Callback(2)]);
     assert_eq!(counts(&wire), (1, 0, 0, 0));
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert!(wire.events().is_empty());
     wire.commit(0);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
-    wire.state.headless_tick_output(0);
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(3)]);
     assert_eq!(counts(&wire), (0, 0, 0, 0));
 }
@@ -133,15 +137,17 @@ fn confirmed_replacement_finishes_feedback_and_defers_callback_delivery() {
     wire.state.clock.presentation_seq = 41;
     submit(&mut wire.state);
 
-    retire(&mut wire.state, true);
+    retire(&mut wire.state, true, crate::output::outputs::output_id);
 
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 42)]);
     assert_eq!(wire.state.clock.presentation_seq, 42);
     assert_eq!(counts(&wire), (1, 1, 0, 0));
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(counts(&wire), (0, 0, 0, 0));
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert!(wire.events().is_empty());
 }
 
@@ -150,7 +156,7 @@ fn a_completed_prefix_is_not_replayed_when_a_newer_inflight_frame_fails() {
     let mut wire = Wire::new();
     commit(&mut wire, 1);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 1)]);
     assert_eq!(counts(&wire), (1, 1, 0, 1));
     commit(&mut wire, 2);
@@ -163,19 +169,21 @@ fn a_completed_prefix_is_not_replayed_when_a_newer_inflight_frame_fails() {
     send_completed(&mut wire.state.surfaces[0], 123);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(counts(&wire), (2, 1, 1, 0));
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Discarded(2)]);
     assert_eq!(wire.state.clock.presentation_seq, 1);
     assert_eq!(counts(&wire), (2, 1, 0, 0));
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
-    wire.state.headless_tick_output(0);
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(2)]);
     assert_eq!(counts(&wire), (1, 0, 0, 0));
     wire.commit(0);
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
-    wire.state.headless_tick_output(0);
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(3)]);
     assert_eq!(counts(&wire), (0, 0, 0, 0));
 }
@@ -187,15 +195,16 @@ fn failure_with_no_submitted_feedback_keeps_the_ready_update_and_sequence() {
     assert!(!wire.state.surfaces[0].submitted_feedback());
     assert!(wire.state.surfaces[0].ready_feedback());
 
-    retire(&mut wire.state, false);
+    retire(&mut wire.state, false, crate::output::outputs::output_id);
 
     assert_eq!(wire.state.clock.presentation_seq, 0);
     assert!(wire.events().is_empty());
     assert!(wire.state.surfaces[0].ready_feedback());
     assert_eq!(counts(&wire), (1, 1, 0, 0));
     submit(&mut wire.state);
-    complete(&mut wire.state, Some(60));
+    complete(&mut wire.state, Some(60), crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 1)]);
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }

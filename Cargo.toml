@@ -259,6 +259,7 @@ wm-focus = { path = "packages/stilra-wm/focus" }
 wm-scene = { path = "packages/stilra-wm/scene" }
 wm-render = { path = "packages/stilra-wm/render" }
 wm-window = { path = "packages/stilra-wm/window" }
+wm-hdr = { path = "packages/stilra-wm/hdr" }
 wm-idle = { path = "packages/stilra-wm/idle" }
 wm-links = { path = "packages/stilra-wm/links" }
 wm-gpu-paint = { path = "packages/stilra-wm/gpu-paint" }
@@ -434,6 +435,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-commit-intake]
+opt-level = 1
+
+[profile.dev.package.wm-hdr]
 opt-level = 1
 
 [profile.dev.package.wm-idle]

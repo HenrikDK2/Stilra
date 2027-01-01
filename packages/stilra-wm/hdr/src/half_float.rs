@@ -1,17 +1,17 @@
 //! Half-float buffers, whose pixels readers get from the renderer's PQ copy.
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::state::{State, Surface};
 use std::sync::LazyLock;
 use stilra_color::Transfer;
 use stilra_color::{ColorDescription, Primaries};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::Image;
+use wm_commit::color::ColorSurfaceOps as _;
 use wm_commit_intake::sampled::{adopt, adopt_on, samples_current};
 use wm_gpu_model::dmabuf::Sampling;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::{State, Surface};
 
 /// Whether `surface` shows a half-float buffer whose PQ readback anchors relative white.
-pub(crate) fn relative_half_float(surface: &Surface) -> bool {
+pub fn relative_half_float(surface: &Surface) -> bool {
     surface.x.client.is_none()
         && surface
             .dma
@@ -28,7 +28,7 @@ pub(crate) fn relative_half_float(surface: &Surface) -> bool {
 /// A reader needs the pixels of the half-float buffer `state.surfaces[index]`
 /// shows. The renderer reads it back on its next frame; without a renderer
 /// that samples it the surface keeps its placeholder until one does.
-pub(crate) fn read_half_float(state: &mut State, index: usize) {
+pub fn read_half_float(state: &mut State, index: usize) {
     let Some(buffer) = state.surfaces[index].dma.current.clone() else {
         return;
     };
@@ -42,7 +42,7 @@ pub(crate) fn read_half_float(state: &mut State, index: usize) {
     let id = surface.id;
     let area = surface
         .visual
-        .map(crate::animation::Visual::visible)
+        .map(wm_state::picture::Visual::visible)
         .or(surface.rect);
 
     if let Some(gpu) = state.render.gpu.as_mut() {
@@ -56,16 +56,12 @@ pub(crate) fn read_half_float(state: &mut State, index: usize) {
 }
 
 /// Schedules a fresh PQ readback for a landed relative half-float surface after output white changed.
-pub(crate) fn reread_half_float(state: &mut State, index: usize) -> bool {
+pub fn reread_half_float(state: &mut State, index: usize) -> bool {
     reread_half_float_on(state, None, index)
 }
 
 /// Schedules a fresh PQ readback using an externally borrowed renderer when `state.render.gpu` is taken.
-pub(crate) fn reread_half_float_on(
-    state: &mut State,
-    gpu: Option<&mut Renderer>,
-    index: usize,
-) -> bool {
+pub fn reread_half_float_on(state: &mut State, gpu: Option<&mut Renderer>, index: usize) -> bool {
     reread_half_float_with(state, index, |state, index, buffer| {
         let adjust = state.render.output_color.is_none();
         let surface = &mut state.surfaces[index];
@@ -84,7 +80,7 @@ pub(crate) fn reread_half_float_on(
     })
 }
 
-pub(crate) fn reread_half_float_with(
+pub fn reread_half_float_with(
     state: &mut State,
     index: usize,
     adopt: impl FnOnce(&mut State, usize, &WlBuffer) -> bool,
@@ -104,17 +100,17 @@ pub(crate) fn reread_half_float_with(
     let surface = &state.surfaces[index];
     if let Some(area) = surface
         .visual
-        .map(crate::animation::Visual::visible)
+        .map(wm_state::picture::Visual::visible)
         .or(surface.rect)
     {
         state.dirty.add(area);
     }
 
-    crate::render::hdr_surface::mark_gpu_sampled(state, index, true);
+    crate::gpu::sampled_with(state, index, true);
     true
 }
 
-pub(crate) static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {
+pub static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {
     let mut pq = ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
@@ -126,7 +122,7 @@ pub(crate) static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {
 
 /// What `surface.pixels` hold: the PQ copy of a half-float buffer
 /// (`State::land_half_float`), otherwise the current description.
-pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
+pub fn pixels_color(surface: &Surface) -> &ColorDescription {
     let half_float = surface
         .dma
         .current

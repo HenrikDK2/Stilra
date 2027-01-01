@@ -2834,6 +2834,7 @@ dependencies = [
  "wm-gpu",
  "wm-gpu-model",
  "wm-gpu-paint",
+ "wm-hdr",
  "wm-idle",
  "wm-input",
  "wm-journey",
@@ -3449,6 +3450,7 @@ dependencies = [
  "stilra-sys-dmabuf",
  "stilra-sys-vulkan-canvas",
  "stilra-trace",
+ "wayland-server",
  "wm-anim",
  "wm-buffer",
  "wm-commit",
@@ -3460,12 +3462,35 @@ dependencies = [
  "wm-kms-plan",
  "wm-kms-scanout",
  "wm-links",
+ "wm-ops-base",
  "wm-render",
  "wm-scanout-model",
  "wm-settings",
  "wm-state",
+ "wm-trace-model",
  "wm-view-model",
  "wm-window",
+]
+
+[[package]]
+name = "wm-hdr"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "wayland-server",
+ "wm-buffer",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-gpu-model",
+ "wm-gpu-paint",
+ "wm-ops-base",
+ "wm-render",
+ "wm-scene",
+ "wm-state",
+ "wm-trace-model",
 ]
 
 [[package]]

@@ -2,12 +2,12 @@ use crate::commit::color::{ColorStateOps as _, ColorSurfaceOps as _};
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
-pub(crate) use foreground::Foregrounds;
+#[cfg(feature = "unit-tests")]
 use wm_gpu_paint::foreground;
-mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
 pub(crate) use wm_scene::pixels::{hdr_content, sdr_description, shadow_white};
+#[cfg(feature = "unit-tests")]
 mod paths;
 #[cfg(feature = "unit-tests")]
 mod pixels;
@@ -15,14 +15,18 @@ use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 pub(crate) use wm_render::hdr_shown as shown;
 
-use gpu::reread_stale_half_floats;
-pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
-#[cfg(feature = "unit-tests")]
-pub(crate) use paths::plan_unified;
-pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 use stilra_color::ColorDescription;
 use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
+use wm_hdr::gpu;
+pub(crate) use wm_hdr::gpu::invalidate_shadows;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_hdr::gpu::reread_stale_half_floats;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_hdr::gpu::sampled_with as mark_gpu_sampled;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_hdr::paths::plan_unified;
+pub(crate) use wm_hdr::paths::{ensure_shadow, plan, release_shadow};
 use wm_scene::mirror::{Shadow, mirror};
 
 pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};

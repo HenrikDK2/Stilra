@@ -43,14 +43,16 @@ fn hidden_capture_waits_for_a_completed_display_prefix() {
     assert_eq!(counts(&wire), (3, 2, 0, 1));
     assert_ne!(wire.state.pending_headless_outputs(), 0);
 
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(counts(&wire), (2, 1, 0, 0));
     wire.state.present_hidden(0);
     assert_eq!(wire.events(), [Event::Callback(2)]);
     assert_eq!(counts(&wire), (1, 0, 0, 0));
     wire.state.present_hidden(0);
-    wire.state.headless_tick_output(0);
+    wire.state
+        .headless_tick_output(0, crate::output::outputs::output_id);
     assert!(wire.events().is_empty());
 
     wire.commit(0);

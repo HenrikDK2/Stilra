@@ -5,6 +5,7 @@
 
 pub mod backdrop_rules;
 pub mod banner;
+pub mod callbacks;
 pub mod color;
 pub mod foreground;
 pub mod import;

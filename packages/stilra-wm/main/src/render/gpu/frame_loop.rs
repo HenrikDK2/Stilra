@@ -126,7 +126,8 @@ impl GpuModState for State {
 
             if !self.clock.fake_kms {
                 crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
-                let ready = callbacks::complete(self, Some(refresh));
+                let ready =
+                    callbacks::complete(self, Some(refresh), crate::output::outputs::output_id);
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
 

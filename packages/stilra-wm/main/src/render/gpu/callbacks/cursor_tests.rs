@@ -11,9 +11,9 @@ fn unplaced_cursor_uses_primary_cadence_even_with_an_assigned_output() {
         state.pending_headless_outputs(),
         crate::state::output_bit(state.outputs[0].id)
     );
-    state.headless_tick_output(1);
+    state.headless_tick_output(1, crate::output::outputs::output_id);
     client.assert_done(&mut display, &[]);
-    state.headless_tick_output(0);
+    state.headless_tick_output(0, crate::output::outputs::output_id);
     client.assert_done(&mut display, &[0]);
     assert_eq!(state.surfaces[0].frames.committed, 0);
 }
@@ -26,10 +26,14 @@ fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
     submit(&mut state);
     assert_eq!(state.surfaces[0].frames.submitted, 1);
     assert_eq!(state.surfaces[1].frames.submitted, 0);
-    assert!(complete(&mut state, Some(60)));
+    assert!(complete(
+        &mut state,
+        Some(60),
+        crate::output::outputs::output_id
+    ));
     assert_eq!(state.surfaces[0].frames.completed, 1);
     client.assert_done(&mut display, &[]);
-    state.headless_tick_output(0);
+    state.headless_tick_output(0, crate::output::outputs::output_id);
     assert_eq!(state.surfaces[0].frames.committed, 0);
     assert!(state.surfaces[0].frames.callbacks.is_empty());
     assert_eq!(state.surfaces[1].frames.committed, 1);
@@ -41,7 +45,7 @@ fn cursor_surface_callbacks_complete_without_gpu() {
     let (mut display, mut state, mut client) = crate::backend::kms::cursor_state();
 
     assert!(state.pending_callbacks());
-    state.headless_tick(60);
+    state.headless_tick(60, crate::output::outputs::output_id);
     assert_eq!(state.surfaces[0].frames.committed, 0);
     assert_eq!(state.surfaces[1].frames.committed, 1);
     client.assert_done(&mut display, &[0]);

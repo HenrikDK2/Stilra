@@ -4,14 +4,16 @@ use super::{
     complete, submit,
     test_client::{Event, Wire},
 };
-use crate::render::gpu::callbacks::GpuCallbacksOwnState;
 use wm_core::layout::Rect;
+use wm_gpu_paint::callbacks::GpuCallbacksOwnState;
 
 fn tick(wire: &mut Wire, independent: bool, busy: bool) {
     if independent {
-        wire.state.headless_tick_output_ready(0, busy);
+        wire.state
+            .headless_tick_output_ready(0, busy, crate::output::outputs::output_id);
     } else {
-        wire.state.headless_tick_ready(60, busy);
+        wire.state
+            .headless_tick_ready(60, busy, crate::output::outputs::output_id);
     }
 }
 
@@ -32,7 +34,11 @@ fn older_completed_prefix_and_newer_inflight_frame_survive_a_hide() {
         wire.callback(0, 1);
         wire.commit(0);
         submit(&mut wire.state);
-        assert!(complete(&mut wire.state, Some(60)));
+        assert!(complete(
+            &mut wire.state,
+            Some(60),
+            crate::output::outputs::output_id
+        ));
         wire.callback(0, 2);
         wire.commit(0);
         submit(&mut wire.state);
@@ -46,14 +52,22 @@ fn older_completed_prefix_and_newer_inflight_frame_survive_a_hide() {
         tick(&mut wire, independent, true);
         assert_eq!(wire.events(), [Event::Callback(1)]);
         assert_eq!(counts(&wire), (3, 2, 1, 0));
-        assert!(complete(&mut wire.state, Some(60)));
+        assert!(complete(
+            &mut wire.state,
+            Some(60),
+            crate::output::outputs::output_id
+        ));
         tick(&mut wire, independent, true);
         assert_eq!(wire.events(), [Event::Callback(2)]);
         assert_eq!(counts(&wire), (2, 1, 0, 0));
 
         tick(&mut wire, independent, false);
         submit(&mut wire.state);
-        assert!(!complete(&mut wire.state, Some(60)));
+        assert!(!complete(
+            &mut wire.state,
+            Some(60),
+            crate::output::outputs::output_id
+        ));
         tick(&mut wire, independent, false);
         assert!(wire.events().is_empty());
         assert_eq!(counts(&wire), (2, 1, 0, 0));
