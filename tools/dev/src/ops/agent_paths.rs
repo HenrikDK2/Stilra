@@ -154,6 +154,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/platform/scale", RENDERING),
     ("libs/platform/sys-display", RENDERING),
     ("libs/platform/sys-vulkan", RENDERING),
+    ("libs/platform/sys-vulkan-canvas", RENDERING),
     ("libs/platform/sys-vulkan-commit", RENDERING),
     ("libs/platform/sys-vulkan-device", RENDERING),
     ("libs/platform/sys-vulkan-effects", RENDERING),

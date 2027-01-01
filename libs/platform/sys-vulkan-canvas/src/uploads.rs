@@ -244,7 +244,7 @@ impl<'a> Uploads<'a> {
 
     /// Delay this private test frame with a host-signaled Vulkan semaphore.
     /// ```
-    /// # fn probe(uploads: &mut stilra_sys_vulkan::vk::Uploads<'_>) -> std::io::Result<()> {
+    /// # fn probe(uploads: &mut stilra_sys_vulkan_canvas::Uploads<'_>) -> std::io::Result<()> {
     /// uploads.probe_dependency_wait()?;
     /// # Ok(()) }
     /// ```

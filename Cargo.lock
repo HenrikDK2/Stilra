@@ -2381,6 +2381,31 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-dmabuf",
  "stilra-sys-vulkan-api",
+ "stilra-sys-vulkan-canvas",
+ "stilra-sys-vulkan-commit",
+ "stilra-sys-vulkan-device",
+ "stilra-sys-vulkan-effects",
+ "stilra-sys-vulkan-frame",
+ "stilra-sys-vulkan-hdr",
+ "stilra-sys-vulkan-import",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-sys-vulkan-resources",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-api"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys-dmabuf",
+]
+
+[[package]]
+name = "stilra-sys-vulkan-canvas"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
  "stilra-sys-vulkan-commit",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-effects",
@@ -2391,13 +2416,6 @@ dependencies = [
  "stilra-sys-vulkan-memory",
  "stilra-sys-vulkan-pipelines",
  "stilra-sys-vulkan-resources",
-]
-
-[[package]]
-name = "stilra-sys-vulkan-api"
-version = "0.1.0"
-dependencies = [
- "stilra-sys-dmabuf",
 ]
 
 [[package]]

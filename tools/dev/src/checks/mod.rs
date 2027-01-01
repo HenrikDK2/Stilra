@@ -58,6 +58,7 @@ mod step_summary;
 mod structure;
 mod switches;
 mod switches_bin;
+mod sys_edges;
 mod techniques;
 mod test_cfg;
 mod test_list;

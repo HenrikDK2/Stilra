@@ -21,6 +21,13 @@ mod window;
 
 use window::Window;
 
+/// What a new texture holds.
+struct Shape {
+    width: u32,
+    height: u32,
+    alpha: bool,
+}
+
 pub use stilra_sys_vulkan_api::vk::MAX_TEXTURE_EDGE;
 
 /// Sampled BGRA8 copy of one client surface, bound to its own descriptor set.
@@ -82,17 +89,28 @@ impl Texture {
         format: Format,
         linear: bool,
     ) -> Result<Self> {
-        Self::create(graphics, (width, height, alpha), format, linear, None)
+        let shape = Shape {
+            width,
+            height,
+            alpha,
+        };
+        Self::create(graphics, shape, format, linear, None)
     }
 
     /// A texture that `pass`, if any, can draw into.
     fn create(
         graphics: Rc<QuadPipelines>,
-        (width, height, alpha): (u32, u32, bool),
+        shape: Shape,
         format: Format,
         linear: bool,
         pass: Option<Handle>,
     ) -> Result<Self> {
+        let Shape {
+            width,
+            height,
+            alpha,
+        } = shape;
+
         if width == 0 || height == 0 || width > MAX_TEXTURE_EDGE || height > MAX_TEXTURE_EDGE {
             return Err(Error::other("invalid surface texture dimensions"));
         }

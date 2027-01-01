@@ -203,7 +203,7 @@ jobs:
             -p stilra-greeter -p stilra-polkit -p stilra-mpris -p stilra-bluetooth -p panel-system \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
-            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr \
+            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output -p wm-capture -p wm-kms \
             -p wm-xwayland -p wm-effects -p wm-session -p stilra-input -p stilra-scale \
             -p files-folder-size -p files-archiver -p files-thumb -p files-network-ops -p files-devices -p files-transfer -p files-fileops \
@@ -298,7 +298,7 @@ jobs:
             -p stilra-wm -p stilra-portal -p wm-buffer -p wm-input -p wm-kms -p wm-xwayland -p wm-session \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
-            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr \
+            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
             -p wm-testkit -p wm-trace-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-seat-model -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
@@ -717,7 +717,7 @@ jobs:
             test -r "${icds[0]}"
             sudo mkdir -p /run/opengl-driver/share/vulkan
             sudo ln -sfn "$WM_APPS_MESA/share/vulkan/icd.d" /run/opengl-driver/share/vulkan/icd.d
-            cargo nextest run --locked -p stilra-sys-vulkan -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr --lib --success-output immediate
+            cargo nextest run --locked -p stilra-sys-vulkan -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas --lib --success-output immediate
           ' 2>&1 | tee -a "$RUNNER_TEMP/wm-boundaries.log"
       - name: Verify compositor and component state transitions
         shell: bash tools/scripts/dev/run --tee ci-verify-compositor-and-component-state-transitions -- bash --noprofile --norc -euo pipefail {0}
@@ -726,7 +726,7 @@ jobs:
           cargo nextest run --locked --no-fail-fast \
             -p wm-core-api -p wm-settings -p wm-kms-api -p wm-session-api -p wm-profile-report-api -p stilra-sys-vulkan-api \
             -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
-            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr \
+            -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-wm -p stilra-portal -p wm-core -p wm-buffer -p wm-input -p wm-output \
             -p wm-capture -p wm-kms -p wm-xwayland -p wm-effects -p wm-session -p stilra-network \
             -p wm-testkit -p wm-trace-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-seat-model -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
@@ -741,7 +741,7 @@ jobs:
         shell: bash tools/scripts/dev/run --tee ci-verify-vulkan-soundness-doctests -- bash --noprofile --norc -euo pipefail {0}
         run: |
           cargo test --locked --doc -p stilra-sys-vulkan -p stilra-sys-vulkan-api -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory \
-            -p stilra-sys-vulkan-pipelines -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr
+            -p stilra-sys-vulkan-pipelines -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas
       - uses: ./.github/actions/command-costs
         if: always()
         with:
