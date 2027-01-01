@@ -3,21 +3,21 @@ use std::fs::File;
 use std::os::fd::AsFd;
 
 use stilra_microbench::CountingAlloc;
-use stilra_sys::bench_host::{allocation_totals, count_allocations};
+use stilra_sys::bench_host::{count_allocations, thread_allocations};
 use stilra_sys_vulkan_import::external::bench_api;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
 fn count_allocs(work: impl FnOnce()) -> u64 {
-    let (before, _) = allocation_totals();
+    let before = thread_allocations();
     count_allocations(true);
     work();
     count_allocations(false);
-    allocation_totals().0 - before
+    thread_allocations() - before
 }
 
-/// One test only: `CountingAlloc` counts process-wide.
+/// One test only: counting is switched on and off for the whole process.
 #[test]
 fn import_hot_paths_allocate_nothing() {
     let regions = count_allocs(|| {
