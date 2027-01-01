@@ -138,22 +138,26 @@ fn with_pinned(mut text: String, path: &Path) -> String {
     text
 }
 
-/// Stores what the pin `id` currently runs. Does nothing for an entry that is not a
-/// generated pin of `path`.
-pub(crate) fn remember(id: &str, path: &Path) -> io::Result<()> {
+/// Stores what the pin `id` currently runs. `false` when nothing was stored because
+/// the entry is not a generated pin of `path`, so a later call must try again.
+pub(crate) fn remember(id: &str, path: &Path) -> io::Result<bool> {
     let Some(file) = Identity::of(path) else {
-        return Ok(());
+        return Ok(false);
     };
     let Ok(text) = read_entry(id) else {
-        return Ok(());
+        return Ok(false);
     };
 
-    if !runs(&text, path) || recorded(&text) == Some(file) && pinned_path(&text).is_some() {
-        return Ok(());
+    if !runs(&text, path) {
+        return Ok(false);
     }
 
-    let text = with_pinned(with_record(&text, file), path);
-    AtomicWrite::new(entry_path(id)?).write(text.as_bytes())
+    if recorded(&text) != Some(file) || pinned_path(&text).is_none() {
+        let text = with_pinned(with_record(&text, file), path);
+        AtomicWrite::new(entry_path(id)?).write(text.as_bytes())?;
+    }
+
+    Ok(true)
 }
 
 /// The file the pin `id`, running `from`, should run now, with the pin pointed at
@@ -219,7 +223,14 @@ fn retarget(id: &str, text: &str, from: &Path, to: &Path) -> bool {
         return false;
     }
 
-    let text = text.replacen(&exec_line(old), &exec_line(new), 1);
+    let mut text = text.replacen(&exec_line(old), &exec_line(new), 1);
+
+    // In the same write: a new path beside the old file's record would later be
+    // taken for a rename of that old file.
+    if let Some(file) = Identity::of(to) {
+        text = with_record(&text, file);
+    }
+
     let written = entry_path(id).and_then(|entry| AtomicWrite::new(entry).write(text.as_bytes()));
 
     if let Err(error) = written {

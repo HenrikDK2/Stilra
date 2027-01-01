@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 
@@ -161,4 +161,56 @@ fn a_renamed_appimage_keeps_one_tile_with_its_running_window() {
     let tiles = apps.plan_with_images(&[key], &["org.example.Editor"], |_| Some(&target));
     assert_eq!(tiles.len(), 1, "the window belongs to the pin");
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// The pin's entry lives in the data directory, so the body runs in a child with its own.
+#[test]
+fn an_update_seen_with_old_targets_keeps_the_record_and_the_next_rename() {
+    const NAME: &str = "an_update_seen_with_old_targets_keeps_the_record_and_the_next_rename";
+    let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .filter(|_| std::env::var_os("STILRA_PIN_CHILD").is_some())
+    else {
+        let dir = scratch("update");
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--nocapture"])
+            .env("XDG_DATA_HOME", &dir)
+            .env("STILRA_PIN_CHILD", "1")
+            .status()
+            .unwrap();
+        assert!(child.success());
+        fs::remove_dir_all(dir).unwrap();
+        return;
+    };
+
+    let data = PathBuf::from(data);
+    let [original, aside, renamed] =
+        ["Editor.AppImage", "Editor.AppImage.backup", "Editor"].map(|name| data.join(name));
+    file(&original, b"#!/bin/sh\n", 0o755);
+    let key = DroppedApp::prepare(&original).unwrap().install().unwrap();
+    let entry = data.join(format!("applications/{key}.desktop"));
+    let runs = |path: &Path| {
+        let text = fs::read_to_string(&entry).unwrap();
+        let record = format!("X-Stilra-File={}:", fs::metadata(path).unwrap().ino());
+        text.contains(&format!("Exec=\"{}\"", path.display())) && text.contains(&record)
+    };
+    let old = [(key.clone(), original.clone())];
+    let new = [(key, aside.clone())];
+    let mut files = PinFiles::default();
+
+    files.check(&old);
+    fs::rename(&original, &aside).unwrap();
+    files.check(&old);
+    assert!(runs(&aside));
+    file(&original, b"#!/bin/sh\nexit 0\n", 0o755);
+    // The targets still name the old path: the apps were not read again yet.
+    files.check(&old);
+    files.check(&new);
+    assert!(runs(&original), "one write moves the path and the record");
+    files.check(&old);
+    fs::rename(&original, &renamed).unwrap();
+    files.check(&old);
+    assert!(
+        runs(&renamed),
+        "the new version is followed, not the backup"
+    );
 }

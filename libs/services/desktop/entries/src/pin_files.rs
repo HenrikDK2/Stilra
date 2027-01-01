@@ -2,7 +2,6 @@
 
 use std::{
     collections::HashMap,
-    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -86,10 +85,11 @@ impl PinFiles {
         }
 
         match pin_record::remember(key, path) {
-            Ok(()) => {
+            Ok(true) => {
                 self.seen
                     .insert(key.to_owned(), (path.to_owned(), identity));
             }
+            Ok(false) => {}
             Err(error) => {
                 stilra_log::warn!("launch", app = key, "Cannot remember the app: {error}");
             }
@@ -100,37 +100,55 @@ impl PinFiles {
 /// [`PinFiles`] with the folder watches that say when to look again.
 ///
 /// ```no_run
-/// let mut pins = stilra_desktop_entries::PinWatcher::new()?;
-/// let found = pins.check(&[]);
-/// # Ok::<(), std::io::Error>(())
+/// let mut pins = stilra_desktop_entries::PinWatcher::new();
+/// assert!(pins.check(&[]).missing.is_empty());
 /// ```
 pub struct PinWatcher {
-    watch: Arc<DirectoryWatch>,
+    /// `None` when the system refused one: pins are then checked only on request.
+    watch: Option<Arc<DirectoryWatch>>,
     files: PinFiles,
     held: Vec<WatchId>,
 }
 
+impl Default for PinWatcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PinWatcher {
-    pub fn new() -> io::Result<Self> {
-        Ok(Self {
-            watch: Arc::new(DirectoryWatch::new(&[])?),
+    #[must_use]
+    pub fn new() -> Self {
+        let watch = DirectoryWatch::new(&[])
+            .map(Arc::new)
+            .inspect_err(|error| {
+                stilra_log::warn!("launch", "Pinned files are not watched: {error}");
+            })
+            .ok();
+
+        Self {
+            watch,
             files: PinFiles::default(),
             held: Vec::new(),
-        })
+        }
     }
 
     /// Readable when a watched folder changed. Drain it, then check again.
-    pub fn events(&self) -> Arc<DirectoryWatch> {
+    pub fn events(&self) -> Option<Arc<DirectoryWatch>> {
         self.watch.clone()
     }
 
     /// Checks the targets and moves the watches to them.
     pub fn check(&mut self, targets: &[(String, PathBuf)]) -> PinCheck {
         let check = self.files.check(targets);
+        let Some(watch) = &self.watch else {
+            return check;
+        };
+
         let held: Vec<_> = check
             .watch
             .iter()
-            .filter_map(|folder| match self.watch.add(folder) {
+            .filter_map(|folder| match watch.add(folder) {
                 Ok(id) => Some(id),
                 Err(error) => {
                     stilra_log::warn!("launch", "Cannot watch {}: {error}", folder.display());
@@ -142,7 +160,7 @@ impl PinWatcher {
         for old in &self.held {
             // perf-ok: one folder per pin, a handful.
             if !held.contains(old)
-                && let Err(error) = self.watch.remove(*old)
+                && let Err(error) = watch.remove(*old)
             {
                 // The kernel already dropped the watch of a deleted folder.
                 stilra_log::debug!("launch", "Cannot unwatch: {error}");

@@ -2,7 +2,7 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. Pins follow files. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
 WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`.
 

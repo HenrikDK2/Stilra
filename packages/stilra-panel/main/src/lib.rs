@@ -72,7 +72,7 @@ pub fn run() -> Result<()> {
     tooltip.cancel()?;
 
     watch_config(&mut runtime, config_path, events.clone())?;
-    watch_applications(&mut runtime, &content)?;
+    watch_applications(&mut runtime, &mut state, &content)?;
 
     runtime.run_with_idle(
         &mut state,
@@ -201,6 +201,7 @@ fn watch_config<'a>(
 
 fn watch_applications<'a>(
     runtime: &mut Runtime<'a, State>,
+    state: &mut State,
     content: &'a RefCell<Content>,
 ) -> Result<()> {
     runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
@@ -219,7 +220,9 @@ fn watch_applications<'a>(
         }
 
         Ok(())
-    })
+    })?;
+    // Last: a user out of inotify instances then loses only the pin watch.
+    state.watch_pins(runtime)
 }
 
 #[cfg(test)]

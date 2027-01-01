@@ -24,7 +24,7 @@ impl Pins {
         runtime: &mut stilra_app::Runtime<'_, M>,
         slot: fn(&mut M) -> &mut Option<Pins>,
     ) -> std::io::Result<Self> {
-        let mut watcher = PinWatcher::new()?;
+        let mut watcher = PinWatcher::new();
         let events = watcher.events();
         let mut targets = Vec::new();
         let jobs = stilra_app::worker(
@@ -45,12 +45,14 @@ impl Pins {
             },
         )?;
 
-        let changed = jobs.clone();
-        runtime.on_readable(events, move |_, events| {
-            events.drain(|_| {})?;
-            changed.send(None).map_err(std::io::Error::other)?;
-            Ok(true)
-        })?;
+        if let Some(events) = events {
+            let changed = jobs.clone();
+            runtime.on_readable(events, move |_, events| {
+                events.drain(|_| {})?;
+                changed.send(None).map_err(std::io::Error::other)?;
+                Ok(true)
+            })?;
+        }
 
         // A drive mounted or unmounted raises no directory event.
         let mounted = jobs.clone();

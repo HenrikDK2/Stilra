@@ -6,6 +6,7 @@ mod journey_dock_drag;
 mod journey_dock_launch;
 mod journey_dock_peek;
 mod journey_dock_pin;
+mod journey_dock_unwatched;
 mod journey_icon_theme;
 mod journey_media;
 mod journey_monitors;
