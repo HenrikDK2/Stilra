@@ -1,18 +1,18 @@
 //! Which rects of a texture-only commit get staged, and the inline copy of their rows.
 use super::{COMMIT_LIMIT, Damage, Rect};
-use crate::commit::lazy::renderer::GpuLazyRenderer;
 use wm_buffer::shm::{
     Buffer,
     copies::{Prepared, clipped_rects},
 };
+use wm_commit_intake::lazy_renderer::GpuLazyRenderer;
 
 /// Take the prepared vector when possible. Only an exact match within the
 /// staging limit lets the commit use the worker's rows or hashes.
-pub(super) fn take_damage(
+pub fn take_damage(
     current: &Damage,
     bounds: Rect,
     waiting: usize,
-    prepared: Option<&mut Prepared<stilra_sys_vulkan::vk::Canvas>>,
+    prepared: Option<&mut Prepared<stilra_sys_vulkan_canvas::Canvas>>,
 ) -> (Vec<Rect>, bool) {
     let clipped = || clipped_rects(current.iter(), bounds);
     let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
@@ -30,7 +30,7 @@ pub(super) fn take_damage(
 }
 
 /// Stage every inline rectangle through the operation's one lazily selected view.
-pub(super) fn copy_inline_damage<'a>(
+pub fn copy_inline_damage<'a>(
     gpu: &mut wm_state::GpuRenderer,
     id: u32,
     buffer: &Buffer,

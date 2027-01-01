@@ -86,7 +86,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/commit/scaled.rs",
+            "packages/stilra-wm/commit-pixels/src/scaled.rs",
             "finish_scaled_import",
         )],
     ),
@@ -170,7 +170,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/yuv.rs",
+            "packages/stilra-wm/commit-pixels/src/dmabuf/yuv.rs",
             "import_yuv",
         )],
     ),
@@ -188,7 +188,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/import.rs",
+            "packages/stilra-wm/commit-pixels/src/dmabuf/import.rs",
             "profile_readback",
         )],
     ),

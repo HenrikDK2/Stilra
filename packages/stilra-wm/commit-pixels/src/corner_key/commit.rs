@@ -1,11 +1,11 @@
 //! The surface commit's corner radii update.
 use super::detect_corners;
-use crate::state::State;
 use wm_buffer::shm::Buffer;
 use wm_focus::popup_place::PopupPlaceState as _;
+use wm_state::State;
 
 /// Behaviour of [`State`] for this module.
-pub(crate) trait CornerOutlineState: Sized {
+pub trait CornerOutlineState: Sized {
     /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
     fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>);
 }

@@ -14,7 +14,6 @@ pub(crate) use wm_commit_dmabuf::renderer_damage;
 pub(crate) use wm_commit_intake::sampled;
 pub(crate) mod half_float;
 pub(crate) use wm_commit_dmabuf::release;
-use wm_commit_model::readback;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
 

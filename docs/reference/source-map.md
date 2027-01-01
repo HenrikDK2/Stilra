@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-links, wm-idle, wm-render, wm-gpu-paint, wm-commit-intake, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-links, wm-idle, wm-render, wm-commit-pixels, wm-gpu-paint, wm-commit-intake, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits, src/window_management arranges and layers windows, src/handlers sweeps dead objects, src/scanout builds direct-scanout plane requests), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -41,6 +41,7 @@ packages/<component>/<crate>/
     links/           wm-links: traits of `State` the crates above call, seat, popup and foreign-link upkeep, portal shortcuts, X11 key routing
     idle/            wm-idle: idle stage and notification deadlines, stage actions, power supply events
     render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview
+    commit-pixels/   wm-commit-pixels: dma-buf import and lease, shm copies, lazy content, resampling and corner detection
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints, resize padding)
     focus/           wm-focus: subsurface, popup and drag-icon placement, pointer hit test, modal blocking
     gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), audit, GPU targets, veil display, SDR hardware switch, backdrop damage propagation
@@ -233,4 +234,4 @@ docs/                usage guides, contributor guides and exact reference data
 
 ## Buffer path
 
-The compositor uses [lazy uploads](../../packages/stilra-wm/main/src/commit/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/main/src/commit/fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
+The compositor uses [lazy uploads](../../packages/stilra-wm/commit-pixels/src/lazy.rs), [GPU-held SHM buffers](../../packages/stilra-wm/main/src/render/gpu/shm_holds.rs) where supported, and CPU readback for consumers that need pixels. [Commit handling](../../packages/stilra-wm/commit-pixels/src/fast.rs) and [renderer setup](../usage/display.md#renderer-selection-and-recovery) define the current paths.
