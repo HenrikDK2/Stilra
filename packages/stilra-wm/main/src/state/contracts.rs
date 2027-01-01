@@ -115,3 +115,12 @@ pub trait SeatPointerGesturesState: Sized {
 
     fn cancel_workspace_swipe(&mut self);
 }
+
+/// What `input` asks of `window_management` (arrange); implemented there.
+pub(crate) trait ArrangeRequestState {
+    /// A full arrange.
+    fn request_arrange(&mut self);
+
+    /// The focus-only update; `false` if a full arrange is required.
+    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
+}
