@@ -1,14 +1,14 @@
-use crate::state::{State, Surface};
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_server::Resource;
+use wm_state::{State, Surface};
 
-pub(crate) use wm_diagnostics_model::mapping::Mapping;
+pub use wm_diagnostics_model::mapping::Mapping;
 
-pub(crate) const MAP_TIMEOUT: u64 = 17;
+pub const MAP_TIMEOUT: u64 = 17;
 const TIMEOUT_NS: u64 = 5_000_000_000;
 
 /// Mapping behaviour of the surface.
-pub(crate) trait MappingSurface {
+pub trait MappingSurface {
     fn log_role(&self, message: &str);
     fn log_first_map(&mut self, mapping: &mut Mapping);
     fn cancel_map_timeout(&mut self, mapping: &mut Mapping);
@@ -61,7 +61,7 @@ impl MappingSurface for Surface {
 }
 
 /// Mapping behaviour of the compositor.
-pub(crate) trait MappingState {
+pub trait MappingState {
     fn log_first_commit(&mut self, index: usize);
     fn schedule_diagnostics(&mut self);
     fn refresh_map_timeout(&mut self) -> std::io::Result<()>;

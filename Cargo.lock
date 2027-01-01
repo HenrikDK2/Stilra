@@ -2833,6 +2833,7 @@ dependencies = [
  "wm-kms-heads",
  "wm-kms-scanout",
  "wm-kms-timing",
+ "wm-ops-base",
  "wm-output",
  "wm-profile-probe",
  "wm-profile-report",
@@ -3405,6 +3406,26 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-ops-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-login",
+ "stilra-sys",
+ "stilra-sys-vulkan-canvas",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-core-api",
+ "wm-diagnostics-model",
+ "wm-profile-probe",
+ "wm-seat-model",
+ "wm-state",
+ "wm-view-model",
 ]
 
 [[package]]

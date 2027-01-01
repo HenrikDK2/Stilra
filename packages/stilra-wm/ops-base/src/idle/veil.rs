@@ -1,14 +1,14 @@
 //! Screen veil: darkens the composed frame for the dim stage and blanks it while the output
 //! is powered off.
 
-use crate::state::State;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::State;
 
 /// Darkness of a blank screen.
 const BLANK_ALPHA: u8 = 255;
 
 /// Idle veil behaviour of the compositor.
-pub(crate) trait IdleVeilState {
+pub trait IdleVeilState {
     fn veil_active(&self) -> bool;
     /// Display-only shading over the part of each output covered by damage.
     fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)>;
@@ -34,7 +34,7 @@ impl IdleVeilState for State {
     }
 }
 
-pub(crate) fn shade_rgb(pixels: &mut [u8], alpha: u8) {
+pub fn shade_rgb(pixels: &mut [u8], alpha: u8) {
     let keep = 255 - u32::from(alpha);
 
     for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -45,7 +45,7 @@ pub(crate) fn shade_rgb(pixels: &mut [u8], alpha: u8) {
 }
 
 /// Veils 10-bit SDR codes (an XR30 plane without HDR); HDR codes take `shade_pq`.
-pub(crate) fn shade_xr30(pixels: &mut [u32], alpha: u8) {
+pub fn shade_xr30(pixels: &mut [u32], alpha: u8) {
     let keep = 255 - u32::from(alpha);
 
     for pixel in pixels {

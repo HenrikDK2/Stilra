@@ -1,7 +1,7 @@
 //! The problem banner, below launching and configuration, which both raise it.
 
-use crate::state::State;
 use std::io;
+use wm_state::State;
 
 /// Session notice behaviour of the compositor.
 pub trait SessionNoticeState {
@@ -28,7 +28,8 @@ impl SessionNoticeState for State {
             return;
         }
 
-        let banner = crate::overlay::Banner::message(self.w, self.h, message, &self.style.theme);
+        let banner =
+            wm_view_model::overlay::Banner::message(self.w, self.h, message, &self.style.theme);
         self.dirty.add(banner.rect);
         let old = self.overlays.banner.replace(banner);
 

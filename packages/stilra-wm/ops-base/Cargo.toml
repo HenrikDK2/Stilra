@@ -1,0 +1,26 @@
+[package]
+name = "wm-ops-base"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-login.workspace = true
+stilra-sys.workspace = true
+stilra-sys-vulkan-canvas.workspace = true
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-buffer.workspace = true
+wm-capture.workspace = true
+wm-core-api.workspace = true
+wm-diagnostics-model.workspace = true
+wm-profile-probe.workspace = true
+wm-seat-model.workspace = true
+wm-state.workspace = true
+wm-view-model.workspace = true
+
+[lib]
+doctest = false

@@ -1,12 +1,12 @@
 //! Readiness-driven logind suspend request.
 
-use crate::State;
 use stilra_login::{PowerAction, RequestKind};
+use wm_state::State;
 
-pub(crate) const SUSPEND_TOKEN: u64 = 1 << 57;
+pub const SUSPEND_TOKEN: u64 = 1 << 57;
 
 /// Idle logind behaviour of the compositor.
-pub(crate) trait IdleLogindState {
+pub trait IdleLogindState {
     fn request_suspend(&mut self);
     fn suspend_ready(&mut self);
 }

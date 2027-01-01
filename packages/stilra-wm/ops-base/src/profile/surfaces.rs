@@ -1,16 +1,16 @@
-use crate::state::Surface;
+use wm_state::Surface;
 
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use wayland_server::Resource;
 use wm_buffer::{SolidPixel, dmabuf::Image, shm::Buffer};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
-pub(crate) use wm_profile_probe::surfaces::{
+pub use wm_profile_probe::surfaces::{
     lazy_gate, oversized, owner_start_ticks, resample, upload, upload_rects, upload_routes,
     viewport_fallback,
 };
 
-pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
+pub fn received(surface: &mut Surface, receipt: u64, cached: bool) {
     if surface.trace.received_ns != 0 && cached {
         stilra_trace::profile::instant!(
             "surface-superseded",
@@ -23,7 +23,7 @@ pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
 }
 
 #[inline]
-pub(crate) fn cached(surface: &Surface) {
+pub fn cached(surface: &Surface) {
     stilra_trace::profile::instant!(
         "surface-queued",
         [surface.id.into(), surface.trace.received_ns, 0, 0]
@@ -34,7 +34,7 @@ pub(crate) fn cached(surface: &Surface) {
 /// timing-held ones): arg0 surface, arg1 client pid, arg2 flags (bits 0-1 buffer kind
 /// 0 none/1 shm/2 dmabuf/3 solid, bit 2 explicit acquire point, bit 3 subsurface, bit 4
 /// synchronized, bit 5 held in a synchronized subsurface cache), arg3 commit generation.
-pub(crate) fn committed(surface: &Surface, held: bool) {
+pub fn committed(surface: &Surface, held: bool) {
     stilra_trace::profile::instant!("surface-commit", {
         // A subsurface commit has already moved its buffer into the sync cache.
         let attached = surface
@@ -75,7 +75,7 @@ pub(crate) fn committed(surface: &Surface, held: bool) {
     });
 }
 
-pub(crate) fn xwayland_identity(surface: &Surface) {
+pub fn xwayland_identity(surface: &Surface) {
     wm_profile_probe::surfaces::xwayland_identity(
         surface.id,
         surface.x.window,
@@ -84,7 +84,7 @@ pub(crate) fn xwayland_identity(surface: &Surface) {
     );
 }
 
-pub(crate) fn applied(surface: &mut Surface) {
+pub fn applied(surface: &mut Surface) {
     surface.commit_generation = surface.commit_generation.wrapping_add(1);
     let received_ns = std::mem::take(&mut surface.trace.received_ns);
     stilra_trace::profile::instant!(
@@ -98,7 +98,7 @@ pub(crate) fn applied(surface: &mut Surface) {
 }
 
 /// The first frame callback sent to a client, for `just bench-stress --startup`.
-pub(crate) fn callback_sent(surface: &Surface) {
+pub fn callback_sent(surface: &Surface) {
     stilra_trace::profile::phase_tagged("frame-callback", client_pid(surface));
 }
 
@@ -114,7 +114,7 @@ fn client_pid(surface: &Surface) -> u64 {
         .map_or(0, u64::from)
 }
 
-pub(crate) fn attachment(surface: &Surface) {
+pub fn attachment(surface: &Surface) {
     if !stilra_trace::profile::enabled() {
         return;
     }
@@ -192,19 +192,19 @@ pub(crate) fn attachment(surface: &Surface) {
 }
 
 /// Profile surfaces behaviour of the compositor.
-pub(crate) trait ProfileSurfacesState {
+pub trait ProfileSurfacesState {
     /// Sets the window drag; its `window-grab` span (arg0 window, arg1 0 move/1 resize,
     /// arg2 surface) stays open until `take_drag`.
-    fn set_drag(&mut self, drag: crate::drag::Drag);
+    fn set_drag(&mut self, drag: wm_seat_model::drag::Drag);
     /// Ends the window drag and its `window-grab` span.
-    fn take_drag(&mut self) -> Option<crate::drag::Drag>;
+    fn take_drag(&mut self) -> Option<wm_seat_model::drag::Drag>;
     /// `focus-change` instant: arg0 previous surface, arg1 new surface, arg2 cause
     /// (0 keyboard held, 1 pointer button held, 2 other). Ids are 0 for no surface.
     fn profile_focus_change(&self, next: Option<u32>);
 }
 
-impl ProfileSurfacesState for crate::state::State {
-    fn set_drag(&mut self, drag: crate::drag::Drag) {
+impl ProfileSurfacesState for wm_state::State {
+    fn set_drag(&mut self, drag: wm_seat_model::drag::Drag) {
         let id = u64::from(drag.id);
         self.diagnostics.capture.grab =
             stilra_trace::profile::span!("window-grab", [id, u64::from(drag.resize), id, 0]);
@@ -212,7 +212,7 @@ impl ProfileSurfacesState for crate::state::State {
     }
 
     #[inline]
-    fn take_drag(&mut self) -> Option<crate::drag::Drag> {
+    fn take_drag(&mut self) -> Option<wm_seat_model::drag::Drag> {
         self.diagnostics.capture.grab = None;
         self.drag.take()
     }

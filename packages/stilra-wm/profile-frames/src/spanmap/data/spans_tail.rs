@@ -8,7 +8,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "profile_focus_change",
         )],
     ),
@@ -17,7 +17,7 @@ pub(super) const TAIL: &[Span] = &[
         "cpu",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "set_drag",
         )],
     ),
@@ -74,7 +74,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "attachment",
         )],
     ),
@@ -83,7 +83,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "attachment",
         )],
     ),
@@ -92,7 +92,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "attachment",
         )],
     ),
@@ -100,7 +100,10 @@ pub(super) const TAIL: &[Span] = &[
         "surface-applied",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/main/src/profile/surfaces.rs", "applied")],
+        &[(
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
+            "applied",
+        )],
     ),
     (
         "surface-owner",
@@ -113,7 +116,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "committed",
         )],
     ),
@@ -146,7 +149,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "evidence",
         &[(
-            "packages/stilra-wm/main/src/profile/surfaces.rs",
+            "packages/stilra-wm/ops-base/src/profile/surfaces.rs",
             "attachment",
         )],
     ),

@@ -1,9 +1,9 @@
 //! Per-owner logical sizes, independent of residency and deferred device releases.
-use crate::state::Surface;
 use stilra_trace::profile;
+use wm_state::Surface;
 
 #[derive(Clone, Copy)]
-pub(crate) enum Read {
+pub enum Read {
     Close = 1,
     Capture,
     Preview,
@@ -15,7 +15,7 @@ pub(crate) enum Read {
     Renderer,
 }
 
-pub(crate) fn read(surface: &Surface, seq: u64, cause: Read) -> Option<profile::Span> {
+pub fn read(surface: &Surface, seq: u64, cause: Read) -> Option<profile::Span> {
     profile::span!(
         "texture-request",
         [
@@ -28,7 +28,7 @@ pub(crate) fn read(surface: &Surface, seq: u64, cause: Read) -> Option<profile::
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Change {
+pub enum Change {
     Commit = 1,
     Hide,
     Show,
@@ -40,13 +40,13 @@ pub(crate) enum Change {
     Restore,
 }
 
-pub(crate) fn visibility(surface: &Surface, visible: bool) {
+pub fn visibility(surface: &Surface, visible: bool) {
     if surface.rect.is_some() != visible {
         backing(surface, if visible { Change::Show } else { Change::Hide });
     }
 }
 
-pub(crate) fn backing(surface: &Surface, change: Change) {
+pub fn backing(surface: &Surface, change: Change) {
     profile::observe(false, || {
         let main = surface.image.pixels.backing_len() as u64;
         let parked = surface.scaling.other.as_ref().map_or(0, |p| p.pixels.len()) as u64;
@@ -80,11 +80,11 @@ pub(crate) fn backing(surface: &Surface, change: Change) {
 }
 
 /// Publish the host stages after the download has completed or retained its endpoints.
-pub(crate) fn download(
+pub fn download(
     span: &mut profile::Span,
     id: u32,
     success: bool,
-    timing: stilra_sys_vulkan::vk::TextureReadTiming,
+    timing: stilra_sys_vulkan_canvas::TextureReadTiming,
 ) {
     let outcome = if success { 1 } else { 2 };
     let route = if timing.staging.is_some() {

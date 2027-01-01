@@ -5,7 +5,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         1,
         "client accept",
-        "packages/stilra-wm/main/src/session/socket.rs",
+        "packages/stilra-wm/ops-base/src/session/socket.rs",
         None,
     ),
     (
@@ -42,7 +42,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         9,
         "termination signal",
-        "packages/stilra-wm/main/src/session/socket.rs",
+        "packages/stilra-wm/ops-base/src/session/socket.rs",
         None,
     ),
     (
@@ -84,7 +84,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         17,
         "map timeout",
-        "packages/stilra-wm/main/src/diagnostics/mapping.rs",
+        "packages/stilra-wm/ops-base/src/diagnostics/mapping.rs",
         Some("MAP_TIMEOUT"),
     ),
     (
@@ -132,7 +132,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855872,
         "logind suspend",
-        "packages/stilra-wm/main/src/session/idle/logind.rs",
+        "packages/stilra-wm/ops-base/src/idle/logind.rs",
         Some("SUSPEND_TOKEN"),
     ),
     (

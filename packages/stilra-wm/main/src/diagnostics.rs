@@ -1,10 +1,10 @@
 use std::process::ExitCode;
 
-pub(crate) mod frames;
-pub(crate) mod mapping;
 pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::MAP_TIMEOUT;
 pub(crate) use wm_core::phase::phase;
+pub(crate) use wm_ops_base::diagnostics::frames;
+pub(crate) use wm_ops_base::diagnostics::mapping;
 pub(crate) use wm_seat_model::client::disconnected;
 
 pub(crate) fn session(name: &str, backend: &str) {

@@ -12,8 +12,8 @@ pub(crate) use wm_session::report;
 mod session;
 mod timed;
 use timed::timed_command;
-pub(crate) mod storage;
-pub(crate) mod surfaces;
+pub(crate) use wm_ops_base::profile::storage;
+pub(crate) use wm_ops_base::profile::surfaces;
 
 use wm_profile_report::{frames, offload, retention};
 use wm_profile_report_api::{private, trim};

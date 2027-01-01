@@ -309,6 +309,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - **Done (prerequisite):** no inherent `impl State` or `impl Surface` block is left outside `src/state/`; each is an extension trait imported by name. `wm/main` grew to `117,784` lines, cap `115,108`.
   - **Done (first `wm-state` part):** `Surface`, its parent and id indexes, `Scratch` and `Outline` are in the new `wm-state` crate. `State`, the renderer slice and `Animations` were still in `wm/main` (`117,103` lines).
   - **Done (`State` moved):** `State`, both `Renderer` records and the animation records are in `wm-state`, with the `wl_buffer` dispatch whose data is read below it; `wm/main` adds behaviour through extension traits (`115,718` lines, cap `115,108`). A capture frame carries its own answered flags, so user data is wrapped like the rest.
+  - **Done (first O0 part):** `wm-ops-base` holds files that depended on nothing else in `wm/main` (frame diagnostics, mapping, storage and surface tracing, idle blanking and veil, logind, notice banner, socket). `wm/main` is `114,749` lines, under its `115,108` cap.
 - `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`

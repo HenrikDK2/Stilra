@@ -4,7 +4,7 @@ use std::{ffi::OsStr, os::fd::AsFd, path::PathBuf};
 use stilra_sys::event::Poll;
 use wayland_server::{Display, ListeningSocket};
 
-use crate::State;
+use wm_state::State;
 
 pub fn open(
     requested: Option<String>,
@@ -66,7 +66,7 @@ pub fn accept_clients(
             }
         };
 
-        let mut origin = crate::capture::policy::Origin::new(&client, &state.consent.policy);
+        let mut origin = wm_capture::policy::Origin::new(&client, &state.consent.policy);
         origin.identify_panel(state.session.programs.panel_pid());
         origin.identify_notifications(state.session.programs.notifications_pid());
         if origin

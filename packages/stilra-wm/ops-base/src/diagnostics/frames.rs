@@ -1,9 +1,9 @@
-use crate::State;
 use stilra_sys::time::monotonic_ns;
-pub(crate) use wm_view_model::slow_frames::{Frames, VulkanStages};
+use wm_state::State;
+pub use wm_view_model::slow_frames::{Frames, VulkanStages};
 
 /// Diagnostics frames behaviour of the compositor.
-pub(crate) trait DiagnosticsFramesState {
+pub trait DiagnosticsFramesState {
     fn log_compose(&mut self, start: Option<u64>);
     fn record_compose(&mut self, start: u64, now: u64, stages: Option<VulkanStages>);
 }

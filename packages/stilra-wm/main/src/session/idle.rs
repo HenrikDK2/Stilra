@@ -7,11 +7,11 @@
 
 pub(crate) mod blank;
 pub(crate) mod evaluate;
-pub(crate) mod logind;
+pub(crate) use wm_ops_base::idle::logind;
 pub(crate) mod screensaver;
 pub(crate) mod stages;
 pub(crate) mod supply;
-pub(crate) mod veil;
+pub(crate) use wm_ops_base::idle::veil;
 
 #[cfg(feature = "unit-tests")]
 mod inhibit_tests;
