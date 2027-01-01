@@ -10,6 +10,7 @@ workspace = true
 unit-tests = ["wm-state/unit-tests", "wm-render/unit-tests"]
 
 [dependencies]
+stilra-log.workspace = true
 wm-commit.workspace = true
 wm-gpu.workspace = true
 wm-window.workspace = true
@@ -33,7 +34,6 @@ wm-commit-model.workspace = true
 wm-buffer.workspace = true
 wayland-server = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
-stilra-unit.workspace = true
 stilra-sys-display.workspace = true
 stilra-sys.workspace = true
 wm-core-api.workspace = true

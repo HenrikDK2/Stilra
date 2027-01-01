@@ -1,5 +1,5 @@
 //! What the renderer settles before it draws a frame.
-use super::{capture, hdr_scene, scene};
+use super::{hdr_scene, scene};
 use crate::commit::dmabuf::sampled::import::ImportsMark as _;
 use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
 use crate::render::gpu::overview::OverviewLayers as _;
@@ -7,6 +7,7 @@ use crate::render::gpu::propagation::PropagationTrack as _;
 use crate::render::gpu::targets::GpuTargetState as _;
 use crate::state::State;
 use wm_gpu::coalesce;
+use wm_render::gpu_capture as capture;
 use wm_state::GpuRenderer as Renderer;
 
 /// Frame planning of the renderer over `State`.

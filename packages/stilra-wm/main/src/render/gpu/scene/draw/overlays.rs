@@ -25,8 +25,8 @@ pub(in super::super) fn paint_overlays(
         }
     }
 
-    if show_banner && super::super::super::banner::shown(state).is_some() {
-        super::super::super::banner::draw(state, frame, damage)?;
+    if show_banner && wm_gpu_paint::banner::shown(state).is_some() {
+        wm_gpu_paint::banner::draw(state, frame, damage)?;
         drew = true;
     }
 

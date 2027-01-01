@@ -31,7 +31,8 @@ wm-view-model = { workspace = true }
 wm-window.workspace = true
 wm-ops-base.workspace = true
 wm-scene.workspace = true
-wm-trace-model = { workspace = true }
+wm-trace-model.workspace = true
+wayland-server = "0.31"
 
 [features]
 unit-tests = ["wm-commit/unit-tests", "wm-commit-model/unit-tests", "wm-kms-scanout/unit-tests", "wm-links/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]

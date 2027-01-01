@@ -7,7 +7,6 @@ use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
 use crate::render::entry::EntryState as _;
 use crate::render::gpu::audit::GpuAuditState;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::dumb::emulating;
@@ -34,6 +33,7 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use wm_gpu::COMPLETE;
 use wm_gpu_model::sim;
+use wm_render::gpu_capture::CaptureStateOps as _;
 use wm_state::GpuRenderer as Renderer;
 
 /// Behaviour of [`State`] for this module.
@@ -126,7 +126,8 @@ impl GpuModState for State {
 
             if !self.clock.fake_kms {
                 crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
-                let ready = callbacks::complete(self, Some(refresh));
+                let ready =
+                    callbacks::complete(self, Some(refresh), crate::output::outputs::output_id);
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
 
@@ -295,7 +296,7 @@ impl GpuLostState for State {
                 self.gpu_staging_idle(poll);
                 Ok(())
             }
-            super::capture::CAPTURE => {
+            wm_render::gpu_capture::CAPTURE => {
                 self.gpu_capture_wake(poll, State::gpu_lost);
                 Ok(())
             }

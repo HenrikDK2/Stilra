@@ -8,10 +8,10 @@ use crate::commit::timing::TimingStateOps as _;
 use crate::diagnostics::mapping::MappingState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::window_management::overview::OverviewControlState as _;
 use crate::xwayland::host::XwmState;
 use crate::{backend, profile, session};
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 impl Live<'_, '_> {
     /// Follows up on the events before the frame is decided.
