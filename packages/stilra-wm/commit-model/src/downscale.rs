@@ -71,3 +71,6 @@ pub fn margin(buffer: (i32, i32), physical: (i32, i32)) -> i32 {
     let scale = |buffer: i32, physical: i32| (buffer + physical.max(1) - 1) / physical.max(1);
     scale(buffer.0, physical.0).max(scale(buffer.1, physical.1)) / 2 + 3
 }
+
+#[cfg(test)]
+mod tests;

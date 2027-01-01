@@ -194,3 +194,6 @@ impl EffectsState for State {
         self.render.effects_enabled = enabled;
     }
 }
+
+#[cfg(test)]
+mod tests;

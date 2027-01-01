@@ -17,15 +17,7 @@ use wm_input::cursor::Cursor;
 #[cfg(feature = "unit-tests")]
 use wm_scanout_model::cursor::FlipState;
 #[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::LEGACY_SIZE;
-#[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::MAX_CURSOR_SIZE;
-#[cfg(feature = "unit-tests")]
 use wm_scanout_model::cursor::commit_plane_visibility;
-#[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::sanitize_cursor_size;
-#[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::validate_pitch;
 pub(super) use wm_scanout_model::cursor::{CursorPlane, plane};
 
 impl Head<'_> {

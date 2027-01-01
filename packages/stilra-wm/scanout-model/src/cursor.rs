@@ -186,3 +186,7 @@ pub fn plane_buffer(
 
     Ok(((fb, dumb.into_mapping()?), pitch_usize))
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
+mod tests;

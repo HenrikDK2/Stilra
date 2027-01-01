@@ -266,3 +266,6 @@ fn copy_region(buffer: &Buffer, map: &Mapping, region: Rect) -> Option<Vec<u8>> 
     )
     .then_some(pixels)
 }
+
+#[cfg(test)]
+mod tests;

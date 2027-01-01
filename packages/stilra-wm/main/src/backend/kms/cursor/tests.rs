@@ -41,26 +41,6 @@ fn cursor_refusal_recovers_via_cursor_in_software_check_after_move() {
 }
 
 #[stilra_unit::test]
-fn sanitize_cursor_size_bounds_extreme_and_zero_capabilities() {
-    assert_eq!(sanitize_cursor_size(None), LEGACY_SIZE);
-    assert_eq!(sanitize_cursor_size(Some((0, 64))), LEGACY_SIZE);
-    assert_eq!(sanitize_cursor_size(Some((64, 0))), LEGACY_SIZE);
-    assert_eq!(
-        sanitize_cursor_size(Some((MAX_CURSOR_SIZE + 1, 64))),
-        LEGACY_SIZE
-    );
-    assert_eq!(sanitize_cursor_size(Some((u64::MAX, 64))), LEGACY_SIZE);
-    assert_eq!(sanitize_cursor_size(Some((256, 256))), (256, 256));
-}
-
-#[stilra_unit::test]
-fn validate_pitch_rejects_short_rows() {
-    assert!(validate_pitch((64, 64), 64 * 4 - 4).is_err());
-    assert_eq!(validate_pitch((64, 64), 64 * 4).unwrap(), 256);
-    assert_eq!(validate_pitch((64, 64), 512).unwrap(), 512);
-}
-
-#[stilra_unit::test]
 fn event_time_us_saturates_extreme_and_negative_timestamps() {
     let huge = stilra_sys_display::evdev::InputEvent {
         seconds: i64::MAX,

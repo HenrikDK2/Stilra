@@ -3519,6 +3519,7 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-dmabuf",
  "stilra-sys-vulkan-canvas",
+ "stilra-test",
  "stilra-trace",
  "wayland-server",
  "wm-anim",

@@ -142,3 +142,6 @@ pub struct HoverFocusDebounce {
     pub timer: Option<Timer>,
     pub armed: bool,
 }
+
+#[cfg(test)]
+mod tests;

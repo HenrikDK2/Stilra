@@ -1,12 +1,7 @@
-//! `place` lives in `wm-links`; its test runs with the compositor's unit tests.
+use super::place;
+use wm_core_api::layout::Rect;
 
-#[cfg(feature = "unit-tests")]
-use wm_core::layout::Rect;
-#[cfg(feature = "unit-tests")]
-use wm_links::input_popups::place;
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[test]
 fn place_handles_extreme_cursor_coordinates_without_overflow() {
     let bounds = Rect::new(0, 0, 1920, 1080);
     let placed = place(Rect::new(i32::MAX, i32::MAX, 100, 100), (200, 100), bounds);

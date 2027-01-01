@@ -115,3 +115,6 @@ pub fn keeps_sampling(
 
     gpu.imports.keeps(surface.id, (buffer, image), placement)
 }
+
+#[cfg(test)]
+mod tests;
