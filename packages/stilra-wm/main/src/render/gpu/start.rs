@@ -23,11 +23,3 @@ pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
         .prepare(crate::gpu::device(&state.render.gpu));
     state.headless_compose(poll)
 }
-
-/// The device of the open renderer, which the dma-buf copier shares.
-#[inline]
-pub(crate) fn device(
-    gpu: &Option<Renderer>,
-) -> Option<&std::rc::Rc<stilra_sys_vulkan::vk::Device>> {
-    gpu.as_ref().map(|gpu| gpu.core.device())
-}

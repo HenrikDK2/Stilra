@@ -211,3 +211,33 @@ fn frames_on_kept_layers_show_what_new_ones_do() {
         draw_twice(state, "closing");
     }
 }
+
+#[stilra_unit::test]
+fn cards_lost_during_a_draw_route_the_pointer_after_it() {
+    let Some(mut desktop) = desktop_of(FIRST, SECOND) else {
+        return eprintln!("skipped: no Vulkan device");
+    };
+
+    let state = &mut desktop.state;
+    open(state);
+
+    // The last windows go away while the overview is open.
+    for index in [1, 2] {
+        let window = state.surfaces[index].id;
+        state.model.remove(window);
+    }
+
+    let under = state.surfaces[1].rect.expect("a placed surface");
+    state.pointer.hover.position = (f64::from(under.x + 1), f64::from(under.y + 1));
+    assert!(state.pointer.hover.over.is_none());
+
+    draw(state);
+    assert!(
+        state.render.anim.overview.session.is_none(),
+        "no cards left"
+    );
+    assert!(state.pointer.hover.over.is_none(), "not routed mid-draw");
+
+    state.settle_overview_pointer();
+    assert!(state.pointer.hover.over.is_some(), "routed after the draw");
+}

@@ -8,6 +8,7 @@ use crate::render::white_ease::WhiteEaseState as _;
 use std::sync::OnceLock;
 use wm_core::layout::Rect;
 
+/// Whether `WM_TEST_VERIFY_COMMIT` asks for both paths on every callback-only commit.
 #[inline]
 pub(crate) fn verify_fast_path() -> bool {
     static VERIFY: OnceLock<bool> = OnceLock::new();

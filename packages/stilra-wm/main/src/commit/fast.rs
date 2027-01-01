@@ -21,7 +21,6 @@ mod tests;
 use super::{State, Surface};
 use wayland_server::protocol::wl_surface::WlSurface;
 
-/// Whether `WM_TEST_VERIFY_COMMIT` asks for both paths on every callback-only commit.
 /// `State` operations of this module.
 pub(crate) trait FastStateOps {
     /// Whether committing surface `index` would apply nothing but its frame callbacks.

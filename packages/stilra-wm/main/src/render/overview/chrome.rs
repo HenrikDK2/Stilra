@@ -115,8 +115,7 @@ mod tests {
             enabled: true,
             hold: 0,
         });
-        // An output with no area has room for no card.
-        state.outputs[0].canvas = Rect::new(0, 0, 0, 0);
+        // No window on any workspace leaves no card to show.
         state.sync_overview_cards();
         assert!(state.render.anim.overview.session.is_none());
         assert!(state.render.anim.overview.repoint);

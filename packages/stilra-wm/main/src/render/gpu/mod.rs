@@ -1,12 +1,13 @@
 mod start;
 pub(crate) mod targets;
+pub(crate) use crate::commit::dmabuf::sampled::device;
 use crate::commit::dmabuf::sampled::import::ImportsMark as _;
 use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
 use crate::render::gpu::targets::GpuTargetState;
 use overview::OverviewLayers as _;
 use propagation::PropagationTrack as _;
 pub use start::initial_frame;
-pub(crate) use start::{device, watch_or_restore};
+pub(crate) use start::watch_or_restore;
 pub(crate) mod audit;
 mod banner;
 pub(crate) mod callbacks;
