@@ -1,8 +1,8 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
-#[cfg(feature = "unit-tests")]
-use crate::commit::dmabuf::renderer_damage::PropagationCommit as _;
 use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
+#[cfg(feature = "unit-tests")]
+use crate::commit::dmabuf::renderer_damage::PropagationCommit as _;
 use crate::effects::{GeometryMode, Grid, Scene};
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;

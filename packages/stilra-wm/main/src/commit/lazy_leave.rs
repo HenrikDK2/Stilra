@@ -1,4 +1,5 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 
 use super::{PixelStorage, Rect, State, Surface};
 use crate::capture::WindowQueries as _;
@@ -6,7 +7,6 @@ use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::scaled::downscale::{
     ScaledDownscaleStateOps as _, ScaledDownscaleSurfaceOps as _,
 };
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::shm_restore::{ShmRestoreStateOps as _, ShmRestoreSurfaceOps as _};
 use crate::profile::storage::{

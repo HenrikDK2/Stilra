@@ -5,10 +5,10 @@
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::shm::{ShmStateOps as _, ShmSurfaceOps as _};
 use crate::commit::shm_gpu::ShmGpuStateOps as _;

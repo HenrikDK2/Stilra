@@ -5,7 +5,6 @@ use crate::state::State as WmState;
 use std::collections::HashMap;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::yuv::conversion::Key;
-use wm_state::ImportsDestroy;
 use wm_state::attached;
 
 /// Compose frames an unheld live imported GPU texture may stay cached while idle.
@@ -130,8 +129,6 @@ fn next_expiry<T>(
 }
 
 pub(in crate::render::gpu) trait ImportsRetention {
-    fn touch(&mut self, buffer: &WlBuffer, now: u64);
-    fn note_import(&mut self, buffer: &WlBuffer, now: u64);
     /// Keep active client swapchain imports while bounding idle and off-workspace VRAM retention.
     /// Submitted frames own a separate reference until device-confirmed completion.
     fn purge(&mut self, state: &WmState, now: u64);
@@ -143,19 +140,6 @@ pub(in crate::render::gpu) trait ImportsRetention {
 }
 
 impl ImportsRetention for Imports {
-    fn touch(&mut self, buffer: &WlBuffer, now: u64) {
-        self.retention
-            .last_used
-            .insert(buffer.clone(), (self.retention.tick, now));
-    }
-
-    fn note_import(&mut self, buffer: &WlBuffer, now: u64) {
-        self.touch(buffer, now);
-        if !buffer.is_alive() {
-            self.destroyed(buffer);
-        }
-    }
-
     fn purge(&mut self, state: &WmState, now: u64) {
         purge_map(&mut self.buffers, &mut self.retention, state, now, true);
     }

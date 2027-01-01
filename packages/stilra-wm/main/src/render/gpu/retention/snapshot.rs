@@ -1,9 +1,9 @@
 //! Compact one hidden image without submitting GPU work or blocking the SHM queue.
 use super::{Retention, State, keep_texture};
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::{
     commit::{
-        lazy_leave::LazyLeaveSurfaceOps as _,
-        scaled::{downscale::ScaledDownscaleStateOps as _, gpu::ScaledGpuSurfaceOps as _},
+        lazy_leave::LazyLeaveSurfaceOps as _, scaled::downscale::ScaledDownscaleStateOps as _,
     },
     profile::storage,
     scale::resample::{Source, resample},

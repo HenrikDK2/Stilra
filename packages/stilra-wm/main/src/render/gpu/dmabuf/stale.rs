@@ -1,8 +1,8 @@
 //! Surfaces whose CPU pixels do not hold the buffer the renderer samples in place.
 use super::{Imports, Sampling};
 use crate::{
-    commit::{dmabuf::lease::DmabufLeaseStateOps as _, scaled::gpu::ScaledGpuSurfaceOps as _},
-    state::{PixelStorage, State, Surface},
+    commit::dmabuf::lease::DmabufLeaseStateOps as _,
+    state::{PixelStorage, State},
 };
 
 pub(in crate::render::gpu) trait ImportsStale {
@@ -12,10 +12,6 @@ pub(in crate::render::gpu) trait ImportsStale {
     /// previous pixels, or black; later commits take the copier path.
     /// `shown_only` leaves hidden surfaces stale; leaving Vulkan for good restores them all.
     fn restore_pixels(&mut self, state: &mut State, shown_only: bool);
-    /// Drops state of destroyed surface `id`.
-    fn forget(&mut self, id: u32);
-    /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
-    fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling);
 }
 
 impl ImportsStale for Imports {
@@ -37,41 +33,12 @@ impl ImportsStale for Imports {
             }
         }
     }
-
-    fn forget(&mut self, id: u32) {
-        self.stale.remove(&id);
-        self.shadows.remove(&id);
-        self.reads.forget(id);
-    }
-
-    fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling) {
-        if self.stale.insert(surface.id, mode).is_none() || surface.image.pixels.touched() {
-            surface.image.solid_rows.clear();
-            // GPU frames resumed after a readback (capture, lease import, software
-            // frame): the pages it filled and the host buffer are dead weight until the
-            // next readback maps them again.
-            surface.image.pixels = PixelStorage::default();
-            surface.dma.drop_spare();
-        }
-
-        // A converted surface keeps the HDR image the renderer converts its buffer as.
-        if mode != Sampling::Convert
-            || surface
-                .image
-                .hdr
-                .as_ref()
-                .is_some_and(|image| !image.is_gpu())
-        {
-            surface.image.hdr = None;
-        }
-
-        surface.resize_sampled((surface.image.w, surface.image.h));
-    }
 }
 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::commit::dmabuf::sampled::import::ImportsMark as _;
 
     #[stilra_unit::test]
     fn stale_pixels_reclaims_repopulated_cpu_pixels_on_repeat_calls() {

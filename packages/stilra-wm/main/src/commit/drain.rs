@@ -1,16 +1,11 @@
 //! Readiness of deferred surface commits, and applying those whose turn has come.
 
 use crate::commit::dmabuf::commit::{CopyState, swap_commit};
-use wm_buffer::dmabuf::Image;
 use crate::commit::dmabuf::fence::gate_passed;
-use wm_commit_model::readback::Readback;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
 use crate::commit::syncobj::ShownAcquire;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
 use crate::state::State;
-use std::os::fd::AsFd;
-use stilra_sys_dmabuf::dmabuf::sync_file_ready;
-use wayland_server::Resource;
 use crate::{
     commit::{
         apply::ApplyStateOps as _,
@@ -20,6 +15,11 @@ use crate::{
     },
     state::place::PlaceState as _,
 };
+use std::os::fd::AsFd;
+use stilra_sys_dmabuf::dmabuf::sync_file_ready;
+use wayland_server::Resource;
+use wm_buffer::dmabuf::Image;
+use wm_commit_model::readback::Readback;
 
 /// `State` operations of this module.
 pub(crate) trait DrainStateOps {
@@ -228,7 +228,7 @@ impl DrainStateLocal for State {
                 image,
                 surface.dma.spare.take(),
                 &self.sync.poll,
-                crate::gpu::device(&self.render.gpu),
+                crate::commit::dmabuf::sampled::device(&self.render.gpu),
                 !gate_passed() && !head.acquire.dropped,
             );
         }

@@ -1,5 +1,5 @@
 //! The renderer's copies of commits that go straight to a surface's texture.
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::shm::holds::{GpuShmHoldsNearRenderer as _, GpuShmHoldsRenderer as _};
 use crate::gpu::Renderer;
 use crate::state::{PixelStorage, Surface};

@@ -1,5 +1,5 @@
 //! Records committed damage for the renderer: its upload damage and what propagation spreads.
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::gpu::Renderer;
 use crate::state::Surface;
 use wm_gpu::visible;

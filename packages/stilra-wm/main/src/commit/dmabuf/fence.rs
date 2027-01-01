@@ -73,7 +73,7 @@ impl DmabufFenceStateOps for State {
         let sdr = !self.views.any_hdr(self.render.output_color.is_some());
         let gpu = &mut self.render.gpu;
         let gpu_image = image.filter(|image| {
-            image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)
+            image.map.is_none() && crate::commit::dmabuf::sampled::needs_copy(gpu, surface, sdr)
         });
         let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
@@ -121,7 +121,7 @@ impl DmabufFenceStateOps for State {
                         image,
                         surface.dma.spare.take(),
                         &self.sync.poll,
-                        crate::gpu::device(&self.render.gpu),
+                        crate::commit::dmabuf::sampled::device(&self.render.gpu),
                         !gate_passed(),
                     );
                 }
@@ -280,7 +280,7 @@ fn retains_pixels(
         && !surface.dma.placeholder()
         && surface.held.is_none()
         && surface.next_color() == *surface.current_color()
-        && !crate::gpu::dmabuf::samples_current(gpu, surface)
+        && !crate::commit::dmabuf::sampled::samples_current(gpu, surface)
         && surface.damage.is_empty()
         && (surface.image.w, surface.image.h) == size
         && surface.staged.buffer.as_set() == surface.dma.current.as_ref()

@@ -1,4 +1,5 @@
 use super::{Rect, State};
+use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 use crate::commit::{
     scaled::{
         ScaledStateOps as _, crop::ScaledCropSurfaceOps as _, gpu::ScaledGpuStateOps as _,
@@ -6,7 +7,6 @@ use crate::commit::{
     },
     shm_restore::ShmRestoreStateOps as _,
 };
-use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 
 /// `State` operations of this module.
 pub(crate) trait ScaledRescaleStateOps {
@@ -22,7 +22,8 @@ pub(crate) trait ScaledRescaleStateOps {
 
 impl ScaledRescaleStateOps for State {
     fn rescale_image(&mut self, index: usize) {
-        if crate::gpu::dmabuf::samples_current(&self.render.gpu, &self.surfaces[index]) {
+        if crate::commit::dmabuf::sampled::samples_current(&self.render.gpu, &self.surfaces[index])
+        {
             self.restore_dma_placement(index);
             return;
         }

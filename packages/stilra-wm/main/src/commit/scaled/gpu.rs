@@ -1,4 +1,5 @@
 use super::{Rect, fill_solid_rows, post_placement_error};
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     commit::{
@@ -35,7 +36,7 @@ impl ScaledGpuStateOps for State {
 
         match surface.scaling.current.place(size, surface.scale) {
             Ok(placement)
-                if crate::gpu::dmabuf::keeps_sampling(
+                if crate::commit::dmabuf::sampled::mode::keeps_sampling(
                     &self.render.gpu,
                     surface,
                     &buffer,
@@ -70,15 +71,11 @@ impl ScaledGpuStateOps for State {
 pub(crate) trait ScaledGpuSurfaceOps {
     /// Keep geometry updated without eagerly mapping CPU fallback pixels while
     /// GPU-sampled in place; fallback paths allocate in `import_lease`/`import_cpu`.
-    fn resize_sampled(&mut self, _: (i32, i32));
-
     fn project_sampled_damage(&mut self, placement: Placement);
 
     fn can_sample_native(&self, placement: Placement) -> bool;
 
     fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement);
-
-    fn native_scaled_image(&self) -> Option<&Swapped>;
 
     fn physical_pixels(&self) -> &PixelStorage;
 
@@ -86,16 +83,6 @@ pub(crate) trait ScaledGpuSurfaceOps {
 }
 
 impl ScaledGpuSurfaceOps for Surface {
-    fn resize_sampled(&mut self, (width, height): (i32, i32)) {
-        (self.image.w, self.image.h) = (width, height);
-
-        if !self.image.pixels.is_empty() {
-            self.image.pixels = PixelStorage::default();
-        }
-
-        self.image.solid_rows.clear();
-    }
-
     fn project_sampled_damage(&mut self, placement: Placement) {
         let bounds = self.damage.iter().reduce(Rect::union);
         self.damage.clear();
@@ -157,12 +144,6 @@ impl ScaledGpuSurfaceOps for Surface {
             self.enter_lazy();
             self.drop_native_pixels();
         }
-    }
-
-    #[inline]
-    fn native_scaled_image(&self) -> Option<&Swapped> {
-        self.scaling.gpu_pixels.as_ref()?;
-        self.scaling.other.as_deref()
     }
 
     fn physical_pixels(&self) -> &PixelStorage {

@@ -1,5 +1,5 @@
-use crate::commit::drain::DrainStateOps as _;
 use super::*;
+use crate::commit::drain::DrainStateOps as _;
 use crate::render::direct::DirectState;
 use crate::{
     commit::dmabuf::{

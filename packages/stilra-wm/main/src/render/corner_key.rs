@@ -7,6 +7,7 @@
 //! from that buffer (`buffer_corners`). Only without a usable buffer (none attached, a
 //! placed or 10-bit image) is the texture read into a temporary image once
 //! (`State::detect_corners`).
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 
 use super::{
     Rect,
@@ -15,8 +16,7 @@ use super::{
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     commit::scaled::{
-        downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _,
-        texture::ScaledTextureSurfaceOps as _,
+        downscale::ScaledDownscaleSurfaceOps as _, texture::ScaledTextureSurfaceOps as _,
     },
     output::scale::surface::Placement,
     scale::resample::Source,

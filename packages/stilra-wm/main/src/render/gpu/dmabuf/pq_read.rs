@@ -2,20 +2,20 @@
 //! that samples the buffer renders it into a ten-bit PQ copy
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
-use super::{Imports, Sampling, samples_current, shadow};
-use crate::render::gpu::dmabuf::GpuDmabufRenderer;
-use crate::render::gpu::dmabuf::{ImportsPlacement as _, ImportsStale as _};
+use super::{Imports, Sampling, shadow};
+#[cfg(feature = "unit-tests")]
+pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
+pub(crate) use crate::commit::dmabuf::sampled::half_float::{
+    reread_half_float, reread_half_float_on,
+};
 use crate::{
-    commit::{
-        color::ColorSurfaceOps as _,
-        dmabuf::{half::DmabufHalfStateOps as _, yuv::DmabufYuvSurfaceOps as _},
-    },
+    commit::{color::ColorSurfaceOps as _, dmabuf::half::DmabufHalfStateOps as _},
     state::{State, Surface},
 };
 use std::{io::Result, sync::LazyLock};
 use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
 
 #[cfg(feature = "unit-tests")]
@@ -59,21 +59,6 @@ pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
     } else {
         surface.current_color()
     }
-}
-
-/// Whether `surface` shows a half-float buffer whose PQ readback anchors relative white.
-pub(crate) fn relative_half_float(surface: &Surface) -> bool {
-    surface.x.client.is_none()
-        && surface
-            .dma
-            .current
-            .as_ref()
-            .and_then(|buffer| buffer.data::<Image>())
-            .is_some_and(Image::half_float)
-        && matches!(
-            surface.current_color().transfer,
-            Transfer::Linear | Transfer::Gamma22 | Transfer::Srgb
-        )
 }
 
 pub(in crate::render::gpu) trait ImportsReads {
@@ -136,135 +121,6 @@ fn read_color(source: &ColorDescription, alpha: bool, white: f32) -> shaders::Co
 
     let transform = Transform::from_surface(source, &dst, Options::default());
     super::super::hdr::shader(&transform, !alpha)
-}
-
-/// A reader needs the pixels of the half-float buffer `state.surfaces[index]`
-/// shows. The renderer reads it back on its next frame; without a renderer
-/// that samples it the surface keeps its placeholder until one does.
-pub(crate) fn read_half_float(state: &mut State, index: usize) {
-    let Some(buffer) = state.surfaces[index].dma.current.clone() else {
-        return;
-    };
-
-    if !samples_current(&state.render.gpu, &state.surfaces[index])
-        && !super::adopt(state, index, &buffer)
-    {
-        return;
-    }
-
-    let surface = &state.surfaces[index];
-    let id = surface.id;
-    let area = surface
-        .visual
-        .map(crate::animation::Visual::visible)
-        .or(surface.rect);
-
-    if let Some(gpu) = state.render.gpu.as_mut() {
-        gpu.imports.reads.wanted.insert(id);
-    }
-
-    // The read rides on a frame that binds the buffer.
-    if let Some(area) = area {
-        state.dirty.add(area);
-    }
-}
-
-/// Adopts `buffer` into `gpu` for in-place sampling on `surface`.
-pub(super) fn adopt_on(
-    gpu: &mut super::Renderer,
-    surface: &mut Surface,
-    adjust: bool,
-    buffer: &WlBuffer,
-) -> bool {
-    let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
-        return false;
-    };
-
-    if surface.scaling.resample || (surface.captured && !image.half_float()) {
-        return false;
-    }
-
-    let Some(mode) = super::sampling(image, surface.current_color(), adjust) else {
-        return false;
-    };
-
-    let key = surface.current_key(image);
-    let (width, height) = gpu.core.canvas.size();
-    let adopted = image.width as u32 <= width
-        && image.height as u32 <= height
-        && surface
-            .scaling
-            .placement
-            .is_none_or(|placement| shadow::places(mode, image, placement))
-        && gpu.import(buffer, image, surface.id, key)
-        && gpu
-            .imports
-            .places((buffer, image), mode, surface.scaling.placement);
-
-    if adopted {
-        gpu.imports.stale_pixels(surface, mode);
-    }
-
-    adopted
-}
-
-/// Schedules a fresh PQ readback for a landed relative half-float surface after output white changed.
-pub(crate) fn reread_half_float(state: &mut State, index: usize) -> bool {
-    reread_half_float_on(state, None, index)
-}
-
-/// Schedules a fresh PQ readback using an externally borrowed renderer when `state.render.gpu` is taken.
-pub(crate) fn reread_half_float_on(
-    state: &mut State,
-    gpu: Option<&mut super::Renderer>,
-    index: usize,
-) -> bool {
-    reread_half_float_with(state, index, |state, index, buffer| {
-        let adjust = state.render.output_color.is_none();
-        let surface = &mut state.surfaces[index];
-        let Some(gpu) = gpu.or(state.render.gpu.as_mut()) else {
-            return false;
-        };
-
-        let id = surface.id;
-        let sampled = gpu.imports.stale.contains_key(&id) || adopt_on(gpu, surface, adjust, buffer);
-
-        if sampled {
-            gpu.imports.reads.wanted.insert(id);
-        }
-
-        sampled && gpu.imports.stale.get(&id) == Some(&Sampling::Convert)
-    })
-}
-
-pub(crate) fn reread_half_float_with(
-    state: &mut State,
-    index: usize,
-    adopt: impl FnOnce(&mut State, usize, &WlBuffer) -> bool,
-) -> bool {
-    let Some(buffer) = state.surfaces[index].dma.current.clone() else {
-        return false;
-    };
-
-    if !buffer.data::<Image>().is_some_and(Image::half_float) {
-        return false;
-    }
-
-    if !adopt(state, index, &buffer) {
-        return false;
-    }
-
-    let surface = &state.surfaces[index];
-    if let Some(area) = surface
-        .visual
-        .map(crate::animation::Visual::visible)
-        .or(surface.rect)
-    {
-        state.dirty.add(area);
-    }
-
-    crate::render::hdr_surface::mark_gpu_sampled(state, index, true);
-    true
 }
 
 /// Lands the reads of the frame that just completed; one not yet readable

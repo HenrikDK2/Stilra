@@ -4,8 +4,6 @@
 //! buffer it samples: the same `Transform` to the default SDR description,
 //! evaluated by SHADOW into the surface texture the scene draws.
 use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::scaled::sampling;
-use crate::scale::surface::Placement;
 use crate::state::Surface;
 use std::collections::HashMap;
 use std::io::Result;
@@ -13,9 +11,9 @@ use stilra_color::{ColorDescription, Options, Transform};
 use stilra_sys_vulkan::shaders;
 use stilra_sys_vulkan::vk::{SteppedColor as _, Uploads};
 use wm_buffer::dmabuf::Image;
+use wm_commit_model::sampling;
 
 use super::super::scene::area;
-use super::Sampling;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
@@ -31,14 +29,6 @@ pub(crate) struct Bind {
 }
 
 pub(super) use wm_gpu_model::dmabuf::Drawn;
-
-/// Whether `mode` can draw `image` under `placement`.
-pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {
-    match mode {
-        Sampling::Gain(_) => sampling::samples_placement(image, placement),
-        Sampling::Convert => sampling::converts_placement(image, placement),
-    }
-}
 
 /// Where the renderer draws the whole buffer it converts for `surface`, whose image is at
 /// `origin`, with `color` for the texels it takes there; none for the image itself.

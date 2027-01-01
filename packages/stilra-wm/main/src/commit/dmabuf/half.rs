@@ -63,7 +63,7 @@ impl DmabufHalfStateOps for crate::state::State {
     #[inline]
     fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8], white: f32) {
         self.land_half_float_with(index, buffer, pixels, white, |state, index| {
-            crate::gpu::dmabuf::pq_read::reread_half_float(state, index);
+            crate::commit::dmabuf::sampled::half_float::reread_half_float(state, index);
         });
     }
 
@@ -88,7 +88,8 @@ impl DmabufHalfStateOps for crate::state::State {
         surface.image.pixels.copy_from_slice(pixels);
         surface.image.solid_rows.clear();
 
-        let read_white = if crate::gpu::dmabuf::pq_read::relative_half_float(surface) {
+        let read_white = if crate::commit::dmabuf::sampled::half_float::relative_half_float(surface)
+        {
             crate::render::hdr_surface::ReadWhite::Baked(white)
         } else {
             crate::render::hdr_surface::ReadWhite::Clear

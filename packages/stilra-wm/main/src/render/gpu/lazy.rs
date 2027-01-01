@@ -1,7 +1,8 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::Renderer;
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::{
-    commit::{lazy_leave::LazyLeaveStateOps as _, scaled::gpu::ScaledGpuSurfaceOps as _},
+    commit::lazy_leave::LazyLeaveStateOps as _,
     state::{State, Surface},
 };
 use std::io::Result;

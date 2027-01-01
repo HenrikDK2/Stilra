@@ -58,7 +58,7 @@ impl DmabufLeaseRecoveryStateLocal for State {
             return false;
         }
 
-        if crate::gpu::dmabuf::adopt(self, index, buffer) {
+        if crate::commit::dmabuf::sampled::adopt(self, index, buffer) {
             return true;
         }
 

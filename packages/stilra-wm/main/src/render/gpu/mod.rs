@@ -1,7 +1,7 @@
 mod start;
 pub(crate) mod targets;
+use crate::commit::dmabuf::sampled::import::ImportsMark as _;
 use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
-use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::targets::GpuTargetState;
 use overview::OverviewLayers as _;
 use propagation::PropagationTrack as _;

@@ -75,7 +75,7 @@ impl DmabufLeaseStateOps for State {
 
         // No host reader: the renderer reads it back as ten-bit PQ codes.
         if image.half_float() {
-            crate::gpu::dmabuf::read_half_float(self, index);
+            crate::commit::dmabuf::sampled::half_float::read_half_float(self, index);
             return;
         }
 
@@ -85,7 +85,7 @@ impl DmabufLeaseStateOps for State {
             image,
             spare,
             &self.sync.poll,
-            crate::gpu::device(&self.render.gpu),
+            crate::commit::dmabuf::sampled::device(&self.render.gpu),
             wait,
         );
         surface.dma.restoring = surface.dma.active_copy.is_some();
@@ -107,7 +107,7 @@ impl DmabufLeaseStateOps for State {
             .copy(
                 image,
                 None,
-                crate::gpu::device(&self.render.gpu),
+                crate::commit::dmabuf::sampled::device(&self.render.gpu),
                 !gate_passed(),
             )
             .inspect_err(|error| stilra_log::warn!("dmabuf", "start lease dump: {error}"))
@@ -201,7 +201,7 @@ impl DmabufLeaseStateOps for State {
             crate::render::direct::trace_import(&mut self.trace, surface.id);
         }
 
-        crate::gpu::dmabuf::stop_sampling(&mut self.render.gpu, surface.id);
+        crate::commit::dmabuf::sampled::stop_sampling(&mut self.render.gpu, surface.id);
         self.finish_scaled_import(index);
         let surface = &mut self.surfaces[index];
         surface.refresh_geometry();
