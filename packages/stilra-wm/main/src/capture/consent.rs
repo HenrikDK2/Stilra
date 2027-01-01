@@ -22,6 +22,38 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
 
+impl State {
+    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
+    pub(crate) fn forget_dead_consents(&mut self) {
+        self.consent.policy.forget_dead_lists();
+
+        let live_sessions: std::collections::HashSet<u32> =
+            self.capture.sessions.iter().map(|s| s.id).collect();
+        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.pending)
+            .into_iter()
+            .map(|mut pending| {
+                pending.sessions.retain(|id| live_sessions.contains(id));
+                pending.lists.retain(List::is_alive);
+                pending
+            })
+            .partition(|pending| {
+                pending
+                    .client
+                    .get_data::<Origin>()
+                    .is_some_and(Origin::is_gone)
+                    || (pending.sessions.is_empty() && pending.lists.is_empty())
+            });
+
+        self.consent.pending = live;
+
+        for pending in dead {
+            if pending.consent.is_alive() {
+                pending.consent.cancelled();
+            }
+        }
+    }
+}
+
 pub(crate) trait ConsentRequests {
     /// Hold `held` until the portal answers. One dialog per client and source:
     /// only requests for the same source join it; a different source asks
@@ -51,9 +83,6 @@ pub(crate) trait ConsentRequests {
 
     /// A refused session ends with `denied`; a refused list stays empty.
     fn refuse_held(&mut self, held: Held);
-
-    /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.
-    fn forget_dead_consents(&mut self);
 }
 
 impl ConsentRequests for State {
@@ -256,35 +285,6 @@ impl ConsentRequests for State {
         }
 
         self.end_capture(id, StopReason::Denied);
-    }
-
-    fn forget_dead_consents(&mut self) {
-        self.consent.policy.forget_dead_lists();
-
-        let live_sessions: std::collections::HashSet<u32> =
-            self.capture.sessions.iter().map(|s| s.id).collect();
-        let (dead, live): (Vec<_>, Vec<_>) = std::mem::take(&mut self.consent.pending)
-            .into_iter()
-            .map(|mut pending| {
-                pending.sessions.retain(|id| live_sessions.contains(id));
-                pending.lists.retain(List::is_alive);
-                pending
-            })
-            .partition(|pending| {
-                pending
-                    .client
-                    .get_data::<Origin>()
-                    .is_some_and(Origin::is_gone)
-                    || (pending.sessions.is_empty() && pending.lists.is_empty())
-            });
-
-        self.consent.pending = live;
-
-        for pending in dead {
-            if pending.consent.is_alive() {
-                pending.consent.cancelled();
-            }
-        }
     }
 }
 

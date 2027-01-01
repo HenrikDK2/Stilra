@@ -52,6 +52,6 @@ pub(crate) use handoff::IdlePagesReady;
 pub(crate) use hdr::HdrCapture;
 pub(crate) use lifecycle::CaptureLifecycle;
 pub(crate) use pace::StreamPacing;
-pub(crate) use underlay::CaptureUnderlay;
+pub(crate) use share::ShareStreams;
 pub(in crate::capture) use window::HiddenWindowCapture;
 pub(crate) use window::{DirectWindowCapture, WindowIntake, WindowQueries};

@@ -3,9 +3,8 @@
 
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::HiddenWindowCapture as _;
+use crate::capture::ShareStreams as _;
 use crate::capture::StreamPacing as _;
-use crate::handlers::SharePools as _;
-use crate::handlers::ShareSessions as _;
 pub(crate) use wm_capture::jobs::*;
 
 use super::{StopReason, handoff, pace};

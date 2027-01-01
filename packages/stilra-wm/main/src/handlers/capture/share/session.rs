@@ -10,6 +10,7 @@ use super::{
 };
 use crate::capture::HdrCapture as _;
 use crate::capture::ResolveSource as _;
+use crate::capture::ShareStreams as _;
 use crate::capture::StreamPacing as _;
 use crate::capture::WindowIntake as _;
 use crate::capture::share::picker::PickerFeed as _;
@@ -26,8 +27,6 @@ use crate::handlers::*;
 
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
-pub(super) use wm_capture_model::share::session_end::fail_pending;
-use wm_capture_model::share::session_end::protocol_reason;
 
 mod retarget;
 
@@ -63,15 +62,6 @@ pub(crate) trait ShareSessions {
     );
 
     fn resolve(&self, source: &ShareSource) -> Resolved;
-
-    /// Stop a stream wm ends: fail pending captures, then send `stopped`.
-    fn stop_stream(&mut self, id: u32, reason: StopReason);
-
-    /// Stop every stream of `client` that `filter` selects.
-    fn stop_client_streams(&mut self, client: &ClientId, filter: impl Fn(&Stream) -> bool);
-
-    /// Remove a stream; its pool turns inert and pending captures get `capture_failed(stale)`.
-    fn end_stream(&mut self, id: u32, reason: StopReason) -> Option<Stream>;
 }
 
 impl ShareSessions for State {
@@ -173,52 +163,6 @@ impl ShareSessions for State {
 
     fn resolve(&self, source: &ShareSource) -> Resolved {
         source.resolve(&self.desktop())
-    }
-
-    fn stop_stream(&mut self, id: u32, reason: StopReason) {
-        if let Some(stream) = self.end_stream(id, reason) {
-            stream.object.stopped(protocol_reason(reason));
-        }
-    }
-
-    fn stop_client_streams(&mut self, client: &ClientId, filter: impl Fn(&Stream) -> bool) {
-        while let Some(id) = self
-            .capture
-            .streams
-            .iter()
-            .find(|stream| stream.owner == *client && filter(stream))
-            .map(|stream| stream.id)
-        {
-            self.stop_stream(id, StopReason::Client);
-        }
-    }
-
-    fn end_stream(&mut self, id: u32, reason: StopReason) -> Option<Stream> {
-        let index = self.capture.streams.iter().position(|s| s.id == id)?;
-        let mut stream = self.capture.streams.remove(index);
-
-        let window = stream.window.take();
-
-        if window.is_some() {
-            self.mark_captured();
-        }
-
-        fail_pending(&mut stream);
-
-        // Unmapping slot or window pixels runs on the capture worker.
-        let ring = stream.ring.take();
-        self.capture.jobs.release(&self.sync.poll, (ring, window));
-
-        if stream.traced() {
-            self.panel_capture_ended(id);
-            self.trace
-                .push(Event::Capture(CaptureEvent::Stop { id, reason }));
-        }
-
-        // Direct scanout and HDR output paths may resume.
-        self.dirty.add(self.bounds());
-
-        Some(stream)
     }
 }
 

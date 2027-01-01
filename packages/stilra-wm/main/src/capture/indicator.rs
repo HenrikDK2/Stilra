@@ -14,27 +14,8 @@ pub(crate) use wm_capture_model::indicator::Strip;
 use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
 
-pub(crate) trait ShareIndicator {
-    /// Re-packs the indicator colors through the current output transform.
-    fn refresh_indicator_colors(&mut self);
-
-    fn prepare_share_indicator(&mut self);
-}
-
-impl ShareIndicator for State {
-    fn refresh_indicator_colors(&mut self) {
-        let transform = self
-            .render
-            .output_color
-            .as_ref()
-            .map(|color| color.frame_transform());
-
-        self.capture
-            .indicator
-            .configure(&self.style.theme, transform);
-    }
-
-    fn prepare_share_indicator(&mut self) {
+impl State {
+    pub(crate) fn prepare_share_indicator(&mut self) {
         let idle = self.capture.streams.is_empty() && self.capture.sessions.is_empty();
 
         if idle && self.capture.indicator.strips.is_empty() {
@@ -65,6 +46,25 @@ impl ShareIndicator for State {
             self.capture.indicator.strips = Vec::new();
             self.capture.indicator.next = Vec::new();
         }
+    }
+}
+
+pub(crate) trait ShareIndicator {
+    /// Re-packs the indicator colors through the current output transform.
+    fn refresh_indicator_colors(&mut self);
+}
+
+impl ShareIndicator for State {
+    fn refresh_indicator_colors(&mut self) {
+        let transform = self
+            .render
+            .output_color
+            .as_ref()
+            .map(|color| color.frame_transform());
+
+        self.capture
+            .indicator
+            .configure(&self.style.theme, transform);
     }
 }
 

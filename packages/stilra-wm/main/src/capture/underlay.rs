@@ -13,15 +13,11 @@ use crate::capture::ApplyExclusions as _;
 use crate::state::State;
 pub(crate) use wm_capture_model::underlay::overlay;
 
-pub(crate) trait CaptureUnderlay {
+impl State {
     /// Before drawing: refresh excluded content while a capture reads the
     /// output, so this compose saves what hidden content covers.
-    fn prepare_capture(&mut self);
-}
-
-impl CaptureUnderlay for State {
     #[inline]
-    fn prepare_capture(&mut self) {
+    pub(crate) fn prepare_capture(&mut self) {
         if !self.capture.reads_frame() {
             if !self.capture.exclude.is_empty() {
                 self.capture.exclude.clear();

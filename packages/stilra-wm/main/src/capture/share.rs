@@ -6,6 +6,8 @@ use crate::user_data::Data;
 mod actions;
 pub(crate) use actions::ShareActions;
 pub(crate) mod picker;
+mod streams;
+pub(crate) use streams::ShareStreams;
 pub(crate) mod shortcuts;
 
 use crate::state::State;

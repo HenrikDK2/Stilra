@@ -6,22 +6,16 @@ use super::{
         wm_share_session_v1::{self as session, WmShareSessionV1},
         wm_share_v1::Memory,
     },
-    session::{PoolData, fail_pending},
+    session::PoolData,
 };
 
-use std::os::fd::AsFd;
-
+use crate::capture::{
+    hdr_stream::XR30,
+    jobs::Owner,
+    ring::{ArmError, Ring, SLOT_RANGE},
+    stream::XRGB8888,
+};
 use crate::handlers::*;
-use crate::{
-    capture::{
-        CaptureEvent,
-        hdr_stream::XR30,
-        jobs::Owner,
-        ring::{ArmError, Ring, SLOT_RANGE},
-        stream::XRGB8888,
-    },
-    trace::Event,
-};
 
 use wayland_server::backend::ClientId;
 
@@ -44,9 +38,6 @@ pub(crate) trait SharePools {
         pool: WmSharePoolV1,
         request: &PoolRequest,
     );
-
-    /// The worker allocated the ring of pool `pool_id`: send its slots and `done`.
-    fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>);
 }
 
 impl SharePools for State {
@@ -120,92 +111,6 @@ impl SharePools for State {
             if let Some(stream) = self.capture.stream_mut(id) {
                 stream.allocating = None;
             }
-        }
-    }
-
-    fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>) {
-        let Some(stream) = self.capture.stream_mut(id) else {
-            self.capture.jobs.release(&self.sync.poll, ring);
-            return;
-        };
-
-        let current = stream
-            .allocating
-            .as_ref()
-            .is_some_and(|pool| pool.id().protocol_id() == pool_id);
-
-        if !current {
-            self.capture.jobs.release(&self.sync.poll, ring);
-            return;
-        }
-
-        let pool = stream.allocating.take().expect("checked above");
-
-        let Some(mut ring) = ring else {
-            pool.alloc_failed();
-            return;
-        };
-
-        let fourcc = ring.fourcc;
-
-        if fourcc == XR30 && !stream.pq_offered {
-            pool.alloc_failed();
-            self.capture.jobs.release(&self.sync.poll, Some(ring));
-            return;
-        }
-
-        let (width, height) = (ring.width as u32, ring.height as u32);
-        let with_dmabuf = ring.slots.iter().any(|slot| slot.dmabuf.is_some());
-
-        // The previous pool turns inert; its pending captures fail.
-        fail_pending(stream);
-        let previous = stream.ring.take();
-
-        // A fence on an old slot no longer holds delivery back; closing it unwatches it.
-        stream.fence = None;
-
-        for (index, slot) in ring.slots.iter().enumerate() {
-            pool.slot_memfd(
-                index as u32,
-                slot.file.as_fd(),
-                0,
-                ring.stride as u32,
-                ring.size as u32,
-            );
-
-            // One plane: the dma-buf wraps the same pages as the memfd.
-            if let Some(dmabuf) = &slot.dmabuf {
-                pool.slot_dmabuf(index as u32, 0, dmabuf.as_fd(), 0, ring.stride as u32);
-            }
-        }
-
-        pool.done(fourcc, 0, 0, width, height);
-        ring.damage_all();
-        stream.ring = Some(ring);
-        stream.renegotiated = false;
-        stream.pool = Some(pool);
-
-        let traced = stream.traced();
-        let previous_pq = previous.as_ref().is_some_and(|ring| ring.fourcc == XR30);
-        self.capture.jobs.release(&self.sync.poll, previous);
-
-        if previous_pq != (fourcc == XR30) {
-            self.capture.invalidate_frame();
-            self.dirty.add(self.bounds());
-        }
-
-        if traced {
-            self.trace.push(Event::Capture(CaptureEvent::Format {
-                id,
-                kind: if with_dmabuf {
-                    crate::capture::Kind::Dmabuf
-                } else {
-                    crate::capture::Kind::Shm
-                },
-                fourcc: fourcc.to_le_bytes(),
-                width: width as i32,
-                height: height as i32,
-            }));
         }
     }
 }

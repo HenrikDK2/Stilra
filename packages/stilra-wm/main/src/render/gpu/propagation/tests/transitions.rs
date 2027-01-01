@@ -1,7 +1,6 @@
 use super::equivalence::{Pair, resize};
 use super::*;
 use crate::animation::Visual;
-use crate::capture::CaptureUnderlay as _;
 
 #[stilra_unit::test]
 fn geometry_and_effect_changes_keep_reference_invalidation() {

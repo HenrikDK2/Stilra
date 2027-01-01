@@ -1,7 +1,6 @@
 //! Callback eligibility uses real Wayland resources without a renderer.
 
 use super::*;
-use crate::capture::CaptureUnderlay as _;
 use crate::state::output_bit;
 use wm_core::layout::Rect;
 

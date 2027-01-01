@@ -1,5 +1,4 @@
 use crate::capture::CaptureLifecycle as _;
-use crate::capture::CaptureUnderlay as _;
 use crate::capture::FlushCaptures as _;
 use crate::{state::State, testing::scene::Scene};
 use stilra_sys::{event::Poll, eventfd::EventFd};

@@ -3,7 +3,7 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
-use crate::handlers::ShareSessions as _;
+use crate::capture::ShareStreams as _;
 use crate::{
     capture::{Purpose, source::ShareSource},
     state::{State, Surface},
@@ -26,63 +26,9 @@ pub(crate) fn listed(surface: &Surface) -> bool {
             || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
-pub(crate) trait PickerFeed {
-    fn open_picker(&mut self, object: WmSharePickerV1);
-
+impl State {
     /// Track focus serials and send picker changes. Runs once per loop pass.
-    fn flush_share(&mut self);
-
-    fn track_focus(&mut self);
-
-    fn view<'a>(&'a self, surface: &'a Surface) -> View<'a>;
-
-    /// Thumbnails end with the picker: stop them once the client has none left.
-    fn close_picker(
-        &mut self,
-        client: &wayland_server::backend::ClientId,
-        object: &WmSharePickerV1,
-    );
-
-    /// Remember the region of a new region session for the picker's `R` key.
-    fn remember_region(&mut self, source: &ShareSource);
-}
-
-impl PickerFeed for State {
-    fn open_picker(&mut self, object: WmSharePickerV1) {
-        let mut outputs = Outputs::default();
-        output::sync(&mut outputs, self, std::slice::from_ref(&object));
-        let region = &self.consent.share.picker.last_region;
-
-        for surface in self.surfaces.iter().filter(|s| listed(s)) {
-            send_toplevel(&object, &self.view(surface));
-        }
-
-        send_region(&object, region.as_ref());
-        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
-            && let Some(focused) = self.outputs.get(self.model.focused_monitor())
-        {
-            object.focused_output(focused.name.clone());
-        }
-        object.done();
-
-        // The first picker starts the change baseline; later ones may see a change twice.
-        if self.consent.share.picker.objects.is_empty() {
-            let current = self
-                .surfaces
-                .iter()
-                .filter(|s| listed(s))
-                .map(|surface| Toplevel::from(self.view(surface)))
-                .collect();
-
-            self.consent.share.picker.sent = current;
-            self.consent.share.picker.sent_outputs = outputs;
-            self.consent.share.picker.sent_region = region.clone();
-        }
-
-        self.consent.share.picker.objects.push(object);
-    }
-
-    fn flush_share(&mut self) {
+    pub(crate) fn flush_share(&mut self) {
         if self.consent.share.picker.focused != self.focused {
             self.track_focus();
         }
@@ -166,6 +112,60 @@ impl PickerFeed for State {
         self.consent.share.picker.sent_outputs = outputs;
         self.consent.share.picker.listed_ids = listed_ids;
         self.consent.share.picker.slots = slots;
+    }
+}
+
+pub(crate) trait PickerFeed {
+    fn open_picker(&mut self, object: WmSharePickerV1);
+
+    fn track_focus(&mut self);
+
+    fn view<'a>(&'a self, surface: &'a Surface) -> View<'a>;
+
+    /// Thumbnails end with the picker: stop them once the client has none left.
+    fn close_picker(
+        &mut self,
+        client: &wayland_server::backend::ClientId,
+        object: &WmSharePickerV1,
+    );
+
+    /// Remember the region of a new region session for the picker's `R` key.
+    fn remember_region(&mut self, source: &ShareSource);
+}
+
+impl PickerFeed for State {
+    fn open_picker(&mut self, object: WmSharePickerV1) {
+        let mut outputs = Outputs::default();
+        output::sync(&mut outputs, self, std::slice::from_ref(&object));
+        let region = &self.consent.share.picker.last_region;
+
+        for surface in self.surfaces.iter().filter(|s| listed(s)) {
+            send_toplevel(&object, &self.view(surface));
+        }
+
+        send_region(&object, region.as_ref());
+        if object.version() >= EVT_FOCUSED_OUTPUT_SINCE
+            && let Some(focused) = self.outputs.get(self.model.focused_monitor())
+        {
+            object.focused_output(focused.name.clone());
+        }
+        object.done();
+
+        // The first picker starts the change baseline; later ones may see a change twice.
+        if self.consent.share.picker.objects.is_empty() {
+            let current = self
+                .surfaces
+                .iter()
+                .filter(|s| listed(s))
+                .map(|surface| Toplevel::from(self.view(surface)))
+                .collect();
+
+            self.consent.share.picker.sent = current;
+            self.consent.share.picker.sent_outputs = outputs;
+            self.consent.share.picker.sent_region = region.clone();
+        }
+
+        self.consent.share.picker.objects.push(object);
     }
 
     fn track_focus(&mut self) {

@@ -10,8 +10,8 @@
 
 use crate::capture::HdrCapture as _;
 use crate::capture::HiddenWindowCapture as _;
+use crate::capture::ShareStreams as _;
 use crate::capture::hdr_stream::HdrStreams as _;
-use crate::handlers::ShareSessions as _;
 mod copy;
 
 #[cfg(feature = "unit-tests")]
