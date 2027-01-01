@@ -1,8 +1,9 @@
 //! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_gpu::coalesce;
 
 use super::{
-    super::{coalesce, dmabuf, hdr, lazy, pinned},
+    super::{dmabuf, hdr, lazy, pinned},
     State, Surface,
 };
 use crate::render::gpu::dmabuf::ImportsSample as _;

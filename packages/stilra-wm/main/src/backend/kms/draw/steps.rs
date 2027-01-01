@@ -15,7 +15,6 @@ use crate::render::animation::login::AnimationLoginState as _;
 use crate::render::animation::login::report::LoginReportState as _;
 use crate::render::direct::{DirectState, PresentPath};
 use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::render::white_ease::WhiteEaseState as _;
 use crate::scanout::refusal::ScanoutRefusalState as _;
@@ -24,6 +23,7 @@ use crate::trace::{Event, TraceState as _};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 use wm_kms_scanout::reuse::Link;
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 /// Whether the login keeps the last picture on the plane: the greeter's own
 /// while the greeter ends, or its copy until the wallpaper maps, briefly. `pace`

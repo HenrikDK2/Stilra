@@ -1,10 +1,11 @@
 use super::complete_kms_staging;
 use crate::render::gpu::frame_loop::GpuLostState;
 use crate::render::gpu::lost::GpuLostPeerState as _;
-use crate::render::gpu::{CAPTURE, STAGING_IDLE, capture::CaptureStateOps as _};
+use crate::render::gpu::{CAPTURE, STAGING_IDLE};
 use crate::state::State;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+use wm_render::gpu_capture::CaptureStateOps;
 
 #[stilra_unit::test]
 fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
