@@ -11,6 +11,7 @@ wayland-protocols = { version = "0.32", features = ["server", "unstable", "stagi
 wayland-protocols-misc = { version = "0.3", features = ["server"] }
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
 wayland-server = "0.31"
+stilra-protocols.workspace = true
 stilra-sys.workspace = true
 wm-capture.workspace = true
 wm-surface-model.workspace = true

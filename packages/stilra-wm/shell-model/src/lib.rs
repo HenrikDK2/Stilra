@@ -7,5 +7,7 @@ pub mod activation;
 pub mod foreign_toplevel;
 pub mod input_method;
 pub mod listeners;
+pub mod panel;
 pub mod selection;
 pub mod shell;
+pub mod workspace;

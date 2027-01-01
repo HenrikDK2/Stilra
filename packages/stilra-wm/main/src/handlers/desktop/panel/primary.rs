@@ -9,13 +9,6 @@ use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};
 /// First `wm_panel_v1` version with `primary_output`.
 const PANEL_VERSION: u32 = 14;
 
-#[derive(Default)]
-pub(super) struct Primary {
-    /// Name sent last.
-    sent: String,
-    screens: Vec<WmMonitorsV1>,
-}
-
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmMonitorsV1, _>(1, Data(()));
 }
