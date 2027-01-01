@@ -6,15 +6,13 @@
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::shm::{ShmStateOps as _, ShmSurfaceOps as _};
-use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::commit::shm_restore::ShmRestoreStateOps as _;
 use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
-use crate::render::direct::DirectPresent;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
+#[cfg(feature = "unit-tests")]
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::Prepared;
@@ -68,10 +66,6 @@ pub(crate) trait LazyStateOps {
     /// Copies `buffer`'s damage into staging for the next frame's texture upload.
     /// Returns false when the shm buffer is unreadable.
     fn commit_lazily(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool;
-
-    /// Commit only the imported extent. Source rows still use the client's stride.
-    fn import_shm_lazily(&mut self, index: usize, attachment: &DirectPresent, bounds: Rect)
-    -> bool;
 
     /// The renderer lost its textures. A lazy surface reads its image again from the
     /// client buffer of its last commit, kept for this (`shm_restore`). Otherwise
@@ -282,35 +276,6 @@ impl LazyStateOps for State {
         }
 
         copied
-    }
-
-    fn import_shm_lazily(
-        &mut self,
-        index: usize,
-        attachment: &DirectPresent,
-        bounds: Rect,
-    ) -> bool {
-        let buffer = attachment.shm();
-        self.surfaces[index].set_shm_image(bounds, buffer);
-
-        // The GPU copies the damage from the client's pages when it can.
-        match self.commit_from_client_pages(index, attachment, bounds) {
-            Ok(true) => return true,
-            Ok(false) if self.commit_lazily(index, buffer, bounds) => return true,
-            Ok(false) => {}
-            Err(error) => {
-                stilra_log::warn!("renderer", "stage held SHM damage before commit: {error}");
-                self.drop_lazy(index);
-                self.surfaces[index].image.upload.lost = true;
-                return self.import_shm_image(index, attachment, false);
-            }
-        }
-
-        self.surfaces[index]
-            .obj
-            .post_error(0u32, "unreadable shm buffer");
-
-        false
     }
 
     fn forget_lazy_pixels(&mut self) {
