@@ -3,9 +3,22 @@ use crate::{
     render::animated::Placement,
     state::{State, Surface},
 };
-use stilra_color::{ColorDescription, Options, Rows, Transform};
+use stilra_color::{ColorDescription, Options, Rows, Transfer, Transform};
 
 pub(crate) use wm_commit_model::hdr_image::sdr_description;
+
+/// Wider-gamut, PQ, HLG or extended-range content: it takes the HDR light pass. SDR-range
+/// content (sRGB primaries, sRGB or gamma 2.2 transfer, nothing above SDR white) keeps its
+/// SDR shadow, converted as in SDR mode, and composes and blends in the SDR scene.
+pub(crate) fn hdr_content(source: &ColorDescription) -> bool {
+    let gamma = matches!(source.transfer, Transfer::Srgb | Transfer::Gamma22);
+    let sdr = ColorDescription {
+        transfer: Transfer::Gamma22,
+        ..*source
+    };
+
+    !(gamma && sdr.is_sdr_passthrough())
+}
 
 /// Owning output id for `surface`: largest canvas overlap while placed, else last known output.
 fn primary_output(state: &State, surface: &Surface) -> Option<u32> {
