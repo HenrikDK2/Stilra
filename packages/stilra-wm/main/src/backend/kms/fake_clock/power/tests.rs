@@ -6,14 +6,13 @@ use crate::state::contracts::SessionLockPresentedState as _;
 use crate::{
     backend::kms::Options,
     render::frame_callbacks::overdue::FrameCallbacksOverdueState as _,
-    session::idle::{
-        blank::IdleBlankState as _, evaluate::IdleEvaluateState as _, stages::IdleStagesState as _,
-        veil::IdleVeilState as _,
-    },
+    session::idle::{blank::IdleBlankState as _, veil::IdleVeilState as _},
     state::State,
     testing::PassHarness,
 };
 use stilra_sys::event::Timer;
+use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_idle::stages::IdleStagesState as _;
 
 fn fake() -> (wayland_server::Display<State>, State, Clock) {
     let (harness, _client) = PassHarness::new(false);

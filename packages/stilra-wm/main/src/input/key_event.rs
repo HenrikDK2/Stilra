@@ -6,7 +6,7 @@ use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::commands::ActionState as _;
 use crate::input::key_delivery::KeyDeliveryStateParent as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::xwayland::keys::XKeyState as _;
+use wm_links::xwayland_keys::XKeyState as _;
 
 use wm_core::action::Action;
 

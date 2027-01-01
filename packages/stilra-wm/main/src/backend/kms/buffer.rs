@@ -1,6 +1,5 @@
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::veil::IdleVeilState as _;
-mod neutral;
 
 use wm_commit_model::direct::Pixel;
 pub(super) use wm_scanout_model::buffer::{Buffer, OwnedFramebuffer, Record};

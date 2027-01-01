@@ -1,4 +1,4 @@
-pub(crate) use wm_session::idle::screensaver::*;
+pub(crate) use wm_session::idle::screensaver::{ScreenSaver, TOKEN};
 
 use stilra_sys::event::Poll;
 

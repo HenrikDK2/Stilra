@@ -233,3 +233,32 @@ impl Buffer {
 pub fn black_format(plan: &Plan) -> u32 {
     plan.color.hdr.as_ref().map_or(FORMAT, |hdr| hdr.format)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+
+    #[test]
+    fn overlays_and_skipped_copies_end_whole_pictures() {
+        let mut record = Record::default();
+        let base = record.begin(false);
+        assert!(!base, "a partial paint of an unknown buffer is not whole");
+        let base = record.begin(true);
+        record.end(base, true, false);
+        assert!(record.whole);
+        let base = record.begin(false);
+        record.end(base, true, false);
+        assert!(record.whole, "partial damage keeps a whole picture whole");
+        for (complete, overlays) in [(false, false), (true, true)] {
+            let base = record.begin(false);
+            record.end(base, complete, overlays);
+            assert!(!record.whole);
+            let base = record.begin(false);
+            record.end(base, true, false);
+            assert!(!record.whole, "only a full repaint makes it whole again");
+            let base = record.begin(true);
+            record.end(base, true, false);
+            assert!(record.whole);
+        }
+    }
+}

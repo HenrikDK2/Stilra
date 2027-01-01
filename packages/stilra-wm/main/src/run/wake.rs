@@ -27,11 +27,11 @@ use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsState;
 use crate::render::night_light::night_fired;
 use crate::session;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::session::idle::logind::IdleLogindState as _;
-use crate::session::idle::supply::IdleSupplyState as _;
 use crate::window_management::indicator::IndicatorArrangeState as _;
 use stilra_sys::event::Poll;
+use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_idle::supply::IdleSupplyState as _;
 
 /// Whether [`serve`] handles `token`.
 pub(crate) fn owned(token: u64) -> bool {

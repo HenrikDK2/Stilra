@@ -17,7 +17,6 @@ use crate::{
     handlers::{input_method::ImeGrab as _, tablet::Hardware},
     input::ownership::Source,
     output::{outputs, outputs::output_at},
-    session::idle::evaluate::IdleEvaluateState as _,
     state::State,
 };
 use stilra_input::{Event, Raw};
@@ -25,6 +24,7 @@ use wayland_server::{
     Resource,
     protocol::wl_pointer::{Axis, AxisSource, ButtonState, WlPointer},
 };
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 pub(crate) trait DeviceApplyState {
     fn add_input_device(&mut self, name: &str, spec: Spec) -> usize;

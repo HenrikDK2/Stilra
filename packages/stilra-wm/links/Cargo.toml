@@ -24,6 +24,7 @@ wm-ops-base.workspace = true
 wm-seat-model.workspace = true
 wm-state.workspace = true
 wm-trace-model.workspace = true
+wm-xwayland.workspace = true
 
 [lib]
 doctest = false
