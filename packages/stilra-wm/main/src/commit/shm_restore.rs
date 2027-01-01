@@ -13,8 +13,8 @@
 
 use super::{PixelStorage, Rect, State, Surface};
 use std::{os::unix::fs::MetadataExt, sync::Arc};
+use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wayland_server::{Resource, Weak};
 use wm_buffer::shm::{Buffer, rows};
 
 /// Largest SHM pool kept across client buffer destruction for GPU-loss recovery.
@@ -23,18 +23,7 @@ use wm_buffer::shm::{Buffer, rows};
 /// GPU loss falls back to `request_repaint()` via `restore_missing_lazy_pixels`.
 const MAX_KEPT_POOL_BYTES: usize = 8 << 20;
 
-/// The last shm attachment, to read the whole image from again.
-pub(crate) struct Source {
-    buffer: Attachment,
-    /// Row hashes of its image, kept while the shown copy is smaller than the buffer.
-    rows: Arc<Vec<u64>>,
-}
-
-enum Attachment {
-    /// Usable only while the client keeps the buffer.
-    Live(Weak<WlBuffer>),
-    Kept(WlBuffer),
-}
+pub(crate) use wm_commit_model::shm_source::{Attachment, Source};
 
 impl Surface {
     pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {

@@ -9,6 +9,7 @@
 
 pub mod content_hints;
 pub mod copier;
+pub mod cursor_pixels;
 pub mod direct;
 
 pub mod fallback;
@@ -21,6 +22,7 @@ pub mod readback;
 pub mod release;
 pub mod representation;
 pub mod sampling;
+pub mod shm_source;
 pub mod shm_state;
 pub mod subsurface;
 pub mod sync;

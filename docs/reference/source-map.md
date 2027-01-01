@@ -24,7 +24,7 @@ packages/<component>/<crate>/
     view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, color control overrides, SDR white ease, SDR and HDR output stages, login log lines, frame clock, overlays, notice, bell flash, slow-frame counts; no State
     surface-model/   wm-surface-model: toplevel icons, xdg-foreign registry and configured-size, map-log and frame-callback state, shell roles, surface regions and look (decoration, material, corner radii); no State
     capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
-    commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints and per-surface frame state; no State
+    commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source and per-surface frame state; no State
     gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters; no State
     seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State

@@ -16,6 +16,7 @@ use wm_buffer::dmabuf;
 use wm_input::cursor::Source;
 
 mod pixels;
+use pixels::read_cursor;
 pub(crate) use pixels::{CursorPixels, candidate};
 
 /// A fully transparent pixel: the cursor a client hides with a null surface.
@@ -130,7 +131,7 @@ impl State {
 
         match &surface.staged.buffer {
             wm_buffer::staged::Update::Set(buffer) => {
-                surface.image.cursor_pixels = CursorPixels::read(surface, buffer);
+                surface.image.cursor_pixels = read_cursor(surface, buffer);
 
                 // Only the copied pixels can outlive a role-less commit.
                 if buffer.data::<dmabuf::Image>().is_some() {
