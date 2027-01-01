@@ -1,20 +1,15 @@
 use crate::{
     capture::{consent::ConsentRequests as _, policy::List},
     handlers::{panel::flush_panel_icons, *},
-    state::Surface,
     user_data::Data,
 };
 use std::collections::{BTreeMap, HashSet};
-use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
-    ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
-};
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1 as ext_list;
 
-use wayland_protocols_wlr::foreign_toplevel::v1::server::{
-    zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
-};
+use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1 as wlr_list;
 
 mod events;
-use events::update_entry;
+use events::{listed, update_entry};
 use wm_shell_model::foreign_toplevel::{
     Entry, ExtHandle, Handle, Key, Manager, Subscription, WlrHandle,
 };
@@ -47,12 +42,6 @@ fn announces(manager: &Manager, state: &State) -> bool {
         Manager::Ext(list) => List::Ext(list.clone()),
         Manager::Wlr(list) => List::Wlr(list.clone()),
     })
-}
-
-fn listed(surface: &Surface) -> bool {
-    surface.mapped
-        && (surface.window.toplevel.is_some()
-            || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 fn update(subscription: &mut Subscription, state: &State, display: &DisplayHandle) {
