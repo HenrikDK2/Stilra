@@ -120,12 +120,6 @@ impl ColorControl {
             scheduled: night.is_some_and(|night| night.schedule.is_some()),
         }
     }
-
-    /// The report of the monitor the control currently holds.
-    #[must_use]
-    pub fn report(&self, hdr: bool) -> ColorReport {
-        self.report_monitor(&self.monitor, hdr)
-    }
 }
 
 /// The SDR white range of the monitor behind `settings`.

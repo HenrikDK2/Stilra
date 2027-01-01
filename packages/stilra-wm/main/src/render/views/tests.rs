@@ -311,7 +311,8 @@ fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
     let state = &mut scene.state;
     let start = |state: &mut State| start_sdr(state, plain_settings());
     let shown = |state: &State| {
-        let report = state.render.color_control.report(false);
+        let control = &state.render.color_control;
+        let report = control.report_monitor(&control.monitor, false);
         (report.brightness, report.kelvin)
     };
     start(state);

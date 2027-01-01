@@ -24,6 +24,7 @@ impl<T> Update<T> {
         matches!(self, Self::Preserve)
     }
 
+    #[inline]
     pub fn as_set(&self) -> Option<&T> {
         match self {
             Self::Set(value) => Some(value),
