@@ -4,8 +4,6 @@ use crate::{
 };
 use wayland_server::Resource;
 
-pub(crate) mod icon;
-
 pub(crate) use wm_seat_model::{drag_press::Press, grab::Grab};
 
 pub(crate) trait DndGrabState {

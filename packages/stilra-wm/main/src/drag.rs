@@ -1,8 +1,6 @@
 use crate::{
     drag::{float::DragFloatState as _, tile::DragTileState as _},
-    handlers::{
-        shell::xdg_shell::popup::PopupState as _, surface::subcompositor::place::PlaceState as _,
-    },
+    handlers::shell::xdg_shell::popup::PopupState as _,
     output::outputs::{drop_on_output, output_at},
     profile::surfaces::ProfileSurfacesState as _,
     render::animation::{
@@ -11,6 +9,7 @@ use crate::{
     state::{
         State, Surface,
         arrange::{ArrangeState as _, configure::ArrangeConfigureSurface as _},
+        place::PlaceState as _,
         surface_outputs::SurfaceOutputsState as _,
         surface_scale::SurfaceScaleState as _,
         window::WindowSurface as _,

@@ -1,3 +1,4 @@
+use crate::state::place::PlaceState as _;
 use crate::{
     handlers::{selection::dnd_grab::DndGrabState as _, shell::xdg_shell::popup::PopupState as _},
     state::{
@@ -88,6 +89,7 @@ requests!(
                     surf.window.tag = None;
                     surf.window.title.clear();
                     surf.window.pass_combos.clear();
+                    surf.window.opening = Default::default();
                     surf.window.toplevel = Some(top)
                 } else {
                     top.post_error(0u32, "missing surface")

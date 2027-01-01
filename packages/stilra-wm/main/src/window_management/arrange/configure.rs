@@ -1,8 +1,7 @@
-use crate::{
-    handlers::shell::toplevel::ToplevelSurface as _,
-    render::presentation::PresentationSurface as _,
-    state::{Configure, *},
-};
+use crate::render::presentation::PresentationSurface as _;
+use crate::state::Configure;
+use crate::state::toplevel::ToplevelSurface as _;
+use crate::state::*;
 use wayland_protocols::xdg::shell::server::xdg_toplevel;
 use wayland_server::Resource;
 use wm_core::layout::Rect;

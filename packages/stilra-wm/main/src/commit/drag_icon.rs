@@ -1,9 +1,8 @@
 //! The picture that follows a drag.
-use crate::{
-    handlers::{State, surface::subcompositor::place::PlaceState as _, wl_surface::WlSurface},
-    state::{access::AccessState as _, window::WindowSurface as _},
+use crate::state::{
+    State, access::AccessState as _, place::PlaceState as _, window::WindowSurface as _,
 };
-use wayland_server::Resource;
+use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;
 
 pub(crate) trait DragIconState {

@@ -21,6 +21,7 @@ pub(crate) use parents::MAX_NESTING_DEPTH;
 pub(crate) use parents::NestingError;
 pub(crate) use parents::SurfaceIndex;
 pub(crate) use parents::check_nesting;
+pub(crate) mod place;
 mod surface;
 pub(crate) mod surface_outputs;
 pub(crate) use surface::Configure;
@@ -32,6 +33,7 @@ pub use surface::Surface;
 pub(crate) use surface_outputs::output_bit;
 pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
+pub(crate) mod toplevel;
 
 use crate::render::Damage;
 use crate::spawn::Programs;

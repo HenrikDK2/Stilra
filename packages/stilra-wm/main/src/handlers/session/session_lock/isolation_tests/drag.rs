@@ -1,12 +1,10 @@
 //! Regression tests for C1 (touch/pointer DnD, drag icon, and window drag lock isolation).
 
 use super::Rig;
+use crate::commit::drag_icon::DragIconState as _;
 use crate::{
     drag::DragState as _,
-    handlers::{
-        dnd_grab::Grab,
-        selection::dnd_grab::{DndGrabState as _, icon::DragIconState as _},
-    },
+    handlers::{dnd_grab::Grab, selection::dnd_grab::DndGrabState as _},
     state::arrange::ArrangeState as _,
 };
 use wayland_client::protocol::{

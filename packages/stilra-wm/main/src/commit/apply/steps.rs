@@ -1,17 +1,16 @@
 use super::*;
 use crate::{
+    commit::drag_icon::DragIconState as _,
     commit::{
         apply::finish::ApplyFinishStateOps as _, color::ColorSurfaceOps as _,
         cursor_surface::CursorSurfaceStateOps as _, fast::FastStateOps as _,
         representation::RepresentationSurfaceOps as _,
     },
-    handlers::{
-        selection::dnd_grab::icon::DragIconState as _, shell::toplevel::ToplevelSurface as _,
-    },
     render::{
         animation::{hooks::AnimationHooksState as _, session::AnimationSessionState as _},
         effects::{EffectsState as _, EffectsSurface as _},
     },
+    state::toplevel::ToplevelSurface as _,
     state::{
         arrange::ArrangeState as _, surface_scale::SurfaceScaleSurface as _,
         window::WindowSurface as _,

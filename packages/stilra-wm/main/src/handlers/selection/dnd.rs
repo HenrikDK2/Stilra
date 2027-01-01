@@ -1,11 +1,9 @@
 use super::{dnd_offer::DragOffer, toplevel_drag::AttachedSurface};
+use crate::commit::drag_icon::DragIconState as _;
 use crate::{
     commit::cursor_surface::CursorSurfaceSurfaceOps as _,
     drag::DragState as _,
-    handlers::{
-        selection::dnd_grab::{DndGrabState as _, icon::DragIconState as _},
-        *,
-    },
+    handlers::{selection::dnd_grab::DndGrabState as _, *},
     output::outputs::drop_on_output,
     profile::surfaces::ProfileSurfacesState as _,
     state::{access::AccessState as _, window::WindowSurface as _},

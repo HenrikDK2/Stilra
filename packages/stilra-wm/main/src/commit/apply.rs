@@ -5,8 +5,8 @@ use crate::{
         lazy_leave::LazyLeaveStateOps as _,
         scaled::ScaledStateOps as _,
     },
-    handlers::shell::xdg_shell::popup::PopupState as _,
     render::views::frame::ViewsFrameState as _,
+    state::place::PlaceState as _,
     state::{access::AccessState as _, surface_scale::SurfaceScaleState as _},
 };
 pub(crate) mod finish;

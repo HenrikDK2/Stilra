@@ -1,10 +1,11 @@
 use super::positioner::Positioner;
+use crate::state::toplevel::ToplevelSurface as _;
 use crate::{
     drag::{DragState as _, float::DragFloatState as _},
     handlers::{shell::xdg_dialog::DialogState as _, *},
     render::effects::EffectsState as _,
     state::{
-        Configure, Surface,
+        Configure,
         access::AccessState as _,
         arrange::ArrangeState as _,
         lifecycle::cleanup::LifecycleCleanupState as _,
@@ -13,17 +14,11 @@ use crate::{
     trace::Event,
     user_data::Data,
 };
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering::Relaxed},
-};
-
-use wm_core::{focus::Desktop, layout::Rect};
+use std::sync::{Mutex, atomic::AtomicBool};
+use wm_surface_model::roles::Opening;
 
 pub(in crate::handlers) struct Toplevel {
     pub(super) surface: wl_surface::WlSurface,
-    // The desktop owns fullscreen state once the first buffer maps the window.
-    initial_fullscreen: AtomicBool,
     // Set while a decoration object exists for this toplevel.
     pub(super) decorated: AtomicBool,
     // Set once an xdg_dialog_v1 object was made for this toplevel.
@@ -41,7 +36,6 @@ impl Toplevel {
     pub(in crate::handlers) fn new(surface: wl_surface::WlSurface) -> Self {
         Self {
             surface,
-            initial_fullscreen: AtomicBool::new(false),
             decorated: AtomicBool::new(false),
             dialog: AtomicBool::new(false),
         }
@@ -55,103 +49,7 @@ pub(in crate::handlers) fn toplevel_surface<I: Resource>(
     object.data::<Toplevel>().map(|role| role.surface.clone())
 }
 
-pub(crate) trait ToplevelSurface {
-    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure>;
-
-    fn queue_initial_toplevel_configure(
-        &mut self,
-        model: &Desktop,
-        bounds: Rect,
-        apps: &[wm_core::config::App],
-    );
-
-    fn apply_initial_fullscreen(&self, model: &mut Desktop);
-}
-
-impl ToplevelSurface for Surface {
-    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure> {
-        let Configure {
-            w,
-            h,
-            active,
-            fullscreen: full,
-        } = self.configures.next?;
-
-        if self.window.resize_serial.is_some()
-            && self
-                .configures
-                .sent
-                .is_some_and(|cfg| cfg.fullscreen == full)
-            && model.floating(self.id)
-        {
-            return None;
-        }
-
-        self.configures.next = None;
-
-        if full && self.mapped {
-            // The fullscreen buffer must not become the saved floating size.
-            self.window.prefer_size = false;
-        }
-
-        let (w, h) = if self.window.prefer_size && !full {
-            (0, 0)
-        } else {
-            (w, h)
-        };
-
-        Some(Configure {
-            w,
-            h,
-            active,
-            fullscreen: full,
-        })
-    }
-
-    fn queue_initial_toplevel_configure(
-        &mut self,
-        model: &Desktop,
-        bounds: Rect,
-        apps: &[wm_core::config::App],
-    ) {
-        let rule = self.placement(apps);
-        let full = self
-            .window
-            .toplevel
-            .as_ref()
-            .and_then(|top| top.data::<Toplevel>())
-            .is_some_and(|top| top.initial_fullscreen.load(Relaxed));
-        let rect = if full {
-            bounds
-        } else {
-            model
-                .reserved_opening(rule)
-                .unwrap_or_else(|| model.next_window())
-                .inset_by(self.border_width())
-        };
-        let active = rule.is_none_or(|app| !app.silent);
-        self.configures.next = Some(Configure {
-            w: rect.w.max(1),
-            h: rect.h.max(1),
-            active,
-            fullscreen: full,
-        });
-    }
-
-    fn apply_initial_fullscreen(&self, model: &mut Desktop) {
-        if self
-            .window
-            .toplevel
-            .as_ref()
-            .and_then(|top| top.data::<Toplevel>())
-            .is_some_and(|top| top.initial_fullscreen.swap(false, Relaxed))
-        {
-            model.set_fullscreen(self.id, true);
-        }
-    }
-}
-
-fn request_fullscreen(state: &mut State, index: usize, role: &Toplevel, on: bool) {
+fn request_fullscreen(state: &mut State, index: usize, on: bool) {
     let bounds = state.bounds();
     let top = &mut state.surfaces[index];
     let id = top.id;
@@ -161,7 +59,11 @@ fn request_fullscreen(state: &mut State, index: usize, role: &Toplevel, on: bool
     ));
 
     if !top.mapped {
-        role.initial_fullscreen.store(on, Relaxed);
+        top.window.opening = if on {
+            Opening::Fullscreen
+        } else {
+            Opening::Windowed
+        };
 
         if top.configures.sent.is_some() || top.configures.next.is_some() {
             top.queue_initial_toplevel_configure(&state.model, bounds, &state.style.apps);
@@ -317,7 +219,6 @@ tracked_requests!(
             | xdg_toplevel::Request::UnsetFullscreen => request_fullscreen(
                 s,
                 index,
-                role,
                 matches!(req, xdg_toplevel::Request::SetFullscreen { .. }),
             ),
             xdg_toplevel::Request::Move { serial, .. }

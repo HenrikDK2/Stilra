@@ -2,8 +2,9 @@ use super::*;
 use crate::{
     commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _,
     drag::{DragState as _, float::DragFloatState as _},
-    handlers::shell::{toplevel::ToplevelSurface as _, xdg_dialog::DialogSurface as _},
+    handlers::shell::xdg_dialog::DialogSurface as _,
     state::arrange::ArrangeState as _,
+    state::toplevel::ToplevelSurface as _,
 };
 
 /// Window behaviour of the surface.
