@@ -3554,6 +3554,7 @@ dependencies = [
 name = "wm-seat-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-input",
  "stilra-log",
  "stilra-login",
  "stilra-sys",
@@ -3624,6 +3625,7 @@ dependencies = [
  "wm-capture",
  "wm-core-api",
  "wm-output",
+ "wm-seat-model",
  "wm-surface-model",
 ]
 

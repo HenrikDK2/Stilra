@@ -32,7 +32,7 @@ impl State {
         };
 
         if let Some(hardware) = hardware {
-            self.seat.handlers.tablets.add(id, name, hardware);
+            crate::handlers::tablet::add(&mut self.seat.handlers.tablets, id, name, hardware);
         }
 
         id

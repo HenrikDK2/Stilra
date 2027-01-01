@@ -15,6 +15,7 @@ use wayland_server::{
         wl_surface::WlSurface,
     },
 };
+use wm_seat_model::grab::Grab;
 
 pub type PrimaryDevice = device::ZwpPrimarySelectionDeviceV1;
 pub type PrimarySource = primary_source::ZwpPrimarySelectionSourceV1;
@@ -267,39 +268,6 @@ pub struct DragDrop {
     pub icon: Option<WlSurface>,
     pub moving: Option<u32>,
     pub target: Option<Target>,
-}
-
-#[derive(Clone, Copy)]
-pub enum Grab {
-    Pointer(u32),
-    Keyboard(u32),
-    Touch {
-        device: usize,
-        slot: u32,
-        point: (f64, f64),
-    },
-}
-
-impl Grab {
-    pub fn point(self, pointer: (f64, f64)) -> (f64, f64) {
-        match self {
-            Self::Touch { point, .. } => point,
-            _ => pointer,
-        }
-    }
-
-    pub fn code(self) -> u32 {
-        match self {
-            Self::Pointer(button) => button,
-            Self::Keyboard(key) => key,
-            Self::Touch { slot, .. } => slot,
-        }
-    }
-
-    pub fn is_contact(self, device: usize, slot: Option<u32>) -> bool {
-        matches!(self, Self::Touch { device: owner, slot: contact, .. }
-            if owner == device && slot.is_none_or(|slot| slot == contact))
-    }
 }
 
 #[derive(Clone)]
