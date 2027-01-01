@@ -37,6 +37,7 @@ pub struct Tablets {
 }
 
 impl Tablets {
+    #[inline]
     pub fn remove(&mut self, device: usize, serial: u32, time: u32) {
         self.devices.retain(|d| d.id != device);
 
@@ -66,6 +67,7 @@ impl Tablets {
         }
     }
 
+    #[inline]
     pub fn pad_button(&mut self, device: usize, time: u32, button: u32, down: bool) {
         for subscription in &self.subscriptions {
             // perf-ok: small bounded `pads`; linear scan beats building an index
@@ -75,6 +77,7 @@ impl Tablets {
         }
     }
 
+    #[inline]
     pub fn pad_motion(&mut self, device: usize, time: u32, motion: PadMotion) {
         for subscription in &mut self.subscriptions {
             if let Some((_, pad)) = subscription.pads.iter_mut().find(|(id, _)| *id == device) {
@@ -83,6 +86,7 @@ impl Tablets {
         }
     }
 
+    #[inline]
     pub fn clear_focus(&mut self, serial: u32, time: u32) {
         self.active = None;
 
@@ -97,6 +101,7 @@ impl Tablets {
         }
     }
 
+    #[inline]
     pub fn cleanup(&mut self) {
         self.subscriptions.retain_mut(|subscription| {
             subscription

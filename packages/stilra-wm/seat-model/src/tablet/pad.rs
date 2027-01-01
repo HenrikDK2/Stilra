@@ -16,6 +16,7 @@ pub struct Pad {
 
 impl Pad {
     /// The pad just announced as `object`, with its one group and that group's axes.
+    #[inline]
     pub fn new(
         object: pad_v2::ZwpTabletPadV2,
         group: group::ZwpTabletPadGroupV2,
@@ -32,6 +33,7 @@ impl Pad {
         }
     }
 
+    #[inline]
     pub fn focus(
         &mut self,
         serial: u32,
@@ -58,6 +60,7 @@ impl Pad {
         }
     }
 
+    #[inline]
     pub fn leave(&mut self, serial: u32, time: u32) {
         self.motion(time, PadMotion::Ring(0, None));
         self.motion(time, PadMotion::Ring(1, None));
@@ -72,6 +75,7 @@ impl Pad {
         }
     }
 
+    #[inline]
     pub fn motion(&mut self, time: u32, motion: PadMotion) {
         if !self
             .focus
@@ -129,6 +133,7 @@ impl Pad {
         }
     }
 
+    #[inline]
     pub fn button(&self, time: u32, button: u32, down: bool) {
         if !self
             .focus

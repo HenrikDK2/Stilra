@@ -17,6 +17,7 @@ pub struct Tool {
 
 impl Tool {
     /// The tool just announced as `object`, a pen of `tablet`.
+    #[inline]
     pub fn new(
         tablet: tablet::ZwpTabletV2,
         object: tool_v2::ZwpTabletToolV2,
@@ -34,6 +35,7 @@ impl Tool {
         }
     }
 
+    #[inline]
     pub fn select(
         &mut self,
         kind: ToolKind,
@@ -70,6 +72,7 @@ impl Tool {
         true
     }
 
+    #[inline]
     pub fn remove(&mut self, serial: u32, time: u32) {
         self.leave(serial, time);
         self.object.removed();
@@ -81,18 +84,21 @@ impl Tool {
         self.tablet.removed();
     }
 
+    #[inline]
     pub fn owns(&self, surface: &wl_surface::WlSurface) -> bool {
         self.tablet.is_alive()
             && self.object.is_alive()
             && self.object.id().same_client_as(&surface.id())
     }
 
+    #[inline]
     pub fn grab(&self) -> Option<&wl_surface::WlSurface> {
         self.focus
             .as_ref()
             .filter(|surface| surface.is_alive() && (self.down || self.buttons != 0))
     }
 
+    #[inline]
     pub fn leave(&mut self, serial: u32, time: u32) {
         if self.focus.take().is_none() {
             return;
@@ -104,6 +110,7 @@ impl Tool {
         self.object.frame(time);
     }
 
+    #[inline]
     pub fn update(
         &mut self,
         serial: u32,

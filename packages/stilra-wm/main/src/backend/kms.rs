@@ -3,7 +3,6 @@ mod buffer;
 mod connectors;
 mod crtc_color;
 mod cursor;
-use wm_scanout_model::damage_clips;
 pub(crate) mod devices;
 mod diagnostics;
 mod dispatch;
@@ -49,6 +48,7 @@ use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 #[cfg(feature = "unit-tests")]
 pub(crate) use timing::tests::{cursor_state, present};
+use wm_scanout_model::damage_clips;
 
 pub(crate) use target::Pixels;
 pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
