@@ -38,7 +38,7 @@ Profile stages share retention; dump worker reads smaps; captures [spill](profil
 
 Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench` uses `stilra-fixtures`.
 
-Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs). Compositor state types move into model crates; [`wm-spawn`](../../packages/stilra-wm/spawn/src/lib.rs) runs session programs.
+Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md), [`wm-spawn`](../../packages/stilra-wm/spawn/src/lib.rs). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 
 
 ## CI performance
