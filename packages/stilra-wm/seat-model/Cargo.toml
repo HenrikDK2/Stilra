@@ -1,0 +1,26 @@
+[package]
+name = "wm-seat-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Forwarded from `stilra-wm`; adds no dependency here.
+testing = []
+unit-tests = ["testing"]
+
+[dependencies]
+stilra-log.workspace = true
+stilra-login.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+wm-core = { workspace = true }
+wm-session = { workspace = true }
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+
+[lib]
+doctest = false
