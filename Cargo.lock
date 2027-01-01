@@ -3609,6 +3609,7 @@ dependencies = [
  "wm-kms-plan",
  "wm-session-api",
  "wm-settings",
+ "wm-trace-model",
 ]
 
 [[package]]

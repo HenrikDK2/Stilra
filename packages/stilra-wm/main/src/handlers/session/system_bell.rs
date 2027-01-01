@@ -5,26 +5,9 @@ use crate::user_data::Data;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
 use wm_core::layout::Rect;
+pub(crate) use wm_view_model::bell_flash::Flash;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
-
-pub(crate) struct Flash {
-    enabled: bool,
-    timer: Option<Timer>,
-    output: Option<u32>,
-    pub(crate) duration_ns: u64,
-}
-
-impl Default for Flash {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            timer: None,
-            output: None,
-            duration_ns: 100_000_000,
-        }
-    }
-}
 
 impl State {
     pub(crate) fn configure_bell_flash(&mut self, enabled: bool) {

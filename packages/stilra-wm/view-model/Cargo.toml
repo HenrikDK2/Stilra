@@ -13,6 +13,7 @@ stilra-display.workspace = true
 wm-kms-heads.workspace = true
 wm-kms-plan.workspace = true
 wm-session-api.workspace = true
+wm-trace-model.workspace = true
 stilra-log.workspace = true
 stilra-sys-pixels.workspace = true
 stilra-sys.workspace = true

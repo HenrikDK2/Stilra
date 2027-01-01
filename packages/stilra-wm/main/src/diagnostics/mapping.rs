@@ -5,11 +5,7 @@ use wayland_server::Resource;
 pub(crate) const MAP_TIMEOUT: u64 = 17;
 const TIMEOUT_NS: u64 = 5_000_000_000;
 
-#[derive(Default)]
-pub(crate) struct SurfaceLog {
-    committed: bool,
-    deadline: Option<u64>,
-}
+pub(crate) use wm_surface_model::map_log::SurfaceLog;
 
 #[derive(Default)]
 pub(crate) struct Mapping {
