@@ -6,6 +6,7 @@ pub mod contracts;
 mod cursor_shape;
 pub(crate) mod input_lock;
 mod input_popups;
+mod workspace_swipe;
 pub use crate::output::outputs::Output;
 pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;

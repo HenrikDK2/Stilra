@@ -10,6 +10,7 @@ use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
+use crate::input::pointer_gestures::GestureDeliveryState as _;
 use crate::state::contracts::DeviceApplyStateParent;
 use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{

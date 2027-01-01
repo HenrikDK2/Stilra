@@ -28,6 +28,7 @@ pub(crate) mod layouts;
 pub(crate) mod ownership;
 mod pass;
 pub(crate) mod pointer;
+pub(crate) mod pointer_gestures;
 pub(crate) mod virtual_input;
 use crate::state::State;
 use crate::trace::Event;

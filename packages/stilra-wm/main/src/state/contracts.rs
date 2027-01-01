@@ -80,12 +80,8 @@ pub trait SessionSystemBellState: Sized {
     fn bell_flash_rect(&self) -> Option<Rect>;
 }
 
-/// What lower layers ask of `handlers` (seat/pointer_gestures); implemented there.
-pub trait SeatPointerGesturesState: Sized {
-    fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);
-
-    fn cancel_device_swipe(&mut self, device: usize, time: u32);
-
+/// Workspace swipe cancellation; implemented in `state/workspace_swipe`.
+pub trait SeatPointerGesturesState {
     fn cancel_workspace_swipe(&mut self);
 }
 
