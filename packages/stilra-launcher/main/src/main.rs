@@ -51,7 +51,7 @@ fn run() -> stilra_app::overlay::Result<()> {
     )?;
 
     if let Some(action) = seek.action.take() {
-        action.launch(token.as_deref())?;
+        action.launch(token.as_deref());
     }
 
     Ok(())

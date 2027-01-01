@@ -9,10 +9,14 @@ const NETWORK_DIALOG: Meta = Meta {
            errors are invisible, or dismissing the modal loses the local folder",
     doc: "docs/usage/files.md#network-shares",
     paths: &[
-        "packages/stilra-files/main/src/app/network.rs",
-        "packages/stilra-files/main/src/app/network",
-        "packages/stilra-files/main/src/app/pathbar.rs",
-        "packages/stilra-files/main/src/app/pathbar",
+        "packages/stilra-files/app-input/src/network.rs",
+        "packages/stilra-files/app-state/src/network.rs",
+        "packages/stilra-files/app-input/src/network",
+        "packages/stilra-files/network-ui/src",
+        "packages/stilra-files/app-nav/src/pathbar.rs",
+        "packages/stilra-files/app-state/src/pathbar.rs",
+        "packages/stilra-files/app-nav/src/pathbar",
+        "packages/stilra-files/app-state/src/pathbar",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -174,7 +178,9 @@ const SIDEBAR_NETWORK: Meta = Meta {
     risk: "Folding Network hides unrelated bookmarks, Connect is unreachable at minimum sidebar \
            width, or its indented hit area opens a folder instead of network discovery",
     paths: &[
-        "packages/stilra-files/main/src/app/sidebar",
+        "packages/stilra-files/sidebar/src",
+        "packages/stilra-files/app-nav/src/sidebar.rs",
+        "packages/stilra-files/app-nav/src/sidebar",
         "libs/toolkit/ui/lists/src/widgets/section_list.rs",
     ],
     ..NETWORK_DIALOG

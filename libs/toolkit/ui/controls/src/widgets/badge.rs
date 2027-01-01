@@ -76,6 +76,12 @@ impl<'a> Badge<'a> {
         painter.fill(Rect::new(tile.right() - 6, tile.y + 2, 5, 5), 3, ink);
     }
 
+    /// Fade a tile whose app cannot start, toward the glass it sits on.
+    pub fn dim(painter: &mut Painter, tile: Rect, radius: i32, glass: Rgba) {
+        let veil = Rgba::new(glass.red, glass.green, glass.blue, 170);
+        painter.fill(tile, radius, veil);
+    }
+
     /// Paint a solid status dot filling `area`.
     pub fn dot(painter: &mut Painter, area: Rect, ink: Rgba) {
         painter.fill(area, area.width / 2, ink);

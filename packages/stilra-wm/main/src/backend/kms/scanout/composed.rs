@@ -63,7 +63,7 @@ impl Composed {
         self.frame = None;
     }
 
-    pub(super) fn flipped(&mut self, device: &mut dyn Device) {
+    pub(super) fn flipped(&mut self, device: &mut (impl Device + ?Sized)) {
         if let Some(targets) = &mut self.targets {
             targets.flipped();
         }
@@ -118,7 +118,7 @@ impl Composed {
     /// imports its images. A failure keeps dumb buffers and is traced once.
     fn ensure(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         canvas: &mut Canvas,
         trace: &mut Trace,
         hdr: bool,
@@ -283,7 +283,7 @@ impl State {
     /// Returns whether a client buffer took the primary plane.
     pub(crate) fn gpu_scan_out(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         canvas: &mut Canvas,
         cursor: Option<CursorImage>,
     ) -> bool {

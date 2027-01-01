@@ -3,6 +3,7 @@
 mod frame;
 
 use super::wake;
+use crate::xwayland::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
     socket, spawn, xwayland,
@@ -188,7 +189,7 @@ impl Live<'_, '_> {
             }
             xwayland::WIRE | xwayland::TRANSFER.. => {
                 if let Some(x) = self.xserver {
-                    x.update(self.state, self.poll, token)?;
+                    x.update(&mut XwmState(self.state), self.poll, token)?;
                     pass.x_sync = false;
                 }
             }
@@ -202,7 +203,7 @@ impl Live<'_, '_> {
                 .xserver
                 .as_mut()
                 .unwrap()
-                .ready(self.state, self.poll)?,
+                .ready(&mut XwmState(self.state), self.poll)?,
             _ => return self.dispatch_events(token, prior, pass),
         }
 

@@ -11,8 +11,9 @@ use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
+use crate::user_data::Data;
 use std::hash::{BuildHasher, RandomState};
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
+use std::sync::Mutex;
 use wayland_protocols::xdg::activation::v1::server::{
     xdg_activation_token_v1 as token, xdg_activation_v1 as activation,
 };
@@ -36,6 +37,8 @@ pub struct TokenRequest {
     surface: Option<wl_surface::WlSurface>,
     committed: bool,
 }
+
+unbound!(std::sync::Mutex<TokenRequest>);
 
 struct Issued {
     name: String,
@@ -152,8 +155,8 @@ impl Activation {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, activation::XdgActivationV1, _>(1, ());
-    display.create_global::<State, metadata::WmLaunchMetadataV1, _>(1, ());
+    display.create_global::<State, activation::XdgActivationV1, _>(1, Data(()));
+    display.create_global::<State, metadata::WmLaunchMetadataV1, _>(1, Data(()));
 }
 
 global!(activation::XdgActivationV1);
@@ -161,15 +164,14 @@ restricted!(metadata::WmLaunchMetadataV1);
 
 requests!(
     metadata::WmLaunchMetadataV1,
-    (),
+    Data<()>,
     |_state, object, req, _data, _init| {
         if let metadata::Request::SetAppImage { token, path } = req
             && path.len() <= 4096
             && path.first() == Some(&b'/')
             && !path.contains(&0)
-            && stilra_desktop::is_app_image(Path::new(OsStr::from_bytes(&path)))
             && object.id().same_client_as(&token.id())
-            && let Some(data) = token.data::<Mutex<TokenRequest>>()
+            && let Some(data) = token.data::<Data<Mutex<TokenRequest>>>()
             && let Ok(mut request) = data.lock()
             && !request.committed
         {
@@ -180,11 +182,11 @@ requests!(
 
 requests!(
     activation::XdgActivationV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         match req {
             activation::Request::GetActivationToken { id } => {
-                init.init(id, Mutex::new(TokenRequest::default()));
+                init.init(id, Data(Mutex::new(TokenRequest::default())));
             }
             activation::Request::Activate { token, surface } => {
                 state.activate_with(&token, &surface);
@@ -196,7 +198,7 @@ requests!(
 
 requests!(
     token::XdgActivationTokenV1,
-    Mutex<TokenRequest>,
+    Data<Mutex<TokenRequest>>,
     |state, object, req, data, _init| {
         let Ok(mut request) = data.lock() else {
             return;

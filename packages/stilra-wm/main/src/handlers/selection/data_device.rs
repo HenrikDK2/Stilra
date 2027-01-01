@@ -1,6 +1,7 @@
 use super::data_control::{ControlDevice, ControlSource, Owner};
 use super::dnd::{Source, source};
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
 use wl_data_device::WlDataDevice;
 use wl_data_source::WlDataSource;
@@ -35,14 +36,16 @@ struct Offer {
     owner: Option<Owner>,
     generation: u64,
 }
+
+unbound!(Offer);
 global!(wl_data_device_manager::WlDataDeviceManager);
 requests!(
     wl_data_device_manager::WlDataDeviceManager,
-    (),
+    Data<()>,
     |s, _obj, req, _ud, init| {
         match req {
             wl_data_device_manager::Request::GetDataDevice { id, .. } => {
-                let dev = init.init(id, ());
+                let dev = init.init(id, Data(()));
 
                 if super::mimes::too_many_devices(&s.selection.clipboard.devices, &dev) {
                     dev.post_error(wl_data_device::Error::Role, "too many data devices");
@@ -63,7 +66,7 @@ requests!(
                 s.selection.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
-                init.init(id, Mutex::new(Source::default()));
+                init.init(id, Data(Mutex::new(Source::default())));
             }
             _ => {}
         }
@@ -71,7 +74,7 @@ requests!(
 );
 tracked_requests!(
     wl_data_source::WlDataSource,
-    Mutex<Source>,
+    Data<Mutex<Source>>,
     |_s, object, req, data, _init| {
         let mut data = data.lock().unwrap();
 
@@ -100,7 +103,7 @@ tracked_requests!(
 );
 tracked_requests!(
     wl_data_device::WlDataDevice,
-    (),
+    Data<()>,
     |s, dev, req, _ud, _init| {
         if let wl_data_device::Request::StartDrag {
             source,

@@ -10,6 +10,7 @@ use crate::capture::{
     source::ShareSource,
 };
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::atomic::Ordering;
 
 mod consent;
@@ -45,37 +46,37 @@ pub(crate) fn memory() -> u32 {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(6, ());
+    display.create_global::<State, WmShareV1, _>(6, Data(()));
 }
 
-impl GlobalDispatch<WmShareV1, ()> for State {
+impl GlobalDispatch<WmShareV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         new: New<WmShareV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let bind = init.init(new, Bind::default());
+        let bind = init.init(new, Data(Bind::default()));
         bind.capabilities(CURSOR_MODES, memory());
         send_config(&bind, &state.consent.share.settings);
         bind.private(state.capture.private.into());
         state.consent.share.binds.push(bind);
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         client.get_data::<crate::spawn::PortalPeer>().is_some()
     }
 }
 
-impl Dispatch<WmShareV1, Bind> for State {
+impl Dispatch<WmShareV1, Data<Bind>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         bind: &WmShareV1,
         request: manager::Request,
-        data: &Bind,
+        data: &Data<Bind>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -106,7 +107,7 @@ impl Dispatch<WmShareV1, Bind> for State {
                 state.create_stream(client, bind, id, &request, init);
             }
             manager::Request::GetPicker { id } => {
-                let picker = init.init(id, ());
+                let picker = init.init(id, Data(()));
                 state.open_picker(picker);
             }
             manager::Request::SetPrivate { on } => state.set_private(on != 0),
@@ -156,7 +157,7 @@ impl Dispatch<WmShareV1, Bind> for State {
         state: &mut Self,
         client: wayland_server::backend::ClientId,
         bind: &WmShareV1,
-        _: &Bind,
+        _: &Data<Bind>,
     ) {
         state.consent.share.binds.retain(|held| held != bind);
         state.consent.share.shortcuts.drop_bind(bind);
@@ -175,26 +176,26 @@ impl Dispatch<WmShareV1, Bind> for State {
     }
 }
 
-impl Dispatch<WmShareSourceV1, ShareSource> for State {
+impl Dispatch<WmShareSourceV1, Data<ShareSource>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &WmShareSourceV1,
         _: protocol::wm_share_source_v1::Request,
-        _: &ShareSource,
+        _: &Data<ShareSource>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
     }
 }
 
-impl Dispatch<WmSharePickerV1, ()> for State {
+impl Dispatch<WmSharePickerV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &WmSharePickerV1,
         _: picker::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -204,7 +205,7 @@ impl Dispatch<WmSharePickerV1, ()> for State {
         state: &mut Self,
         client: wayland_server::backend::ClientId,
         object: &WmSharePickerV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.close_picker(&client, object);
     }

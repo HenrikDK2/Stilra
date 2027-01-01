@@ -13,7 +13,9 @@ const INSPECT_MENU: Meta = Meta {
            divider, or closes it when a press on its parent row is cancelled",
     doc: "docs/usage/files.md#opening-files",
     paths: &[
-        "packages/stilra-files/main/src/app/menu",
+        "packages/stilra-files/menu/src",
+        "packages/stilra-files/app-ops/src/menu",
+        "packages/stilra-files/app-state/src/menu",
         "libs/toolkit/ui/src/widgets/menu",
     ],
     replaces: "python journey files_views.py inspect_menu (case files-views menu geometry)",

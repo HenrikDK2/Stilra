@@ -39,6 +39,15 @@ fn rail_tile(
     }
 }
 
+fn tile_radius(widget: &Widget) -> i32 {
+    match widget.kind {
+        Kind::Dock(_) | Kind::Clock => 14,
+        Kind::Live(_) => 16,
+        Kind::Cell(_) => widget.rect.height / 2,
+        _ => 8,
+    }
+}
+
 /// Nudges a tile centred in the rail by at most one logical pixel so its physical side
 /// gaps match between the screen edge and the inner border line.
 ///
@@ -209,12 +218,7 @@ pub fn rail(painter: &mut Painter, content: &mut Content, view: RailView<'_>) {
             colors.fill = glow.fill(colors.fill, theme);
         }
 
-        let radius = match widget.kind {
-            Kind::Dock(_) | Kind::Clock => 14,
-            Kind::Live(_) => 16,
-            Kind::Cell(_) => widget.rect.height / 2,
-            _ => 8,
-        };
+        let radius = tile_radius(&widget);
 
         let indicator = matches!(
             widget.kind,
@@ -246,6 +250,9 @@ pub fn rail(painter: &mut Painter, content: &mut Content, view: RailView<'_>) {
                 i,
                 colors.icon,
             );
+            if app.missing.is_some() {
+                Badge::dim(brush.painter, tile, radius, theme.glass);
+            }
         }
 
         if let Kind::Tray(id) = widget.kind {

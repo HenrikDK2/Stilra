@@ -1,10 +1,11 @@
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::xwayland::shell::v1::server::{
     xwayland_shell_v1 as shell, xwayland_surface_v1 as surface,
 };
 
-impl GlobalDispatch<shell::XwaylandShellV1, ()> for State {
-    fn can_view(client: Client, _: &()) -> bool {
+impl GlobalDispatch<shell::XwaylandShellV1, Data<()>> for State {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         client.get_data::<crate::xwayland::Peer>().is_some()
     }
 
@@ -13,34 +14,38 @@ impl GlobalDispatch<shell::XwaylandShellV1, ()> for State {
         _: &DisplayHandle,
         _: &Client,
         new: New<shell::XwaylandShellV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, State>,
     ) {
-        init.init(new, ());
+        init.init(new, Data(()));
     }
 }
-requests!(shell::XwaylandShellV1, (), |s, obj, req, _ud, init| {
-    if let shell::Request::GetXwaylandSurface { id, surface } = req {
-        let Some(target) = s.surface_mut(&surface) else {
-            return;
-        };
+requests!(
+    shell::XwaylandShellV1,
+    Data<()>,
+    |s, obj, req, _ud, init| {
+        if let shell::Request::GetXwaylandSurface { id, surface } = req {
+            let Some(target) = s.surface_mut(&surface) else {
+                return;
+            };
 
-        if target.xwayland.role
-            || target.xdg.is_some()
-            || target.layer_shell.role.is_some()
-            || target.sub.is_some()
-        {
-            obj.post_error(shell::Error::Role, "surface already has a role");
-            return;
+            if target.xwayland.role
+                || target.xdg.is_some()
+                || target.layer_shell.role.is_some()
+                || target.sub.is_some()
+            {
+                obj.post_error(shell::Error::Role, "surface already has a role");
+                return;
+            }
+
+            target.xwayland.role = true;
+            init.init(id, Data(surface));
         }
-
-        target.xwayland.role = true;
-        init.init(id, surface);
     }
-});
+);
 requests!(
     surface::XwaylandSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |s, obj, req, wl, _init| {
         if let surface::Request::SetSerial {
             serial_lo,
@@ -61,5 +66,5 @@ requests!(
     }
 );
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, shell::XwaylandShellV1, _>(1, ());
+    display.create_global::<State, shell::XwaylandShellV1, _>(1, Data(()));
 }

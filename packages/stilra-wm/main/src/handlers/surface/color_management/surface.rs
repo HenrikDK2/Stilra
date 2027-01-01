@@ -3,7 +3,7 @@ use wm_buffer::staged::Update;
 
 requests!(
     managed::WpColorManagementSurfaceV1,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, wl, _init| {
         let Some(c) = s
             .surface_mut(wl)

@@ -1,4 +1,4 @@
-use std::{io, process::Stdio, thread};
+use std::{io, process::Stdio};
 
 use super::Launch;
 use crate::scope;
@@ -38,25 +38,5 @@ impl Launch {
                 );
             }
         })
-    }
-
-    /// Start an app off the event loop. On exec success, call `started` with
-    /// its app ID on the worker thread. Log launch errors.
-    pub fn spawn_independent_background(
-        self,
-        started: impl FnOnce(&str) + Send + 'static,
-    ) -> io::Result<()> {
-        let id = self.id().to_owned();
-
-        thread::Builder::new()
-            .name("app-launch".into())
-            .spawn(move || match self.spawn_independent() {
-                Ok(()) => started(&id),
-                Err(error) => {
-                    stilra_log::warn!("launch", app = id, "Cannot start app: {error}");
-                }
-            })?;
-
-        Ok(())
     }
 }

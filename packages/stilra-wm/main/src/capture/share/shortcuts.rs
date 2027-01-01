@@ -11,8 +11,8 @@ use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::backend::ClientId;
 use wm_core::config::Combo;
 mod owner;
-mod policy;
-use policy::Policy;
+
+use wm_capture_model::shortcut_policy::Policy;
 
 #[derive(Clone, Copy)]
 enum Delivery {
@@ -270,6 +270,7 @@ impl State {
 mod tests {
     use super::*;
     use crate::capture::share::Bind;
+    use crate::user_data::Data;
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]
@@ -285,7 +286,7 @@ mod tests {
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Bind::default())
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Bind::default()))
             .unwrap();
         let combo = Combo {
             modifiers: wm_core::keymap::Mods::default(),

@@ -49,7 +49,7 @@ pub(super) fn start(
     // Best effort: a failure only keeps the inherited soft limit.
     let _ = stilra_sys::file_limit::raise_to_hard();
 
-    let scale = args::time_scale(&options.backend);
+    let scale = crate::state::time_scale::for_backend(&options.backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
     )?;

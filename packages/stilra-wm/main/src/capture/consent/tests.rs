@@ -1,5 +1,5 @@
 //! Consent answers release only requests for the selected source or permission.
-use super::{pending::MAX_PENDING_LISTS, *};
+use super::*;
 use crate::capture::{Content, Source, share::Bind};
 use std::{
     os::unix::net::UnixStream,
@@ -7,6 +7,7 @@ use std::{
 };
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::Display;
+use wm_capture_model::consent::MAX_PENDING_LISTS;
 
 type ExtList = wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 
@@ -33,7 +34,7 @@ impl ConsentCase {
         let data = Bind::default();
         data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, data)
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(data))
             .unwrap();
         state.consent.share.binds.push(bind);
 
@@ -72,7 +73,7 @@ impl ConsentCase {
         let handle = self.display.handle();
         let list = self
             .client
-            .create_resource::<ExtList, _, State>(&handle, 1, ())
+            .create_resource::<ExtList, _, State>(&handle, 1, Data(()))
             .unwrap();
         let list = List::Ext(list);
         self.state.gate_list(&self.client, &handle, &list);

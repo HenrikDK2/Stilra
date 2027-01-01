@@ -10,6 +10,8 @@ use stilra_os_api::{AtomicWrite, xdg};
 
 use crate::{Applications, DesktopEntry, MimeParents, application_dirs, ini};
 
+mod exact;
+
 const OCTET_STREAM: &str = "application/octet-stream";
 
 /// Resolved MIME handlers, with the configured default first when available.

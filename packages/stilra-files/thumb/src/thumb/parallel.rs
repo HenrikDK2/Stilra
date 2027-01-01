@@ -45,6 +45,7 @@ impl Decoder {
             self.image(&request, shared)
         }
         .map(|(tile, hit)| Ready {
+            program: None,
             tile,
             hit,
             elapsed: monotonic_ns() - start,

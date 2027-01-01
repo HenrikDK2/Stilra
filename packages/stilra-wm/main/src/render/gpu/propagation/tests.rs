@@ -1,5 +1,6 @@
 use super::*;
 use crate::render::gpu::effects::propagation_test_support as cache;
+use crate::user_data::Data;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 
 mod completion;
@@ -19,7 +20,7 @@ fn with_scene(filters: usize, run: impl FnOnce(&mut State)) {
     let owner = state.surfaces[0].obj.client().unwrap();
     for _ in state.surfaces.len()..filters + 1 {
         let surface = owner
-            .create_resource::<WlSurface, _, State>(&display.handle(), 6, ())
+            .create_resource::<WlSurface, _, State>(&display.handle(), 6, Data(()))
             .unwrap();
         state.new_surface(surface);
     }

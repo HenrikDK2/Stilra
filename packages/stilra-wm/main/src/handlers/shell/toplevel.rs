@@ -1,5 +1,6 @@
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::user_data::Data;
 use crate::{state::Surface, trace::Event};
 use std::sync::{
     Mutex,
@@ -8,7 +9,7 @@ use std::sync::{
 
 use wm_core::{focus::Desktop, layout::Rect};
 
-pub(super) struct Toplevel {
+pub(in crate::handlers) struct Toplevel {
     pub(super) surface: wl_surface::WlSurface,
     // The desktop owns fullscreen state once the first buffer maps the window.
     initial_fullscreen: AtomicBool,
@@ -18,8 +19,15 @@ pub(super) struct Toplevel {
     pub(super) dialog: AtomicBool,
 }
 
+impl crate::handlers::pending::BoundSurface for Toplevel {
+    #[inline]
+    fn bound_surface(&self) -> Option<wayland_server::protocol::wl_surface::WlSurface> {
+        Some(self.surface.clone())
+    }
+}
+
 impl Toplevel {
-    pub(super) fn new(surface: wl_surface::WlSurface) -> Self {
+    pub(in crate::handlers) fn new(surface: wl_surface::WlSurface) -> Self {
         Self {
             surface,
             initial_fullscreen: AtomicBool::new(false),
@@ -139,30 +147,34 @@ fn request_fullscreen(state: &mut State, index: usize, role: &Toplevel, on: bool
 }
 
 global!(xdg_wm_base::XdgWmBase);
-requests!(xdg_wm_base::XdgWmBase, (), |_s, obj, req, _ud, init| {
-    match req {
-        xdg_wm_base::Request::GetXdgSurface { id, surface } => {
-            if _s.surface_mut(&surface).is_some_and(|surface| {
-                surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
-            }) {
-                obj.post_error(xdg_wm_base::Error::Role, "surface already has a role");
-                return;
-            }
+requests!(
+    xdg_wm_base::XdgWmBase,
+    Data<()>,
+    |_s, obj, req, _ud, init| {
+        match req {
+            xdg_wm_base::Request::GetXdgSurface { id, surface } => {
+                if _s.surface_mut(&surface).is_some_and(|surface| {
+                    surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
+                }) {
+                    obj.post_error(xdg_wm_base::Error::Role, "surface already has a role");
+                    return;
+                }
 
-            let role = init.init(id, surface.clone());
+                let role = init.init(id, Data(surface.clone()));
 
-            if let Some(surf) = _s.surface_mut(&surface) {
-                surf.xdg = Some(role);
-            } else {
-                role.post_error(0u32, "missing surface")
+                if let Some(surf) = _s.surface_mut(&surface) {
+                    surf.xdg = Some(role);
+                } else {
+                    role.post_error(0u32, "missing surface")
+                }
             }
+            xdg_wm_base::Request::CreatePositioner { id } => {
+                init.init(id, Data(Mutex::new(Positioner::default())));
+            }
+            _ => {}
         }
-        xdg_wm_base::Request::CreatePositioner { id } => {
-            init.init(id, Mutex::new(Positioner::default()));
-        }
-        _ => {}
     }
-});
+);
 tracked_requests!(
     xdg_toplevel::XdgToplevel,
     Toplevel,

@@ -1,0 +1,17 @@
+[package]
+name = "wm-surface-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys-profiling = { workspace = true }
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-server = "0.31"
+wm-buffer = { workspace = true }
+wm-trace-model = { workspace = true }
+
+[lib]
+doctest = false

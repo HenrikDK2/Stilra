@@ -2,6 +2,7 @@
 //! wl-clipboard and clipboard managers. Logic shared in `data_control.rs`.
 use super::data_control::{ControlDevice, ControlSource, Owner, SourceMimes, control_protocol};
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::Arc;
 use wayland_protocols_wlr::data_control::v1::server::{
     zwlr_data_control_device_v1, zwlr_data_control_manager_v1, zwlr_data_control_offer_v1,
@@ -11,8 +12,10 @@ use wayland_protocols_wlr::data_control::v1::server::{
 use wayland_server::backend::ObjectId;
 
 pub fn register(display: &DisplayHandle) {
-    display
-        .create_global::<State, zwlr_data_control_manager_v1::ZwlrDataControlManagerV1, _>(2, ());
+    display.create_global::<State, zwlr_data_control_manager_v1::ZwlrDataControlManagerV1, _>(
+        2,
+        Data(()),
+    );
 }
 
 control_protocol!(

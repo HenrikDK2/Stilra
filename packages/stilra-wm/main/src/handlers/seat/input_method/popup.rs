@@ -42,7 +42,7 @@ impl State {
         id: New<popup_object::ZwpInputPopupSurfaceV2>,
         surface: wl_surface::WlSurface,
     ) {
-        let role = init.init(id, ());
+        let role = init.init(id, Data(()));
 
         if self.role_taken(&surface) {
             role.post_error(0u32, "surface already has a role");

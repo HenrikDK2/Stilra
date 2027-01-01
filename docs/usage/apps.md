@@ -2,6 +2,8 @@
 
 Notifications, volume and power controls, the image viewer and Task Manager.
 
+If an updater renames the old AppImage without keeping its original name, the dock pin stays old: unpin, pin again.
+
 ## Notifications
 
 - Cards offer actions or a reply. **Tab** moves between the reply and the actions without losing the draft; **Enter** sends or presses the focused button. Drag to select reply text. Tab to **More** to expand the current stack. Hovering over a card pauses expiry. Gaps between cards don’t.

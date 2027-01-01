@@ -1,6 +1,7 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::handlers::*;
 use crate::trace::Event;
+use crate::user_data::Data;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
 use wm_core::layout::Rect;
@@ -112,14 +113,14 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, bell::XdgSystemBellV1, _>(1, ());
+    display.create_global::<State, bell::XdgSystemBellV1, _>(1, Data(()));
 }
 
 restricted!(bell::XdgSystemBellV1);
 
 requests!(
     bell::XdgSystemBellV1,
-    (),
+    Data<()>,
     |state, object, req, _data, _init| {
         let bell::Request::Ring { surface } = req else {
             return;

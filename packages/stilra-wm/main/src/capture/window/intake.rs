@@ -73,7 +73,7 @@ impl State {
                 continue;
             };
 
-            if !window.shows(toplevel) {
+            if !window.shows(toplevel.id, toplevel.map_generation) {
                 continue;
             }
 
@@ -100,7 +100,7 @@ impl State {
             let Some(window) = stream
                 .window
                 .as_deref_mut()
-                .filter(|window| window.shows(toplevel))
+                .filter(|window| window.shows(toplevel.id, toplevel.map_generation))
             else {
                 continue;
             };
@@ -132,8 +132,9 @@ impl State {
         }
     }
 
-    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
-        self.capture.captures_toplevel(toplevel)
+    fn captures_toplevel(&self, toplevel: &Surface) -> bool {
+        self.capture
+            .captures_toplevel(toplevel.id, toplevel.map_generation)
     }
 }
 
@@ -153,32 +154,14 @@ impl Surface {
     }
 }
 
-impl crate::capture::Capture {
-    pub(crate) fn has_window_capture(&self) -> bool {
-        !self.sessions.is_empty() || !self.streams.is_empty()
-    }
-
-    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
-        self.sessions
-            .iter()
-            .filter_map(|session| session.window.as_deref())
-            .chain(
-                self.streams
-                    .iter()
-                    .filter_map(|stream| stream.window.as_deref()),
-            )
-            .any(|window| window.shows(toplevel))
-    }
-}
-
 impl State {
     pub(crate) fn preview_reader(&self, index: usize) -> bool {
         root_of(&self.surfaces, index).is_some_and(|root| {
             self.capture.streams.iter().any(|s| {
                 s.purpose == crate::capture::Purpose::Preview
-                    && s.window
-                        .as_ref()
-                        .is_some_and(|w| w.shows(&self.surfaces[root]))
+                    && s.window.as_ref().is_some_and(|w| {
+                        w.shows(self.surfaces[root].id, self.surfaces[root].map_generation)
+                    })
             })
         })
     }
@@ -187,7 +170,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use crate::{
-        capture::{Content, Session, StopReason, window::Window},
+        capture::{ComposeWindow as _, Content, Session, StopReason, window::Window},
         commit::viewport::Swapped,
         scale::Scale,
         state::PixelStorage,

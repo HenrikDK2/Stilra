@@ -171,8 +171,8 @@ impl State {
     pub(crate) fn lease_path(&self, buffer: &WlBuffer) -> PresentPath {
         if self.drawn_output().transform != stilra_scale::Transform::Normal {
             PresentPath::Compose
-        } else if let Some(shm) = buffer.data::<Buffer>() {
-            (self.direct.target)(shm)
+        } else if buffer.data::<Buffer>().is_some() {
+            self.direct.shm_path
         } else if self.direct.cpu_dmabuf {
             PresentPath::Direct
         } else {

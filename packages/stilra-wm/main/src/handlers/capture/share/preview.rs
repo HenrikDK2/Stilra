@@ -47,7 +47,8 @@ impl State {
         let window = client
             .object_from_protocol_id::<wlr::ZwlrForeignToplevelHandleV1>(display, toplevel)
             .ok();
-        let Some(&(handle, generation)) = window.as_ref().and_then(Resource::data::<(u32, u64)>)
+        let Some(&Data((handle, generation))) =
+            window.as_ref().and_then(Resource::data::<Data<(u32, u64)>>)
         else {
             init.init(session, SessionData(0))
                 .stopped(Reason::SourceGone);

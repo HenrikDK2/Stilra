@@ -89,7 +89,7 @@ impl GpuTargets {
     /// Imports `images` as framebuffers of `fourcc` on `device`. A failed import frees
     /// the framebuffers made so far.
     pub fn new(
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         images: &[ScanoutImage],
         fourcc: [u8; 4],
     ) -> io::Result<Self> {
@@ -146,7 +146,7 @@ impl GpuTargets {
     /// Imports one more image after `acquire` found every image busy.
     pub fn grow(
         &mut self,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         image: &ScanoutImage,
         fourcc: [u8; 4],
     ) -> io::Result<()> {

@@ -45,7 +45,7 @@ fn public(
 ) -> lock::ExtSessionLockV1 {
     let client = handle.insert_client(socket, Arc::new(origin)).unwrap();
     client
-        .create_resource::<lock::ExtSessionLockV1, _, State>(handle, 1, ())
+        .create_resource::<lock::ExtSessionLockV1, _, State>(handle, 1, Data(()))
         .unwrap()
 }
 
@@ -123,7 +123,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
         let recovery = state.session.lock.recovery.as_ref().unwrap();
         let object = recovery
             .client
-            .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, ())
+            .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, Data(()))
             .unwrap();
         state.take_lock(object.clone());
         assert!(state.session.lock.owns(&object));

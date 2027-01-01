@@ -5,17 +5,17 @@ use crate::handlers::*;
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
 
-impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
+impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, Data<WlSurface>> for State {
     fn request(
         wm: &mut Self,
         _: &Client,
         obj: &surface::WpLinuxDrmSyncobjSurfaceV1,
         req: surface::Request,
-        wl: &WlSurface,
+        wl: &Data<WlSurface>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(wm, obj, req.opcode());
+        crate::handlers::pending::note(wm, obj, wl, req.opcode());
         let state = wm
             .surface_mut(wl)
             .filter(|target| target.obj.is_alive())
@@ -50,7 +50,7 @@ impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
         wm: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &surface::WpLinuxDrmSyncobjSurfaceV1,
-        wl: &WlSurface,
+        wl: &Data<WlSurface>,
     ) {
         if let Some(state) = wm
             .surface_mut(wl)
@@ -62,24 +62,24 @@ impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
     }
 }
 
-impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Option<Arc<Timeline>>> for State {
+impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>> for State {
     fn request(
         wm: &mut Self,
         _: &Client,
         obj: &timeline::WpLinuxDrmSyncobjTimelineV1,
         req: timeline::Request,
-        _: &Option<Arc<Timeline>>,
+        data: &Data<Option<Arc<Timeline>>>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(wm, obj, req.opcode());
+        crate::handlers::pending::note(wm, obj, data, req.opcode());
     }
 
     fn destroyed(
         wm: &mut Self,
         client: wayland_server::backend::ClientId,
         _: &timeline::WpLinuxDrmSyncobjTimelineV1,
-        data: &Option<Arc<Timeline>>,
+        data: &Data<Option<Arc<Timeline>>>,
     ) {
         if data.is_some() {
             wm.sync.release.syncobj.release_timeline(&client);

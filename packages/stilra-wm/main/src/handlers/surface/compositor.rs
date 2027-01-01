@@ -1,4 +1,5 @@
 use crate::state::InputRegionUpdate;
+use crate::user_data::Data;
 use wm_buffer::staged::Update;
 
 use crate::handlers::*;
@@ -45,11 +46,11 @@ impl State {
 }
 requests!(
     wl_compositor::WlCompositor,
-    (),
+    Data<()>,
     |s, compositor, req, _ud, init| {
         match req {
             wl_compositor::Request::CreateSurface { id } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
 
                 if s.client_surface_count(&obj) >= MAX_CLIENT_SURFACES {
                     compositor.post_error(0u32, "too many surfaces");
@@ -59,7 +60,10 @@ requests!(
                 s.new_surface(obj);
             }
             wl_compositor::Request::CreateRegion { id } => {
-                init.init(id, std::sync::Mutex::new(crate::effects::Region::default()));
+                init.init(
+                    id,
+                    Data(std::sync::Mutex::new(crate::effects::Region::default())),
+                );
             }
             _ => {}
         }
@@ -68,7 +72,7 @@ requests!(
 pub(super) type RegionData = std::sync::Mutex<crate::effects::Region>;
 requests!(
     wl_region::WlRegion,
-    RegionData,
+    Data<RegionData>,
     |_s, _obj, req, data, _init| {
         match req {
             wl_region::Request::Add {
@@ -91,11 +95,11 @@ requests!(
     }
 );
 requests!(wl_callback::WlCallback);
-tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
+tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
     use wl_surface::Request::*;
 
     if let Frame { callback } = req {
-        let callback = init.init(callback, ());
+        let callback = init.init(callback, Data(()));
 
         // One lookup serves the limit check and the push; an untracked surface gets neither.
         if let Some(index) = s.surfaces.iter().position(|surface| surface.obj == *obj) {
@@ -121,12 +125,18 @@ tracked_requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
     match req {
         SetInputRegion { region } => {
             surf.regions.pending_input = region
-                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .and_then(|r| {
+                    r.data::<Data<RegionData>>()
+                        .map(|v| v.lock().unwrap().clone())
+                })
                 .map_or(InputRegionUpdate::Clear, InputRegionUpdate::Set);
         }
         SetOpaqueRegion { region } => {
             let mut region = region
-                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .and_then(|r| {
+                    r.data::<Data<RegionData>>()
+                        .map(|v| v.lock().unwrap().clone())
+                })
                 .unwrap_or_default();
             region.cache_coverage(bounds);
             surf.regions.pending_opaque = Some(region);

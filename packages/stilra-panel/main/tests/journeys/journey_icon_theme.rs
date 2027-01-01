@@ -10,7 +10,7 @@ const FIRST_FRAME: Meta = Meta {
            the installed icon theme a moment later",
     doc: "docs/usage/panel.md#dock",
     paths: &[
-        "packages/stilra-panel/main/src/render/screen",
+        "packages/stilra-panel/render/src/screen",
         "libs/toolkit/icons",
     ],
     replaces: "",

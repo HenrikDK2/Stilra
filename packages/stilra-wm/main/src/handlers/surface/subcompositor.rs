@@ -2,6 +2,7 @@ use crate::commit::subsurfaces::Subsurface;
 use crate::handlers::*;
 use crate::render::Damage;
 use crate::state::{NestingError, check_nesting};
+use crate::user_data::Data;
 use wl_surface::WlSurface;
 
 #[cfg(feature = "unit-tests")]
@@ -13,7 +14,7 @@ mod place_tests;
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
-    (),
+    Data<()>,
     |s, obj, req, _ud, init| {
         if let wl_subcompositor::Request::GetSubsurface {
             id,
@@ -23,7 +24,7 @@ requests!(
         {
             // Request-created objects use Resource::post_error on the sender.
             // DataInit::post_error only handles global binds.
-            let role = init.init(id, surface.clone());
+            let role = init.init(id, Data(surface.clone()));
 
             let nesting = check_nesting(
                 &s.surfaces,
@@ -89,12 +90,12 @@ requests!(
 );
 tracked_requests!(
     wl_subsurface::WlSubsurface,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, surface, _init| {
         let Some(parent) = s
             .surfaces
             .iter()
-            .find(|w| w.obj == *surface)
+            .find(|w| w.obj == surface.0)
             .and_then(|w| w.sub.as_ref())
             .filter(|sub| sub.role == *obj)
             .map(|sub| sub.parent.clone())

@@ -1,21 +1,10 @@
 //! Cheap emptiness checks that let an empty-poll cleanup skip sweeps with nothing to sweep.
 
 use super::*;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// Client disconnects since start; `Origin::disconnected` and its peers bump it.
-static DISCONNECTS: AtomicU64 = AtomicU64::new(0);
+pub(super) use wm_seat_model::client::disconnect_count;
 
 /// An idle poll rescans object liveness at least this often, in case a disconnect went unnoticed.
 const SAFETY_SWEEP_NS: u64 = 1_000_000_000;
-
-pub(crate) fn note_disconnect() {
-    DISCONNECTS.fetch_add(1, Ordering::Relaxed);
-}
-
-pub(super) fn disconnect_count() -> u64 {
-    DISCONNECTS.load(Ordering::Relaxed)
-}
 
 /// Whether objects may have died since the last sweep, and whether the latest
 /// client dispatch handled only pure frame-callback requests and commits.
@@ -64,10 +53,9 @@ impl QuietScan {
 impl State {
     /// Whether this poll's tracked-object scan runs.
     pub(super) fn tracked_scan_due(&mut self) -> bool {
-        self.cleanup.scan.due(
-            stilra_sys::time::monotonic_ns(),
-            DISCONNECTS.load(Ordering::Relaxed),
-        )
+        self.cleanup
+            .scan
+            .due(stilra_sys::time::monotonic_ns(), disconnect_count())
     }
 
     /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
@@ -84,7 +72,9 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
+    use wm_seat_model::client::note_disconnect;
 
     #[stilra_unit::test]
     fn quiet_scan_follows_disconnects_and_the_safety_sweep() {
@@ -127,7 +117,7 @@ mod tests {
         let handle = display.handle();
         let client = state.surfaces[0].obj.client().unwrap();
         let object = client
-            .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, 0)
+            .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
             .unwrap();
         state.session.idle.power_objects.push(object.clone());
         state.cleanup();

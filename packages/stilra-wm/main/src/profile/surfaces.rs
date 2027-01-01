@@ -58,7 +58,7 @@ pub(crate) fn committed(surface: &Surface, held: bool) {
             .client()
             .and_then(|client| {
                 client
-                    .get_data::<crate::capture::policy::Origin>()
+                    .get_data::<wm_capture::policy::Origin>()
                     .and_then(|origin| origin.pid)
             })
             .map_or(0, u64::from);
@@ -108,7 +108,7 @@ fn client_pid(surface: &Surface) -> u64 {
         .client()
         .and_then(|client| {
             client
-                .get_data::<crate::capture::policy::Origin>()
+                .get_data::<wm_capture::policy::Origin>()
                 .and_then(|origin| origin.pid)
         })
         .map_or(0, u64::from)

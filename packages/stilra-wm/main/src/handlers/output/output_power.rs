@@ -1,23 +1,24 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
     zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, ());
+    display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, Data(()));
 }
 
 restricted!(manager::ZwlrOutputPowerManagerV1);
 
 requests!(
     manager::ZwlrOutputPowerManagerV1,
-    (),
+    Data<()>,
     |state, _manager, request, _data, init| {
         if let manager::Request::GetOutputPower { id, output } = request {
             let output = crate::output::outputs::output_id(&output);
-            let object = init.init(id, output);
+            let object = init.init(id, Data(output));
 
             if state.output_by_id(output).is_none() {
                 object.failed();
@@ -36,17 +37,17 @@ requests!(
 
 tracked_requests!(
     power::ZwlrOutputPowerV1,
-    u32,
+    Data<u32>,
     |state, object, request, data, _init| {
         if let power::Request::SetMode { mode } = request
             && state.session.idle.power_objects.contains(object)
         {
             match mode {
                 WEnum::Value(power::Mode::On) if !state.session.lock.locked() => {
-                    state.set_output_power(*data, true)
+                    state.set_output_power(data.0, true)
                 }
                 WEnum::Value(power::Mode::Off) if !state.session.lock.locked() => {
-                    state.set_output_power(*data, false)
+                    state.set_output_power(data.0, false)
                 }
                 WEnum::Value(power::Mode::On | power::Mode::Off) => {}
                 _ => object.post_error(power::Error::InvalidMode, "unknown power mode"),
@@ -59,7 +60,7 @@ impl State {
     pub(crate) fn forget_output_power(&mut self, id: u32) {
         self.session.idle.outputs_off.retain(|held| *held != id);
         self.session.idle.power_objects.retain(|object| {
-            if object.data::<u32>() == Some(&id) {
+            if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
                 object.failed();
                 return false;
             }

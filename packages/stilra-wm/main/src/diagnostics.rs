@@ -1,11 +1,11 @@
 use std::process::ExitCode;
-use wayland_server::backend::{ClientId, DisconnectReason};
 
 mod frames;
 mod mapping;
 pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
 pub(crate) use wm_core::phase::phase;
+pub(crate) use wm_seat_model::client::disconnected;
 
 /// What the compositor records about itself.
 pub(crate) struct Diagnostics {
@@ -38,10 +38,6 @@ pub(crate) fn session(name: &str, backend: &str) {
     );
 }
 
-pub(crate) fn private_client(client: &ClientId, app_id: &str, message: &str) {
-    stilra_log::info!("client", client = client, app_id = app_id, "{message}");
-}
-
 pub(crate) fn run(
     start: impl FnOnce(crate::args::Options) -> Result<(), Box<dyn std::error::Error>>,
 ) -> ExitCode {
@@ -63,32 +59,6 @@ pub(crate) fn run(
         Err(error) => {
             stilra_log::fatal(error);
             ExitCode::FAILURE
-        }
-    }
-}
-
-pub(crate) fn disconnected(client: ClientId, reason: DisconnectReason) {
-    crate::state::lifecycle::quiet::note_disconnect();
-    if let DisconnectReason::ProtocolError(error) = reason {
-        stilra_log::warn!(
-            "protocol",
-            client = client,
-            interface = error.object_interface,
-            object = error.object_id,
-            code = error.code,
-            "{}",
-            error.message
-        );
-
-        if error.object_interface.starts_with("wl_shm") || error.message.contains("shm buffer") {
-            stilra_log::warn!(
-                "shm",
-                client = client,
-                object = error.object_id,
-                code = error.code,
-                "{}",
-                error.message
-            );
         }
     }
 }

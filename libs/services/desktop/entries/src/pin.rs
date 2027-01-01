@@ -1,4 +1,9 @@
-use crate::{DesktopEntry, Locale, application_dirs, read_app_image_icon};
+use crate::{
+    DesktopEntry, Locale, application_dirs,
+    pin_program::is_program,
+    pin_record::{self, Identity},
+    read_app_image_icon,
+};
 use std::{
     fmt::Write as _,
     hash::{DefaultHasher, Hash, Hasher},
@@ -19,10 +24,12 @@ pub struct DroppedApp {
     pub id: String,
     pub icon: Option<String>,
     pub artwork: Option<Vec<u8>>,
-    publication: Option<Publication>,
+    publication: Option<Box<Publication>>,
 }
 
 struct Publication {
+    /// The program to make executable, as it was when the user pinned it.
+    grant: Option<(PathBuf, Identity)>,
     entry: PathBuf,
     text: String,
     artwork: Option<PathBuf>,
@@ -46,7 +53,7 @@ impl DroppedApp {
             )
         };
 
-        if !path.is_absolute() || !crate::is_app_image(path) || app_id.trim().is_empty() {
+        if !path.is_absolute() || !crate::is_app_image_file(path) || app_id.trim().is_empty() {
             return Err(invalid());
         }
 
@@ -109,10 +116,13 @@ impl DroppedApp {
                 remember_source_id(&mut text, &desktop);
             }
 
-            let publication = (!installed).then_some(Publication {
-                entry,
-                text,
-                artwork: None,
+            let publication = (!installed).then(|| {
+                Box::new(Publication {
+                    grant: None,
+                    entry,
+                    text,
+                    artwork: None,
+                })
             });
 
             return Ok(Self {
@@ -123,11 +133,19 @@ impl DroppedApp {
             });
         }
 
-        if metadata.permissions().mode() & 0o111 == 0 {
+        // Pinning a program is the wish to run it: `install` makes it executable.
+        // A document that lacks the permission is refused.
+        let executable = metadata.permissions().mode() & 0o111 != 0;
+
+        if !executable && !is_program(&path, &file) {
             return Err(invalid());
         }
 
-        let remembered_class = (app_id.is_none() && crate::is_app_image(&path))
+        let identity = Identity::from_metadata(&metadata);
+        let grant = (!executable).then(|| (path.clone(), identity));
+
+        let app_image = crate::looks_like_app_image(&path);
+        let remembered_class = (app_id.is_none() && app_image)
             .then(|| DesktopEntry::load(&entry, &Locale::default()))
             .flatten()
             .and_then(|desktop| desktop.startup_wm_class);
@@ -143,14 +161,10 @@ impl DroppedApp {
             };
             home.join("icons").join(format!("{id}.{extension}"))
         });
-        let escaped_path = path
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('%', "%%");
         let mut text = format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec={}\nIcon={}\n",
+            "[Desktop Entry]\nType=Application\nName={}\n{}\nIcon={}\n",
             escape(name),
-            escape(&format!("\"{escaped_path}\"")),
+            exec_line(path),
             escape(
                 artwork_path
                     .as_deref()
@@ -165,21 +179,35 @@ impl DroppedApp {
 
         text.push_str("NoDisplay=false\n");
 
+        text.push_str(&pin_record::new_lines(identity, path));
+
         Ok(Self {
             id,
             icon: Some("application-x-executable".into()),
             artwork,
-            publication: Some(Publication {
+            publication: Some(Box::new(Publication {
+                grant,
                 entry,
                 text,
                 artwork: artwork_path,
-            }),
+            })),
         })
     }
 
-    /// Publishes artwork first so a newly visible entry can resolve its icon.
+    /// Makes the pinned program executable, then publishes the artwork first so a
+    /// newly visible entry can resolve its icon. This is the only step that grants
+    /// the permission.
     pub fn install(self) -> io::Result<String> {
         if let Some(publication) = self.publication {
+            if let Some((path, identity)) = &publication.grant {
+                allow_start(path, *identity).map_err(|error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!("Cannot make {} executable: {error}", path.display()),
+                    )
+                })?;
+            }
+
             if let Some((path, artwork)) = publication.artwork.zip(self.artwork) {
                 AtomicWrite::new(path).write(&artwork)?;
             }
@@ -189,6 +217,22 @@ impl DroppedApp {
 
         Ok(self.id)
     }
+}
+
+/// Adds the owner's execute bit, unless the file is no longer the one pinned.
+fn allow_start(path: &Path, pinned: Identity) -> io::Result<()> {
+    let file = stilra_sys::fs::open_regular(path)?;
+    let info = file.metadata()?;
+
+    if Identity::from_metadata(&info) != pinned {
+        return Err(io::Error::other(
+            "the file changed while it was being pinned",
+        ));
+    }
+
+    let mut permissions = info.permissions();
+    permissions.set_mode(permissions.mode() | 0o100);
+    file.set_permissions(permissions)
 }
 
 // A local launcher gets a path-based ID. Its window may still identify
@@ -218,6 +262,15 @@ fn remember_source_id(text: &mut String, desktop: &DesktopEntry) {
             return;
         }
     }
+}
+
+pub(crate) fn exec_line(path: &str) -> String {
+    let quoted = path
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%");
+
+    format!("Exec={}", escape(&format!("\"{quoted}\"")))
 }
 
 fn escape(value: &str) -> String {

@@ -8,6 +8,7 @@ use super::{
     policy::{Grant, List, Origin, Policy, Verdict},
     share::Share,
 };
+use crate::user_data::Data;
 
 use crate::{state::State, trace::Event};
 use stilra_protocols::server::share::{
@@ -17,8 +18,7 @@ use stilra_protocols::server::share::{
 
 use wayland_server::{Client, DisplayHandle, Resource};
 
-mod pending;
-pub(crate) use pending::{Held, Pending, Permission, Subject};
+pub(crate) use wm_capture_model::consent::{Held, Pending, Permission, Subject};
 
 /// Who may capture the screen: the owner's choices and the open share pickers.
 pub(crate) struct Consent {
@@ -140,7 +140,7 @@ impl State {
 
         let consent = bind
             .client()?
-            .create_resource::<WmShareConsentV1, (), State>(handle, 1, ())
+            .create_resource::<WmShareConsentV1, Data<()>, State>(handle, 1, Data(()))
             .ok()?;
 
         bind.consent_request(

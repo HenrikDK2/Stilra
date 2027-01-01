@@ -1,15 +1,16 @@
 //! `wp_viewporter` and `wp_fractional_scale_manager_v1`: their requests only record state
 //! (`commit/viewport.rs`).
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::fractional_scale::v1::server::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
 };
 use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, wp_viewporter::WpViewporter, _>(1, ());
+    display.create_global::<State, wp_viewporter::WpViewporter, _>(1, Data(()));
 
-    display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, ());
+    display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, Data(()));
 }
 
 global!(wp_viewporter::WpViewporter);
@@ -18,13 +19,13 @@ global!(fractional_manager::WpFractionalScaleManagerV1);
 
 requests!(
     wp_viewporter::WpViewporter,
-    (),
+    Data<()>,
     |state, viewporter, req, _data, init| {
         let wp_viewporter::Request::GetViewport { id, surface } = req else {
             return;
         };
 
-        let object = init.init(id, surface.clone());
+        let object = init.init(id, Data(surface.clone()));
 
         let Some(surface) = state.surface_mut(&surface) else {
             return;
@@ -49,7 +50,7 @@ requests!(
 
 requests!(
     wp_viewport::WpViewport,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, viewport, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if !matches!(req, wp_viewport::Request::Destroy) {
@@ -99,13 +100,13 @@ requests!(
 
 requests!(
     fractional_manager::WpFractionalScaleManagerV1,
-    (),
+    Data<()>,
     |state, manager, req, _data, init| {
         let fractional_manager::Request::GetFractionalScale { id, surface } = req else {
             return;
         };
 
-        let object = init.init(id, surface.clone());
+        let object = init.init(id, Data(surface.clone()));
 
         let Some(surface) = state.surface_mut(&surface) else {
             return;
@@ -126,7 +127,7 @@ requests!(
 
 requests!(
     fractional::WpFractionalScaleV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, _object, req, resource, _init| {
         if let fractional::Request::Destroy = req
             && let Some(surface) = state.surface_mut(resource)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::user_data::Data;
 
 #[stilra_unit::test]
 fn restoration_keeps_focus_order_without_an_open_picker() {
@@ -21,7 +22,7 @@ fn restoration_keeps_focus_order_without_an_open_picker() {
     let replacement = first
         .client()
         .unwrap()
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, ())
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
         .unwrap();
     let old_id = state.surfaces[0].id;
     handle

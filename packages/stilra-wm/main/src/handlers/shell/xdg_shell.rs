@@ -34,8 +34,10 @@ impl Popup {
 
 requests!(
     xdg_surface::XdgSurface,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |s, obj, req, surface, init| {
+        let surface = &surface.0;
+
         match req {
             xdg_surface::Request::Destroy => {
                 if let Some(surf) = s.surface_mut(surface)
@@ -108,11 +110,11 @@ requests!(
                 parent,
                 positioner,
             } => {
-                let data = positioner.data::<Mutex<Positioner>>().unwrap();
+                let data = positioner.data::<Data<Mutex<Positioner>>>().unwrap();
                 let placement = *data
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let role = init.init(id, (surface.clone(), placement));
+                let role = init.init(id, Data((surface.clone(), placement)));
 
                 if placement.w <= 0 || placement.h <= 0 {
                     role.post_error(0u32, "incomplete positioner");
@@ -128,7 +130,10 @@ requests!(
                 }
 
                 if let Some(parent) = parent {
-                    let Some(parent) = parent.data::<wl_surface::WlSurface>().cloned() else {
+                    let Some(parent) = parent
+                        .data::<Data<wl_surface::WlSurface>>()
+                        .map(|d| d.0.clone())
+                    else {
                         role.post_error(0u32, "missing popup parent");
                         return;
                     };
@@ -168,9 +173,9 @@ requests!(
 );
 tracked_requests!(
     xdg_popup::XdgPopup,
-    (wl_surface::WlSurface, Positioner),
+    Data<(wl_surface::WlSurface, Positioner)>,
     |s, role, req, data, _init| {
-        let surface = &data.0;
+        let surface = &data.0.0;
 
         match req {
             xdg_popup::Request::Destroy => {
@@ -193,7 +198,7 @@ tracked_requests!(
                 }
             }
             xdg_popup::Request::Reposition { positioner, token } => {
-                if let Some(data) = positioner.data::<Mutex<Positioner>>()
+                if let Some(data) = positioner.data::<Data<Mutex<Positioner>>>()
                     && let Some(w) = s.surface_mut(surface)
                     && let Some(p) = &mut w.popups.xdg
                 {
