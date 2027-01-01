@@ -172,3 +172,6 @@ impl FrameCallbacksOverdueState for State {
                     .is_some_and(|output| self.session.idle.outputs_off.contains(&output)))
     }
 }
+
+#[cfg(test)]
+mod tests;

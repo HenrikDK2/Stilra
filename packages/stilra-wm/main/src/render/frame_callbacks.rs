@@ -7,12 +7,8 @@ pub(crate) use wm_render::frame_callbacks::{
 };
 
 #[cfg(feature = "unit-tests")]
-use super::State;
-#[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
 
-#[cfg(feature = "unit-tests")]
-mod cache_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 #[cfg(feature = "unit-tests")]

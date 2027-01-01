@@ -1,9 +1,9 @@
 use super::*;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
+use crate::frame_callbacks::FrameCallbacksState as _;
 
-#[stilra_unit::test]
+#[test]
 fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     state.pointer.cursor.source = None;
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
@@ -44,9 +44,9 @@ fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     state.pointer.cursor.source = None;
 
     for surface in &state.surfaces {
@@ -75,7 +75,7 @@ fn indexed_coverage_matches_full_stack_search_across_order_and_visibility() {
             surface.frames.committed = usize::from(index == 0 || scenario & 16 != 0);
         }
 
-        let scene = crate::effects::Scene {
+        let scene = wm_effects::Scene {
             surfaces: &state.surfaces,
             model: &state.model,
             bounds: state.bounds(),

@@ -17,7 +17,7 @@ fn resident_kib(map_len: usize) -> usize {
     panic!("mapping of {map_len} bytes not found");
 }
 
-#[stilra_unit::test]
+#[test]
 fn large_mapped_shm_commit_discards_on_first_and_post_cooldown_commits() {
     // Distinct page-aligned size >= LARGE_DISCARD_BYTES so /proc/self/smaps lookup is unique.
     const W: i32 = 1024;
@@ -27,7 +27,7 @@ fn large_mapped_shm_commit_discards_on_first_and_post_cooldown_commits() {
         assert!(LEN >= LARGE_DISCARD_BYTES && LEN.is_multiple_of(4096));
     }
 
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, W, H);
@@ -90,7 +90,7 @@ fn large_mapped_shm_commit_discards_on_first_and_post_cooldown_commits() {
     assert_eq!(state.surfaces[1].image.pixels[row_bytes], 0x5a);
 }
 
-#[stilra_unit::test]
+#[test]
 fn discard_large_shm_at_respects_cooldown_deterministically() {
     // Distinct page-aligned size >= LARGE_DISCARD_BYTES so /proc/self/smaps lookup is unique.
     const W: i32 = 1024;
@@ -100,7 +100,7 @@ fn discard_large_shm_at_respects_cooldown_deterministically() {
         assert!(LEN >= LARGE_DISCARD_BYTES && LEN.is_multiple_of(4096));
     }
 
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let client = state.surfaces[1].obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, W, H);
     buffer.file.write_all_at(&vec![0x77_u8; LEN], 0).unwrap();
@@ -134,7 +134,7 @@ fn discard_large_shm_at_respects_cooldown_deterministically() {
     assert_eq!(resident_kib(LEN), 0);
 }
 
-#[stilra_unit::test]
+#[test]
 fn small_mapped_shm_commit_stays_resident_for_subsequent_commits() {
     // Distinct page-aligned size below LARGE_DISCARD_BYTES.
     const W: i32 = 1024;
@@ -144,7 +144,7 @@ fn small_mapped_shm_commit_stays_resident_for_subsequent_commits() {
         assert!(LEN < LARGE_DISCARD_BYTES && LEN.is_multiple_of(4096));
     }
 
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, W, H);

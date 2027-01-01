@@ -343,3 +343,9 @@ impl LazyStateLocal for State {
         }
     }
 }
+
+#[cfg(test)]
+mod hidden_release_tests;
+
+#[cfg(test)]
+mod tests;
