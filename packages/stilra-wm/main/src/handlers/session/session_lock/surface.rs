@@ -70,23 +70,3 @@ pub(super) fn attach_lock_surface(
 
     state.arrange();
 }
-
-pub use crate::state::contracts::SessionLockSurfaceState;
-
-impl SessionLockSurfaceState for State {
-    /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
-    /// the primary output, where the password field is, or any until that one is there.
-    fn lock_surface_id(&self) -> Option<u32> {
-        let primary = self.displays.monitors.primary(&self.outputs);
-        let primary = self.outputs.get(primary).map(|output| output.id);
-        let shown = self.surfaces.iter().filter(|s| s.mapped).filter_map(|s| {
-            let lock = s.lock.as_ref()?;
-            let output = lock.output(&self.session.lock, &self.outputs)?;
-            Some((s.id, output.id))
-        });
-
-        shown
-            .min_by_key(|&(_, output)| Some(output) != primary)
-            .map(|(id, _)| id)
-    }
-}
