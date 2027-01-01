@@ -3,13 +3,16 @@
 
 use crate::state::Output;
 use crate::state::State;
+use crate::trace::Event;
 use stilra_input::Event as Input;
 use wayland_protocols_misc::zwp_input_method_v2::server::{
     zwp_input_method_v2 as method_object, zwp_input_popup_surface_v2 as popup_object,
 };
+use wayland_server::Resource;
 use wayland_server::protocol::{wl_pointer, wl_surface};
 use wayland_server::{DataInit, New};
 use wm_core::layout::Rect;
+use wm_ops_base::idle::blank::IdleBlankState as _;
 
 /// Where real pointer motion takes the pointer once constraints apply.
 pub enum Motion {
@@ -127,6 +130,82 @@ pub trait SessionLockPresentedState: Sized {
 
     /// The display shows frame `sequence` on the outputs it was drawn for.
     fn lock_frame_shown(&mut self, sequence: u64);
+}
+
+impl SessionLockPresentedState for State {
+    /// The compositor showed the locked scene: owner may unlock and `D` may follow.
+    #[inline]
+    fn lock_presented(&self) -> bool {
+        self.session.lock.locked() && self.session.lock.presentation.shown
+    }
+
+    /// The frame about to be composed is `seq + 1`.
+    #[inline]
+    fn lock_composing(&mut self) {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
+            return;
+        }
+
+        let frame = self.clock.seq.wrapping_add(1);
+
+        for output in self.outputs.iter().map(|output| output.id) {
+            let presentation = &mut self.session.lock.presentation;
+            // perf-ok: small fixed list (one entry per output).
+            let known = presentation.seen.contains(&output)
+                || presentation.frames.iter().any(|(id, _)| *id == output);
+
+            if !known && self.views.draws(output) {
+                presentation.frames.push((output, frame));
+            }
+        }
+    }
+
+    /// The display shows frame `sequence` on the outputs it was drawn for.
+    fn lock_frame_shown(&mut self, sequence: u64) {
+        self.black_frame_shown(sequence);
+
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
+            return;
+        }
+
+        let views = &self.views;
+        let presentation = &mut self.session.lock.presentation;
+        presentation.frames.retain(|&(output, frame)| {
+            let landed = sequence >= frame && views.draws(output);
+
+            if landed {
+                presentation.seen.push(output);
+            }
+
+            !landed
+        });
+        let hidden = |output: &crate::state::Output| {
+            // perf-ok: small fixed list (one entry per output).
+            self.session.lock.presentation.seen.contains(&output.id)
+                || self.output_may_sleep(output.id)
+        };
+
+        if !self.outputs.iter().all(hidden) {
+            return;
+        }
+
+        confirm_lock(self, sequence);
+    }
+}
+
+/// Marks the locked scene shown and answers the waiting owner.
+pub(crate) fn confirm_lock(state: &mut State, sequence: u64) {
+    let presentation = &mut state.session.lock.presentation;
+    presentation.shown = true;
+    state
+        .trace
+        .push(Event::Number("session-lock-shown", sequence));
+    if let Some(object) = presentation.waiting.take()
+        && state.session.lock.owns(&object)
+        && object.is_alive()
+    {
+        object.locked();
+    }
 }
 
 /// What lower layers ask of `handlers` (session/system_bell); implemented there.
