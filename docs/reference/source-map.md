@@ -20,7 +20,7 @@ packages/<component>/<crate>/
     input/           seat, key routing/delivery, modifiers/layouts, touch, pointer space, pointer cursor and themes
     profile-probe/   motion/surface/app-id profiler instants; no State
     trace-model/     wm-trace-model: compositor trace payload types and their text/profiler rendering; no State
-    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, color control overrides, SDR white ease and SDR output stage; no State
+    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, color control overrides, SDR white ease, SDR and HDR output stages; no State
     surface-model/   wm-surface-model: toplevel icons and xdg-foreign registry; no State
     capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
     commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values; no State

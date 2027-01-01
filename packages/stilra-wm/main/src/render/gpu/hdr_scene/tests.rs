@@ -7,6 +7,7 @@ use super::*;
 use crate::capture::{Stream, ring::Ring, source::ShareSource, stream::XRGB8888};
 use crate::commit::color::SurfaceColor;
 use crate::render::hdr_surface::{self, Path};
+use crate::render::output_color::SceneColor;
 use crate::render::output_color::{self, Settings, start_with_target};
 use crate::state::{PixelStorage, State};
 use std::sync::Arc;

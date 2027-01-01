@@ -4,6 +4,7 @@
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
 use crate::render::hdr_surface;
+use crate::render::output_color::SceneColor;
 use crate::state::{State, Surface};
 use std::io::Result;
 use std::os::fd::OwnedFd;

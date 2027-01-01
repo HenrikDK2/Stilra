@@ -3598,6 +3598,7 @@ dependencies = [
  "stilra-display",
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-pixels",
  "stilra-time",
  "stilra-ui-core",
  "wm-core-api",

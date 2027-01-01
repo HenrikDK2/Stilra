@@ -1,34 +1,14 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
 use crate::{state::State, trace::Event};
-use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transform};
-use stilra_display::WhiteSource;
-use wm_core::config::ColorTuning;
 use wm_core::pixels::Pixels;
 
 use super::hdr_white::description;
 pub(crate) use super::hdr_white::{Monitor, Settings, fixture_edid};
-pub(crate) use super::output_kernel::gamut_text;
-use super::output_kernel::{kernel, sdr_transform};
+use super::output_kernel::kernel;
+pub(crate) use super::output_kernel::{SceneColor, gamut_text};
 pub(super) use super::output_kernel::{options, try_kernel};
-
-pub(crate) struct OutputColor {
-    pub(crate) description: ColorDescription,
-    pub(crate) tuning: ColorTuning,
-    /// Night light color temperature in kelvin; `None` is neutral.
-    pub(super) temperature: Option<f32>,
-    /// Measured display primaries from the ICC profile.
-    pub(super) display: Option<Primaries>,
-    pub(super) icc: Option<HdrIcc>,
-    pub(crate) frame_average: Option<f64>,
-    pub(crate) edid_primaries: Option<stilra_display::Primaries>,
-    /// Panel gamut SDR content takes, or why the sRGB path is in force.
-    pub(crate) native: Result<[[f32; 2]; 4], &'static str>,
-    pub(crate) white_source: WhiteSource,
-    pub(super) rows: SdrPqRows,
-    pub(super) scratch: Vec<u32>,
-    pub(crate) pixels: Pixels,
-}
+pub(crate) use wm_view_model::output_color::OutputColor;
 
 /// The config settings of a monitor that starts. The overrides end, unless they belong to
 /// the monitors that already run.
@@ -225,6 +205,8 @@ pub(super) fn apply(state: &mut State, settings: Settings, runtime: bool) {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn reload_at_the_same_white_reports_saved_white_without_damage() {
+    use stilra_display::WhiteSource;
+
     let mut scene = crate::testing::scene::Scene::new(1);
     let state = &mut scene.state;
     let mut settings = Settings {
@@ -272,58 +254,4 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     state.refresh_indicator_colors();
     state.capture.invalidate_frame();
     state.dirty.add(state.drawn_area());
-}
-
-impl OutputColor {
-    pub(crate) fn needs_icc_pass(&self) -> bool {
-        self.icc.is_some()
-    }
-
-    pub(crate) fn icc_grid(&self) -> Option<&std::sync::Arc<stilra_color::IccGrid>> {
-        self.icc.as_ref().map(|icc| icc.correction.grid())
-    }
-
-    pub(crate) fn icc_peak(&self) -> f32 {
-        self.description.luminance.max.clamp(1., 10_000.)
-    }
-
-    pub(crate) fn resize_memory(&mut self, width: i32, height: i32) {
-        if let Pixels::Memory(words) = &mut self.pixels {
-            std::sync::Arc::make_mut(words).resize(width as usize * height as usize, 0);
-            self.scratch.resize(width as usize, 0);
-        }
-    }
-
-    /// Conversion preferences of the running output, for HDR surface rows.
-    pub(crate) fn options(&self) -> Options {
-        options(
-            &self.tuning,
-            self.temperature,
-            self.display,
-            self.native.ok(),
-        )
-    }
-
-    /// Conversion of the composed SDR frame, as the output rows apply it.
-    pub(crate) fn frame_transform(&self) -> Transform {
-        let white = self.description.luminance.reference_white as u16;
-
-        sdr_transform(white, self.options())
-    }
-
-    /// Conversion of an HDR surface image drawn in output space. `copy` images
-    /// already hold output signals and take no tuning.
-    pub(crate) fn surface_transform(&self, source: &ColorDescription, copy: bool) -> Transform {
-        if copy {
-            Transform::new(&self.description, &self.description, Options::default())
-        } else {
-            Transform::from_surface(source, &self.description, self.options())
-        }
-    }
-
-    /// Encodes XRGB8888 `input` into output codes exactly as frame pixels are,
-    /// so a cursor drawn in output space matches SDR mode.
-    pub(crate) fn encode(&self, input: &[u32], output: &mut [u32]) {
-        self.rows.xrgb2101010(input, output);
-    }
 }

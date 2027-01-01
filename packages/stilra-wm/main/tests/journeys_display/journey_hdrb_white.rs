@@ -18,6 +18,7 @@ const HDR_MONITOR: Meta = Meta {
         "packages/stilra-wm/main/src/ctl",
         "packages/stilra-wm/view-model/src/hdr_white.rs",
         "packages/stilra-wm/main/src/render/output_color.rs",
+        "packages/stilra-wm/view-model/src/output_color.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
