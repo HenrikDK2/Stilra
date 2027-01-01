@@ -31,3 +31,8 @@ pub fn uses_rounded_outline(surface: &Surface) -> bool {
         && !surface.decoration.tiled_outline
         && surface.decoration.corners.rounded()
 }
+pub mod capture_hdr;
+pub mod commit_damage;
+pub mod gpu_capture;
+pub mod hdr_stream;
+pub mod subsurface_cache;

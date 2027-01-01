@@ -1,8 +1,8 @@
-use super::*;
-use crate::render::overview::OverviewState as _;
+use wm_state::State;
+use wm_window::overview::OverviewState as _;
 
 /// `State` operations of this module.
-pub(crate) trait DamageStateOps {
+pub trait DamageStateOps {
     fn damage_committed_surface(&mut self, index: usize);
 }
 
@@ -20,9 +20,9 @@ impl DamageStateOps for State {
         let s = &self.surfaces[index];
 
         if self.render.effects_enabled || s.visual.is_some() {
-            crate::render::animated::project_damage(s, |rect| self.dirty.add(rect));
+            wm_state::picture::project_damage(s, |rect| self.dirty.add(rect));
         } else {
-            crate::render::visibility::project(
+            crate::visibility::project(
                 &mut self.dirty,
                 &self.surfaces,
                 index,

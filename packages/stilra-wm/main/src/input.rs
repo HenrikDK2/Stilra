@@ -36,7 +36,6 @@ use wm_input::keyboard::KeyLane;
 use wm_input::route::KeyEvent;
 
 use wm_core::config::Combo;
-pub(crate) use wm_input::NUM_LOCK_MODIFIER;
 pub use wm_input::keyboard::release_window;
 pub use wm_input::{KeyRoute, Keyboard};
 

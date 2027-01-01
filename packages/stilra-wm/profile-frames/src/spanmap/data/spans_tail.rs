@@ -38,7 +38,7 @@ pub(super) const TAIL: &[Span] = &[
         "cpu",
         "capture",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/capture.rs",
+            "packages/stilra-wm/render/src/gpu_capture.rs",
             "finish_gpu_capture",
         )],
     ),

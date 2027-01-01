@@ -5,4 +5,5 @@ pub mod cursor_shape;
 pub mod foreign_links;
 pub mod input_lock;
 pub mod input_popups;
+pub mod shortcuts;
 pub mod workspace_swipe;
