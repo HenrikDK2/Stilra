@@ -47,7 +47,7 @@ pub(crate) trait LazyLeaveStateOps {
     fn materialize_pixels(&mut self, index: usize, cause: Read);
 
     /// `materialize_pixels` while the renderer is out of `State` during composition.
-    fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer, cause: Read);
+    fn materialize_from(&mut self, index: usize, gpu: &mut wm_state::GpuRenderer, cause: Read);
 
     /// Leaves the textured-only state before `buffer` is copied the ordinary way.
     fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect);
@@ -68,7 +68,7 @@ impl LazyLeaveStateOps for State {
         }
     }
 
-    fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer, cause: Read) {
+    fn materialize_from(&mut self, index: usize, gpu: &mut wm_state::GpuRenderer, cause: Read) {
         if !self.surfaces[index].image.upload.lazy {
             return;
         }

@@ -1,7 +1,6 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: whether a commit
 //! needs the copier, and what its apply leaves to the renderer.
 use crate::commit::color::ColorSurfaceOps as _;
-use crate::gpu::Renderer;
 use crate::state::{State, Surface};
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
@@ -9,6 +8,7 @@ use wm_buffer::dmabuf::Image;
 use wm_buffer::dmabuf::yuv::conversion::Key;
 use wm_commit_model::cursor_pixels::fits;
 use wm_gpu_model::dmabuf::Sampling;
+use wm_state::GpuRenderer as Renderer;
 
 pub(crate) mod half_float;
 pub(crate) mod import;

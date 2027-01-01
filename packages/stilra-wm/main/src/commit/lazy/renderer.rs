@@ -1,12 +1,12 @@
 //! The renderer's copies of commits that go straight to a surface's texture.
 use crate::commit::shm::holds::{GpuShmHoldsNearRenderer as _, GpuShmHoldsRenderer as _};
-use crate::gpu::Renderer;
 use crate::state::{PixelStorage, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::DetachedRows;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_core::layout::Rect;
 use wm_gpu::area;
+use wm_state::GpuRenderer as Renderer;
 
 /// High bit of a closing snapshot texture id; surface ids count up from 1.
 const GHOST_TEXTURE: u32 = 1 << 31;
