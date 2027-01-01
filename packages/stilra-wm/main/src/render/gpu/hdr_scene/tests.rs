@@ -9,8 +9,9 @@ use crate::{
     commit::color::SurfaceColor,
     output::{output_scale::reapply_hdr, output_size::display_replaced, outputs::add_outputs},
     render::{
+        gpu::hdr_scene::SceneColor,
         hdr_surface::{self, Path},
-        output_color::{self, SceneColor, Settings, start_with_target},
+        output_color::{self, Settings, start_with_target},
     },
     state::{PixelStorage, State},
 };

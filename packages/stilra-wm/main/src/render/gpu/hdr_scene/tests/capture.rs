@@ -1,7 +1,7 @@
 //! Deterministic tests for `sdr_capture_color` 1:1 round-trip, unified HDR mode-switch
 //! invalidation when `state.dirty` starts empty, and cropped DMA-BUF overview viewports.
 use super::*;
-use crate::render::output_color::SceneColor;
+use crate::render::gpu::hdr_scene::SceneColor;
 
 fn eval_hdr_to_sdr(color: &stilra_sys_vulkan::shaders::Color, signal: [f32; 3]) -> [f32; 3] {
     assert_eq!(color.src_tf & 255, 3, "expected Gamma 2.2 source transfer");
