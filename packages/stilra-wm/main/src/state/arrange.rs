@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 use crate::state::Configure;
 
 /// Arrange behaviour of the compositor.

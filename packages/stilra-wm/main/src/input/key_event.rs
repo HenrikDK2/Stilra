@@ -2,6 +2,7 @@
 use super::*;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::handlers::input_method::ImeGrab as _;
+
 use wm_core::action::Action;
 
 pub(super) enum KeyDispatch {

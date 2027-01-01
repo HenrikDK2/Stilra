@@ -6,6 +6,7 @@
 //! notifications, the same state that hides its layer surfaces here.
 
 use super::WmPanelV1;
+use crate::prelude::*;
 use crate::state::State;
 use wayland_server::Resource;
 
@@ -14,9 +15,24 @@ const HOLD_VERSION: u32 = 7;
 /// First protocol version with `focused_output`.
 const FOCUS_VERSION: u32 = 14;
 
-impl State {
+pub(crate) trait PanelHoldState {
     /// Keeps `obj` when `client` is the launched notifications daemon.
-    pub(super) fn bind_holder(&mut self, client: &wayland_server::Client, obj: WmPanelV1) {
+    fn bind_holder(&mut self, client: &wayland_server::Client, obj: WmPanelV1);
+
+    fn send_focused_output(&self, obj: &WmPanelV1);
+
+    /// Whether the currently focused output has not yet been announced to panel/holders.
+    fn focused_output_unannounced(&self) -> bool;
+
+    /// Tells the daemon which output its next toasts belong on, and the panel.
+    fn announce_focused_output(&mut self);
+
+    /// Sends the hold to the daemon when it changed.
+    fn flush_holders(&mut self);
+}
+
+impl PanelHoldState for State {
+    fn bind_holder(&mut self, client: &wayland_server::Client, obj: WmPanelV1) {
         let daemon = client
             .get_data::<crate::capture::policy::Origin>()
             .is_some_and(|origin| {
@@ -28,16 +44,7 @@ impl State {
         }
     }
 
-    fn add_holder(&mut self, obj: WmPanelV1) {
-        if obj.version() >= HOLD_VERSION {
-            obj.notification_hold(self.notification_hold().into());
-
-            self.send_focused_output(&obj);
-            self.panel.holders.objects.push(obj);
-        }
-    }
-
-    pub(super) fn send_focused_output(&self, obj: &WmPanelV1) {
+    fn send_focused_output(&self, obj: &WmPanelV1) {
         if obj.version() >= FOCUS_VERSION
             && let Some(output) = self.outputs.get(self.model.focused_monitor())
         {
@@ -45,15 +52,13 @@ impl State {
         }
     }
 
-    /// Whether the currently focused output has not yet been announced to panel/holders.
-    pub(crate) fn focused_output_unannounced(&self) -> bool {
+    fn focused_output_unannounced(&self) -> bool {
         self.outputs
             .get(self.model.focused_monitor())
             .is_some_and(|output| self.panel.holders.focused != output.id)
     }
 
-    /// Tells the daemon which output its next toasts belong on, and the panel.
-    pub(crate) fn announce_focused_output(&mut self) {
+    fn announce_focused_output(&mut self) {
         let Some(output) = self.outputs.get(self.model.focused_monitor()) else {
             return;
         };
@@ -78,8 +83,7 @@ impl State {
         }
     }
 
-    /// Sends the hold to the daemon when it changed.
-    pub(super) fn flush_holders(&mut self) {
+    fn flush_holders(&mut self) {
         let held = self.notification_hold();
         let holders = &mut self.panel.holders;
         holders.objects.retain(Resource::is_alive);
@@ -90,6 +94,21 @@ impl State {
             for obj in &holders.objects {
                 obj.notification_hold(held.into());
             }
+        }
+    }
+}
+
+trait PanelHoldStateLocal {
+    fn add_holder(&mut self, obj: WmPanelV1);
+}
+
+impl PanelHoldStateLocal for State {
+    fn add_holder(&mut self, obj: WmPanelV1) {
+        if obj.version() >= HOLD_VERSION {
+            obj.notification_hold(self.notification_hold().into());
+
+            self.send_focused_output(&obj);
+            self.panel.holders.objects.push(obj);
         }
     }
 }

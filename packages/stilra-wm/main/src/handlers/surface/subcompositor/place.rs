@@ -70,26 +70,12 @@ pub(super) fn stage_place(
     });
 }
 
-impl State {
-    fn update_surface_rect(
-        &mut self,
-        slot: usize,
-        rect: Option<Rect>,
-        stack: i8,
-        old_rect: Option<Rect>,
-    ) {
-        if let Some(old) = old_rect {
-            self.dirty.add(old);
-        }
-        if let Some(new_rect) = rect {
-            self.dirty.add(new_rect);
-        }
-        let surf = &mut self.surfaces[slot];
-        surf.rect = rect;
-        surf.order.layer = stack;
-    }
+pub(crate) trait PlaceState {
+    fn position_children(&mut self);
+}
 
-    pub fn position_children(&mut self) {
+impl PlaceState for State {
+    fn position_children(&mut self) {
         if self.surfaces.iter().all(|surface| surface.sub.is_none()) {
             return;
         }
@@ -141,6 +127,36 @@ impl State {
                 }
             }
         });
+    }
+}
+
+trait PlaceStateLocal {
+    fn update_surface_rect(
+        &mut self,
+        slot: usize,
+        rect: Option<Rect>,
+        stack: i8,
+        old_rect: Option<Rect>,
+    );
+}
+
+impl PlaceStateLocal for State {
+    fn update_surface_rect(
+        &mut self,
+        slot: usize,
+        rect: Option<Rect>,
+        stack: i8,
+        old_rect: Option<Rect>,
+    ) {
+        if let Some(old) = old_rect {
+            self.dirty.add(old);
+        }
+        if let Some(new_rect) = rect {
+            self.dirty.add(new_rect);
+        }
+        let surf = &mut self.surfaces[slot];
+        surf.rect = rect;
+        surf.order.layer = stack;
     }
 }
 

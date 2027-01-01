@@ -1,11 +1,14 @@
 use super::data_control::OwnerData;
+use super::data_control::announce_controls;
 use super::dnd::source;
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
+use wm_shell_model::selection::Clipboard;
+use wm_shell_model::selection::Owner;
 use wm_shell_model::selection::Source;
-use wm_shell_model::selection::{Clipboard, Owner};
 struct Offer {
     owner: Option<Owner>,
     generation: u64,
@@ -139,7 +142,7 @@ tracked_requests!(
             s.selection.clipboard.native_changed = true;
             s.selection.clipboard.set_source(selected);
             s.clipboard_focus();
-            s.announce_controls();
+            announce_controls(s);
         }
     }
 );
@@ -209,8 +212,16 @@ impl ClipboardData for Clipboard {
     }
 }
 
-impl State {
-    pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
+pub(crate) trait DataDeviceState {
+    fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>);
+
+    fn clipboard_focus(&mut self);
+
+    fn clipboard_cleanup(&mut self, policy_changed: bool);
+}
+
+impl DataDeviceState for State {
+    fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
         if let Some(old) = self.selection.clipboard.take_wl_source()
             && old.is_alive()
         {
@@ -223,10 +234,10 @@ impl State {
 
         self.selection.clipboard.set_x_text(text);
         self.clipboard_focus();
-        self.announce_controls();
+        announce_controls(self);
     }
 
-    pub fn clipboard_focus(&mut self) {
+    fn clipboard_focus(&mut self) {
         self.selection.clipboard.next_generation();
         let locked = self.session.lock.locked();
 
@@ -247,7 +258,7 @@ impl State {
         }
     }
 
-    pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
+    fn clipboard_cleanup(&mut self, policy_changed: bool) {
         if self.selection.clipboard.is_unused() {
             return;
         }
@@ -270,7 +281,7 @@ impl State {
             self.selection.clipboard.native_changed = true;
             self.selection.clipboard.set_source(None);
             self.clipboard_focus();
-            self.announce_controls();
+            announce_controls(self);
         }
 
         if self
@@ -282,7 +293,7 @@ impl State {
             self.selection.clipboard.native_changed = true;
             self.selection.clipboard.set_control(None);
             self.clipboard_focus();
-            self.announce_controls();
+            announce_controls(self);
         }
     }
 }

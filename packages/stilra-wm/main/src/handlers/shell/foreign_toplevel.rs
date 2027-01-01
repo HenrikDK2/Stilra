@@ -1,22 +1,26 @@
 use crate::capture::consent::ConsentRequests as _;
 use crate::capture::policy::List;
+use crate::handlers::panel::flush_panel_icons;
 use crate::handlers::*;
 use crate::state::Surface;
 use crate::user_data::Data;
-use std::collections::{BTreeMap, HashSet};
-use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
-    ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
-};
+use std::collections::BTreeMap;
+use std::collections::HashSet;
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_handle_v1 as ext_handle;
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1 as ext_list;
 
-use wayland_protocols_wlr::foreign_toplevel::v1::server::{
-    zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
-};
+use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr_handle;
+use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1 as wlr_list;
 
 mod events;
 use events::update_entry;
-use wm_shell_model::foreign_toplevel::{
-    Entry, ExtHandle, Handle, Key, Manager, Subscription, WlrHandle,
-};
+use wm_shell_model::foreign_toplevel::Entry;
+use wm_shell_model::foreign_toplevel::ExtHandle;
+use wm_shell_model::foreign_toplevel::Handle;
+use wm_shell_model::foreign_toplevel::Key;
+use wm_shell_model::foreign_toplevel::Manager;
+use wm_shell_model::foreign_toplevel::Subscription;
+use wm_shell_model::foreign_toplevel::WlrHandle;
 
 fn announce(manager: &Manager, display: &DisplayHandle, key: Key) -> Option<Handle> {
     match manager {
@@ -109,7 +113,45 @@ const MAX_SUBSCRIPTIONS_PER_CLIENT: usize = 16;
 /// Hard cap across all clients on live or retained subscriptions.
 const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
 
-impl State {
+pub(crate) trait ForeignToplevelState {
+    fn flush_foreign(&mut self, display: &DisplayHandle);
+}
+
+impl ForeignToplevelState for State {
+    fn flush_foreign(&mut self, display: &DisplayHandle) {
+        if self.session.lock.locked() {
+            return;
+        }
+
+        flush_panel_icons(self, display, self.shell.foreign.dirty);
+
+        if !std::mem::take(&mut self.shell.foreign.dirty) {
+            return;
+        }
+
+        let mut subscriptions = std::mem::take(&mut self.shell.foreign.subscriptions);
+        subscriptions.retain_mut(|sub| {
+            // Stopping the manager ends announcements. Its handles have their own lifetime.
+            sub.stopped |= !sub.manager.alive();
+
+            if sub.stopped && !sub.entries.values().any(Entry::alive) {
+                return false;
+            }
+
+            update(sub, self, display);
+            !sub.stopped || !sub.entries.is_empty()
+        });
+        self.shell.foreign.subscriptions = subscriptions;
+    }
+}
+
+trait ForeignToplevelStateLocal {
+    fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool;
+
+    fn subscribe(&mut self, manager: Manager);
+}
+
+impl ForeignToplevelStateLocal for State {
     fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool {
         self.shell
             .foreign
@@ -153,32 +195,6 @@ impl State {
             update(&mut subscription, self, &display);
         }
         self.shell.foreign.subscriptions.push(subscription);
-    }
-
-    pub fn flush_foreign(&mut self, display: &DisplayHandle) {
-        if self.session.lock.locked() {
-            return;
-        }
-
-        self.flush_panel_icons(display, self.shell.foreign.dirty);
-
-        if !std::mem::take(&mut self.shell.foreign.dirty) {
-            return;
-        }
-
-        let mut subscriptions = std::mem::take(&mut self.shell.foreign.subscriptions);
-        subscriptions.retain_mut(|sub| {
-            // Stopping the manager ends announcements. Its handles have their own lifetime.
-            sub.stopped |= !sub.manager.alive();
-
-            if sub.stopped && !sub.entries.values().any(Entry::alive) {
-                return false;
-            }
-
-            update(sub, self, display);
-            !sub.stopped || !sub.entries.is_empty()
-        });
-        self.shell.foreign.subscriptions = subscriptions;
     }
 }
 
@@ -241,10 +257,12 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, Data<()>> for State 
     }
 }
 
-mod requests;
+pub(crate) mod requests;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::prelude::*;
+
     #[stilra_unit::test]
     fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
         let (harness, _peer) = crate::testing::PassHarness::new(false);

@@ -1,7 +1,9 @@
 //! Wayland touch sequences: hit test, popup dismissal, focus and grabs here;
 //! contact bookkeeping and `wl_touch` delivery in `wm_input::touch`.
 
-use crate::{handlers::dnd_grab::Grab, prelude::*, state::State};
+use crate::handlers::dnd_grab::Grab;
+use crate::prelude::*;
+use crate::state::State;
 use stilra_input::Event;
 use wm_input::touch;
 pub(crate) use wm_input::touch::Touch;

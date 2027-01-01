@@ -1,12 +1,18 @@
 use crate::state::State;
 use crate::user_data::Data;
-use wayland_protocols::xdg::{decoration::zv1::server::*, shell::server::*};
+use wayland_protocols::xdg::decoration::zv1::server::*;
+use wayland_protocols::xdg::shell::server::*;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
+use wayland_server::Client;
+use wayland_server::DataInit;
+use wayland_server::Dispatch;
+use wayland_server::DisplayHandle;
+use wayland_server::GlobalDispatch;
+use wayland_server::New;
+use wayland_server::Resource;
+use wayland_server::WEnum;
 use wayland_server::protocol::*;
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
-};
 
 /// Declares that requests on objects carrying these user data types leave no surface with
 /// pending state ([`pending::BoundSurface`]).
@@ -161,15 +167,18 @@ macro_rules! surface_extension {
 }
 
 mod capture;
-pub(crate) use capture::{SharePools, SharePreviews, ShareSessionEnds, ShareSessions};
-mod desktop;
+pub(crate) use capture::SharePools;
+pub(crate) use capture::SharePreviews;
+pub(crate) use capture::ShareSessionEnds;
+pub(crate) use capture::ShareSessions;
+pub(crate) mod desktop;
 pub(crate) mod output;
 pub(crate) mod pending;
 mod seat;
-mod selection;
+pub(crate) mod selection;
 pub(crate) mod session;
-mod shell;
-mod surface;
+pub(crate) mod shell;
+pub(crate) mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 
@@ -184,7 +193,6 @@ pub(crate) use session::security_context;
 pub(crate) use session::session_lock;
 pub(crate) use session::system_bell;
 pub(crate) use shell::ShellState;
-pub(crate) use shell::toplevel_icon;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use wm_shell_model::selection::Selection;
 

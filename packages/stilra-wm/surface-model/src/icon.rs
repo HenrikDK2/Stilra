@@ -6,6 +6,8 @@ pub use pixels::read;
 
 use std::{
     collections::HashMap,
+    fs::File,
+    io::Write,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -130,4 +132,22 @@ impl ToplevelIcons {
             .find(|(id, _)| *id == surface)
             .map(|(_, icon)| icon)
     }
+}
+
+/// The stored image closest to the panel's size, as a sealed file and its side.
+pub fn pixel_file(icon: &ToplevelIcon) -> Option<(u32, File)> {
+    let image = icon
+        .images
+        .iter()
+        .min_by_key(|image| (image.size.abs_diff(64), image.scale.abs_diff(2)))?;
+    let mut file = stilra_sys::memory::anonymous_file().ok()?;
+    let bytes: Vec<_> = image
+        .pixels
+        .iter()
+        .flat_map(|pixel| pixel.to_ne_bytes())
+        .collect();
+    file.write_all(&bytes).ok()?;
+    stilra_sys::memory::seal(&file).ok()?;
+
+    Some((image.size as u32, file))
 }

@@ -9,7 +9,7 @@ use wl_surface::WlSurface;
 
 #[cfg(feature = "unit-tests")]
 mod depth_tests;
-mod place;
+pub(crate) mod place;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
 

@@ -1,6 +1,11 @@
-use super::{FIRST_STEP_NS, Settings};
-use crate::{prelude::*, state::State, testing::PassHarness};
-use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};
+use super::FIRST_STEP_NS;
+use super::Settings;
+use crate::prelude::*;
+use crate::state::State;
+use crate::testing::PassHarness;
+use wm_core::config::FocusIndicator;
+use wm_core::config::IndicatorStyle;
+use wm_core::config::Outline;
 
 fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {
     let (harness, _client) = PassHarness::focus_pair();

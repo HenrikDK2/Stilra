@@ -2,6 +2,7 @@
 //! feed (`picker.rs`), global shortcuts (`shortcuts.rs`) and the share key binds and
 //! scope requests (`actions.rs`). The protocol itself is `handlers/capture/share.rs`.
 
+use crate::prelude::*;
 use crate::user_data::Data;
 mod actions;
 pub(crate) use actions::ShareActions;
@@ -11,10 +12,15 @@ pub(crate) use streams::ShareStreams;
 pub(crate) mod shortcuts;
 
 use crate::state::State;
-use std::sync::atomic::{AtomicBool, Ordering};
-use stilra_protocols::server::share::wm_share_v1::{self as manager, WmShareV1};
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use stilra_protocols::server::share::wm_share_v1::WmShareV1;
+use stilra_protocols::server::share::wm_share_v1::{self as manager};
 use wayland_server::Resource;
-use wm_core::config::{Remember, ResizeMode, ShareSettings, StreamSize};
+use wm_core::config::Remember;
+use wm_core::config::ResizeMode;
+use wm_core::config::ShareSettings;
+use wm_core::config::StreamSize;
 
 /// Per-bind state: whether the portal owns its D-Bus name.
 #[derive(Default)]

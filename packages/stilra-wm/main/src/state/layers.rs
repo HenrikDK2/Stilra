@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 /// Layers behaviour of the surface.

@@ -1,14 +1,15 @@
 #[cfg(feature = "unit-tests")]
 mod nesting_tests;
-mod popup;
+pub(crate) mod popup;
 #[cfg(feature = "unit-tests")]
 mod role_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
 use super::positioner::Positioner;
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::state::NestingError;
-use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 
@@ -67,7 +68,9 @@ requests!(
                 }
 
                 if top.version() >= 5 {
-                    use xdg_toplevel::WmCapabilities::{Fullscreen, Maximize, Minimize};
+                    use xdg_toplevel::WmCapabilities::Fullscreen;
+                    use xdg_toplevel::WmCapabilities::Maximize;
+                    use xdg_toplevel::WmCapabilities::Minimize;
                     top.wm_capabilities(
                         [Maximize, Fullscreen, Minimize]
                             .into_iter()

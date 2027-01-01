@@ -1,51 +1,51 @@
 //! X11 requests that change compositor windows: visibility, activation, unmap and destroy.
 
-use stilra_x11::{Event, wm::Atoms};
+use crate::prelude::*;
+use stilra_x11::Event;
+use stilra_x11::wm::Atoms;
 
-use crate::{prelude::*, state::State};
+use crate::state::State;
 
-impl State {
-    /// `window` was unmapped (`unmap`) or destroyed: releases keys routed to it and its surface.
-    pub(super) fn x_window_gone(&mut self, window: u32, unmap: bool) {
-        let s = self;
+/// `window` was unmapped (`unmap`) or destroyed: releases keys routed to it and its surface.
+pub(super) fn x_window_gone(state: &mut State, window: u32, unmap: bool) {
+    let s = state;
 
-        if let Some(surf) = s
-            .surfaces
-            .iter_mut()
-            .find(|surf| surf.x.window == Some(window))
-        {
-            for (word, bits) in std::mem::take(&mut surf.x.pressed).into_iter().enumerate() {
-                let mut bits = bits;
+    if let Some(surf) = s
+        .surfaces
+        .iter_mut()
+        .find(|surf| surf.x.window == Some(window))
+    {
+        for (word, bits) in std::mem::take(&mut surf.x.pressed).into_iter().enumerate() {
+            let mut bits = bits;
 
-                while bits != 0 {
-                    let key = word * 64 + bits.trailing_zeros() as usize;
-                    bits &= bits - 1;
+            while bits != 0 {
+                let key = word * 64 + bits.trailing_zeros() as usize;
+                bits &= bits - 1;
 
-                    if unmap {
-                        s.x.events.push(crate::xwayland::RoutedKey {
-                            window,
-                            key: (key + 8) as u8,
-                            mods: s.seat.mods[0] as u16,
-                            time: 0,
-                            down: false,
-                        });
-                    }
+                if unmap {
+                    s.x.events.push(crate::xwayland::RoutedKey {
+                        window,
+                        key: (key + 8) as u8,
+                        mods: s.seat.mods[0] as u16,
+                        time: 0,
+                        down: false,
+                    });
                 }
             }
-
-            let id = surf.id;
-            surf.x.window = None;
-            surf.x.transient_minimized = false;
-            s.model.remove(surf.id);
-
-            if let Some(r) = surf.rect.take() {
-                s.dirty.add(r);
-            }
-
-            surf.mapped = false;
-            s.cancel_window_drag(id);
-            s.arrange();
         }
+
+        let id = surf.id;
+        surf.x.window = None;
+        surf.x.transient_minimized = false;
+        s.model.remove(surf.id);
+
+        if let Some(r) = surf.rect.take() {
+            s.dirty.add(r);
+        }
+
+        surf.mapped = false;
+        s.cancel_window_drag(id);
+        s.arrange();
     }
 }
 
@@ -143,7 +143,8 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
 mod tests {
     use super::*;
     use crate::user_data::Data;
-    use std::{os::unix::net::UnixStream, sync::Arc};
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
     use wayland_server::protocol::wl_surface;
 
     fn make_state() -> (

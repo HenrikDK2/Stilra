@@ -1,6 +1,7 @@
 use crate::capture::share::shortcuts::PortalShortcuts as _;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
 mod coalesce;
+use crate::prelude::*;
 pub(crate) use coalesce::TOKEN as MOTION;
 mod follow;
 pub(crate) use follow::FOCUS_DWELL_TOKEN as FOCUS_DWELL;
@@ -13,7 +14,6 @@ mod state;
 pub(crate) use state::PointerState;
 
 use crate::handlers::input_lock::Motion;
-use crate::prelude::*;
 use crate::state::State;
 use crate::state::Surface;
 use stilra_trace::profile::Span;

@@ -6,16 +6,17 @@
 //! the portal is `capture/share.rs`.
 
 use crate::capture::ShareStreams as _;
+use crate::capture::share::Bind;
 use crate::capture::share::ShareActions as _;
 use crate::capture::share::picker::PickerFeed as _;
+use crate::capture::share::send_config;
+use crate::capture::share::shortcuts;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
-use crate::capture::{
-    share::{Bind, send_config, shortcuts},
-    source::ShareSource,
-};
+use crate::capture::source::ShareSource;
 use crate::handlers::capture::share::sources::ShareSources as _;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
 use std::sync::atomic::Ordering;
 
@@ -25,7 +26,8 @@ pub(crate) mod preview;
 mod session;
 pub(crate) use pool::SharePools;
 pub(crate) use preview::SharePreviews;
-pub(crate) use session::{ShareSessionEnds, ShareSessions};
+pub(crate) use session::ShareSessionEnds;
+pub(crate) use session::ShareSessions;
 
 mod sources;
 
@@ -35,11 +37,11 @@ pub(crate) use stilra_protocols::server::share as protocol;
 use wm_capture_model::share::MAX_PORTAL_INHIBITS;
 use wm_capture_model::share::set_portal_inhibit;
 
-use protocol::{
-    wm_share_picker_v1::{self as picker, WmSharePickerV1},
-    wm_share_source_v1::WmShareSourceV1,
-    wm_share_v1::{self as manager, WmShareV1},
-};
+use protocol::wm_share_picker_v1::WmSharePickerV1;
+use protocol::wm_share_picker_v1::{self as picker};
+use protocol::wm_share_source_v1::WmShareSourceV1;
+use protocol::wm_share_v1::WmShareV1;
+use protocol::wm_share_v1::{self as manager};
 
 /// Cursor modes wm produces: no cursor, drawn into the pixels, or sent as metadata.
 const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32

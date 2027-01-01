@@ -1,14 +1,18 @@
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
-use wayland_protocols::wp::color_management::v1::server::{
-    wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
-    wp_color_management_surface_v1 as managed, wp_color_manager_v1 as manager,
-    wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
-    wp_image_description_v1 as image,
-};
+use wayland_protocols::wp::color_management::v1::server::wp_color_management_output_v1 as output;
+use wayland_protocols::wp::color_management::v1::server::wp_color_management_surface_feedback_v1 as feedback;
+use wayland_protocols::wp::color_management::v1::server::wp_color_management_surface_v1 as managed;
+use wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1 as manager;
+use wayland_protocols::wp::color_management::v1::server::wp_image_description_creator_params_v1 as params;
+use wayland_protocols::wp::color_management::v1::server::wp_image_description_info_v1 as info;
+use wayland_protocols::wp::color_management::v1::server::wp_image_description_v1 as image;
 
-use stilra_color::{ColorDescription, Primaries, Transfer};
+use stilra_color::ColorDescription;
+use stilra_color::Primaries;
+use stilra_color::Transfer;
 use wl_surface::WlSurface;
 mod creator;
 mod description;
@@ -19,7 +23,8 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpColorManagerV1, _>(1, Data(()));
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
-    use manager::{Feature::*, RenderIntent};
+    use manager::Feature::*;
+    use manager::RenderIntent;
     obj.supported_intent(RenderIntent::Perceptual);
 
     for f in [Parametric, SetLuminances, SetMasteringDisplayPrimaries] {
@@ -38,9 +43,11 @@ global!(manager::WpColorManagerV1, |_s, obj| {
 });
 
 #[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::OutputColor;
+use wm_view_model::color_protocol::MAX_FEEDBACK_PER_CLIENT;
 #[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::{MAX_FEEDBACK_PER_CLIENT, MAX_OUTPUTS_PER_CLIENT};
+use wm_view_model::color_protocol::MAX_OUTPUTS_PER_CLIENT;
+#[cfg(feature = "unit-tests")]
+use wm_view_model::color_protocol::OutputColor;
 
 requests!(
     manager::WpColorManagerV1,
@@ -94,8 +101,14 @@ fn described(color: ColorDescription, id: u32) -> Image {
     }
 }
 
-impl State {
-    pub fn set_output_color(&mut self, description: ColorDescription) {
+pub(crate) trait ColorState {
+    fn set_output_color(&mut self, description: ColorDescription);
+
+    fn announce_output_color(&mut self);
+}
+
+impl ColorState for State {
+    fn set_output_color(&mut self, description: ColorDescription) {
         // Each monitor has its own; the views know them.
         if self.views.several() {
             return self.announce_output_color();
@@ -112,7 +125,7 @@ impl State {
         self.announce_output_color();
     }
 
-    pub(crate) fn announce_output_color(&mut self) {
+    fn announce_output_color(&mut self) {
         self.displays.color.cleanup();
 
         for output in &self.displays.color.outputs {
@@ -138,7 +151,15 @@ impl State {
                 .preferred_changed(image);
         }
     }
+}
 
+trait ColorStateLocal {
+    fn sdr_description(&self, id: Option<u32>) -> bool;
+
+    fn output_description(&mut self, id: Option<u32>) -> Image;
+}
+
+impl ColorStateLocal for State {
     fn sdr_description(&self, id: Option<u32>) -> bool {
         self.hdr.per_output.is_some()
             && self.render.output_color.is_some()

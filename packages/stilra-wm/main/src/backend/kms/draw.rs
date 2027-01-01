@@ -6,18 +6,24 @@ mod steps;
 use super::damage_clips::Clips;
 use dumb::paint_dumb;
 use reuse::Link;
-use steps::{commit_atomic, detach_cursor_plane, reuse_link};
+use steps::commit_atomic;
+use steps::detach_cursor_plane;
+use steps::reuse_link;
 use wm_core::layout::Rect;
 
-use super::{
-    Buffer, Head,
-    cursor::{CursorPlane, target_of},
-    frame_trace,
-    head::Company,
-    plan::{self, Plan, Result},
-    power::Power,
-};
-use crate::{prelude::*, render::direct::PresentPath, state::State};
+use super::Buffer;
+use super::Head;
+use super::cursor::CursorPlane;
+use super::cursor::target_of;
+use super::frame_trace;
+use super::head::Company;
+use super::plan::Plan;
+use super::plan::Result;
+use super::plan::{self};
+use super::power::Power;
+use crate::prelude::*;
+use crate::render::direct::PresentPath;
+use crate::state::State;
 use stilra_sys_display::drm;
 
 /// What came of a frame.

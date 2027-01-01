@@ -1,6 +1,7 @@
 //! Readiness and application of deferred surface commits.
 
-use super::super::commit::{CopyState, swap_commit};
+use super::super::commit::CopyState;
+use super::super::commit::swap_commit;
 use super::*;
 use crate::prelude::*;
 

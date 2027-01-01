@@ -3,10 +3,16 @@
 
 use super::{Keys, Peer, RoutedKey};
 
-impl crate::State {
+pub(crate) trait XKeyState {
     /// Only recheck the managed X window already holding the seat. A click
     /// elsewhere (including an override-redirect popup) grants no activation.
-    pub(crate) fn check_clicked_xfocus(&mut self) {
+    fn check_clicked_xfocus(&mut self);
+
+    fn pass_xkey(&mut self, time: u32, key: u32, down: bool);
+}
+
+impl XKeyState for crate::State {
+    fn check_clicked_xfocus(&mut self) {
         let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };
@@ -24,7 +30,7 @@ impl crate::State {
         }
     }
 
-    pub fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
+    fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
         use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
         if self.x.keys != Keys::All {
@@ -83,8 +89,18 @@ impl crate::State {
     }
 }
 
-impl crate::State {
-    pub fn route_xrule(
+pub(crate) trait XKeyRouteState {
+    fn route_xrule(
+        &mut self,
+        time: u32,
+        combo: wm_core::config::Combo,
+        down: bool,
+        exclusive: bool,
+    );
+}
+
+impl XKeyRouteState for crate::State {
+    fn route_xrule(
         &mut self,
         time: u32,
         combo: wm_core::config::Combo,
@@ -152,8 +168,12 @@ impl crate::State {
     }
 }
 
-impl crate::State {
-    pub fn finish_xfocus(&mut self, window: u32) {
+pub(crate) trait XKeyFocusState {
+    fn finish_xfocus(&mut self, window: u32);
+}
+
+impl XKeyFocusState for crate::State {
+    fn finish_xfocus(&mut self, window: u32) {
         if self.x.focus.window != Some(window) {
             return;
         }

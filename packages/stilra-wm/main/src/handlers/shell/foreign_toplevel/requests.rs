@@ -127,16 +127,22 @@ impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
     invalidate_on_destroy!(WlrHandle, Data<(u32, u64)>);
 }
 
-impl State {
+pub(crate) trait ForeignRequestState {
     /// Only panel selections count as input, not ordinary activation requests.
-    pub(crate) fn panel_activate(&mut self, id: u32) {
+    fn panel_activate(&mut self, id: u32);
+
+    /// Show and focus toplevel `id`, switching to its workspace.
+    fn activate_toplevel(&mut self, id: u32);
+}
+
+impl ForeignRequestState for State {
+    fn panel_activate(&mut self, id: u32) {
         self.focus_by_pointer();
         self.activate_toplevel(id);
         self.focus_by_other();
     }
 
-    /// Show and focus toplevel `id`, switching to its workspace.
-    pub(crate) fn activate_toplevel(&mut self, id: u32) {
+    fn activate_toplevel(&mut self, id: u32) {
         if self.session.lock.locked() {
             return;
         }

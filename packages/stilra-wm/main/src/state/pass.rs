@@ -2,7 +2,8 @@
 
 use super::State;
 use crate::prelude::*;
-use wayland_server::{Display, DisplayHandle};
+use wayland_server::Display;
+use wayland_server::DisplayHandle;
 
 /// Pass behaviour of the compositor.
 pub(crate) trait PassState: Sized {

@@ -5,8 +5,8 @@ use std::{
     os::fd::{AsFd, OwnedFd},
     sync::{Arc, Mutex},
 };
-use wayland_server::backend::ObjectId;
-use wm_shell_model::selection::{ControlDevice, MAX_PENDING_WRITES, Owner};
+pub(in crate::handlers::selection) use wm_shell_model::data_control::accept_control_device;
+use wm_shell_model::selection::{MAX_PENDING_WRITES, Owner};
 
 /// The mime types a data-control source announced before it was set.
 #[derive(Default)]
@@ -120,28 +120,12 @@ impl OwnerData for Owner {
     }
 }
 
-/// Most data-control devices one client may hold at once.
-pub(in crate::handlers::selection) const MAX_CONTROL_DEVICES_PER_CLIENT: usize = 16;
-/// Hard cap across all clients on tracked data-control devices.
-const MAX_TOTAL_CONTROL_DEVICES: usize = 128;
-
-/// Prunes dead devices and checks per-client and total caps before accepting a new device.
-pub(in crate::handlers::selection) fn accept_control_device(
-    controls: &mut Vec<Box<dyn ControlDevice>>,
-    device_id: &ObjectId,
-) -> bool {
-    controls.retain(|d| d.is_alive());
-    if controls.len() >= MAX_TOTAL_CONTROL_DEVICES {
-        return false;
-    }
-    let client_devices = controls.iter().filter(|d| d.same_client(device_id)).count();
-    client_devices < MAX_CONTROL_DEVICES_PER_CLIENT
-}
-
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use wayland_server::backend::ObjectId;
+    use wm_shell_model::{data_control::MAX_CONTROL_DEVICES_PER_CLIENT, selection::ControlDevice};
 
     struct FakeDevice {
         alive: Arc<AtomicBool>,

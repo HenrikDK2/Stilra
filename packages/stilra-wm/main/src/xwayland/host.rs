@@ -1,9 +1,11 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
+use crate::prelude::*;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
+use super::visibility::x_window_gone;
 use stilra_x11::Event;
 use stilra_x11::wm::Atoms;
 use wm_xwayland::CursorImage;
@@ -16,7 +18,6 @@ use wm_xwayland::XwmHost;
 use crate::cursor_theme::Theme;
 use crate::handlers::ClipboardData;
 use crate::handlers::OwnerData;
-use crate::prelude::*;
 use crate::scale::Scale;
 use crate::state::State;
 
@@ -191,7 +192,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn window_gone(&mut self, window: u32, unmap: bool) {
-        self.0.x_window_gone(window, unmap);
+        x_window_gone(self.0, window, unmap);
     }
 
     fn visibility_request(&mut self, atoms: &Atoms, window: u32, kind: u32, event: Event) -> bool {

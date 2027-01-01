@@ -1,15 +1,7 @@
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
-fn stack(layer: zwlr_layer_shell_v1::Layer) -> i8 {
-    use zwlr_layer_shell_v1::Layer::*;
-
-    match layer {
-        Background => -2,
-        Bottom => -1,
-        Overlay => 2,
-        _ => 1,
-    }
-}
+use wm_surface_model::layer_layout::stack;
 restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
     zwlr_layer_shell_v1::ZwlrLayerShellV1,

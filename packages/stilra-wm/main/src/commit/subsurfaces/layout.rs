@@ -1,6 +1,10 @@
 //! Commit a whole sibling branch as a unit, including below-parent descendants.
-use super::{Resource, State, Tree};
-use std::collections::{HashMap, HashSet};
+use super::Resource;
+use super::State;
+use super::Tree;
+use crate::prelude::*;
+use std::collections::HashMap;
+use std::collections::HashSet;
 
 // The attachment check bounds recursion by MAX_NESTING_DEPTH.
 fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<usize>) {

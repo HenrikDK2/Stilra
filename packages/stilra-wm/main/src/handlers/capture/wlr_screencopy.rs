@@ -7,14 +7,23 @@
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
 use crate::capture::CaptureLifecycle as _;
+use crate::capture::Formats;
+use crate::capture::Frame;
+use crate::capture::FrameData;
+use crate::capture::FrameObject;
+use crate::capture::MAX_SESSIONS;
+use crate::capture::OUTPUT_NAME;
+use crate::capture::Refused;
+use crate::capture::Source;
+use crate::capture::StopReason;
+use crate::capture::XRGB8888;
 use crate::capture::consent::ConsentRequests as _;
+use crate::capture::consent::Held;
+use crate::capture::consent::Permission;
+use crate::capture::consent::Subject;
 use crate::capture::policy::CapturePolicy as _;
-use crate::capture::{Formats, Refused};
-use crate::capture::{
-    Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source, StopReason, XRGB8888,
-    consent::{Held, Permission, Subject},
-    policy::Verdict,
-};
+use crate::capture::policy::Verdict;
+use crate::prelude::*;
 use crate::user_data::Data;
 
 use crate::handlers::*;
@@ -22,12 +31,14 @@ use crate::handlers::*;
 use super::share::protocol::wm_share_v1::SourceKind;
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::OnceLock;
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
-use wayland_protocols_wlr::screencopy::v1::server::{
-    zwlr_screencopy_frame_v1::{self as frame, ZwlrScreencopyFrameV1},
-    zwlr_screencopy_manager_v1::{self as manager, ZwlrScreencopyManagerV1},
-};
+use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1;
+use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_frame_v1::{self as frame};
+use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1;
+use wayland_protocols_wlr::screencopy::v1::server::zwlr_screencopy_manager_v1::{self as manager};
 
 use wm_core::layout::Rect;
 

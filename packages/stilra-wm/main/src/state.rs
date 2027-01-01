@@ -24,7 +24,6 @@ pub(crate) mod time_scale;
 pub(crate) mod window;
 
 use crate::{
-    prelude::*,
     render::Damage,
     spawn::Programs,
     trace::{Event, Trace},

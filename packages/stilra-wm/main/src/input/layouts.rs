@@ -2,6 +2,7 @@
 //! `wm_input::layouts`.
 
 use super::State;
+use crate::prelude::*;
 use crate::trace::Event;
 use std::io;
 use wm_core::keymap::ALT;

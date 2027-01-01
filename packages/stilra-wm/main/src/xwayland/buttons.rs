@@ -14,21 +14,17 @@ fn forwards(keys: Keys, button: u32, locked: bool) -> bool {
     keys != Keys::None && !locked && (BTN_MIDDLE..=BTN_TASK).contains(&button)
 }
 
-impl crate::State {
-    fn xpointers(&self) -> impl Iterator<Item = &wayland_server::protocol::wl_pointer::WlPointer> {
-        self.seat
-            .pointers
-            .iter()
-            .filter(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
-    }
-
-    fn xwayland_under_pointer(&self) -> bool {
-        self.pointer_targets()
-            .any(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
-    }
-
+pub(crate) trait XButtonState {
     /// A button we sent to Xwayland is released with it, wherever the pointer is by then.
-    pub(crate) fn release_xbutton(&mut self, time: u32, button: u32) {
+    fn release_xbutton(&mut self, time: u32, button: u32);
+
+    /// Sends a freshly pressed non-primary button to Xwayland while another client is under
+    /// the pointer.
+    fn pass_xbutton(&mut self, time: u32, button: u32);
+}
+
+impl XButtonState for crate::State {
+    fn release_xbutton(&mut self, time: u32, button: u32) {
         let bit = 1u8 << (button.wrapping_sub(BTN_MIDDLE) & 7);
 
         if !(BTN_MIDDLE..=BTN_TASK).contains(&button) || self.x.buttons & bit == 0 {
@@ -43,9 +39,7 @@ impl crate::State {
         }
     }
 
-    /// Sends a freshly pressed non-primary button to Xwayland while another client is under
-    /// the pointer.
-    pub(crate) fn pass_xbutton(&mut self, time: u32, button: u32) {
+    fn pass_xbutton(&mut self, time: u32, button: u32) {
         if !forwards(self.x.keys, button, self.shortcuts_inhibited())
             || self.xwayland_under_pointer()
         {
@@ -54,6 +48,28 @@ impl crate::State {
 
         self.x.buttons |= 1u8 << (button - BTN_MIDDLE);
         self.send_xbutton(time, button, ButtonState::Pressed);
+    }
+}
+
+trait XButtonStateLocal {
+    fn xpointers(&self) -> impl Iterator<Item = &wayland_server::protocol::wl_pointer::WlPointer>;
+
+    fn xwayland_under_pointer(&self) -> bool;
+
+    fn send_xbutton(&mut self, time: u32, button: u32, state: ButtonState);
+}
+
+impl XButtonStateLocal for crate::State {
+    fn xpointers(&self) -> impl Iterator<Item = &wayland_server::protocol::wl_pointer::WlPointer> {
+        self.seat
+            .pointers
+            .iter()
+            .filter(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
+    }
+
+    fn xwayland_under_pointer(&self) -> bool {
+        self.pointer_targets()
+            .any(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
     }
 
     fn send_xbutton(&mut self, time: u32, button: u32, state: ButtonState) {

@@ -1,14 +1,16 @@
 use super::positioner::Positioner;
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::state::Configure;
+use crate::state::Surface;
+use crate::trace::Event;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
-use crate::{state::Surface, trace::Event};
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering::Relaxed},
-};
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::Relaxed;
 
-use wm_core::{focus::Desktop, layout::Rect};
+use wm_core::focus::Desktop;
+use wm_core::layout::Rect;
 
 pub(in crate::handlers) struct Toplevel {
     pub(super) surface: wl_surface::WlSurface,
@@ -45,8 +47,21 @@ pub(in crate::handlers) fn toplevel_surface<I: Resource>(
     object.data::<Toplevel>().map(|role| role.surface.clone())
 }
 
-impl Surface {
-    pub(crate) fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure> {
+pub(crate) trait ToplevelSurface {
+    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure>;
+
+    fn queue_initial_toplevel_configure(
+        &mut self,
+        model: &Desktop,
+        bounds: Rect,
+        apps: &[wm_core::config::App],
+    );
+
+    fn apply_initial_fullscreen(&self, model: &mut Desktop);
+}
+
+impl ToplevelSurface for Surface {
+    fn take_toplevel_configure(&mut self, model: &Desktop) -> Option<Configure> {
         let Configure {
             w,
             h,
@@ -85,7 +100,7 @@ impl Surface {
         })
     }
 
-    pub(crate) fn queue_initial_toplevel_configure(
+    fn queue_initial_toplevel_configure(
         &mut self,
         model: &Desktop,
         bounds: Rect,
@@ -115,7 +130,7 @@ impl Surface {
         });
     }
 
-    pub(crate) fn apply_initial_fullscreen(&self, model: &mut Desktop) {
+    fn apply_initial_fullscreen(&self, model: &mut Desktop) {
         if self
             .window
             .toplevel

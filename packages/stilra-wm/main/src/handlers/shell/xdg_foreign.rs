@@ -5,15 +5,17 @@
 //! `set_parent_of` does what `xdg_toplevel.set_parent` does: the child floats
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
 use std::hash::BuildHasher;
-use wayland_protocols::xdg::foreign::zv2::server::{
-    zxdg_exported_v2 as exported, zxdg_exporter_v2 as exporter, zxdg_imported_v2 as imported,
-    zxdg_importer_v2 as importer,
-};
+use wayland_protocols::xdg::foreign::zv2::server::zxdg_exported_v2 as exported;
+use wayland_protocols::xdg::foreign::zv2::server::zxdg_exporter_v2 as exporter;
+use wayland_protocols::xdg::foreign::zv2::server::zxdg_imported_v2 as imported;
+use wayland_protocols::xdg::foreign::zv2::server::zxdg_importer_v2 as importer;
 
-use wm_surface_model::foreign::{Export, Import};
+use wm_surface_model::foreign::Export;
+use wm_surface_model::foreign::Import;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, exporter::ZxdgExporterV2, _>(1, Data(()));
@@ -104,8 +106,55 @@ requests!(
     }
 );
 
-impl State {
+pub(crate) trait ForeignLinkState {
+    /// Invalidate dead handles before cleanup removes their surfaces.
+    fn cleanup_foreign_links(&mut self);
+}
+
+impl ForeignLinkState for State {
+    fn cleanup_foreign_links(&mut self) {
+        while let Some(handle) = self.shell.links.exports.iter().find_map(|export| {
+            (!export.object.is_alive() || !export.surface.is_alive()).then(|| export.handle.clone())
+        }) {
+            self.unexport(&handle);
+        }
+
+        let mut index = 0;
+        while index < self.shell.links.imports.len() {
+            let import = &mut self.shell.links.imports[index];
+            if import.object.is_alive() {
+                import.children.retain(Resource::is_alive);
+                index += 1;
+            } else {
+                let import = self.shell.links.imports.remove(index);
+                self.clear_foreign_children(import.children);
+            }
+        }
+    }
+}
+
+trait ForeignLinkStateLocal {
     /// Parents `child` to the surface exported as `handle`, if it still exists.
+    fn parent_to_export(
+        &mut self,
+        object: &imported::ZxdgImportedV2,
+        handle: &str,
+        child: wl_surface::WlSurface,
+    );
+
+    /// Ends every parenting still owned by `object`.
+    fn unlink(&mut self, object: &imported::ZxdgImportedV2);
+
+    /// Withdraws the export `handle`: imports go inert and children lose the parent.
+    fn unexport(&mut self, handle: &str);
+
+    fn clear_foreign_children(&mut self, children: Vec<wl_surface::WlSurface>);
+
+    /// Sets the transient parent of window `id`; a new parent floats it.
+    fn set_parent_id(&mut self, id: u32, parent: Option<u32>);
+}
+
+impl ForeignLinkStateLocal for State {
     fn parent_to_export(
         &mut self,
         object: &imported::ZxdgImportedV2,
@@ -159,7 +208,6 @@ impl State {
         self.set_parent_id(child_id, Some(parent_id));
     }
 
-    /// Ends every parenting still owned by `object`.
     fn unlink(&mut self, object: &imported::ZxdgImportedV2) {
         let Some(index) = self
             .shell
@@ -175,7 +223,6 @@ impl State {
         self.clear_foreign_children(import.children);
     }
 
-    /// Withdraws the export `handle`: imports go inert and children lose the parent.
     fn unexport(&mut self, handle: &str) {
         self.shell
             .links
@@ -195,27 +242,6 @@ impl State {
         }
     }
 
-    /// Invalidate dead handles before cleanup removes their surfaces.
-    pub(crate) fn cleanup_foreign_links(&mut self) {
-        while let Some(handle) = self.shell.links.exports.iter().find_map(|export| {
-            (!export.object.is_alive() || !export.surface.is_alive()).then(|| export.handle.clone())
-        }) {
-            self.unexport(&handle);
-        }
-
-        let mut index = 0;
-        while index < self.shell.links.imports.len() {
-            let import = &mut self.shell.links.imports[index];
-            if import.object.is_alive() {
-                import.children.retain(Resource::is_alive);
-                index += 1;
-            } else {
-                let import = self.shell.links.imports.remove(index);
-                self.clear_foreign_children(import.children);
-            }
-        }
-    }
-
     fn clear_foreign_children(&mut self, children: Vec<wl_surface::WlSurface>) {
         for child in children {
             // perf-ok: children of one dead import, a handful, each also re-parented linearly.
@@ -230,7 +256,6 @@ impl State {
         }
     }
 
-    /// Sets the transient parent of window `id`; a new parent floats it.
     fn set_parent_id(&mut self, id: u32, parent: Option<u32>) {
         if parent.is_some_and(|p| !self.parent_allowed(id, p)) {
             return;

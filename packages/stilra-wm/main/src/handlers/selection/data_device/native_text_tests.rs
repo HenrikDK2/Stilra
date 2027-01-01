@@ -1,5 +1,7 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
+use crate::handlers::selection::data_control::{announce_controls, control_select};
+
 use crate::xwayland::XwmState;
 use std::sync::Arc;
 use std::{
@@ -81,7 +83,7 @@ impl ClipboardCase {
         state.new_surface(surface.clone());
         state.surfaces[0].x.window = Some(42);
         state.focused = Some(surface);
-        state.control_select(Some(owner.clone()));
+        control_select(&mut state, Some(owner.clone()));
 
         Self {
             display,
@@ -168,7 +170,7 @@ fn x_text_is_not_announced_or_sent_back_to_x() {
 #[stilra_unit::test]
 fn ordinary_wayland_text_remains_available_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
-    case.state.control_select(None);
+    control_select(&mut case.state, None);
     source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
     case.state
         .selection
@@ -220,7 +222,7 @@ fn data_control_receive_rejects_stale_and_locked_clipboard_and_primary_offers() 
     case.state.session.lock.set_locked(false);
 
     // Stale clipboard generation rejects Receive after announce_controls bumps it.
-    case.state.announce_controls();
+    announce_controls(&mut case.state);
     let (w, _r) = UnixStream::pair().unwrap();
     clip_offer.receive(&mut case.state, "text/plain", OwnedFd::from(w));
     assert!(case.state.selection.clipboard.writes.is_empty());

@@ -6,15 +6,20 @@
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
 use super::data_control::OwnerData;
+use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
-use std::sync::{Arc, Mutex};
-use wayland_protocols::wp::primary_selection::zv1::server::{
-    zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
-    zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
-};
-use wm_shell_model::selection::{ControlSource, Owner, Primary};
-pub use wm_shell_model::selection::{PrimaryDevice, PrimarySource};
+use std::sync::Arc;
+use std::sync::Mutex;
+use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_device_manager_v1 as manager;
+use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_device_v1 as device;
+use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_offer_v1 as offer;
+use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_source_v1 as source;
+use wm_shell_model::selection::ControlSource;
+use wm_shell_model::selection::Owner;
+use wm_shell_model::selection::Primary;
+pub use wm_shell_model::selection::PrimaryDevice;
+pub use wm_shell_model::selection::PrimarySource;
 
 type PrimaryOffer = offer::ZwpPrimarySelectionOfferV1;
 
@@ -30,7 +35,11 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwpPrimarySelectionDeviceManagerV1, _>(1, Data(()));
 }
 
-impl State {
+trait PrimarySelectionStateLocal {
+    fn is_focused_client(&self, id: &wayland_server::backend::ObjectId) -> bool;
+}
+
+impl PrimarySelectionStateLocal for State {
     fn is_focused_client(&self, id: &wayland_server::backend::ObjectId) -> bool {
         self.focused
             .as_ref()
@@ -150,9 +159,26 @@ impl PrimaryData for Primary {
     }
 }
 
-impl State {
+pub(crate) trait PrimaryControlState {
     /// A new owner takes the primary selection; the old one is cancelled. `None`, `None` clears.
-    pub(super) fn replace_primary(
+    fn replace_primary(
+        &mut self,
+        source: Option<PrimarySource>,
+        control: Option<Arc<dyn ControlSource>>,
+    );
+
+    /// A data-control client set (or, with `None`, cleared) the primary selection.
+    fn control_select_primary(&mut self, source: Option<Arc<dyn ControlSource>>);
+
+    /// Offers the current primary selection to the focused client's devices.
+    fn primary_focus(&mut self);
+
+    /// Drops dead devices; clears the selection when its owner died.
+    fn primary_cleanup(&mut self, policy_changed: bool);
+}
+
+impl PrimaryControlState for State {
+    fn replace_primary(
         &mut self,
         source: Option<PrimarySource>,
         control: Option<Arc<dyn ControlSource>>,
@@ -186,12 +212,50 @@ impl State {
         self.announce_primary_controls();
     }
 
-    /// A data-control client set (or, with `None`, cleared) the primary selection.
-    pub(crate) fn control_select_primary(&mut self, source: Option<Arc<dyn ControlSource>>) {
+    fn control_select_primary(&mut self, source: Option<Arc<dyn ControlSource>>) {
         self.replace_primary(None, source);
     }
 
+    fn primary_focus(&mut self) {
+        self.selection.clipboard.primary.next_generation();
+        let locked = self.session.lock.locked();
+
+        for device in &self.selection.clipboard.primary.devices {
+            if !device.is_alive() {
+                continue;
+            }
+
+            if locked {
+                device.selection(None);
+            } else if self.is_focused_client(&device.id()) {
+                self.selection.clipboard.primary.offer(device);
+            }
+        }
+    }
+
+    fn primary_cleanup(&mut self, policy_changed: bool) {
+        let primary = &mut self.selection.clipboard.primary;
+        primary.devices.retain(Resource::is_alive);
+
+        let source_died = primary.source().is_some_and(|s| !s.is_alive());
+        let control_died = primary
+            .control()
+            .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()));
+
+        if source_died || control_died {
+            primary.set_owner(None, None);
+            self.primary_focus();
+            self.announce_primary_controls();
+        }
+    }
+}
+
+trait PrimaryControlStateLocal {
     /// Tells every data-control device the primary selection changed.
+    fn announce_primary_controls(&mut self);
+}
+
+impl PrimaryControlStateLocal for State {
     fn announce_primary_controls(&mut self) {
         self.selection
             .clipboard
@@ -209,41 +273,6 @@ impl State {
 
         for device in &self.selection.clipboard.controls {
             device.announce_primary(owner.as_ref(), generation);
-        }
-    }
-
-    /// Offers the current primary selection to the focused client's devices.
-    pub fn primary_focus(&mut self) {
-        self.selection.clipboard.primary.next_generation();
-        let locked = self.session.lock.locked();
-
-        for device in &self.selection.clipboard.primary.devices {
-            if !device.is_alive() {
-                continue;
-            }
-
-            if locked {
-                device.selection(None);
-            } else if self.is_focused_client(&device.id()) {
-                self.selection.clipboard.primary.offer(device);
-            }
-        }
-    }
-
-    /// Drops dead devices; clears the selection when its owner died.
-    pub fn primary_cleanup(&mut self, policy_changed: bool) {
-        let primary = &mut self.selection.clipboard.primary;
-        primary.devices.retain(Resource::is_alive);
-
-        let source_died = primary.source().is_some_and(|s| !s.is_alive());
-        let control_died = primary
-            .control()
-            .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()));
-
-        if source_died || control_died {
-            primary.set_owner(None, None);
-            self.primary_focus();
-            self.announce_primary_controls();
         }
     }
 }

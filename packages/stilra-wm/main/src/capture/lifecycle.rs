@@ -8,8 +8,8 @@ use super::trace::CaptureEvent;
 use crate::capture::CursorSessions as _;
 use crate::capture::HdrCapture as _;
 use crate::capture::WindowIntake as _;
-
 use crate::prelude::*;
+
 use crate::state::State;
 use crate::trace::Event;
 use std::os::fd::AsFd;

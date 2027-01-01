@@ -117,26 +117,60 @@ impl CaptureBatch for Panel {
     }
 }
 
-impl State {
-    pub(crate) fn notification_hold(&self) -> bool {
+pub(crate) trait PanelCaptureState {
+    fn notification_hold(&self) -> bool;
+
+    /// Sends the current capture state to a client that just bound.
+    fn send_capture_state(&self, obj: &WmPanelV1);
+
+    /// Sends the session batch to every panel when sessions or viewers changed.
+    fn flush_panel_capture(&mut self);
+
+    fn panel_capture_changed(&mut self);
+
+    /// A portal stream with its app name and source row text started.
+    fn panel_stream_started(&mut self, session: u32, app: String, source: String);
+
+    /// A direct capture session began sharing.
+    fn panel_session_started(&mut self, session: u32);
+
+    /// A stream or direct session ended.
+    fn panel_capture_ended(&mut self, session: u32);
+
+    /// A stream's pause state changed.
+    fn panel_capture_state_changed(&mut self);
+
+    fn panel_viewer_added(&mut self, session: u32, id: u32, name: String);
+
+    fn panel_viewer_removed(&mut self, session: u32, id: u32);
+
+    /// The portal added or updated a saved permission.
+    fn panel_grant(&mut self, id: String, app_key: String, label: String, mode: u32);
+
+    /// The portal removed a saved permission.
+    fn panel_grant_removed(&mut self, id: &str);
+
+    /// No portal is connected: its grants are not listed.
+    fn panel_grants_clear(&mut self);
+
+    /// Panel Stop on one session row.
+    fn panel_stop_capture(&mut self, session: u32);
+
+    /// Panel Stop on an Other viewer row: the portal unlinks it.
+    fn panel_stop_viewer(&mut self, session: u32, viewer: u32);
+
+    /// Panel Revoke on a saved permission: the portal deletes it.
+    fn panel_revoke_grant(&mut self, id: String);
+}
+
+impl PanelCaptureState for State {
+    fn notification_hold(&self) -> bool {
         self.session.lock.locked()
             || (self.consent.share.settings.hide_notifications
                 && !self.panel.live.started.is_empty())
     }
 
-    fn update_notification_hold(&mut self, was_held: bool) {
-        if self.notification_hold() != was_held
-            && self
-                .surfaces
-                .iter()
-                .any(|surface| surface.is_notification())
-        {
-            self.arrange();
-        }
-    }
-
-    /// Sends the current capture state to a client that just bound.
-    pub(super) fn send_capture_state(&self, obj: &WmPanelV1) {
+    fn send_capture_state(&self, obj: &WmPanelV1) {
         use wayland_server::Resource;
 
         if obj.version() < CAPTURE_VERSION {
@@ -147,8 +181,7 @@ impl State {
         self.panel.send_grants(obj);
     }
 
-    /// Sends the session batch to every panel when sessions or viewers changed.
-    pub(super) fn flush_panel_capture(&mut self) {
+    fn flush_panel_capture(&mut self) {
         use wayland_server::Resource;
 
         if !std::mem::take(&mut self.panel.live.changed) {
@@ -164,13 +197,12 @@ impl State {
         self.flush_holders();
     }
 
-    pub(crate) fn panel_capture_changed(&mut self) {
+    fn panel_capture_changed(&mut self) {
         self.panel.live.changed = true;
         self.panel.dirty = true;
     }
 
-    /// A portal stream with its app name and source row text started.
-    pub(crate) fn panel_stream_started(&mut self, session: u32, app: String, source: String) {
+    fn panel_stream_started(&mut self, session: u32, app: String, source: String) {
         let was_held = self.notification_hold();
         self.panel.live.started.push((session, Instant::now()));
         self.panel.live.named.push(Named {
@@ -182,16 +214,14 @@ impl State {
         self.update_notification_hold(was_held);
     }
 
-    /// A direct capture session began sharing.
-    pub(crate) fn panel_session_started(&mut self, session: u32) {
+    fn panel_session_started(&mut self, session: u32) {
         let was_held = self.notification_hold();
         self.panel.live.started.push((session, Instant::now()));
         self.panel_capture_changed();
         self.update_notification_hold(was_held);
     }
 
-    /// A stream or direct session ended.
-    pub(crate) fn panel_capture_ended(&mut self, session: u32) {
+    fn panel_capture_ended(&mut self, session: u32) {
         let was_held = self.notification_hold();
         let live = &mut self.panel.live;
         live.started.retain(|(id, _)| *id != session);
@@ -201,17 +231,16 @@ impl State {
         self.update_notification_hold(was_held);
     }
 
-    /// A stream's pause state changed.
-    pub(crate) fn panel_capture_state_changed(&mut self) {
+    fn panel_capture_state_changed(&mut self) {
         self.panel_capture_changed();
     }
 
-    pub(crate) fn panel_viewer_added(&mut self, session: u32, id: u32, name: String) {
+    fn panel_viewer_added(&mut self, session: u32, id: u32, name: String) {
         self.panel.live.viewers.push(Viewer { session, id, name });
         self.panel_capture_changed();
     }
 
-    pub(crate) fn panel_viewer_removed(&mut self, session: u32, id: u32) {
+    fn panel_viewer_removed(&mut self, session: u32, id: u32) {
         self.panel
             .live
             .viewers
@@ -219,8 +248,7 @@ impl State {
         self.panel_capture_changed();
     }
 
-    /// The portal added or updated a saved permission.
-    pub(crate) fn panel_grant(&mut self, id: String, app_key: String, label: String, mode: u32) {
+    fn panel_grant(&mut self, id: String, app_key: String, label: String, mode: u32) {
         use wayland_server::Resource;
 
         let grants = &mut self.panel.live.grants;
@@ -246,8 +274,7 @@ impl State {
         }
     }
 
-    /// The portal removed a saved permission.
-    pub(crate) fn panel_grant_removed(&mut self, id: &str) {
+    fn panel_grant_removed(&mut self, id: &str) {
         use wayland_server::Resource;
 
         self.panel.live.grants.retain(|grant| grant.id != id);
@@ -259,8 +286,7 @@ impl State {
         }
     }
 
-    /// No portal is connected: its grants are not listed.
-    pub(crate) fn panel_grants_clear(&mut self) {
+    fn panel_grants_clear(&mut self) {
         let ids: Vec<String> = self
             .panel
             .live
@@ -274,8 +300,7 @@ impl State {
         }
     }
 
-    /// Panel Stop on one session row.
-    pub(super) fn panel_stop_capture(&mut self, session: u32) {
+    fn panel_stop_capture(&mut self, session: u32) {
         use crate::capture::StopReason;
 
         if self
@@ -294,17 +319,32 @@ impl State {
         }
     }
 
-    /// Panel Stop on an Other viewer row: the portal unlinks it.
-    pub(super) fn panel_stop_viewer(&mut self, session: u32, viewer: u32) {
+    fn panel_stop_viewer(&mut self, session: u32, viewer: u32) {
         if let Some(stream) = self.capture.stream_mut(session) {
             stream.object.stop_viewer(viewer);
         }
     }
 
-    /// Panel Revoke on a saved permission: the portal deletes it.
-    pub(super) fn panel_revoke_grant(&mut self, id: String) {
+    fn panel_revoke_grant(&mut self, id: String) {
         if let Some(bind) = self.ready_bind() {
             bind.revoke_grant(id);
+        }
+    }
+}
+
+trait PanelCaptureStateLocal {
+    fn update_notification_hold(&mut self, was_held: bool);
+}
+
+impl PanelCaptureStateLocal for State {
+    fn update_notification_hold(&mut self, was_held: bool) {
+        if self.notification_hold() != was_held
+            && self
+                .surfaces
+                .iter()
+                .any(|surface| surface.is_notification())
+        {
+            self.arrange();
         }
     }
 }

@@ -1,6 +1,7 @@
 use crate::capture::share::shortcuts::PortalShortcuts as _;
 mod caps;
 mod commands;
+use crate::prelude::*;
 pub(crate) use wm_input::cursor_theme;
 pub(crate) mod input_devices;
 pub(crate) mod key_delivery;
@@ -14,7 +15,6 @@ mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
 mod virtual_input;
-use crate::prelude::*;
 use crate::state::State;
 use crate::trace::Event;
 pub use seat::Seat;

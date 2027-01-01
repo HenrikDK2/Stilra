@@ -1,5 +1,6 @@
 //! Focus follows only a token its client may use.
 use super::*;
+
 mod security_tests {
     use super::*;
     use crate::handlers::dnd_grab::Grab;
