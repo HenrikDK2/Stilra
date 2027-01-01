@@ -8,6 +8,7 @@
 //! alone.
 
 use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
+use crate::handlers::panel::launch_started;
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
@@ -86,7 +87,7 @@ requests!(
                 let name = state.shell.activation.issue_for(valid, client.as_ref());
 
                 if valid && let Some(app_id) = &request.app_id {
-                    state.launch_started(app_id, &name, request.app_image.as_deref());
+                    launch_started(state, app_id, &name, request.app_image.as_deref());
                 }
 
                 object.done(name);

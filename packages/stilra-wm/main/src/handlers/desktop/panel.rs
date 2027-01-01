@@ -18,6 +18,11 @@ mod launch;
 mod peek;
 pub(crate) mod primary;
 mod sketch;
+pub(crate) use icons::flush_panel_icons;
+use icons::send_panel_icons;
+pub(crate) use launch::launch_started;
+use peek::panel_peek;
+use sketch::{refresh_sketch, surface_indices};
 
 pub(crate) use wm_shell_model::panel::Panel;
 
@@ -90,10 +95,10 @@ impl State {
         }
 
         let mut changed = false;
-        let surfaces = self.surface_indices();
+        let surfaces = surface_indices(self);
 
         for i in 0..10 {
-            if self.refresh_sketch(i, &surfaces) {
+            if refresh_sketch(self, i, &surfaces) {
                 for obj in &self.panel.clients {
                     self.panel.sketches[i].send(obj, i);
                 }
@@ -144,10 +149,10 @@ impl wayland_server::GlobalDispatch<WmPanelV1, Data<()>> for State {
 
         state.flush_panel();
 
-        let surfaces = state.surface_indices();
+        let surfaces = surface_indices(state);
 
         for i in 0..10 {
-            state.refresh_sketch(i, &surfaces);
+            refresh_sketch(state, i, &surfaces);
             state.panel.sketches[i].send(&obj, i);
         }
 
@@ -165,7 +170,7 @@ impl wayland_server::GlobalDispatch<WmPanelV1, Data<()>> for State {
 
         state.send_primary_output(&obj);
         state.send_focused_output(&obj);
-        state.send_panel_icons(&obj);
+        send_panel_icons(state, &obj);
         state.panel.clients.push(obj);
         state.panel.icons_dirty = true;
     }
@@ -211,7 +216,7 @@ impl Dispatch<WmPanelV1, Data<()>> for State {
                 );
             }
             wm_panel_v1::Request::Peek { toplevel } => {
-                state.panel_peek(client, display, toplevel);
+                panel_peek(state, client, display, toplevel);
             }
             wm_panel_v1::Request::SetMode {
                 workspace: n,

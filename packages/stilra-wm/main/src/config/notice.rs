@@ -1,5 +1,6 @@
 //! Shortcut launches and the short-lived banner telling the user a program was not found.
 
+use crate::handlers::panel::launch_started;
 use crate::state::State;
 use std::io;
 
@@ -66,7 +67,7 @@ impl State {
             .push(crate::trace::Event::Number("spawn", pid.into()));
 
         if let Some(token) = token {
-            self.launch_started(app_id, token, None);
+            launch_started(self, app_id, token, None);
         }
 
         self.share_scope_request(pid, app_id);

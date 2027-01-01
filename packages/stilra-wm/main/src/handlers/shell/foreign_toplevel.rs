@@ -1,4 +1,5 @@
 use crate::capture::policy::List;
+use crate::handlers::panel::flush_panel_icons;
 use crate::handlers::*;
 use crate::state::Surface;
 use crate::user_data::Data;
@@ -159,7 +160,7 @@ impl State {
             return;
         }
 
-        self.flush_panel_icons(display, self.shell.foreign.dirty);
+        flush_panel_icons(self, display, self.shell.foreign.dirty);
 
         if !std::mem::take(&mut self.shell.foreign.dirty) {
             return;
