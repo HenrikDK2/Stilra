@@ -1,4 +1,6 @@
 //! Real synchronized surfaces with queued offsets and a stacking-order change.
+use crate::commit::dmabuf::fence::acquire::set_export_supported;
+use std::io;
 use super::*;
 use crate::{commit::subsurfaces::SubsurfacesStateOps as _, state::PixelStorage};
 use stilra_wlclient::noop_core;

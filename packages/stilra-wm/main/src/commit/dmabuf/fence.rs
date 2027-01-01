@@ -6,13 +6,9 @@ use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
 use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
 pub(crate) mod acquire;
-pub(crate) mod ready;
 
 use super::Image;
 use super::commit::{enqueue_commit, snapshot_commit};
-use super::readback::Readback;
-#[cfg(feature = "unit-tests")]
-use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
 pub(crate) use acquire::{gate_passed, wait_or};
 
@@ -30,7 +26,7 @@ use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 pub(crate) use wm_commit_model::readback::TOKEN;
 
 /// Fenced GPU commits one client may keep queued across its surfaces.
-const FENCED_PER_CLIENT: usize = 128;
+pub(crate) const FENCED_PER_CLIENT: usize = 128;
 
 /// `State` operations of this module.
 pub(crate) trait DmabufFenceStateOps {

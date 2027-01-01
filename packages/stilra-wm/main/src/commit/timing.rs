@@ -1,10 +1,8 @@
 //! Commits that wait for a frame (`wp_fifo_v1`) or a time (`wp_commit_timing_v1`).
 
 use super::State;
-use crate::commit::dmabuf::{
-    commit::{DmabufCommitStateOps as _, TimedQueue},
-    fence::ready::DmabufFenceReadyStateOps as _,
-};
+use crate::commit::dmabuf::commit::{DmabufCommitStateOps as _, TimedQueue};
+use crate::commit::drain::DrainStateOps as _;
 use stilra_sys::time::monotonic_ns;
 
 pub(crate) use wm_commit_model::timing::{Scheduler, TOKEN};

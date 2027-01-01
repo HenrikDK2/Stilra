@@ -1,6 +1,6 @@
 //! Real callback and presentation resources; renderer completion is injected by tests.
 use super::State;
-use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::drain::DrainStateOps as _;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};

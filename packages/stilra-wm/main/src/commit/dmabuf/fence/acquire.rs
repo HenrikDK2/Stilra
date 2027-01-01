@@ -34,7 +34,7 @@ static NO_EXPORT: AtomicBool = AtomicBool::new(false);
 
 /// Test hook: pretends the kernel can (not) export sync files.
 #[cfg(feature = "unit-tests")]
-pub(super) fn set_export_supported(supported: bool) {
+pub(crate) fn set_export_supported(supported: bool) {
     NO_EXPORT.store(!supported, Ordering::Relaxed);
 }
 
@@ -107,7 +107,7 @@ fn prepare_pool(pool: &mut (u64, Vec<PooledTimer>), poll_id: u64) {
 /// The timeout of a commit queued now: a timer armed less than `SHARE_WINDOW_NS` ago and not
 /// expired is shared; otherwise a persistent registered idle timer is re-armed and reused so
 /// deferred DMA-BUF commits avoid `timerfd_create`/`epoll_ctl`/`close` churn.
-pub(super) fn fence_timeout(
+pub(crate) fn fence_timeout(
     poll: &Poll,
     shared: &mut Option<(Weak<Timer>, u64)>,
 ) -> Option<Rc<Timer>> {

@@ -5,7 +5,7 @@ use crate::State;
 use crate::capture;
 use crate::capture::FlushCaptures as _;
 use crate::commit;
-use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::drain::DrainStateOps as _;
 use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::commit::timing::TimingStateOps as _;
 use crate::diagnostics;

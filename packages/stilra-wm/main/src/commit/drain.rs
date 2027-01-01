@@ -1,9 +1,16 @@
-//! Readiness and application of deferred surface commits.
+//! Readiness of deferred surface commits, and applying those whose turn has come.
 
-use super::{
-    super::commit::{CopyState, swap_commit},
-    *,
-};
+use crate::commit::dmabuf::commit::{CopyState, swap_commit};
+use wm_buffer::dmabuf::Image;
+use crate::commit::dmabuf::fence::gate_passed;
+use wm_commit_model::readback::Readback;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::commit::syncobj::ShownAcquire;
+use crate::state::State;
+use std::os::fd::AsFd;
+use stilra_sys_dmabuf::dmabuf::sync_file_ready;
+use wayland_server::Resource;
 use crate::{
     commit::{
         apply::ApplyStateOps as _,
@@ -15,11 +22,11 @@ use crate::{
 };
 
 /// `State` operations of this module.
-pub(crate) trait DmabufFenceReadyStateOps {
+pub(crate) trait DrainStateOps {
     fn ready_dma(&mut self);
 }
 
-impl DmabufFenceReadyStateOps for State {
+impl DrainStateOps for State {
     fn ready_dma(&mut self) {
         self.sync.readback.drain();
         self.sync
@@ -80,7 +87,7 @@ impl DmabufFenceReadyStateOps for State {
     }
 }
 
-trait DmabufFenceReadyStateLocal {
+trait DrainStateLocal {
     fn drain_commits(&mut self, index: usize) -> bool;
 
     fn apply_ready_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool;
@@ -98,7 +105,7 @@ trait DmabufFenceReadyStateLocal {
     fn apply_queued_commit(&mut self, index: usize);
 }
 
-impl DmabufFenceReadyStateLocal for State {
+impl DrainStateLocal for State {
     fn drain_commits(&mut self, index: usize) -> bool {
         if self.finish_lease_import(index) {
             return false;

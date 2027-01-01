@@ -1,4 +1,6 @@
 use super::*;
+use crate::commit::dmabuf::fence::acquire::{self, set_export_supported};
+use stilra_sys::event::{Poll, Timer};
 use crate::window_management::surface_scale::SurfaceScaleState as _;
 
 mod tree_client;

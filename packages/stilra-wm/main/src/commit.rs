@@ -12,6 +12,7 @@ pub(crate) mod cursor_surface;
 pub(crate) mod damage;
 pub(crate) mod dmabuf;
 pub(crate) mod drag_icon;
+pub(crate) mod drain;
 pub(crate) mod fast;
 pub(crate) use wm_commit::hints;
 pub(crate) mod lazy;

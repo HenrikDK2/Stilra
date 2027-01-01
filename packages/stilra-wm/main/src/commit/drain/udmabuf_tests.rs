@@ -2,6 +2,8 @@
 //! timeout and count toward `FENCED_PER_CLIENT` (128).
 
 use super::*;
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::dmabuf::fence::{DmabufFenceStateOps as _, FENCED_PER_CLIENT};
 use std::sync::Arc;
 use stilra_sys_display::drm::syncobj::Timeline;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
