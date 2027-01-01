@@ -1,5 +1,8 @@
 use crate::{
-    handlers::{selection::dnd::DndState as _, *},
+    handlers::{
+        selection::dnd::{AttachedSurface, DndState as _},
+        *,
+    },
     state::Surface,
     user_data::Data,
 };
@@ -21,10 +24,6 @@ fn generation(surface: &Surface) -> u64 {
     surface
         .map_generation
         .wrapping_sub(u64::from(surface.mapped))
-}
-
-pub(super) trait AttachedSurface {
-    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface>;
 }
 
 impl AttachedSurface for Attachment {

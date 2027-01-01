@@ -1,5 +1,3 @@
-use super::dnd_offer::DragOffer;
-use super::toplevel_drag::AttachedSurface;
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::drag_icon::DragIconState as _;
 use crate::drag::DragState as _;
@@ -10,11 +8,13 @@ use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
+use crate::state::Surface;
 use crate::state::contracts::SeatCursorShapeState as _;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
+use wl_data_offer::WlDataOffer;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_seat_model::grab::Grab;
@@ -58,7 +58,7 @@ impl DndState for State {
             .and_then(|drag| drag.target.as_ref())
             .and_then(|target| target.offer.as_ref())
         {
-            DragOffer::modifiers(offer, self.seat.mods[0]);
+            offer.drag_modifiers(self.seat.mods[0]);
         }
 
         self.update_dnd_cursor();
@@ -79,7 +79,7 @@ impl DndState for State {
             .as_ref()
             .and_then(|target| target.offer.as_ref())
             .filter(|offer| offer.is_alive())
-            .map(DragOffer::action);
+            .map(DragOfferOps::drag_action);
 
         let shape = match action {
             Some(DndAction::Copy) => Shape::Copy,
@@ -219,7 +219,7 @@ impl DndState for State {
                 let offer = drag
                     .source
                     .as_ref()
-                    .and_then(|source| DragOffer::create(device, source));
+                    .and_then(|source| device.create_drag_offer(source));
                 self.serial = self.serial.wrapping_add(1);
                 device.enter(self.serial, &surface, x, y, offer.as_ref());
                 target_changed = true;
@@ -262,7 +262,7 @@ impl DndState for State {
                     && target
                         .offer
                         .as_ref()
-                        .map_or(drag.source.is_none(), DragOffer::drop)
+                        .map_or(drag.source.is_none(), DragOfferOps::drag_drop)
             });
 
         if let Some(target) = drag.target.take() {
@@ -297,6 +297,28 @@ impl DndState for State {
             }
         }
     }
+}
+
+/// What a drag asks of the offers it hands out; `dnd_offer` implements it.
+pub(super) trait DragOfferOps {
+    /// The action agreed with an accepted offer, else none.
+    fn drag_action(&self) -> DndAction;
+
+    fn drag_drop(&self) -> bool;
+
+    fn drag_leave(&self);
+
+    fn drag_modifiers(&self, modifiers: u32);
+}
+
+/// Offers `source` on a data device; `dnd_offer` implements it.
+pub(super) trait DragOfferDevice {
+    fn create_drag_offer(&self, source: &WlDataSource) -> Option<WlDataOffer>;
+}
+
+/// Where a toplevel attached to a drag is; `toplevel_drag` implements it.
+pub(super) trait AttachedSurface {
+    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface>;
 }
 
 trait DndStateLocal {
@@ -336,7 +358,7 @@ impl DndStateLocal for State {
 
 fn leave(target: Target) {
     if let Some(offer) = target.offer {
-        DragOffer::leave(&offer);
+        offer.drag_leave();
     }
 
     if target.device.is_alive() {

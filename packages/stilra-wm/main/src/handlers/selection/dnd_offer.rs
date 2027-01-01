@@ -1,4 +1,7 @@
-use crate::handlers::{selection::dnd::DndState as _, *};
+use crate::handlers::{
+    selection::dnd::{DndState as _, DragOfferDevice, DragOfferOps},
+    *,
+};
 use std::{os::fd::AsFd, sync::Mutex};
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
@@ -25,8 +28,32 @@ pub(super) struct DragOffer {
 
 unbound!(std::sync::Mutex<DragOffer>);
 
+impl DragOfferOps for WlDataOffer {
+    fn drag_action(&self) -> DndAction {
+        DragOffer::action(self)
+    }
+
+    fn drag_drop(&self) -> bool {
+        DragOffer::drop(self)
+    }
+
+    fn drag_leave(&self) {
+        DragOffer::leave(self);
+    }
+
+    fn drag_modifiers(&self, modifiers: u32) {
+        DragOffer::modifiers(self, modifiers);
+    }
+}
+
+impl DragOfferDevice for WlDataDevice {
+    fn create_drag_offer(&self, source: &WlDataSource) -> Option<WlDataOffer> {
+        DragOffer::create(self, source)
+    }
+}
+
 impl DragOffer {
-    pub(super) fn action(object: &WlDataOffer) -> DndAction {
+    fn action(object: &WlDataOffer) -> DndAction {
         let offer = object
             .data::<Data<Mutex<DragOffer>>>()
             .unwrap()
@@ -57,7 +84,7 @@ impl DragOffer {
             .any(|entry| entry == mime)
     }
 
-    pub(super) fn create(device: &WlDataDevice, source: &WlDataSource) -> Option<WlDataOffer> {
+    fn create(device: &WlDataDevice, source: &WlDataSource) -> Option<WlDataOffer> {
         let client = device.client()?;
         let display = device.handle().upgrade()?.into();
         let offer = client
@@ -92,7 +119,7 @@ impl DragOffer {
         Some(offer)
     }
 
-    pub(super) fn drop(object: &WlDataOffer) -> bool {
+    fn drop(object: &WlDataOffer) -> bool {
         if !object.is_alive() {
             return false;
         }
@@ -112,7 +139,7 @@ impl DragOffer {
         true
     }
 
-    pub(super) fn leave(object: &WlDataOffer) {
+    fn leave(object: &WlDataOffer) {
         let mut offer = object
             .data::<Data<Mutex<DragOffer>>>()
             .unwrap()
@@ -176,7 +203,7 @@ impl DragOffer {
         self.negotiate(object, modifiers);
     }
 
-    pub(super) fn modifiers(object: &WlDataOffer, modifiers: u32) {
+    fn modifiers(object: &WlDataOffer, modifiers: u32) {
         if object.is_alive() {
             let mut offer = object
                 .data::<Data<Mutex<DragOffer>>>()
