@@ -1,8 +1,8 @@
 //! What the renderer keeps for one monitor while several share it.
-use super::Renderer;
 use std::io::Result;
 use wm_core::layout::Rect;
 pub(crate) use wm_scanout_model::views::Images as View;
+use wm_state::GpuRenderer as Renderer;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -20,7 +20,7 @@ pub(crate) trait GpuViewRenderer {
 impl GpuViewRenderer for Renderer {
     fn new_view(&self, area: Rect) -> Result<View> {
         Ok(View {
-            screen: self.core.canvas.new_screen(super::scene::area(area))?,
+            screen: self.core.canvas.new_screen(wm_gpu::area(area))?,
             direct: true,
             hdr_scene: false,
             capture: Default::default(),
