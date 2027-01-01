@@ -23,9 +23,7 @@ pub(crate) trait SubsurfacesCacheStateOps {
 
 impl SubsurfacesCacheStateOps for State {
     fn commit_staged(&mut self, obj: &WlSurface) -> Option<bool> {
-        let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
-            return None;
-        };
+        let s = self.surfaces.iter_mut().find(|s| s.obj == *obj)?;
 
         if !s.commit_sync(&mut self.sync.release.syncobj) {
             return None;

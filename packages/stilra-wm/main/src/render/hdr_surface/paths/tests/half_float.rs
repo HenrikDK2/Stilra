@@ -125,8 +125,7 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
         &buffer,
         &pq_302,
         604.,
-        State::capture_commit,
-        |state, index| {
+        (State::capture_commit, |state: &mut State, index| {
             reread.push(index);
             shadow_at_capture = state.surfaces[index].image.pixels[0..4].to_vec();
             assert_eq!(
@@ -141,7 +140,7 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
             assert!(pq_read::reread_half_float_with(state, index, |_, _, _| {
                 true
             }));
-        },
+        }),
     );
 
     assert_eq!(reread, [1]);
@@ -164,8 +163,9 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
         &buffer,
         &pq_101,
         203.,
-        State::capture_commit,
-        |_, index| reread.push(index),
+        (State::capture_commit, |_: &mut State, index| {
+            reread.push(index)
+        }),
     );
     assert!(reread.is_empty());
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();

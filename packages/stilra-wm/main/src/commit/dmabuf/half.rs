@@ -38,14 +38,14 @@ pub(crate) trait DmabufHalfStateOps {
         captured: impl FnOnce(&mut Self, usize),
     );
 
+    /// [`Self::land_half_float`] with both hooks: capture intake and reread.
     fn land_half_float_with(
         &mut self,
         index: usize,
         buffer: &WlBuffer,
         pixels: &[u8],
         white: f32,
-        captured: impl FnOnce(&mut Self, usize),
-        on_reread: impl FnOnce(&mut Self, usize),
+        hooks: (impl FnOnce(&mut Self, usize), impl FnOnce(&mut Self, usize)),
     );
 }
 
@@ -59,9 +59,10 @@ impl DmabufHalfStateOps for crate::state::State {
         white: f32,
         captured: impl FnOnce(&mut Self, usize),
     ) {
-        self.land_half_float_with(index, buffer, pixels, white, captured, |state, index| {
+        let reread = |state: &mut Self, index| {
             crate::commit::dmabuf::sampled::half_float::reread_half_float(state, index);
-        });
+        };
+        self.land_half_float_with(index, buffer, pixels, white, (captured, reread));
     }
 
     fn land_half_float_with(
@@ -70,8 +71,7 @@ impl DmabufHalfStateOps for crate::state::State {
         buffer: &WlBuffer,
         pixels: &[u8],
         white: f32,
-        captured: impl FnOnce(&mut Self, usize),
-        on_reread: impl FnOnce(&mut Self, usize),
+        (captured, on_reread): (impl FnOnce(&mut Self, usize), impl FnOnce(&mut Self, usize)),
     ) {
         let surface = &mut self.surfaces[index];
 

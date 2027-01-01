@@ -6,8 +6,7 @@ use crate::{
     commit::dmabuf::{
         commit::{CopyState, enqueue_commit, snapshot_commit},
         fence::DmabufFenceSurfaceOps as _,
-        import::DmabufImportStateOps as _,
-        import::DmabufImportSurfaceOps as _,
+        import::{DmabufImportStateOps as _, DmabufImportSurfaceOps as _},
     },
     state::PixelStorage,
 };

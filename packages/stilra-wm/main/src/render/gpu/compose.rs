@@ -233,9 +233,7 @@ impl GpuCompose for Renderer {
         let mut seeded = None;
         for (index, surf) in state.surfaces.iter().enumerate() {
             if seeded.is_none()
-                && let Some(place) = state
-                    .snapshot_target(surf)
-                    .filter(|_| state.texture_gate_with_upload(surf, true) == 0)
+                && let Some(place) = seed_target(state, surf)
                 && !parts.holds.holds(surf.id)
             {
                 parts.seed_snapshot(&mut uploads, surf, place)?;
@@ -311,4 +309,13 @@ impl GpuCompose for Renderer {
             stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
         }
     }
+}
+
+/// Where `surf`'s physical snapshot can seed its render target, if the texture gate lets it.
+fn seed_target(
+    state: &State,
+    surf: &crate::state::Surface,
+) -> Option<crate::scale::surface::Placement> {
+    let place = state.snapshot_target(surf)?;
+    (state.texture_gate_with_upload(surf, true) == 0).then_some(place)
 }

@@ -16,7 +16,6 @@ use crate::commit::scaled::kept_size;
 use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
 
-
 use wayland_server::Resource;
 
 pub(crate) use wm_commit_model::readback::TOKEN;
