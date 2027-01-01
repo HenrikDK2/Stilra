@@ -1,11 +1,10 @@
 pub(crate) mod notice;
-pub(crate) use wm_view_model::{overlay, style};
-pub(crate) mod overlays;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
+pub(crate) use wm_view_model::{overlay, style};
 
 mod source;
 pub(crate) mod startup;

@@ -37,7 +37,7 @@ impl State {
             frame: PixelStorage::default(),
             dirty: Damage::full(w, h),
             callbacks: Default::default(),
-            overlays: crate::config::overlays::Overlays::new()?,
+            overlays: wm_view_model::overlays::Overlays::new()?,
             shm: Default::default(),
             sync: crate::commit::sync::BufferSync::new()?,
             serial: 1,

@@ -30,6 +30,7 @@ pub struct SurfaceTimer<'a> {
 }
 
 impl Drop for SurfaceTimer<'_> {
+    #[inline]
     fn drop(&mut self) {
         let elapsed_ns = monotonic_ns().saturating_sub(self.started);
 

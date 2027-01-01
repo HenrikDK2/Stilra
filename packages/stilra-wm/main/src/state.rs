@@ -75,7 +75,7 @@ pub struct State {
     pub(crate) shm: crate::commit::shm_state::ShmState,
     pub(crate) dirty: Damage,
     pub(crate) callbacks: crate::render::frame_callbacks::FrameCallbacks,
-    pub(crate) overlays: crate::config::overlays::Overlays,
+    pub(crate) overlays: wm_view_model::overlays::Overlays,
 
     // Windows and their arrangement.
     pub(crate) scratch: parents::Scratch,

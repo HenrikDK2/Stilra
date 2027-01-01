@@ -5,7 +5,6 @@ use crate::user_data::Data;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
 use wm_core::layout::Rect;
-pub(crate) use wm_view_model::bell_flash::Flash;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
 
