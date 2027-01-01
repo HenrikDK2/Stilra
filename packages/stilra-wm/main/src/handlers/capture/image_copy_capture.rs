@@ -273,12 +273,12 @@ mod tests {
         let portal = handle
             .insert_client(p_server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
-        let bind_data = Bind::default();
+        let bind_data = Arc::new(Bind::default());
         bind_data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(bind_data))
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Arc::clone(&bind_data)))
             .unwrap();
-        state.consent.share.binds.push(bind);
+        state.consent.share.binds.push((bind, bind_data));
 
         let src = Some(Source::Output(1));
         for _ in 0..MAX_CURSORS_PER_CLIENT {

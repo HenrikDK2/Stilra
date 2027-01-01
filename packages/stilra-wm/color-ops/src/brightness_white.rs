@@ -74,7 +74,7 @@ impl BrightnessWhiteState for State {
             return;
         };
 
-        if let Err(error) = wm_kms::persist::update(&id, |state| {
+        if let Err(error) = wm_kms_heads::persist::update(&id, |state| {
             state.white = Some(white);
             state.brightness = Some(percent);
         }) {

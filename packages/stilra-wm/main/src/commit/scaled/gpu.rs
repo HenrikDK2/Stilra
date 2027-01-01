@@ -7,6 +7,7 @@ use crate::{
     commit::scaled::texture::ScaledTextureSurfaceOps as _, scale::surface::Placement,
     state::PixelStorage,
 };
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::scaled::gpu::ScaledGpuSurfaceOps;
 #[cfg(feature = "unit-tests")]
 #[cfg(feature = "unit-tests")]

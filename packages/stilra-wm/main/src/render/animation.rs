@@ -13,6 +13,7 @@ mod ghost;
 pub(crate) mod hooks;
 pub(crate) use wm_anim::indicator;
 pub(crate) mod login;
+#[cfg(feature = "unit-tests")]
 use wm_view_model::animation_path as path;
 pub(crate) mod peek;
 pub(crate) use wm_anim::preview;
@@ -22,6 +23,7 @@ pub(crate) use preview::Zone;
 pub(crate) use wm_state::anim::swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
+#[cfg(feature = "unit-tests")]
 pub use path::Visual;
 
 #[cfg(feature = "unit-tests")]

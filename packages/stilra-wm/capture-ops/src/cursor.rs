@@ -1,0 +1,175 @@
+//! Pointer cursor in captures: the cursor image embedded into output frames and
+//! `ext_image_copy_capture_cursor_session_v1` metadata.
+//!
+//! The image is the one the pointer shows (theme shape or client cursor
+//! surface), hotspot included. Every cursor change is read once per loop pass,
+//! so pointer motion itself does no capture work and adds no wakeup.
+
+use super::Content;
+use super::policy::Verdict;
+use crate::policy::CapturePolicy as _;
+use crate::share::ShareConfig as _;
+
+use wm_input::cursor::Cursor;
+use wm_state::{State, Surface};
+
+use wayland_server::Resource;
+use wm_core_api::layout::Rect;
+
+pub use wm_capture::cursor::*;
+pub use wm_capture_model::cursor_session::CursorSession;
+
+fn place(cursor: &Cursor, x: i32, y: i32) -> Placed {
+    let image = cursor.shared();
+    let sprite = Rect::new(
+        x - image.hotspot.0 as i32,
+        y - image.hotspot.1 as i32,
+        image.width as i32,
+        image.height as i32,
+    );
+
+    Placed {
+        image,
+        generation: cursor.generation(),
+        sprite,
+    }
+}
+
+/// Where the image sits on the output for a pointer at `position`, unclipped; `None`
+/// unless the pointer is inside `bounds`.
+pub fn sprite_rect(position: (f64, f64), bounds: Rect, cursor: &Cursor) -> Option<Placed> {
+    let x = position.0.floor() as i32;
+    let y = position.1.floor() as i32;
+    let inside = (bounds.x..bounds.x + bounds.w).contains(&x)
+        && (bounds.y..bounds.y + bounds.h).contains(&y);
+
+    inside.then(|| place(cursor, x, y))
+}
+
+/// Where the image sits in a toplevel's capture image (its buffer at the
+/// origin), unclipped; `None` unless the window is on screen with the hotspot over it.
+pub fn window_sprite(position: (f64, f64), toplevel: &Surface, cursor: &Cursor) -> Option<Placed> {
+    toplevel.rect?;
+
+    // Compose shows the buffer only inside the window's content area.
+    let origin = toplevel.buffer_rect();
+    let shown = origin.clip(toplevel.content());
+    let pointer = (position.0.floor() as i32, position.1.floor() as i32);
+    let inside = (shown.x..shown.x + shown.w).contains(&pointer.0)
+        && (shown.y..shown.y + shown.h).contains(&pointer.1);
+
+    inside.then(|| place(cursor, pointer.0 - origin.x, pointer.1 - origin.y))
+}
+
+/// The mapped toplevel `surface` as mapped at `generation`.
+pub fn find_toplevel(surfaces: &[Surface], window: (u32, u64)) -> Option<&Surface> {
+    let (surface, generation) = window;
+
+    surfaces
+        .iter()
+        .find(|s| s.id == surface && s.map_generation == generation && s.mapped)
+}
+pub trait CursorSessions {
+    /// Send cursor sessions the pointer position: `pointer` is the image on
+    /// the output; toplevel sources get it relative to their window.
+    fn report_cursors(&mut self, pointer: Option<&Placed>);
+
+    /// Whether the client of cursor session `index` may follow the pointer:
+    /// allowed by policy, or under `ask` while it holds a session the user let through.
+    fn cursor_allowed(&mut self, index: usize, has_portal: bool) -> bool;
+
+    /// The pointer image changed: cursor-session frames show the new pixels, at the
+    /// new size when it differs (new constraints; a pending frame of the old size fails).
+    fn refresh_cursor_sprite(&mut self);
+}
+
+impl CursorSessions for State {
+    #[inline]
+    fn report_cursors(&mut self, pointer: Option<&Placed>) {
+        let has_portal = self.ready_bind().is_some();
+
+        for index in 0..self.capture.cursors.len() {
+            let allowed = self.cursor_allowed(index, has_portal);
+            let source = self.capture.cursors[index].source;
+
+            let placed = match source {
+                _ if !allowed || self.session.lock.locked() => None,
+                super::Source::Output(id) => self
+                    .outputs
+                    .iter()
+                    .find(|output| output.id == id)
+                    .and_then(|output| pointer?.local_to(output.canvas)),
+                super::Source::Toplevel {
+                    surface,
+                    generation,
+                } => find_toplevel(&self.surfaces, (surface, generation)).and_then(|toplevel| {
+                    window_sprite(self.pointer.hover.position, toplevel, &self.pointer.cursor)
+                }),
+            };
+
+            self.capture.cursors[index].report(placed.as_ref());
+        }
+    }
+
+    fn cursor_allowed(&mut self, index: usize, has_portal: bool) -> bool {
+        let Some(client) = self.capture.cursors[index].object.client() else {
+            return false;
+        };
+
+        let key = self.consent.policy.cursor_cache_key(&client, has_portal);
+        let verdict = match self.capture.cursors[index].cached_verdict {
+            Some((cached_key, verdict)) if cached_key == key => verdict,
+            _ => {
+                let verdict = self.admit_for(&client, super::policy::Grant::Cursor);
+                self.capture.cursors[index].cached_verdict = Some((key, verdict));
+                verdict
+            }
+        };
+
+        match verdict {
+            Verdict::Allow => true,
+            Verdict::Deny => false,
+            Verdict::Ask => self.capture.sessions.iter().any(|session| {
+                let owned = session
+                    .object
+                    .as_ref()
+                    .is_some_and(|other| other.client().is_some_and(|c| c.id() == client.id()));
+
+                owned && !session.held && session.content != Content::Cursor
+            }),
+        }
+    }
+
+    fn refresh_cursor_sprite(&mut self) {
+        let generation = self.pointer.cursor.generation();
+
+        if self.capture.sprite_generation == Some(generation) {
+            return;
+        }
+
+        self.capture.sprite_generation = Some(generation);
+        let image = self.pointer.cursor.image();
+        let size = Rect::new(0, 0, image.width as i32, image.height as i32);
+        let resized = self.capture.sprite_size != (size.w, size.h);
+        self.capture.sprite = sprite_bytes(image);
+
+        if self.session.lock.locked() {
+            self.capture.sprite.fill(0);
+        }
+
+        self.capture.sprite_size = (size.w, size.h);
+
+        for session in &mut self.capture.sessions {
+            if session.content != Content::Cursor {
+                continue;
+            }
+
+            session.damage(size);
+
+            if let Some(object) = session.object.as_ref().filter(|_| resized) {
+                let size = (size.w, size.h);
+                super::lifecycle::send_constraints(object, size, session.content, false);
+            }
+        }
+    }
+}

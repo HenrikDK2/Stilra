@@ -53,6 +53,7 @@ packages/stilra-wm/main/src/input/key_delivery.rs
 packages/stilra-wm/main/src/profile.rs
 packages/stilra-wm/profile-report/src/offload.rs
 packages/stilra-wm/core/api/src/damage.rs
+packages/stilra-wm/capture-ops/src/autostart.rs
 packages/stilra-wm/main/src/session/autostart.rs
 # Moved from testing/emulated.rs (exempt there): testing-only, times a real CPU copy.
 packages/stilra-wm/main/src/render/gpu/emulated.rs

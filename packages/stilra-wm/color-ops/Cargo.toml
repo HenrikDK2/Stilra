@@ -18,7 +18,7 @@ wm-commit-pixels.workspace = true
 wm-core-api.workspace = true
 wm-gpu-paint.workspace = true
 wm-hdr.workspace = true
-wm-kms = { workspace = true }
+wm-kms-heads.workspace = true
 wm-kms-plan.workspace = true
 wm-render.workspace = true
 wm-settings.workspace = true
