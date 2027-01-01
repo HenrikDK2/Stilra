@@ -16,7 +16,7 @@ const XWAYLAND_SIZING: Meta = Meta {
         "libs/protocol/x11/src/wm",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/main/src/xwayland",
-        "packages/stilra-wm/main/src/state/window.rs",
+        "packages/stilra-wm/main/src/window_management/window.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

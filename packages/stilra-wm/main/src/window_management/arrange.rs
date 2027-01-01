@@ -33,7 +33,7 @@ pub trait ArrangeState {
     /// Size and role changes are not activation requests. A focused X11
     /// transient lives outside the desktop model, but still owns the keyboard.
     fn arrange_after_hint(&mut self);
-    fn prepare_arrange_scratch(&self, scratch: &mut parents::ArrangeScratch);
+    fn prepare_arrange_scratch(&self, scratch: &mut ArrangeScratch);
     /// Lightweight focus-only update when hover-focus switches between two
     /// mapped non-floating, non-fullscreen windows whose geometry did not
     /// change. Avoids full `arrange_windows()`, layer re-layout, XWayland sync
@@ -94,7 +94,7 @@ impl ArrangeState for State {
         self.arrange_windows(transient);
     }
 
-    fn prepare_arrange_scratch(&self, scratch: &mut parents::ArrangeScratch) {
+    fn prepare_arrange_scratch(&self, scratch: &mut ArrangeScratch) {
         self.model
             .collect_arranged(&mut scratch.shown, &mut scratch.minimized);
         scratch.full_by_monitor.clear();

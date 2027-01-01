@@ -5,7 +5,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 ```text
 packages/<component>/<crate>/
   stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-diagnostics-model, wm-shell-model, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
-    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
+    main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits, src/window_management arranges, layers and cleans up windows), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
     core/            config, layout, actions, re-exports focus from desktop-model, trace Event/sink, Damage/output pixels, pointer image/blending; no unsafe

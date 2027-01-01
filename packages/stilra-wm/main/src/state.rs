@@ -2,38 +2,34 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 pub(crate) mod access;
-pub(crate) mod arrange;
+// Old paths, until the callers name `window_management` themselves.
+pub(crate) use crate::window_management::{
+    arrange, layers, lifecycle, pass, surface_scale, window,
+};
 mod geometry;
 pub(crate) mod init;
-pub(crate) mod layers;
-pub(crate) mod lifecycle;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;
 pub(crate) use id_index::IdLookups;
-pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
-pub(crate) mod pass;
+pub(crate) use parents::{
+    ArrangeScratch, MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting,
+};
 mod surface;
 pub(crate) mod surface_outputs;
-pub(crate) use surface_outputs::output_bit;
-pub(crate) mod surface_scale;
 pub use surface::Surface;
 pub(crate) use surface::{Configure, Decoration, FocusIndicator, InputRegionUpdate, Material};
+pub(crate) use surface_outputs::output_bit;
 pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
-pub(crate) mod window;
 
-use crate::{
-    render::Damage,
-    spawn::Programs,
-    trace::{Event, Trace},
-};
+use crate::{render::Damage, spawn::Programs, trace::Trace};
 
 use std::io;
 
-use wayland_protocols::xdg::shell::server::{xdg_surface::XdgSurface, xdg_toplevel};
+use wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface;
 
-use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+use wayland_server::protocol::wl_surface::WlSurface;
 
 use wm_core::{
     focus::Desktop,

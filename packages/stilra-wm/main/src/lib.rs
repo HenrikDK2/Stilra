@@ -23,6 +23,7 @@ pub(crate) mod state;
 pub mod testing;
 pub(crate) mod trace;
 mod user_data;
+mod window_management;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
