@@ -1,35 +1,17 @@
-use super::Image;
 use crate::{
-    commit::dmabuf::{import::DmabufImportSurfaceOps as _, lease::DmabufLeaseStateOps as _},
+    commit::dmabuf::lease::DmabufLeaseStateOps as _,
     state::{PixelStorage, Surface},
 };
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 
-/// `Surface` operations of this module.
 pub(crate) trait DmabufHalfSurfaceOps {
-    /// Shows `image`, `w` by `h` pixels of it, through the CPU path; `new_image` replaces
-    /// every pixel. False when client memory is unreadable.
-    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool;
-}
-
-impl DmabufHalfSurfaceOps for Surface {
-    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool {
-        if image.half_float() {
-            return self.import_placeholder((w, h));
-        }
-
-        self.import_cpu(image, w, h, new_image)
-    }
-}
-
-trait DmabufHalfSurfaceLocal {
     /// Eight-byte pixels have no CPU reader: the surface keeps a transparent
     /// ten-bit placeholder until the renderer samples the buffer.
     fn import_placeholder(&mut self, _: (i32, i32)) -> bool;
 }
 
-impl DmabufHalfSurfaceLocal for Surface {
+impl DmabufHalfSurfaceOps for Surface {
     fn import_placeholder(&mut self, (w, h): (i32, i32)) -> bool {
         let stride = w as usize * 4;
         if self.image.pixels.len() != stride * h as usize {

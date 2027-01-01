@@ -9,7 +9,7 @@ use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 use crate::{
     commit::{
         dmabuf::{
-            half::DmabufHalfSurfaceOps as _, lease::recovery::DmabufLeaseRecoveryStateOps as _,
+            import::DmabufImportSurfaceOps as _, lease::recovery::DmabufLeaseRecoveryStateOps as _,
         },
         scaled::ScaledStateOps as _,
     },

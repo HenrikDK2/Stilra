@@ -79,12 +79,24 @@ fn an_unavailable_host_copy_is_a_recoverable_placeholder() {
 
 /// `Surface` operations of this module.
 pub(crate) trait DmabufImportSurfaceOps {
+    /// Shows `image`, `w` by `h` pixels of it, through the CPU path; `new_image` replaces
+    /// every pixel. False when client memory is unreadable.
+    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool;
+
     /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
     /// all. False when client memory is unreadable.
     fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool;
 }
 
 impl DmabufImportSurfaceOps for Surface {
+    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool {
+        if image.half_float() {
+            return self.import_placeholder((w, h));
+        }
+
+        self.import_cpu(image, w, h, new_image)
+    }
+
     fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
         let copy = self.dma.active_copy.take();
         let readback = copy.as_ref().map_or(Ok(None), |copy| {
