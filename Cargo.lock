@@ -3525,6 +3525,7 @@ dependencies = [
  "wayland-server",
  "wm-core-api",
  "wm-desktop-model",
+ "wm-input",
  "wm-session-api",
  "wm-settings",
 ]

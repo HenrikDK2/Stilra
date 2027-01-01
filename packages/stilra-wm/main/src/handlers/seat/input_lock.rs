@@ -29,7 +29,6 @@ fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, f64)> {
     Some((x.clamp(left, right), y.clamp(top, bottom)))
 }
 
-pub(crate) use wm_seat_model::input_lock::InputLock;
 use wm_seat_model::input_lock::Kind;
 
 /// Picks the surface constraints apply to: `over` when it also has keyboard focus and the

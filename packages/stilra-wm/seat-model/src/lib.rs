@@ -10,4 +10,5 @@ pub mod idle;
 pub mod input_lock;
 pub mod mimes;
 pub mod peer;
+pub mod pointer;
 pub mod quiet;
