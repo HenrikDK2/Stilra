@@ -25,7 +25,7 @@ pub struct Fields {
     pub hint: ti::ContentHint,
     pub purpose: ti::ContentPurpose,
     /// Cursor rectangle in surface-local logical coordinates: x, y, width, height.
-    pub rectangle: (i32, i32, i32, i32),
+    pub rectangle: [i32; 4],
 }
 
 impl Fields {
@@ -39,7 +39,7 @@ impl Fields {
             cause: ti::ChangeCause::InputMethod,
             hint: ti::ContentHint::None,
             purpose: ti::ContentPurpose::Normal,
-            rectangle: (0, 0, 0, 0),
+            rectangle: [0; 4],
         }
     }
 
@@ -51,7 +51,7 @@ impl Fields {
         self.cause = ti::ChangeCause::InputMethod;
         self.hint = ti::ContentHint::None;
         self.purpose = ti::ContentPurpose::Normal;
-        self.rectangle = (0, 0, 0, 0);
+        self.rectangle = [0; 4];
     }
 }
 
@@ -178,7 +178,7 @@ impl TextInput {
                 width,
                 height,
             } => {
-                self.pending.fields.rectangle = (x, y, width, height);
+                self.pending.fields.rectangle = [x, y, width, height];
                 self.pending.changed |= RECTANGLE;
             }
             Commit => return true,

@@ -3573,10 +3573,13 @@ dependencies = [
 name = "wm-shell-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-sys",
  "wayland-protocols",
  "wayland-protocols-misc",
+ "wayland-protocols-wlr",
  "wayland-server",
  "wm-capture",
+ "wm-surface-model",
 ]
 
 [[package]]

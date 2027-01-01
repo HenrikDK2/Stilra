@@ -10,5 +10,5 @@ pub struct PopupRole {
     pub method: method_object::ZwpInputMethodV2,
     pub role: popup_object::ZwpInputPopupSurfaceV2,
     /// Last `text_input_rectangle` sent, in popup-local logical coordinates.
-    pub sent: Option<(i32, i32, i32, i32)>,
+    pub sent: Option<[i32; 4]>,
 }

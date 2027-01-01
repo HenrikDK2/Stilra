@@ -67,7 +67,7 @@ impl State {
                 .iter()
                 .find(|s| s.obj == *surface && s.rect.is_some())?;
             let origin = field.buffer_rect();
-            let (x, y, w, h) = field.scale.rect_to_physical(rectangle);
+            let (x, y, w, h) = field.scale.rect_to_physical(rectangle.into());
 
             Some(Rect::new(
                 origin.x.saturating_add(x),
@@ -115,8 +115,8 @@ impl State {
                 cursor.h,
             ));
 
-            if popup.sent != Some(local) {
-                popup.sent = Some(local);
+            if popup.sent != Some(local.into()) {
+                popup.sent = Some(local.into());
                 popup
                     .role
                     .text_input_rectangle(local.0, local.1, local.2, local.3);

@@ -22,7 +22,7 @@ use text_input::{ALL, CAUSE, CONTENT, SURROUNDING};
 pub use text_input::{Current, Fields, Surrounding, TextInput};
 
 /// Cursor rectangle in surface-local logical coordinates: x, y, width, height.
-pub type CursorRectangle = (i32, i32, i32, i32);
+pub type CursorRectangle = [i32; 4];
 
 /// Text fields, the input method and its grab.
 #[derive(Default)]
