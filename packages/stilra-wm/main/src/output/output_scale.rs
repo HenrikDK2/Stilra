@@ -1,5 +1,6 @@
 //! Applying configured output scales and positions at startup and on reload.
 
+use crate::output::relayout::OutputRelayoutState;
 use crate::state::State;
 use crate::trace::Event;
 use crate::{prelude::*, scale::Scale};

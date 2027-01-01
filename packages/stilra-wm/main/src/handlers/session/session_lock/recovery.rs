@@ -2,6 +2,7 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State, lock};
+use crate::prelude::*;
 use std::{
     io,
     os::unix::net::UnixStream,

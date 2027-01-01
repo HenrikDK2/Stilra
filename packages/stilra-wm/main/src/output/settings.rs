@@ -2,6 +2,7 @@
 //! made with `stilra output` that hold until those blocks change.
 
 use super::outputs::{self, Output};
+use crate::output::relayout::OutputRelayoutState;
 use crate::{prelude::*, state::State};
 use wm_core::config::{Config, NamedOutput, WorkspaceMode, XwaylandScale};
 use wm_core::focus::{WorkspaceRules, WorkspaceSet};
@@ -135,15 +136,27 @@ fn live_position_does_not_save_the_connectors_scale_into_the_monitor_block() {
     assert_eq!(moved.position, Some((500, 300)));
 }
 
-impl State {
+/// Output settings behaviour of the compositor.
+pub(crate) trait OutputSettingsState: Sized {
     /// Applies the `output` blocks of a reloaded config.
-    pub(crate) fn reload_outputs(&mut self, config: &Config) {
+    fn reload_outputs(&mut self, config: &Config);
+    /// Changes the output `id` until the `output` blocks of the config change.
+    fn change_output(&mut self, id: u32, change: NamedOutput);
+    /// Gives headless outputs the size and refresh rate they are set to.
+    fn set_headless_modes(&mut self) -> bool;
+    /// Runs `update`, which tells whether it changed an output, with the settings of every
+    /// monitor applied to the outputs that stay, go and come. Returns whether any did.
+    fn follow_monitor_settings(&mut self, update: impl FnOnce(&mut Self) -> bool) -> bool;
+    fn apply_monitor_settings(&mut self, changed: bool);
+}
+
+impl OutputSettingsState for State {
+    fn reload_outputs(&mut self, config: &Config) {
         let changed = self.displays.monitors.configure(config);
         self.apply_monitor_settings(changed);
     }
 
-    /// Changes the output `id` until the `output` blocks of the config change.
-    pub(crate) fn change_output(&mut self, id: u32, change: NamedOutput) {
+    fn change_output(&mut self, id: u32, change: NamedOutput) {
         let away = &self.displays.unplugged;
 
         if let Some(output) = self.outputs.iter().chain(away).find(|o| o.id == id) {
@@ -153,8 +166,7 @@ impl State {
         }
     }
 
-    /// Gives headless outputs the size and refresh rate they are set to.
-    pub(super) fn set_headless_modes(&mut self) -> bool {
+    fn set_headless_modes(&mut self) -> bool {
         let mut changed = false;
 
         for output in self.outputs.iter_mut().chain(&mut self.displays.unplugged) {
@@ -174,12 +186,7 @@ impl State {
         changed
     }
 
-    /// Runs `update`, which tells whether it changed an output, with the settings of every
-    /// monitor applied to the outputs that stay, go and come. Returns whether any did.
-    pub(super) fn follow_monitor_settings(
-        &mut self,
-        update: impl FnOnce(&mut Self) -> bool,
-    ) -> bool {
+    fn follow_monitor_settings(&mut self, update: impl FnOnce(&mut Self) -> bool) -> bool {
         let settings = &self.displays.monitors;
         let (scale, xwayland) = (settings.scale_120, settings.xwayland);
         let named = settings.named.clone();

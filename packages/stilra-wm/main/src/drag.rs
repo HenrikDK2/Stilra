@@ -5,15 +5,34 @@ use crate::{
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
 
-mod float;
+pub(crate) mod float;
 #[cfg(feature = "unit-tests")]
 mod tests;
-mod tile;
+pub(crate) mod tile;
 
 pub use wm_seat_model::drag::Drag;
 
-impl State {
-    pub(crate) fn cancel_unmapped_window_drag(&mut self) {
+/// Drag behaviour of the compositor.
+pub trait DragState {
+    fn cancel_unmapped_window_drag(&mut self);
+    fn cancel_window_drag(&mut self, id: u32);
+    fn holding_window_move(&self) -> bool;
+    /// Keeps the existing move grab and its global pointer-to-window offset.
+    fn switch_workspace(&mut self, target: usize);
+    fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool);
+    fn start_attached_move(
+        &mut self,
+        id: u32,
+        button: u32,
+        position: (i32, i32),
+        offset: (i32, i32),
+    );
+    fn drag_button(&mut self, button: u32, down: bool) -> bool;
+    fn drag_motion(&mut self, x: i32, y: i32) -> bool;
+}
+
+impl DragState for State {
+    fn cancel_unmapped_window_drag(&mut self) {
         if let Some(drag) = self.drag
             && !self
                 .surfaces
@@ -24,7 +43,7 @@ impl State {
         }
     }
 
-    pub(crate) fn cancel_window_drag(&mut self, id: u32) {
+    fn cancel_window_drag(&mut self, id: u32) {
         if self.drag.is_some_and(|drag| drag.id == id) {
             let drag = self.take_drag().expect("active window drag");
             self.show_tile_preview(None);
@@ -35,15 +54,14 @@ impl State {
         }
     }
 
-    pub(crate) fn holding_window_move(&self) -> bool {
+    fn holding_window_move(&self) -> bool {
         self.selection.drag_drop.is_none()
             && self
                 .drag
                 .is_some_and(|drag| !drag.resize && drag.button == 272)
     }
 
-    /// Keeps the existing move grab and its global pointer-to-window offset.
-    pub(crate) fn switch_workspace(&mut self, target: usize) {
+    fn switch_workspace(&mut self, target: usize) {
         if self.holding_window_move()
             && let Some(drag) = self.drag
             && self.model.switch_with_move(
@@ -58,7 +76,7 @@ impl State {
         self.model.switch(target);
     }
 
-    pub fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool) {
+    fn start_interactive(&mut self, id: u32, button: u32, resize: bool, consumed: bool) {
         if self.session.lock.locked() {
             return;
         }
@@ -120,7 +138,7 @@ impl State {
         self.refresh_tile_preview();
     }
 
-    pub(crate) fn start_attached_move(
+    fn start_attached_move(
         &mut self,
         id: u32,
         button: u32,
@@ -146,7 +164,7 @@ impl State {
         }
     }
 
-    pub fn drag_button(&mut self, button: u32, down: bool) -> bool {
+    fn drag_button(&mut self, button: u32, down: bool) -> bool {
         let mask = match button {
             272 => 1,
             273 => 2,
@@ -216,7 +234,7 @@ impl State {
         false
     }
 
-    pub fn drag_motion(&mut self, x: i32, y: i32) -> bool {
+    fn drag_motion(&mut self, x: i32, y: i32) -> bool {
         let Some(grab) = self.drag else { return false };
         if self.session.lock.locked() {
             self.cancel_window_drag(grab.id);

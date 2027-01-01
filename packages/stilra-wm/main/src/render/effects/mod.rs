@@ -3,6 +3,7 @@
 pub(crate) mod animated;
 
 use crate::{
+    prelude::*,
     render::{animated::Placement, outline::Outline},
     state::{State, Surface},
 };

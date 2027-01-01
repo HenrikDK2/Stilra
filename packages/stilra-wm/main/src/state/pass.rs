@@ -4,9 +4,62 @@ use super::State;
 use crate::prelude::*;
 use wayland_server::{Display, DisplayHandle};
 
-impl State {
+/// Pass behaviour of the compositor.
+pub(crate) trait PassState: Sized {
     /// Send batched protocol updates, then prepare captures for the coming draw.
-    pub(crate) fn before_draw(&mut self, display: &DisplayHandle) {
+    fn before_draw(&mut self, display: &DisplayHandle);
+    /// Closes the layer surfaces of outputs that are gone, such as their panel and an open
+    /// launcher. Their client can create them again elsewhere.
+    fn close_layers_without_output(&mut self);
+    /// Key, button and focus delivery advance the serial. Configures can also
+    /// advance it, so this hint may also flush batched protocol updates.
+    /// A clean pass only needs its usual end-of-turn flush.
+    fn pending_input<'a>(
+        &self,
+        previous_serial: u32,
+        display: &'a mut Display<Self>,
+    ) -> Option<&'a mut Display<Self>>;
+    /// Call only once the backend has decided to draw. A deferred frame can
+    /// leave everything batched until the unconditional flush after draw.
+    fn flush_before_compose(&mut self, input: Option<&mut Display<Self>>) -> std::io::Result<()>;
+    /// Whether a pass that dispatched only no-work maintenance timers can skip
+    /// `before_draw` and `display.flush_clients()`: no client events, damage,
+    /// pending releases, scheduled commits, animations, capture or held motion.
+    fn maintenance_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool;
+    /// Shared `before_draw` safety guards for fast-path passes (coalesced evdev and
+    /// pure callback-only Wayland turns).
+    fn before_draw_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool;
+    fn test_control_pending(&self) -> bool;
+    /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without
+    /// delaying animations, idle wakeups, protocol updates, or due motion delivery.
+    fn evdev_quiet(&mut self, evdev_only: bool, previous_serial: u32, previous_seq: u64) -> bool;
+    /// Whether a pure callback-only Wayland client turn can skip `x.update`,
+    /// `before_draw`, and `display.flush_clients()`: all `maintenance_quiet`
+    /// invariants plus all `before_draw` protocol/session guards must hold.
+    fn callbacks_quiet(
+        &self,
+        callbacks_only: bool,
+        previous_serial: u32,
+        previous_seq: u64,
+    ) -> bool;
+    fn has_unsynced_outputs(&self) -> bool;
+    /// Whether the end-of-turn `display.flush_clients()` can be skipped because
+    /// the turn only updated coalesced pointer motion in place, ran pure no-work
+    /// maintenance timers, or processed pure callback-only client commits,
+    /// queuing no Wayland client events.
+    fn needs_client_flush(
+        &mut self,
+        previous_serial: u32,
+        previous_seq: u64,
+        evdev_only: bool,
+        quiet_pass: bool,
+    ) -> bool;
+    fn flush_client_events(&mut self, display: &mut Display<Self>) -> std::io::Result<()>;
+    fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()>;
+}
+
+impl PassState for State {
+    fn before_draw(&mut self, display: &DisplayHandle) {
         let _prepare = stilra_trace::profile::span!("prepare-draw");
         // Input and inhibitor changes of this pass end idle before the frame is drawn.
         self.idle_after_dispatch();
@@ -85,8 +138,6 @@ impl State {
         self.prepare_share_indicator();
     }
 
-    /// Closes the layer surfaces of outputs that are gone, such as their panel and an open
-    /// launcher. Their client can create them again elsewhere.
     fn close_layers_without_output(&mut self) {
         for index in 0..self.surfaces.len() {
             let layer = &self.surfaces[index].layer_shell;
@@ -100,10 +151,7 @@ impl State {
         }
     }
 
-    /// Key, button and focus delivery advance the serial. Configures can also
-    /// advance it, so this hint may also flush batched protocol updates.
-    /// A clean pass only needs its usual end-of-turn flush.
-    pub(crate) fn pending_input<'a>(
+    fn pending_input<'a>(
         &self,
         previous_serial: u32,
         display: &'a mut Display<Self>,
@@ -112,12 +160,7 @@ impl State {
         (queued && !self.dirty.is_empty()).then_some(display)
     }
 
-    /// Call only once the backend has decided to draw. A deferred frame can
-    /// leave everything batched until the unconditional flush after draw.
-    pub(crate) fn flush_before_compose(
-        &mut self,
-        input: Option<&mut Display<Self>>,
-    ) -> std::io::Result<()> {
+    fn flush_before_compose(&mut self, input: Option<&mut Display<Self>>) -> std::io::Result<()> {
         if let Some(display) = input {
             self.flush_client_events(display)?;
         }
@@ -125,10 +168,7 @@ impl State {
         Ok(())
     }
 
-    /// Whether a pass that dispatched only no-work maintenance timers can skip
-    /// `before_draw` and `display.flush_clients()`: no client events, damage,
-    /// pending releases, scheduled commits, animations, capture or held motion.
-    pub(crate) fn maintenance_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
+    fn maintenance_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
         self.serial == previous_serial
             && self.clock.seq == previous_seq
             && !self.pointer.frame_queued.get()
@@ -141,8 +181,6 @@ impl State {
             && !self.capture.active()
     }
 
-    /// Shared `before_draw` safety guards for fast-path passes (coalesced evdev and
-    /// pure callback-only Wayland turns).
     fn before_draw_quiet(&self, previous_serial: u32, previous_seq: u64) -> bool {
         !(self.pointer.motion.client_events_queued
             || self.serial != previous_serial
@@ -179,14 +217,7 @@ impl State {
         }
     }
 
-    /// Whether a pure coalesced-in-place evdev pass can skip `before_draw` without
-    /// delaying animations, idle wakeups, protocol updates, or due motion delivery.
-    pub(crate) fn evdev_quiet(
-        &mut self,
-        evdev_only: bool,
-        previous_serial: u32,
-        previous_seq: u64,
-    ) -> bool {
+    fn evdev_quiet(&mut self, evdev_only: bool, previous_serial: u32, previous_seq: u64) -> bool {
         if !evdev_only
             || !self.pointer.motion.coalesced_in_place
             || !self.before_draw_quiet(previous_serial, previous_seq)
@@ -200,10 +231,7 @@ impl State {
         true
     }
 
-    /// Whether a pure callback-only Wayland client turn can skip `x.update`,
-    /// `before_draw`, and `display.flush_clients()`: all `maintenance_quiet`
-    /// invariants plus all `before_draw` protocol/session guards must hold.
-    pub(crate) fn callbacks_quiet(
+    fn callbacks_quiet(
         &self,
         callbacks_only: bool,
         previous_serial: u32,
@@ -224,11 +252,7 @@ impl State {
             || self.outputs.iter().any(|output| output.global.is_none())
     }
 
-    /// Whether the end-of-turn `display.flush_clients()` can be skipped because
-    /// the turn only updated coalesced pointer motion in place, ran pure no-work
-    /// maintenance timers, or processed pure callback-only client commits,
-    /// queuing no Wayland client events.
-    pub(crate) fn needs_client_flush(
+    fn needs_client_flush(
         &mut self,
         previous_serial: u32,
         previous_seq: u64,
@@ -258,10 +282,7 @@ impl State {
         !(skip_evdev || skip_quiet)
     }
 
-    pub(crate) fn flush_client_events(
-        &mut self,
-        display: &mut Display<Self>,
-    ) -> std::io::Result<()> {
+    fn flush_client_events(&mut self, display: &mut Display<Self>) -> std::io::Result<()> {
         #[cfg(feature = "input-trace")]
         self.trace.before_client_flush();
         self.pointer.frame_queued.set(false);

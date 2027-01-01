@@ -2,8 +2,21 @@ use crate::trace::Event;
 use crate::{prelude::*, state::State};
 use wm_core::{floating::keep_corner, layout::Rect};
 
-impl State {
-    pub fn update_stack_roots(&mut self) {
+/// Drag float behaviour of the compositor.
+pub trait DragFloatState {
+    fn update_stack_roots(&mut self);
+    fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>);
+    fn set_floating_at(
+        &mut self,
+        id: u32,
+        on: bool,
+        center: Option<(i32, i32)>,
+        move_origin: Option<Rect>,
+    );
+}
+
+impl DragFloatState for State {
+    fn update_stack_roots(&mut self) {
         let mut floating = std::mem::take(&mut self.scratch.arrange.floating);
         floating.clear();
         floating.extend(self.model.stack());
@@ -27,11 +40,12 @@ impl State {
         self.scratch.arrange.floating = floating;
     }
 
-    pub fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {
+    #[inline]
+    fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {
         self.set_floating_at(id, on, center, None);
     }
 
-    pub(super) fn set_floating_at(
+    fn set_floating_at(
         &mut self,
         id: u32,
         on: bool,

@@ -13,10 +13,22 @@ pub(super) struct PointerSpot {
     logical: (f64, f64),
 }
 
-impl State {
+/// Output relayout behaviour of the compositor.
+pub(super) trait OutputRelayoutState: Sized {
     /// Runs `change`, which edits the lists of plugged and unplugged outputs and tells
     /// whether it did, then lays everything out for the new ones. The caller arranges.
-    pub(super) fn change_outputs(&mut self, change: impl FnOnce(&mut Self) -> bool) -> bool {
+    fn change_outputs(&mut self, change: impl FnOnce(&mut Self) -> bool) -> bool;
+    /// Puts the pointer in the middle of the primary output, where the session starts,
+    /// unless that is the first one anyway.
+    fn start_on_primary(&mut self);
+    fn pointer_spot(&self) -> PointerSpot;
+    /// Puts the pointer back where it was on its output, else on the nearest one. Returns
+    /// whether its output is still there.
+    fn keep_pointer(&mut self, spot: &PointerSpot) -> bool;
+}
+
+impl OutputRelayoutState for State {
+    fn change_outputs(&mut self, change: impl FnOnce(&mut Self) -> bool) -> bool {
         let spot = self.pointer_spot();
 
         if !change(self) {
@@ -60,9 +72,7 @@ impl State {
         true
     }
 
-    /// Puts the pointer in the middle of the primary output, where the session starts,
-    /// unless that is the first one anyway.
-    pub(super) fn start_on_primary(&mut self) {
+    fn start_on_primary(&mut self) {
         let primary = self.displays.monitors.primary(&self.outputs);
 
         if primary > 0 {
@@ -75,7 +85,7 @@ impl State {
         }
     }
 
-    pub(super) fn pointer_spot(&self) -> PointerSpot {
+    fn pointer_spot(&self) -> PointerSpot {
         let position = self.pointer.hover.position;
         let output = &self.outputs[self.output_at(position)];
 
@@ -89,9 +99,7 @@ impl State {
         }
     }
 
-    /// Puts the pointer back where it was on its output, else on the nearest one. Returns
-    /// whether its output is still there.
-    pub(super) fn keep_pointer(&mut self, spot: &PointerSpot) -> bool {
+    fn keep_pointer(&mut self, spot: &PointerSpot) -> bool {
         let stays = self
             .outputs
             .iter()

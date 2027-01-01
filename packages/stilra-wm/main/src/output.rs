@@ -4,6 +4,6 @@ pub(crate) mod hotplug;
 pub(crate) mod output_scale;
 pub(crate) mod output_size;
 pub(crate) mod outputs;
-mod relayout;
+pub(crate) mod relayout;
 pub(crate) mod scale;
-mod settings;
+pub(crate) mod settings;

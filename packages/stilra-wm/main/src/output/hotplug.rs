@@ -1,6 +1,7 @@
 //! Outputs going away and coming back: `output NAME { enabled = no }` and monitors that
 //! are plugged and unplugged. Both run the same path.
 
+use crate::output::relayout::OutputRelayoutState;
 use crate::{
     prelude::*,
     state::{Output, State},
@@ -34,10 +35,40 @@ impl Connected {
     }
 }
 
-impl State {
+/// Output hotplug behaviour of the compositor.
+pub trait OutputHotplugState {
     /// `monitors` are all that are plugged in now. Those turned off in the config stay off.
     /// The last output stays when nothing is connected, so that windows keep a place.
-    pub(crate) fn monitors_connected(&mut self, monitors: &[Connected]) {
+    fn monitors_connected(&mut self, monitors: &[Connected]);
+    /// Startup output set: `count` outputs at `refresh_mhz`, the disabled
+    /// ones turned off, then one global per output.
+    fn start_outputs(
+        &mut self,
+        display: &DisplayHandle,
+        refresh_mhz: i32,
+        count: usize,
+        config: &Config,
+        backend: &str,
+    );
+    /// Applies only the `enabled` settings of `named`; returns whether the outputs changed.
+    #[cfg(feature = "unit-tests")]
+    fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool;
+    /// Takes away outputs that are unplugged or have `enabled = no`, and brings back those
+    /// that are plugged in and enabled. One output always stays. Returns whether the lists changed.
+    ///
+    /// Windows stay on their workspaces: workspaces of an unplugged output become hidden
+    /// and can be switched to on the remaining outputs. Layer surfaces of an unplugged
+    /// output are closed.
+    fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool;
+    /// Moves the output at `index` to the unplugged ones and returns its name.
+    fn take_output(&mut self, index: usize) -> String;
+    /// Removes the globals of unplugged outputs and creates missing ones.
+    /// Runs before each draw, where the display handle is at hand.
+    fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool;
+}
+
+impl OutputHotplugState for State {
+    fn monitors_connected(&mut self, monitors: &[Connected]) {
         for monitor in monitors {
             let known = |output: &Output| output.id == monitor.id;
 
@@ -89,9 +120,7 @@ impl State {
         }
     }
 
-    /// Startup output set: `count` outputs at `refresh_mhz`, the disabled
-    /// ones turned off, then one global per output.
-    pub fn start_outputs(
+    fn start_outputs(
         &mut self,
         display: &DisplayHandle,
         refresh_mhz: i32,
@@ -127,19 +156,13 @@ impl State {
         crate::handlers::output::register(display, self);
     }
 
-    /// Applies only the `enabled` settings of `named`; returns whether the outputs changed.
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
+    #[inline]
+    fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
         self.change_outputs(|state| state.switch_outputs(named))
     }
 
-    /// Takes away outputs that are unplugged or have `enabled = no`, and brings back those
-    /// that are plugged in and enabled. One output always stays. Returns whether the lists changed.
-    ///
-    /// Windows stay on their workspaces: workspaces of an unplugged output become hidden
-    /// and can be switched to on the remaining outputs. Layer surfaces of an unplugged
-    /// output are closed.
-    pub(super) fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
+    fn switch_outputs(&mut self, named: &[NamedOutput]) -> bool {
         let away = |output: &Output| {
             !output.connected
                 || output
@@ -176,8 +199,7 @@ impl State {
         changed
     }
 
-    /// Moves the output at `index` to the unplugged ones and returns its name.
-    pub(super) fn take_output(&mut self, index: usize) -> String {
+    fn take_output(&mut self, index: usize) -> String {
         let mut output = self.outputs.remove(index);
         output.headless_deadline_ns = 0;
         self.forget_output_power(output.id);
@@ -190,9 +212,7 @@ impl State {
         name
     }
 
-    /// Removes the globals of unplugged outputs and creates missing ones.
-    /// Runs before each draw, where the display handle is at hand.
-    pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
+    fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
         let mut changed = false;
 
         for output in &mut self.displays.unplugged {

@@ -1,7 +1,7 @@
 //! Regression tests for C1 (touch/pointer DnD, drag icon, and window drag lock isolation).
 
 use super::Rig;
-use crate::handlers::dnd_grab::Grab;
+use crate::{handlers::dnd_grab::Grab, prelude::*};
 use wayland_client::protocol::{
     wl_compositor::WlCompositor,
     wl_data_device_manager::{DndAction, WlDataDeviceManager},

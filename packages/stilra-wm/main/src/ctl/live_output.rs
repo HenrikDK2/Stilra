@@ -1,7 +1,7 @@
 //! `output` on the running compositor.
 
 use super::live::Live;
-use crate::state::Output;
+use crate::{prelude::*, state::Output};
 use std::path::{Path, PathBuf};
 use wm_core::config::NamedOutput;
 use wm_ctl::output::{MonitorStatus, Monitors, Shown};

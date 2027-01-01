@@ -5,6 +5,7 @@ mod drag;
 
 use crate::{
     State,
+    prelude::*,
     testing::{PassHarness, peer},
 };
 use std::collections::BTreeMap;

@@ -4,7 +4,7 @@
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
-use crate::render::direct::DirectPresent;
+use crate::{prelude::*, render::direct::DirectPresent};
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::{

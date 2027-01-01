@@ -8,7 +8,7 @@ mod commit;
 mod config;
 mod ctl;
 pub(crate) mod diagnostics;
-mod drag;
+pub(crate) mod drag;
 mod dumps;
 mod handlers;
 mod input;

@@ -1,7 +1,10 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::profile::storage::{self, Read};
+use crate::{
+    prelude::*,
+    profile::storage::{self, Read},
+};
 use wm_buffer::shm::Buffer;
 
 impl Surface {

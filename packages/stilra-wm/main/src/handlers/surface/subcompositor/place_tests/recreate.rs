@@ -1,5 +1,6 @@
 //! Replacing an unmapped tab's subsurface does not require a round trip.
 use super::*;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn recreate_in_one_dispatch_after_switching_workspaces() {

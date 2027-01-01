@@ -6,6 +6,7 @@ use super::{
 };
 
 use crate::{
+    prelude::*,
     render::Damage,
     state::{State, Surface},
     trace::Event,

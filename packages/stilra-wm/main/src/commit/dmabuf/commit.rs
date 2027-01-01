@@ -1,6 +1,7 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
 use crate::{
     commit::timing::Scheduler,
+    prelude::*,
     state::{InputRegionUpdate, State, Surface},
 };
 

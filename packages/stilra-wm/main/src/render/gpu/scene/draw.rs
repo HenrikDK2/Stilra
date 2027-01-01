@@ -4,8 +4,11 @@ mod overlays;
 use super::super::lazy;
 use super::effects::Backdrops;
 use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
-use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
+use crate::{
+    prelude::*,
+    render::{animated::Placement, visibility},
+};
 use overlays::draw_padding;
 pub(super) use overlays::paint_overlays;
 use std::io::{Error, Result};
