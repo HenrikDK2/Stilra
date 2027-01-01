@@ -11,17 +11,7 @@ use wayland_protocols::wp::cursor_shape::v1::server::{
 };
 use wm_input::cursor::DEFAULT;
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SeatCursorShapeState: Sized {
-    /// Show `shape` and record it; the next frame draws the new image.
-    fn set_cursor_shape(&mut self, shape: u32);
-
-    /// The surface under the pointer is gone: show the default cursor until
-    /// the pointer enters another surface.
-    fn cursor_cleanup(&mut self);
-
-    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool;
-}
+pub use crate::state::contracts::SeatCursorShapeState;
 
 impl SeatCursorShapeState for State {
     /// Show `shape` and record it; the next frame draws the new image.

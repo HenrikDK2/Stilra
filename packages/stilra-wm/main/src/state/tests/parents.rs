@@ -1,4 +1,4 @@
-use super::SurfaceIndex;
+use crate::state::SurfaceIndex;
 
 #[stilra_unit::test]
 fn a_subsurface_resolves_to_its_parent_as_root() {

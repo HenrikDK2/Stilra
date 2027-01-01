@@ -17,10 +17,7 @@ pub(crate) fn configure_bell_flash(state: &mut State, enabled: bool) {
     state.overlays.bell.enabled = enabled;
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SessionSystemBellState: Sized {
-    fn bell_flash_rect(&self) -> Option<Rect>;
-}
+pub use crate::state::contracts::SessionSystemBellState;
 
 impl SessionSystemBellState for State {
     fn bell_flash_rect(&self) -> Option<Rect> {
@@ -157,8 +154,8 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
     use crate::render::direct::DirectState;
+    use crate::state::contracts::SessionLockPresentedState as _;
     use crate::{
         capture::policy::{Origin, Sandbox},
         testing::{PassHarness, peer},

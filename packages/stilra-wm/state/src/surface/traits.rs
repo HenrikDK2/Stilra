@@ -3,9 +3,9 @@
 
 use super::Surface;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::config::Combo;
 use wm_effects::Stacked;
 use wm_input::InputSurface;
+use wm_settings::config::Combo;
 
 impl InputSurface for Surface {
     fn id(&self) -> u32 {

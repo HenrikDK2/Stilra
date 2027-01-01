@@ -32,8 +32,6 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 
-pub(crate) use wm_commit_model::queue::Pending;
-
 /// `State` operations of this module.
 pub(crate) trait DmabufFenceStateOps {
     fn defer_dma(

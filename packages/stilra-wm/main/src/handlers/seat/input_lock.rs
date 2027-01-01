@@ -44,14 +44,6 @@ fn constraint_surface<'a, T: PartialEq>(
     over.filter(|over| !locked && Some(*over) == focused)
 }
 
-/// Where real pointer motion takes the pointer once constraints apply.
-pub(crate) enum Motion {
-    /// The pointer moves to this position (confined surfaces clamp it).
-    To(f64, f64),
-    /// A lock holds the pointer in place; only relative motion was sent.
-    Held,
-}
-
 pub fn register(display: &DisplayHandle) {
     inhibit::register(display);
 
@@ -59,39 +51,8 @@ pub fn register(display: &DisplayHandle) {
     relative::register(display);
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SeatInputLockState: Sized {
-    /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
-    fn input_lock_focus(&mut self);
-
-    /// The focused surface asked for every key, compositor shortcuts included,
-    /// or the session is locked and only the lock client may see keys.
-    /// Whether only a client's inhibitor (not the greeter or a session lock) holds the shortcuts
-    /// back, so the actions that survive it (`Action::survives_inhibitor`) still run.
-    fn inhibitor_only(&self) -> bool;
-
-    /// Whether a mapped overlay-layer surface currently holds exclusive keyboard focus
-    /// (such as a Polkit authentication prompt).
-    fn exclusive_overlay(&self) -> bool;
-
-    fn shortcuts_inhibited(&self) -> bool;
-
-    /// Geometry and focus have settled, or a new constraint was requested.
-    fn input_lock_geometry(&mut self);
-
-    /// The pointer left its surface: deactivate that surface's lock or confinement.
-    fn input_lock_pointer_left(&mut self);
-
-    /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
-    /// delta to relative pointers of the client under the pointer.
-    fn constrain_motion(
-        &mut self,
-        time: u32,
-        position: (f64, f64),
-        delta: (f64, f64),
-        unaccelerated: (f64, f64),
-    ) -> Motion;
-}
+pub(crate) use crate::state::contracts::Motion;
+pub use crate::state::contracts::SeatInputLockState;
 
 impl SeatInputLockState for State {
     /// Keyboard focus changed: synchronize inhibitors and pointer constraints.

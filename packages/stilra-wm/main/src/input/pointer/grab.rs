@@ -1,10 +1,10 @@
 //! Ordinary client pointer grabs and cancellation of their pending releases.
-use crate::handlers::cursor_shape::SeatCursorShapeState as _;
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::PointerEventStateLocal as _;
 use crate::input::pointer::coalesce::CoalesceStateParent as _;
+use crate::state::contracts::SeatCursorShapeState as _;
+use crate::state::contracts::SeatInputLockState as _;
 use crate::{render::overview::input::OverviewInputState as _, state::State};
 use wayland_server::Resource;
 

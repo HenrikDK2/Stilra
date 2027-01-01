@@ -1,8 +1,6 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 use crate::commit::color::ColorStateOps as _;
 use crate::commit::hints::HintsSurfaceOps as _;
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
-use crate::handlers::session::system_bell::SessionSystemBellState as _;
 use crate::render::direct_source::DirectSourceState;
 use crate::render::fill::FillState as _;
 use crate::render::gpu::options::GpuOptionsCrateState;
@@ -12,6 +10,8 @@ use crate::render::planes::scene::PlanesSceneState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 use crate::session::idle::veil::IdleVeilState as _;
+use crate::state::contracts::SessionLockPresentedState as _;
+use crate::state::contracts::SessionSystemBellState as _;
 mod scanout;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;

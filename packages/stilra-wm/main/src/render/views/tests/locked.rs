@@ -1,12 +1,12 @@
 //! A locked session on several monitors.
 use super::*;
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::handlers::session_lock::presented::display_unlit;
 use crate::output::hotplug::monitors_connected;
 use crate::output::output_size::display_replaced;
 use crate::render::direct::DirectState;
 use crate::render::fill::FillState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::state::contracts::SessionLockPresentedState as _;
 use crate::window_management::arrange::ArrangeState as _;
 
 /// Whether every pixel is the plain background.

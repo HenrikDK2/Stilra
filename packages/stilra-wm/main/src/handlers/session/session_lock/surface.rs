@@ -73,12 +73,7 @@ pub(super) fn attach_lock_surface(
     state.arrange();
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SessionLockSurfaceState: Sized {
-    /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
-    /// the primary output, where the password field is, or any until that one is there.
-    fn lock_surface_id(&self) -> Option<u32>;
-}
+pub use crate::state::contracts::SessionLockSurfaceState;
 
 impl SessionLockSurfaceState for State {
     /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on

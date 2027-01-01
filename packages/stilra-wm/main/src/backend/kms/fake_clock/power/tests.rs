@@ -2,7 +2,7 @@
 //! flip or callback while off, and back on with a full frame.
 
 use super::super::{Clock, clock};
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
+use crate::state::contracts::SessionLockPresentedState as _;
 use crate::{
     backend::kms::Options,
     render::frame_callbacks::overdue::FrameCallbacksOverdueState as _,

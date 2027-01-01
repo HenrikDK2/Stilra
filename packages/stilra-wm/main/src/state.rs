@@ -2,28 +2,27 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 pub(crate) mod access;
-mod geometry;
+pub mod contracts;
 pub(crate) mod init;
 pub use crate::output::outputs::Output;
-mod id_index;
-mod parents;
-pub(crate) use id_index::IdLookups;
-pub(crate) use parents::ArrangeScratch;
-pub(crate) use parents::MAX_NESTING_DEPTH;
-pub(crate) use parents::NestingError;
-pub(crate) use parents::SurfaceIndex;
-pub(crate) use parents::check_nesting;
+pub(crate) use wm_state::ArrangeScratch;
+pub(crate) use wm_state::IdLookups;
+pub(crate) use wm_state::MAX_NESTING_DEPTH;
+pub(crate) use wm_state::NestingError;
+pub(crate) use wm_state::SurfaceIndex;
+pub(crate) use wm_state::check_nesting;
 pub(crate) mod place;
-mod surface;
 pub(crate) mod surface_outputs;
-pub(crate) use surface::Configure;
-pub(crate) use surface::Decoration;
-pub(crate) use surface::FocusIndicator;
-pub(crate) use surface::InputRegionUpdate;
-pub(crate) use surface::Material;
-pub use surface::Surface;
 pub(crate) use surface_outputs::output_bit;
+pub(crate) use wm_state::Configure;
+pub(crate) use wm_state::Decoration;
+pub(crate) use wm_state::FocusIndicator;
+pub(crate) use wm_state::InputRegionUpdate;
+pub(crate) use wm_state::Material;
+pub use wm_state::Surface;
 pub use wm_surface_model::size_sync::SizeSync;
+#[cfg(feature = "unit-tests")]
+mod tests;
 pub(crate) mod time_scale;
 
 use crate::render::Damage;
@@ -31,8 +30,6 @@ use crate::spawn::Programs;
 use crate::trace::Trace;
 
 use std::io;
-
-use wayland_protocols::xdg::shell::server::xdg_surface::XdgSurface;
 
 use wayland_server::protocol::wl_surface::WlSurface;
 
@@ -78,7 +75,7 @@ pub struct State {
     pub(crate) overlays: wm_view_model::overlays::Overlays,
 
     // Windows and their arrangement.
-    pub(crate) scratch: parents::Scratch,
+    pub(crate) scratch: wm_state::Scratch,
     pub(crate) surfaces: Vec<Surface>,
     pub(crate) model: Desktop,
     pub(crate) trace: Trace,

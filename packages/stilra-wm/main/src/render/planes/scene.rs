@@ -3,7 +3,6 @@ use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
 use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::hints::HintsSurfaceOps as _;
-use crate::handlers::session::system_bell::SessionSystemBellState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::direct::DirectState;
 use crate::render::fill::FillState as _;
@@ -11,6 +10,7 @@ use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::veil::IdleVeilState as _;
 #[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
+use crate::state::contracts::SessionSystemBellState as _;
 use crate::state::{State, Surface};
 use crate::trace::Event;
 

@@ -1,6 +1,6 @@
 use super::*;
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::render::direct::DirectState;
+use crate::state::contracts::SessionLockPresentedState as _;
 use crate::testing::{PassHarness, peer};
 use crate::window_management::arrange::ArrangeState as _;
 use std::collections::BTreeMap;

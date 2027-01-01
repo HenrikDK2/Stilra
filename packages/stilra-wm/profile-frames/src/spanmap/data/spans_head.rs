@@ -124,7 +124,7 @@ pub(super) const HEAD: &[Span] = &[
                 "kms_compose",
             ),
             (
-                "packages/stilra-wm/main/src/render/gpu/mod.rs",
+                "packages/stilra-wm/main/src/render/gpu/frame_loop.rs",
                 "headless_compose",
             ),
         ],

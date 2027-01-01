@@ -4,7 +4,7 @@
 //! its first frames had a wallpaper.
 
 use super::Screen;
-use crate::handlers::output::globals::OutputGlobalsState as _;
+use crate::state::contracts::OutputGlobalsState as _;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 pub(crate) use wm_view_model::login_note::{HoldEnd, Note, Wait};

@@ -1,7 +1,6 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
-use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
 use crate::handlers::tablet::SeatTabletState as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::input_devices::touch::TouchStateParent as _;
@@ -11,6 +10,7 @@ use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
+use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{
     handlers::{input_method::ImeGrab as _, tablet::Hardware},
     input::ownership::Source,

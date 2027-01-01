@@ -9,12 +9,12 @@ use super::{
     },
     plan::{Options, hdr::Auto},
 };
-use crate::handlers::output::globals::OutputGlobalsState as _;
 #[cfg(feature = "unit-tests")]
 use crate::output::output_scale::mixed_hdr;
 use crate::output::output_scale::{hdr_mode, reapply_hdr};
 #[cfg(feature = "unit-tests")]
 use crate::output::outputs::add_outputs;
+use crate::state::contracts::OutputGlobalsState as _;
 
 use crate::{render::hdr_surface::content_on, state::State};
 use std::{

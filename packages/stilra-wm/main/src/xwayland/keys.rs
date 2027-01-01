@@ -2,8 +2,8 @@
 //! held until Xwayland applies a focus change.
 
 use super::{Keys, Peer, RoutedKey};
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::key_delivery::KeyDeliveryState as _;
+use crate::state::contracts::SeatInputLockState as _;
 
 pub(crate) trait XKeyState {
     /// Only recheck the managed X window already holding the seat. A click

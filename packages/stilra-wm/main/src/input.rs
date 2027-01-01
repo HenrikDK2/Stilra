@@ -1,6 +1,5 @@
 use crate::capture::share::shortcuts::PortalShortcuts as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::handlers::input_method::SeatInputMethodState as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
@@ -14,6 +13,7 @@ use crate::input::pass::PassState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::overview::input::OverviewInputState as _;
+use crate::state::contracts::SeatInputLockState as _;
 pub(crate) mod caps;
 pub(crate) mod commands;
 pub(crate) use wm_input::cursor_theme;

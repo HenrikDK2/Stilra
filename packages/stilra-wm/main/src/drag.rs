@@ -1,7 +1,5 @@
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::cursor_shape::SeatCursorShapeState as _;
-use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::output::outputs::{drop_on_output, output_at};
@@ -9,6 +7,8 @@ use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::popup_place::PopupPlaceState as _;
+use crate::state::contracts::SeatCursorShapeState as _;
+use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::state::place::PlaceState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::state::{State, Surface};

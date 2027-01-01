@@ -1,6 +1,6 @@
 //! Session overlays (shades, notice banner, bell flash, veil) and resize padding strips.
 use super::super::{super::lazy, area, premultiplied, visible};
-use crate::handlers::session::system_bell::SessionSystemBellState as _;
+use crate::state::contracts::SessionSystemBellState as _;
 use crate::{
     render::animated::Placement,
     session::idle::veil::IdleVeilState as _,

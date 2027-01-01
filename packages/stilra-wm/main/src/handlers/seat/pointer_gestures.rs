@@ -31,14 +31,7 @@ fn owns(pointer: &WlPointer, surface: &wl_surface::WlSurface) -> bool {
     pointer.is_alive() && pointer.id().same_client_as(&surface.id())
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SeatPointerGesturesState: Sized {
-    fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);
-
-    fn cancel_device_swipe(&mut self, device: usize, time: u32);
-
-    fn cancel_workspace_swipe(&mut self);
-}
+pub use crate::state::contracts::SeatPointerGesturesState;
 
 impl SeatPointerGesturesState for State {
     fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {

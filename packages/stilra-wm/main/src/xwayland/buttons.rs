@@ -6,8 +6,8 @@
 //! position, no left or right button, which would click whatever X window Xwayland last saw.
 
 use super::{Keys, Peer};
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventStateApi as _;
+use crate::state::contracts::SeatInputLockState as _;
 use stilra_input::keys::{BTN_MIDDLE, BTN_TASK};
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
 

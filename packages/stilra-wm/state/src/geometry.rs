@@ -1,10 +1,7 @@
 //! Where a surface's content and buffer sit on the output.
 
 use super::Surface;
-use wm_core::layout::Rect;
-
-#[cfg(feature = "unit-tests")]
-mod tests;
+use wm_core_api::layout::Rect;
 
 impl Surface {
     pub fn buffer_rect(&self) -> Rect {
@@ -13,7 +10,7 @@ impl Surface {
 
     /// Size of the shown image. While a scaled buffer is being imported, `image.w` and
     /// `image.h` still hold the buffer's own size.
-    pub(crate) fn physical_size(&self) -> (i32, i32) {
+    pub fn physical_size(&self) -> (i32, i32) {
         match self.scaling.placement.filter(|_| self.scaling.resample) {
             Some(placement) => placement.physical,
             None => (self.image.w, self.image.h),
@@ -105,8 +102,8 @@ impl Surface {
     }
 
     /// Physical stroke thickness shared by outlines and overlay handles.
-    pub(crate) fn decoration_stroke_width(&self) -> i32 {
-        crate::scale::border::width(self.decoration.scale)
+    pub fn decoration_stroke_width(&self) -> i32 {
+        wm_output::scale::border::width(self.decoration.scale)
     }
 
     pub fn content(&self) -> Rect {

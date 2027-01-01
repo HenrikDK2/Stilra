@@ -42,17 +42,7 @@ pub(super) fn reset_lock_presentation(state: &mut State) {
     state.session.lock.presentation = Presentation::default();
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait SessionLockPresentedState: Sized {
-    /// The compositor showed the locked scene: owner may unlock and `D` may follow.
-    fn lock_presented(&self) -> bool;
-
-    /// The frame about to be composed is `seq + 1`.
-    fn lock_composing(&mut self);
-
-    /// The display shows frame `sequence` on the outputs it was drawn for.
-    fn lock_frame_shown(&mut self, sequence: u64);
-}
+pub use crate::state::contracts::SessionLockPresentedState;
 
 impl SessionLockPresentedState for State {
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.

@@ -2,7 +2,7 @@
 //! instead of pixels. Return indices into its allowlist, never titles, commands or typed input.
 
 use crate::State;
-use crate::handlers::session::session_lock::surface::SessionLockSurfaceState as _;
+use crate::state::contracts::SessionLockSurfaceState as _;
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 use wm_core::{config::Combo, keymap::Mods};

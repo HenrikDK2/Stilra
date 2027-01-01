@@ -1,7 +1,7 @@
 //! A client's shortcut inhibitor takes the compositor shortcuts, except the capture kill
 //! switches and the lock: an app must not keep the user from stopping a capture.
 use super::*;
-use crate::handlers::input_lock::SeatInputLockState as _;
+use crate::state::contracts::SeatInputLockState as _;
 
 const SUPER: u32 = 125;
 const P: u32 = 25;

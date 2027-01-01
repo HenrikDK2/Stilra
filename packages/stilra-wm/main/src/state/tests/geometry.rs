@@ -1,9 +1,9 @@
-use super::*;
 use crate::user_data::Data;
 use crate::window_management::lifecycle::LifecycleState as _;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
+use wm_core::layout::Rect;
 
 #[stilra_unit::test]
 fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {

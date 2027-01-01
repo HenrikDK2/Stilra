@@ -4,7 +4,7 @@
 use super::{Resource, Surface};
 use crate::scale::surface::WHOLE_BUFFER;
 
-pub use wm_commit_model::viewport::{SurfaceScale, Swapped};
+pub use wm_commit_model::viewport::Swapped;
 
 /// `Surface` operations of this module.
 pub(crate) trait ViewportSurfaceOps {

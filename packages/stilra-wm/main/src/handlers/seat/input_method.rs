@@ -5,7 +5,7 @@
 //! method is activated with its state; the input method's preedit and commit go back to
 //! that text field.
 
-use crate::handlers::input_method::popup::InputMethodPopupState as _;
+use crate::state::contracts::InputMethodPopupState as _;
 use crate::user_data::Data;
 mod grab;
 pub(crate) use grab::ImeGrab;

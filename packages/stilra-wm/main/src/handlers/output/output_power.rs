@@ -1,9 +1,9 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
 use crate::handlers::cleanup::LifecycleCleanupState as _;
-use crate::handlers::output::globals::OutputGlobalsState as _;
 use crate::handlers::*;
 use crate::session::idle::stages::IdleStagesState as _;
+use crate::state::contracts::OutputGlobalsState as _;
 use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
     zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
@@ -74,8 +74,8 @@ pub(crate) fn forget_output_power(state: &mut State, id: u32) {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
     use crate::render::direct::DirectState;
+    use crate::state::contracts::SessionLockPresentedState as _;
     use crate::testing::{PassHarness, peer};
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;

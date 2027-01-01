@@ -1,21 +1,21 @@
 //! Depth and cycle validation when one surface is hung under another.
 
-use crate::state::Surface;
+use crate::Surface;
 use std::collections::HashMap;
 use std::hash::Hash;
 
 /// Deepest chain a client may build of one kind of link; commits, placement and input walk it.
-pub(crate) const MAX_NESTING_DEPTH: usize = 64;
+pub const MAX_NESTING_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NestingError {
+pub enum NestingError {
     Cycle,
     TooDeep,
 }
 
 /// Validates that hanging `child` under `parent` neither creates a cycle nor produces a tree
 /// deeper than [`MAX_NESTING_DEPTH`]. `key` names a surface, `parent_of` the one it hangs from.
-pub(crate) fn check_nesting<'a, K: Copy + Eq + Hash>(
+pub fn check_nesting<'a, K: Copy + Eq + Hash>(
     surfaces: &'a [Surface],
     child: K,
     parent: K,

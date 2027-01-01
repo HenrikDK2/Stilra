@@ -2842,6 +2842,7 @@ dependencies = [
  "wm-session",
  "wm-session-api",
  "wm-shell-model",
+ "wm-state",
  "wm-surface-model",
  "wm-testkit",
  "wm-trace-model",
@@ -3652,6 +3653,26 @@ dependencies = [
  "wayland-server",
  "wm-core-api",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-state"
+version = "0.1.0"
+dependencies = [
+ "wayland-protocols",
+ "wayland-server",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-effects",
+ "wm-input",
+ "wm-output",
+ "wm-seat-model",
+ "wm-settings",
+ "wm-shell-model",
+ "wm-surface-model",
+ "wm-view-model",
+ "wm-xwayland",
 ]
 
 [[package]]

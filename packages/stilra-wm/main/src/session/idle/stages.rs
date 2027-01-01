@@ -1,7 +1,7 @@
 //! What each built-in idle stage does.
 
 use crate::config::companions::ConfigCompanionsState as _;
-use crate::handlers::output::globals::OutputGlobalsState as _;
+use crate::state::contracts::OutputGlobalsState as _;
 use crate::{
     session::idle::{blank::IdleBlankState as _, logind::IdleLogindState as _},
     state::access::AccessState as _,

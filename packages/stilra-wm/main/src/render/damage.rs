@@ -3,12 +3,6 @@ pub use wm_core::damage::Damage;
 
 use super::Rect;
 
-impl wm_core::damage::Decorated for super::Surface {
-    fn damage_decoration(&self, tile: Rect, damage: &mut Damage) {
-        super::outline::Outline::for_surface(self, tile).damage_mark(damage, true);
-    }
-}
-
 /// Damage behaviour of the surface.
 pub(crate) trait DamageSurface {
     /// Damages what arranging the window at `rect` changes: its area, its border and the mark of

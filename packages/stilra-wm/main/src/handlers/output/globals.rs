@@ -224,10 +224,7 @@ pub fn register_output(state: &mut State, display: &DisplayHandle, index: usize)
     state.outputs[index].global = Some(global);
 }
 
-/// Behaviour of [`State`] for this module.
-pub trait OutputGlobalsState: Sized {
-    fn output_by_id(&self, id: u32) -> Option<&Output>;
-}
+pub use crate::state::contracts::OutputGlobalsState;
 
 impl OutputGlobalsState for State {
     fn output_by_id(&self, id: u32) -> Option<&Output> {

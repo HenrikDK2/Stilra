@@ -1,0 +1,117 @@
+//! Behaviour of `State` that `commit`, `render`, `capture` and `window_management` call. The
+//! trait is declared here, below them, and implemented by the handler that owns it.
+
+use crate::state::Output;
+use stilra_input::Event as Input;
+use wayland_protocols_misc::zwp_input_method_v2::server::{
+    zwp_input_method_v2 as method_object, zwp_input_popup_surface_v2 as popup_object,
+};
+use wayland_server::protocol::{wl_pointer, wl_surface};
+use wayland_server::{DataInit, New};
+use wm_core::layout::Rect;
+
+/// Where real pointer motion takes the pointer once constraints apply.
+pub enum Motion {
+    /// The pointer moves to this position (confined surfaces clamp it).
+    To(f64, f64),
+    /// A lock holds the pointer in place; only relative motion was sent.
+    Held,
+}
+
+/// What lower layers ask of `handlers` (seat/input_lock); implemented there.
+pub trait SeatInputLockState: Sized {
+    /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
+    fn input_lock_focus(&mut self);
+
+    /// The focused surface asked for every key, compositor shortcuts included,
+    /// or the session is locked and only the lock client may see keys.
+    /// Whether only a client's inhibitor (not the greeter or a session lock) holds the shortcuts
+    /// back, so the actions that survive it (`Action::survives_inhibitor`) still run.
+    fn inhibitor_only(&self) -> bool;
+
+    /// Whether a mapped overlay-layer surface currently holds exclusive keyboard focus
+    /// (such as a Polkit authentication prompt).
+    fn exclusive_overlay(&self) -> bool;
+
+    fn shortcuts_inhibited(&self) -> bool;
+
+    /// Geometry and focus have settled, or a new constraint was requested.
+    fn input_lock_geometry(&mut self);
+
+    /// The pointer left its surface: deactivate that surface's lock or confinement.
+    fn input_lock_pointer_left(&mut self);
+
+    /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
+    /// delta to relative pointers of the client under the pointer.
+    fn constrain_motion(
+        &mut self,
+        time: u32,
+        position: (f64, f64),
+        delta: (f64, f64),
+        unaccelerated: (f64, f64),
+    ) -> Motion;
+}
+
+/// What lower layers ask of `handlers` (seat/input_method/popup); implemented there.
+pub trait InputMethodPopupState: Sized {
+    fn ime_popup(
+        &mut self,
+        init: &mut DataInit<'_, Self>,
+        method: &method_object::ZwpInputMethodV2,
+        id: New<popup_object::ZwpInputPopupSurfaceV2>,
+        surface: wl_surface::WlSurface,
+    );
+
+    /// Places every popup by the active text field's cursor, or hides it.
+    fn position_input_popups(&mut self);
+}
+
+/// What lower layers ask of `handlers` (seat/cursor_shape); implemented there.
+pub trait SeatCursorShapeState: Sized {
+    /// Show `shape` and record it; the next frame draws the new image.
+    fn set_cursor_shape(&mut self, shape: u32);
+
+    /// The surface under the pointer is gone: show the default cursor until
+    /// the pointer enters another surface.
+    fn cursor_cleanup(&mut self);
+
+    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool;
+}
+
+/// What lower layers ask of `handlers` (session/session_lock/surface); implemented there.
+pub trait SessionLockSurfaceState: Sized {
+    /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
+    /// the primary output, where the password field is, or any until that one is there.
+    fn lock_surface_id(&self) -> Option<u32>;
+}
+
+/// What lower layers ask of `handlers` (output/globals); implemented there.
+pub trait OutputGlobalsState: Sized {
+    fn output_by_id(&self, id: u32) -> Option<&Output>;
+}
+
+/// What lower layers ask of `handlers` (session/session_lock/presented); implemented there.
+pub trait SessionLockPresentedState: Sized {
+    /// The compositor showed the locked scene: owner may unlock and `D` may follow.
+    fn lock_presented(&self) -> bool;
+
+    /// The frame about to be composed is `seq + 1`.
+    fn lock_composing(&mut self);
+
+    /// The display shows frame `sequence` on the outputs it was drawn for.
+    fn lock_frame_shown(&mut self, sequence: u64);
+}
+
+/// What lower layers ask of `handlers` (session/system_bell); implemented there.
+pub trait SessionSystemBellState: Sized {
+    fn bell_flash_rect(&self) -> Option<Rect>;
+}
+
+/// What lower layers ask of `handlers` (seat/pointer_gestures); implemented there.
+pub trait SeatPointerGesturesState: Sized {
+    fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);
+
+    fn cancel_device_swipe(&mut self, device: usize, time: u32);
+
+    fn cancel_workspace_swipe(&mut self);
+}

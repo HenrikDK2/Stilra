@@ -1,10 +1,10 @@
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowStateParent as _;
 use crate::input::pointer::follow::PointerFollowSurface as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::pointer::hit::PointerHitStateParent as _;
 use crate::input::pointer::space::PointerSpaceState as _;
+use crate::state::contracts::SeatInputLockState as _;
 use crate::{
     drag::DragState as _, handlers::selection::dnd_grab::DndGrabState as _,
     render::overview::input::OverviewInputState as _,

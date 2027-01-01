@@ -2,9 +2,9 @@
 
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::diagnostics::frames::DiagnosticsFramesState as _;
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::scanout::KmsScanoutState;
 use crate::state::State;
+use crate::state::contracts::SessionLockPresentedState as _;
 use crate::trace::TraceState as _;
 
 /// Entry behaviour of the compositor.

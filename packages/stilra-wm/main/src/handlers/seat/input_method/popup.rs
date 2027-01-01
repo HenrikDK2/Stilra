@@ -33,19 +33,7 @@ fn place(cursor: Rect, size: (i32, i32), bounds: Rect) -> Rect {
     Rect::new(x, y, size.0, size.1)
 }
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait InputMethodPopupState: Sized {
-    fn ime_popup(
-        &mut self,
-        init: &mut DataInit<'_, Self>,
-        method: &method_object::ZwpInputMethodV2,
-        id: New<popup_object::ZwpInputPopupSurfaceV2>,
-        surface: wl_surface::WlSurface,
-    );
-
-    /// Places every popup by the active text field's cursor, or hides it.
-    fn position_input_popups(&mut self);
-}
+pub use crate::state::contracts::InputMethodPopupState;
 
 impl InputMethodPopupState for State {
     fn ime_popup(

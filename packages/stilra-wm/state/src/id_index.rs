@@ -5,10 +5,10 @@ use std::collections::HashMap;
 
 /// Position in `surfaces` of each surface id: built once so `n` lookups cost one pass and `n`
 /// hash probes instead of `n` scans. Valid until `surfaces` is reordered, added to or removed from.
-struct IdIndex(HashMap<u32, usize>);
+pub struct IdIndex(HashMap<u32, usize>);
 
 impl IdIndex {
-    fn build(surfaces: &[Surface]) -> Self {
+    pub fn build(surfaces: &[Surface]) -> Self {
         let mut index = HashMap::with_capacity(surfaces.len());
 
         for (i, surface) in surfaces.iter().enumerate() {
@@ -19,7 +19,7 @@ impl IdIndex {
         Self(index)
     }
 
-    fn get(&self, id: u32) -> Option<usize> {
+    pub fn get(&self, id: u32) -> Option<usize> {
         self.0.get(&id).copied()
     }
 }
@@ -27,14 +27,14 @@ impl IdIndex {
 /// Id lookups over a fixed `surfaces`: the first scans, a second one builds the index, so one
 /// lookup never pays for a build and `n` cost one pass.
 #[derive(Default)]
-pub(crate) struct IdLookups {
+pub struct IdLookups {
     index: Option<IdIndex>,
     scanned: bool,
 }
 
 impl IdLookups {
     /// Position of the first surface with `id`; `surfaces` must not change between calls.
-    pub(crate) fn find(&mut self, surfaces: &[Surface], id: u32) -> Option<usize> {
+    pub fn find(&mut self, surfaces: &[Surface], id: u32) -> Option<usize> {
         if !self.scanned {
             self.scanned = true;
 
@@ -46,6 +46,3 @@ impl IdLookups {
             .get(id)
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

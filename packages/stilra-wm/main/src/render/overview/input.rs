@@ -1,11 +1,11 @@
 use crate::drag::DragState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::cursor_shape::SeatCursorShapeState as _;
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::render::overview::OverviewState as _;
 use crate::state::access::AccessState as _;
+use crate::state::contracts::SeatCursorShapeState as _;
+use crate::state::contracts::SeatInputLockState as _;
 use crate::window_management::arrange::ArrangeState as _;
 mod api;
 mod cards;

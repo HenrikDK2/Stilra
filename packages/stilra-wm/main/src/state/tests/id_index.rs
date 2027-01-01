@@ -1,4 +1,4 @@
-use super::{IdIndex, IdLookups};
+use wm_state::{IdIndex, IdLookups};
 
 #[stilra_unit::test]
 fn lookups_agree_with_a_front_to_back_scan() {

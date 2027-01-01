@@ -3,10 +3,10 @@
 //! global listeners, or the Xwayland seat.
 
 use crate::capture::share::shortcuts::ShortcutOwners as _;
-use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventStateLocal as _;
 use crate::render::overview::input::OverviewInputState as _;
 use crate::state::State;
+use crate::state::contracts::SeatInputLockState as _;
 use crate::window_management::window::WindowSurface as _;
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::Resource;

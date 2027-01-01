@@ -10,11 +10,9 @@
 
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::handlers::cursor_shape::SeatCursorShapeState as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
-use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::handlers::session_lock::presented::{announce_lock, reset_lock_presentation};
 use crate::handlers::session_lock::surface::attach_lock_surface;
 use crate::handlers::system_bell::clear_bell_flash;
@@ -26,14 +24,14 @@ use crate::render::animation::hooks::AnimationHooksState as _;
 use crate::render::animation::session::AnimationSessionState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::state::access::AccessState as _;
+use crate::state::contracts::SeatCursorShapeState as _;
+use crate::state::contracts::SessionLockPresentedState as _;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 pub(crate) mod presented;
 pub(crate) mod recovery;
 pub(crate) mod surface;
-
-pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 use crate::handlers::*;
 use crate::trace::Event;
