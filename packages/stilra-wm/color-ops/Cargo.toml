@@ -1,0 +1,33 @@
+[package]
+name = "wm-color-ops"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+stilra-sys = { workspace = true }
+stilra-time = { workspace = true }
+wayland-server = "0.31"
+wm-commit-intake.workspace = true
+wm-commit-pixels.workspace = true
+wm-core-api.workspace = true
+wm-gpu-paint.workspace = true
+wm-hdr.workspace = true
+wm-kms = { workspace = true }
+wm-kms-plan.workspace = true
+wm-render.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-view-model = { workspace = true }
+
+[features]
+unit-tests = ["wm-commit-intake/unit-tests", "wm-commit-pixels/unit-tests", "wm-gpu-paint/unit-tests", "wm-hdr/unit-tests", "wm-render/unit-tests", "wm-state/unit-tests"]
+
+[lib]
+doctest = false

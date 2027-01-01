@@ -6,7 +6,6 @@ use stilra_color::ColorDescription;
 use wm_commit_dmabuf::sampled_mode::decide;
 pub(crate) use wm_commit_pixels::dmabuf::recolor::capture_pixels;
 pub(crate) use wm_commit_pixels::dmabuf::recolor::refresh_color;
-pub(crate) use wm_commit_pixels::dmabuf::recolor::restore_color_pixels;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_model::dmabuf::Sampling;
 #[cfg(feature = "unit-tests")]

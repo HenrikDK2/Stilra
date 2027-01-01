@@ -2821,6 +2821,7 @@ dependencies = [
  "wm-capture",
  "wm-capture-model",
  "wm-capture-window",
+ "wm-color-ops",
  "wm-commit",
  "wm-commit-dmabuf",
  "wm-commit-intake",
@@ -3195,6 +3196,30 @@ dependencies = [
  "wm-ops-base",
  "wm-output",
  "wm-state",
+]
+
+[[package]]
+name = "wm-color-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-time",
+ "wayland-server",
+ "wm-commit-intake",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-gpu-paint",
+ "wm-hdr",
+ "wm-kms",
+ "wm-kms-plan",
+ "wm-render",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]
