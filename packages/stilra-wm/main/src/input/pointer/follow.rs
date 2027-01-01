@@ -2,7 +2,7 @@
 //! window under the pointer. The hit test is the one `route_pointer` already
 //! ran for `wl_pointer.enter`; this module only decides what to do with it.
 
-use crate::output::output_scale::follow_cursor_scale;
+use crate::commit::cursor_surface::follow_cursor_scale;
 use crate::output::outputs::output_at;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;

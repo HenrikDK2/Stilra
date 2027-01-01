@@ -33,6 +33,24 @@ fn transparent() -> Image {
     }
 }
 
+/// Loads cursor images for the scale of the output under the pointer.
+pub(crate) fn follow_cursor_scale(state: &mut State) {
+    let index = crate::output::outputs::output_at(state, state.pointer.hover.position);
+    let scale = state.outputs[index].scale;
+
+    if scale == state.pointer.cursor.scale() {
+        return;
+    }
+
+    let client_cursor = state.pointer.cursor.source.clone();
+    state.pointer.cursor.set_scale(scale);
+
+    if client_cursor.is_some() {
+        state.pointer.cursor.source = client_cursor;
+        state.apply_client_cursor();
+    }
+}
+
 /// `State` operations of this module.
 pub(crate) trait CursorSurfaceStateOps {
     /// `wl_pointer.set_cursor` from the client under the pointer. Recorded in

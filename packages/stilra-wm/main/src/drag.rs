@@ -2,7 +2,7 @@ use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
-use crate::output::outputs::{drop_on_output, output_at};
+use crate::output::outputs::output_at;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
@@ -20,6 +20,7 @@ use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::
 use wm_core::floating::Grab;
 
 pub(crate) mod float;
+
 #[cfg(feature = "unit-tests")]
 mod tests;
 pub(crate) mod tile;
@@ -197,7 +198,7 @@ impl DragState for State {
                 self.show_tile_preview(None);
 
                 if !d.resize && !self.finish_tile_drop(d) {
-                    drop_on_output(self, d.id);
+                    float::drop_on_output(self, d.id);
                 }
 
                 if d.consumed {

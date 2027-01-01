@@ -1,14 +1,12 @@
 //! Applying configured output scales and positions at startup and on reload.
 
 use crate::capture::share::ShareActions as _;
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::output::output_size::damage_output_layout;
 use crate::output::output_size::frame_bytes;
 use crate::output::output_size::outputs_changed;
 use crate::output::output_size::refresh_output_layout;
 use crate::output::output_size::repack_outputs;
 use crate::output::output_size::sync_output_monitors;
-use crate::output::outputs::output_at;
 use crate::output::outputs::trace_outputs;
 use crate::output::relayout::keep_pointer;
 use crate::output::relayout::pointer_spot;
@@ -224,23 +222,5 @@ pub(super) fn sync_output_gap_scales(state: &mut State) {
         state
             .model
             .set_monitor_gap_scale(index, output.scale.units_120());
-    }
-}
-
-/// Loads cursor images for the scale of the output under the pointer.
-pub(crate) fn follow_cursor_scale(state: &mut State) {
-    let index = output_at(state, state.pointer.hover.position);
-    let scale = state.outputs[index].scale;
-
-    if scale == state.pointer.cursor.scale() {
-        return;
-    }
-
-    let client_cursor = state.pointer.cursor.source.clone();
-    state.pointer.cursor.set_scale(scale);
-
-    if client_cursor.is_some() {
-        state.pointer.cursor.source = client_cursor;
-        state.apply_client_cursor();
     }
 }

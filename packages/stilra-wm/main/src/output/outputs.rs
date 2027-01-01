@@ -3,7 +3,6 @@
 //! tracing, hit-testing, moving windows across outputs).
 
 use crate::user_data::Data;
-use crate::window_management::arrange::ArrangeState as _;
 use stilra_scale::Transform;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_output::WlOutput;
@@ -72,31 +71,4 @@ pub(super) fn trace_outputs(state: &mut crate::state::State) {
 /// nearest one.
 pub fn output_at(state: &crate::state::State, point: (f64, f64)) -> usize {
     index_at(&state.outputs, point)
-}
-
-/// A floating window dropped with its center on another output joins
-/// the workspace shown there.
-pub(crate) fn drop_on_output(state: &mut crate::state::State, id: u32) {
-    if state.outputs.len() < 2 {
-        return;
-    }
-
-    let Some(rect) = state.model.rect(id) else {
-        return;
-    };
-
-    let center = (
-        f64::from(rect.x + rect.w / 2),
-        f64::from(rect.y + rect.h / 2),
-    );
-    let target = output_at(state, center);
-
-    if state.model.window_monitor(id) == Some(target) || !state.model.floating(id) {
-        return;
-    }
-
-    state.model.adopt(id, target);
-    let text = format!("output-move {id} {}", state.outputs[target].name);
-    state.trace.push(crate::trace::Event::Text(text.into()));
-    state.arrange();
 }
