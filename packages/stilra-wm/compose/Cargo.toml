@@ -33,7 +33,6 @@ wm-commit-model.workspace = true
 wm-buffer.workspace = true
 wayland-server = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
-stilra-unit.workspace = true
 stilra-sys-display.workspace = true
 stilra-sys.workspace = true
 wm-core-api.workspace = true

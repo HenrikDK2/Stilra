@@ -3,27 +3,26 @@
 //! (HDR) or a blended fill (SDR) darkens the shown frame, as the CPU path's
 //! display-only shading does. Those pixels persist in the target, so every
 //! frame repaints the whole output and the copy never sees a stale veil.
-use crate::{
-    render::views::frame::ViewsFrameState as _, session::idle::veil::IdleVeilState as _,
-    state::State,
-};
-use stilra_sys_vulkan::vk::Area;
+use stilra_sys_vulkan_canvas::Area;
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 /// Whether the veil is drawn after the capture copy instead of into the canvas.
-pub(super) fn veil_after_capture(state: &State) -> bool {
+pub fn veil_after_capture(state: &State) -> bool {
     state.capture.reads_frame() && state.veil_active()
 }
 
 /// Before drawing: a frame with a veil drawn after the copy repaints everything.
 /// No damage means no frame, so the shown pixels stay as they are.
-pub(super) fn damage(state: &mut State) {
+pub fn damage(state: &mut State) {
     if veil_after_capture(state) && !state.dirty.is_empty() {
         state.dirty.add(state.drawn_area());
     }
 }
 
 /// The SDR target's veil after the copy: black at the veil's alpha over each area.
-pub(super) fn sdr_shade(state: &State) -> Vec<(Area, [f32; 4])> {
+pub fn sdr_shade(state: &State) -> Vec<(Area, [f32; 4])> {
     if !veil_after_capture(state) {
         return Vec::new();
     }
@@ -32,11 +31,6 @@ pub(super) fn sdr_shade(state: &State) -> Vec<(Area, [f32; 4])> {
 
     damage
         .flat_map(move |rect| state.veil_areas(rect))
-        .map(|(rect, alpha)| {
-            (
-                super::scene::area(rect),
-                [0., 0., 0., f32::from(alpha) / 255.],
-            )
-        })
+        .map(|(rect, alpha)| (wm_gpu::area(rect), [0., 0., 0., f32::from(alpha) / 255.]))
         .collect()
 }

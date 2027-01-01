@@ -13,7 +13,7 @@ use wm_gpu_paint::color;
 pub(crate) use wm_render::gpu_capture as capture;
 mod compose;
 mod cursor;
-mod display;
+use wm_gpu_paint::display;
 pub(crate) mod dmabuf;
 pub(crate) mod dumb;
 pub(crate) mod dump;

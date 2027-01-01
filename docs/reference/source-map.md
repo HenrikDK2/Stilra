@@ -40,11 +40,11 @@ packages/<component>/<crate>/
     window/          wm-window: `State` construction, outputs, explicit sync and fences, overview scene, companions, portal client
     links/           wm-links: traits of `State` the crates above call, seat, popup and foreign-link upkeep, portal shortcuts, X11 key routing
     idle/            wm-idle: idle stage and notification deadlines, stage actions, power supply events
-    render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview
+    render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview, GPU capture readback, HDR capture streams
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints, resize padding)
     focus/           wm-focus: subsurface, popup and drag-icon placement, pointer hit test, modal blocking
-    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers)
-    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, capture streams, portal shortcuts
+    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), veil display, SDR hardware switch
+    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, share indicator colours
     compose/         wm-compose: plane scene, mirror painting, effect propagation, GPU targets and audit, ghosts, pointer-follow focus
     profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
