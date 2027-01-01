@@ -71,7 +71,9 @@ fn unrelated_names_beside_a_link_change_nothing() {
     assert!(directories.entries_changed().unwrap());
     fs::set_permissions(&entry, fs::metadata(&entry).unwrap().permissions()).unwrap();
     assert!(!directories.entries_changed().unwrap());
-    assert!(!pending(&directories.entries) && !pending(&directories.links));
+    assert!(!pending(&directories.entries));
+    // `links` also hears other names in `/tmp`: drain it, none may count.
+    assert!(!directories.links_changed().unwrap());
 }
 
 #[test]

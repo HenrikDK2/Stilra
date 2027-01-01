@@ -99,6 +99,8 @@ impl QuadPipelines {
         let instrumented = super::sim_counters::should_instrument(device.is_lavapipe());
         if instrumented {
             super::sim_counters::instrument(&mut functions);
+            #[cfg(feature = "per-thread-counters")]
+            super::sim_counters::keep_driver_loaded(&device);
         }
         let mut state = Self {
             device,

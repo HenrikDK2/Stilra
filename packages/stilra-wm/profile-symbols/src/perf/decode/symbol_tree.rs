@@ -69,6 +69,7 @@ pub(super) fn symbol_tree(
             ));
             continue;
         }
+
         aliases.insert(filename.to_owned());
 
         if let Some(debug) = debug {

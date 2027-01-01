@@ -198,7 +198,8 @@ impl Rig {
     }
 
     fn buffer(&self, (width, height): (i32, i32)) -> WlBuffer {
-        let path = std::env::temp_dir().join(format!("wm-login-{}", std::process::id()));
+        let name = format!("wm-login-{:?}", std::thread::current().id());
+        let path = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
         let mut file = std::fs::File::options()
             .read(true)
             .write(true)
