@@ -6,10 +6,10 @@ use crate::{
         dmabuf::{half::DmabufHalfSurfaceOps as _, yuv::DmabufYuvSurfaceOps as _},
         scaled::ScaledStateOps as _,
     },
-    render::direct::DirectPresent,
     state::{State, Surface},
     trace::Event,
 };
+use wm_commit_model::direct::DirectPresent;
 
 use std::{io, os::fd::AsFd};
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};

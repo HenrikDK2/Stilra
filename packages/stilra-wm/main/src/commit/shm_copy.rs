@@ -3,7 +3,7 @@
 //! `State::defer_dma` starts the copy of a textured-only commit whose damage is at
 //! least `THRESHOLD` bytes and queues the commit like a dma-buf behind an unsignalled
 //! fence. The worker's eventfd is watched by the deferred-commit poll
-//! (`dmabuf::fence::TOKEN`), so a finished copy wakes `State::ready_dma`, and
+//! (`readback::TOKEN`), so a finished copy wakes `State::ready_dma`, and
 //! the commit applies with the copied rows attached to its texture
 //! (`State::commit_lazily`).
 //!
@@ -162,7 +162,7 @@ impl ShmCopyStateLocal for State {
         };
         let wake = Wake {
             poll: &self.sync.poll,
-            token: super::dmabuf::fence::TOKEN,
+            token: wm_commit_model::readback::TOKEN,
         };
 
         self.shm
