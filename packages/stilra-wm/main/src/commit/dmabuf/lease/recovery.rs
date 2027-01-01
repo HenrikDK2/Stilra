@@ -1,26 +1,6 @@
 //! One attempt to restore unchanged dma-bufs on a replacement renderer/copier.
 use super::{Image, State, WlBuffer};
-use crate::commit::dmabuf::fence::Pending;
 use wayland_server::Resource;
-
-impl Pending {
-    fn take_recovery(&mut self) -> Option<WlBuffer> {
-        if self.current.is_none() {
-            self.cancel_recovery();
-        }
-
-        if !self.recovery_pending()
-            || self.restoring
-            || self.active_copy.is_some()
-            || !self.queue_empty()
-        {
-            return None;
-        }
-
-        self.cancel_recovery();
-        self.current.clone()
-    }
-}
 
 impl State {
     /// Renderer preparation is a retry boundary, including for hidden surfaces.

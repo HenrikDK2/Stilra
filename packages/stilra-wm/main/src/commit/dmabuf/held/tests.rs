@@ -1,5 +1,5 @@
 use super::*;
-use crate::commit::dmabuf::commit::Commit;
+use crate::commit::dmabuf::commit::snapshot_commit;
 use crate::testing::scene::Scene;
 use crate::user_data::Data;
 use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
@@ -14,7 +14,7 @@ impl Queue for Scene {
     /// Queues a commit that attaches `buffer` on surface `index`.
     fn queue(&mut self, index: usize, buffer: &WlBuffer) {
         let surface = &mut self.state.surfaces[index];
-        let mut commit = Commit::snapshot(surface, None, None, false, false);
+        let mut commit = snapshot_commit(surface, None, None, false, false);
         commit.buffer = Update::Set(buffer.clone());
         surface.dma.queue.push_back(commit);
     }

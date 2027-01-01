@@ -1,9 +1,11 @@
 mod acquire;
-mod coalesce;
-mod fallback;
 mod ready;
 
-use super::{Image, commit::Commit, readback::Readback};
+use super::{
+    Image,
+    commit::{enqueue_commit, snapshot_commit},
+    readback::Readback,
+};
 #[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
@@ -13,12 +15,11 @@ use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::{commit::scaled::kept_size, state::State};
 
 use std::{
-    collections::VecDeque,
     io,
     os::fd::{AsFd, OwnedFd},
 };
 
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::Resource;
 
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
@@ -27,40 +28,7 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 
-#[derive(Default)]
-pub(crate) struct Pending {
-    pub(super) queue: VecDeque<Commit>,
-    pub(super) fallback: fallback::Fallback,
-    pub(super) retain_pixels: bool,
-    /// The shown buffer's write fence timed out: nothing waits on its implicit fence.
-    pub(crate) writes_dropped: bool,
-    pub(crate) active_copy: Option<Readback>,
-    /// `active_copy` imports the current buffer after it left a plane
-    /// (`State::import_lease`); later commits queue behind it.
-    pub(super) restoring: bool,
-    pub(super) spare: Option<stilra_sys_vulkan::vk::external::HostBuffer>,
-    /// Scratch of the Y'CbCr decode; allocated on the first YCbCr commit.
-    pub(super) yuv: Option<wm_buffer::dmabuf::yuv::Decoding>,
-    pub current: Option<WlBuffer>,
-}
-
-impl Pending {
-    pub(crate) fn restoring(&self) -> bool {
-        self.restoring
-    }
-
-    /// No commit waits here: the next one applies at once.
-    pub(crate) fn idle(&self) -> bool {
-        self.queue.is_empty() && !self.restoring
-    }
-
-    /// Bytes of the kept readback host buffer (profiler memory gauge).
-    pub(crate) fn spare_bytes(&self) -> usize {
-        self.spare
-            .as_ref()
-            .map_or(0, stilra_sys_vulkan::vk::external::HostBuffer::bytes)
-    }
-}
+pub(crate) use wm_commit_model::queue::Pending;
 
 impl State {
     pub(crate) fn defer_dma(
@@ -171,7 +139,7 @@ impl State {
             self.trace.push(event);
         }
 
-        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
+        let mut commit = snapshot_commit(surface, callbacks, fence, needs_copy, explicit);
         commit.fence_timeout = commit
             .fence
             .as_ref()
@@ -179,7 +147,7 @@ impl State {
         commit.tree = tree.cloned();
         commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
-        commit.enqueue(surface, &mut self.sync.scheduler);
+        enqueue_commit(commit, surface, &mut self.sync.scheduler);
 
         true
     }
@@ -243,56 +211,6 @@ impl State {
         }
 
         latch
-    }
-}
-
-impl Pending {
-    /// Last color change waiting to apply before the next commit.
-    pub(crate) fn queued_color(
-        &self,
-    ) -> Option<wm_buffer::staged::Update<stilra_color::ColorDescription>> {
-        self.queue
-            .iter()
-            .rev()
-            .find(|commit| !commit.color.description.is_preserved())
-            .map(|commit| commit.color.description)
-    }
-
-    /// Frees the kept readback host buffer; the next readback allocates it again.
-    pub(crate) fn drop_spare(&mut self) {
-        self.spare = None;
-    }
-
-    pub(crate) fn leave_copy_path(&mut self) {
-        self.spare = None;
-        self.replace_placeholder(false);
-        self.retain_pixels = false;
-    }
-
-    pub(super) fn queue_empty(&self) -> bool {
-        self.queue.is_empty()
-    }
-
-    /// The off-loop copy of the newest deferred commit, if it has one.
-    pub(crate) fn tail_copy(&self) -> Option<&wm_buffer::shm::copies::Ticket> {
-        self.queue
-            .back()
-            .and_then(|commit| commit.shm_copy.as_ref())
-    }
-
-    /// Deferred commits waiting here (commit-path verify digest).
-    pub(crate) fn queue_len(&self) -> usize {
-        self.queue.len()
-    }
-
-    pub(crate) fn queues(&self, buffer: &WlBuffer) -> bool {
-        self.queue
-            .iter()
-            .any(|commit| commit.buffer.as_set() == Some(buffer))
-    }
-
-    pub(crate) fn holds(&self, buffer: &WlBuffer) -> bool {
-        self.current.as_ref() == Some(buffer) || self.queues(buffer)
     }
 }
 
