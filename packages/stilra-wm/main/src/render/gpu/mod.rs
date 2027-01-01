@@ -1,5 +1,5 @@
 use crate::commit::dmabuf::sampled::import::ImportsMark;
-mod start;
+pub(crate) mod start;
 pub(crate) mod targets;
 pub(crate) use crate::commit::dmabuf::sampled::device;
 use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
@@ -7,7 +7,6 @@ use crate::render::gpu::targets::GpuTargetState;
 use overview::OverviewLayers as _;
 use propagation::PropagationTrack as _;
 pub use start::initial_frame;
-pub(crate) use start::watch_or_restore;
 pub(crate) mod audit;
 mod backdrop_rules;
 mod banner;
@@ -52,10 +51,10 @@ pub(crate) mod test_vulkan;
 mod underlay;
 pub(crate) mod view;
 use crate::state::State;
+pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
-pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
+use wm_gpu::coalesce;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
-use wm_gpu::{coalesce, profile_jobs, profile_probe};
 
 pub use options::Selection;
 
@@ -63,8 +62,6 @@ pub use options::Selection;
 pub(crate) use options::LAVAPIPE_NOTICE;
 #[cfg(feature = "testing")]
 pub(crate) use options::lavapipe_noticed;
-use std::io::Result;
-use stilra_sys::event::Poll;
 
 pub use wm_gpu::COMPLETE;
 

@@ -1,6 +1,6 @@
 //! Composing and completing a frame of the headless and fake-KMS paths.
 
-use super::{COMPLETE, watch_or_restore};
+use super::start::watch_or_restore;
 use super::{callbacks, cursor, display, dmabuf, dumb, lost};
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
@@ -26,6 +26,7 @@ use crate::trace::TraceState as _;
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+use wm_gpu::COMPLETE;
 use wm_gpu_model::sim;
 
 /// Behaviour of [`State`] for this module.

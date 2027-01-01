@@ -7,7 +7,6 @@
 //! HDR output the light pass then converts the damaged frame into output
 //! light and draws "direct", "over" and "copy" surfaces from their native
 //! images over it, and the encode pass writes PQ codes.
-use super::coalesce;
 use super::scene::{area, visible};
 use crate::profile::surfaces;
 use crate::render::Damage;
@@ -18,6 +17,7 @@ use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::{Color, OPAQUE};
 use stilra_sys_vulkan::vk::{Format, Uploads};
 use wm_core::layout::Rect;
+use wm_gpu::coalesce;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;

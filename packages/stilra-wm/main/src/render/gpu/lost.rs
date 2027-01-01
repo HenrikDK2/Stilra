@@ -1,7 +1,7 @@
 //! Device-lost fallback: the Vulkan renderer is dropped, rebuilt on lavapipe at once
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
-use super::{Renderer, callbacks, options::Selection};
+use super::{callbacks, options::Selection};
 use crate::render::gpu::GpuModState as _;
 use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::fallback::GpuFallbackState;
@@ -22,6 +22,7 @@ use std::{
 };
 use stilra_sys::event::Poll;
 pub use wm_gpu::lost::*;
+use wm_state::GpuRenderer as Renderer;
 
 /// Opens the `selection` renderer into `state` and plans its recovery after a
 /// loss, if one opened. `scale` divides the retry delay like every product
@@ -153,11 +154,11 @@ impl GpuLostState for State {
     fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
         match token {
             RETRY => self.gpu_retry(poll),
-            super::STAGING_IDLE => {
+            wm_gpu::staging::STAGING_IDLE => {
                 self.gpu_staging_idle(poll);
                 Ok(())
             }
-            super::CAPTURE => {
+            super::capture::CAPTURE => {
                 self.gpu_capture_wake(poll, Self::gpu_lost);
                 Ok(())
             }

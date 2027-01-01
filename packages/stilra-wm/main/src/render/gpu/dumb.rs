@@ -1,6 +1,6 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
-use super::{Renderer, cursor, lost};
+use super::{cursor, lost};
 use crate::render::gpu::GpuFramePlan;
 use crate::render::gpu::GpuModState as _;
 use crate::render::gpu::compose::GpuCompose;
@@ -11,6 +11,7 @@ use crate::render::gpu::targets::GpuTargetState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
 use wm_core::layout::Rect;
+use wm_state::GpuRenderer as Renderer;
 
 /// Gpu dumb behaviour of the compositor.
 pub(crate) trait GpuDumbState {

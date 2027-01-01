@@ -18,7 +18,6 @@ use submit::record_and_submit;
 mod downscale;
 mod surface;
 
-use super::Renderer;
 use super::color;
 use super::cursor;
 use super::effects;
@@ -27,10 +26,11 @@ use super::hdr;
 use super::hdr_scene;
 use super::lost;
 use super::overview;
-use super::profile_jobs::Job;
-use super::profile_jobs::{self};
-use super::profile_probe::Probe;
 use super::scene;
+use wm_gpu::profile_jobs::Job;
+use wm_gpu::profile_jobs::{self};
+use wm_gpu::profile_probe::Probe;
+use wm_state::GpuRenderer as Renderer;
 
 use crate::diagnostics::Frames;
 use crate::diagnostics::VulkanStages;

@@ -20,7 +20,7 @@ use wm_kms::scanout::request::CursorImage;
 trait GpuKmsOwnState {
     /// A client buffer scans out directly: Vulkan composes nothing this frame, and its
     /// caches no longer describe the target, which repaints whole on return.
-    fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer);
+    fn enter_direct_frame(&mut self, gpu: &mut wm_state::GpuRenderer);
     fn scan_out_with_lease_repair(
         &mut self,
         device: &mut (impl Device + ?Sized),
@@ -29,7 +29,7 @@ trait GpuKmsOwnState {
 }
 
 impl GpuKmsOwnState for State {
-    fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
+    fn enter_direct_frame(&mut self, gpu: &mut wm_state::GpuRenderer) {
         if !gpu.core.direct {
             self.dirty.add(self.drawn_area());
             gpu.caches.clear();
