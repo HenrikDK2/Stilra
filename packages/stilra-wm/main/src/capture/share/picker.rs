@@ -3,20 +3,21 @@
 //! Data flows only while a picker object exists. Each loop pass with a picker
 //! compares the toplevels with what was sent and sends only the changes.
 
+use crate::handlers::ShareSessions as _;
 use crate::{
-    capture::{OUTPUT_NAME, Purpose, source::ShareSource},
+    capture::{Purpose, source::ShareSource},
     state::{State, Surface},
 };
 
 use stilra_protocols::server::share::wm_share_picker_v1::{
-    EVT_FOCUSED_OUTPUT_SINCE, ToplevelState, WmSharePickerV1,
+    EVT_FOCUSED_OUTPUT_SINCE, WmSharePickerV1,
 };
 use stilra_share_protocol::picker::Outputs;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
 mod output;
-use wm_capture_model::share::picker::{Toplevel, View};
+use wm_capture_model::share::picker::{Toplevel, View, send_region, send_toplevel};
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(crate) fn listed(surface: &Surface) -> bool {
@@ -245,42 +246,6 @@ impl PickerFeed for State {
             self.consent.share.picker.last_region = Some((output.clone(), *rect));
         }
     }
-}
-
-fn send_region(object: &WmSharePickerV1, region: Option<&(String, Rect)>) {
-    let (name, region) = region.map_or((OUTPUT_NAME, Rect::default()), |(name, rect)| {
-        (name.as_str(), *rect)
-    });
-    object.last_region(
-        name.into(),
-        region.x,
-        region.y,
-        region.w as u32,
-        region.h as u32,
-    );
-}
-
-fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
-    let state = if toplevel.visible {
-        ToplevelState::Visible
-    } else {
-        ToplevelState::OtherWorkspace
-    };
-
-    object.toplevel(
-        toplevel.handle,
-        toplevel.focus_serial,
-        toplevel.app_id.to_owned(),
-        toplevel.title.to_owned(),
-        toplevel.workspace,
-        state,
-        toplevel.output.to_owned(),
-        toplevel.rect.x,
-        toplevel.rect.y,
-        toplevel.rect.w as u32,
-        toplevel.rect.h as u32,
-        String::new(),
-    );
 }
 
 #[cfg(feature = "unit-tests")]

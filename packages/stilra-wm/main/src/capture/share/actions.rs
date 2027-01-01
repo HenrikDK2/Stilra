@@ -3,6 +3,7 @@
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::StreamPacing as _;
 use crate::capture::share::ShareConfig as _;
+use crate::handlers::ShareSessions as _;
 use crate::{capture::StopReason, state::State};
 
 use wm_core::action::Action;

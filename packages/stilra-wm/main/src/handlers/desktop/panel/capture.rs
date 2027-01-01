@@ -7,6 +7,7 @@
 use super::{Panel, wm_panel_v1};
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::share::ShareConfig as _;
+use crate::handlers::ShareSessions as _;
 use crate::{capture::source::Label, state::State};
 use wm_shell_model::panel::{Grant, Named, Viewer};
 

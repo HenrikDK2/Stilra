@@ -3,6 +3,7 @@
 use super::{LockedCapture, SHOWN, STALE};
 use crate::capture::FlushCaptures as _;
 use crate::capture::source::{Resolved, ShareSource};
+use crate::handlers::ShareSessions as _;
 use crate::state::State;
 use wm_core::config::NamedOutput;
 

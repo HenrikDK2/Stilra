@@ -15,13 +15,25 @@ const REGION_LIMIT: i32 = 1 << 20;
 /// Largest thumbnail the picker may ask for.
 const THUMBNAIL_MAX: (u32, u32) = (320, 200);
 
-impl State {
+pub(super) trait ShareSources {
     /// Create the source a `*_source` request names; other requests come back unhandled.
-    pub(super) fn create_source(
+    fn create_source(
         &mut self,
         bind: &WmShareV1,
         request: manager::Request,
-        init: &mut DataInit<'_, Self>,
+        init: &mut DataInit<'_, State>,
+    ) -> Option<manager::Request>;
+
+    /// Pin `rect` to toplevel `handle` at its current offset; an unknown handle resolves as gone.
+    fn pin(&self, handle: u32, name: &str, rect: Rect) -> Pin;
+}
+
+impl ShareSources for State {
+    fn create_source(
+        &mut self,
+        bind: &WmShareV1,
+        request: manager::Request,
+        init: &mut DataInit<'_, State>,
     ) -> Option<manager::Request> {
         let state = self;
 
@@ -118,7 +130,6 @@ impl State {
         None
     }
 
-    /// Pin `rect` to toplevel `handle` at its current offset; an unknown handle resolves as gone.
     fn pin(&self, handle: u32, name: &str, rect: Rect) -> Pin {
         let desktop = self.desktop();
         let top = desktop.toplevel(handle).unwrap_or_default();

@@ -13,6 +13,7 @@ use crate::capture::{
     share::{Bind, send_config, shortcuts},
     source::ShareSource,
 };
+use crate::handlers::capture::share::sources::ShareSources as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::atomic::Ordering;
@@ -21,11 +22,17 @@ mod consent;
 mod pool;
 pub(crate) mod preview;
 mod session;
+pub(crate) use pool::SharePools;
+pub(crate) use preview::SharePreviews;
+pub(crate) use session::{ShareSessionEnds, ShareSessions};
 
 mod sources;
 
 /// `wm_share_v1` server bindings (generated in `stilra-protocols`).
 pub(crate) use stilra_protocols::server::share as protocol;
+#[cfg(feature = "unit-tests")]
+use wm_capture_model::share::MAX_PORTAL_INHIBITS;
+use wm_capture_model::share::set_portal_inhibit;
 
 use protocol::{
     wm_share_picker_v1::{self as picker, WmSharePickerV1},
@@ -212,20 +219,6 @@ impl Dispatch<WmSharePickerV1, Data<()>> for State {
         _: &Data<()>,
     ) {
         state.close_picker(&client, object);
-    }
-}
-
-const MAX_PORTAL_INHIBITS: usize = 128;
-
-fn set_portal_inhibit<K: Eq + std::hash::Hash>(
-    inhibits: &mut std::collections::HashSet<K>,
-    key: K,
-    enabled: bool,
-) -> bool {
-    if enabled {
-        inhibits.len() < MAX_PORTAL_INHIBITS && inhibits.insert(key)
-    } else {
-        inhibits.remove(&key)
     }
 }
 

@@ -161,6 +161,7 @@ macro_rules! surface_extension {
 }
 
 mod capture;
+pub(crate) use capture::{SharePools, SharePreviews, ShareSessionEnds, ShareSessions};
 mod desktop;
 pub(crate) mod output;
 pub(crate) mod pending;

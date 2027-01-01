@@ -26,7 +26,7 @@ use crate::{
 use wayland_server::backend::ClientId;
 
 /// `buffer_pool` arguments.
-pub(super) struct PoolRequest {
+pub(crate) struct PoolRequest {
     pub(super) serial: u32,
     pub(super) slots: u32,
     pub(super) fourcc: u32,
@@ -36,8 +36,21 @@ pub(super) struct PoolRequest {
     pub(super) max: (u32, u32),
 }
 
-impl State {
-    pub(super) fn buffer_pool(
+pub(crate) trait SharePools {
+    fn buffer_pool(
+        &mut self,
+        object: &WmShareSessionV1,
+        id: u32,
+        pool: WmSharePoolV1,
+        request: &PoolRequest,
+    );
+
+    /// The worker allocated the ring of pool `pool_id`: send its slots and `done`.
+    fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>);
+}
+
+impl SharePools for State {
+    fn buffer_pool(
         &mut self,
         object: &WmShareSessionV1,
         id: u32,
@@ -110,8 +123,7 @@ impl State {
         }
     }
 
-    /// The worker allocated the ring of pool `pool_id`: send its slots and `done`.
-    pub(crate) fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>) {
+    fn pool_allocated(&mut self, id: u32, pool_id: u32, ring: Option<Ring>) {
         let Some(stream) = self.capture.stream_mut(id) else {
             self.capture.jobs.release(&self.sync.poll, ring);
             return;

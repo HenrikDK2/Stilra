@@ -1,4 +1,5 @@
 use crate::capture::WindowIntake as _;
+use crate::handlers::ShareSessions as _;
 mod capture;
 mod gpu_damage;
 mod half_float;
