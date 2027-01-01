@@ -10,6 +10,8 @@ workspace = true
 stilra-config = { workspace = true }
 stilra-color.workspace = true
 stilra-log.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
 stilra-ui-core.workspace = true
 wm-core-api.workspace = true
 wm-settings.workspace = true

@@ -3596,6 +3596,8 @@ dependencies = [
  "stilra-color",
  "stilra-config",
  "stilra-log",
+ "stilra-sys",
+ "stilra-time",
  "stilra-ui-core",
  "wm-core-api",
  "wm-settings",
