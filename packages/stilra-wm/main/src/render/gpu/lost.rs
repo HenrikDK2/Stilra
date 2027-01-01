@@ -62,7 +62,7 @@ pub(super) fn recover_or_fail<C, T>(
 }
 
 /// Gpu lost behaviour of the compositor.
-pub(super) trait GpuLostPeerState {
+pub(crate) trait GpuLostPeerState {
     /// Rebuilds on lavapipe after `cause` on `gpu`, which this consumes. Surfaces keep
     /// their pixels; texture-only ones read them back from their last buffer
     /// (`forget_lazy_pixels`), or show nothing until their client repaints. Sampled dma-bufs are
@@ -158,7 +158,7 @@ impl GpuLostState for State {
                 Ok(())
             }
             super::CAPTURE => {
-                self.gpu_capture_wake(poll);
+                self.gpu_capture_wake(poll, Self::gpu_lost);
                 Ok(())
             }
             _ => self.gpu_complete(poll, refresh),

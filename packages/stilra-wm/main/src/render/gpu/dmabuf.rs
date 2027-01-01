@@ -5,7 +5,7 @@ use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 pub(crate) use wm_gpu_model::dmabuf::Sampling;
-mod color;
+pub(crate) mod color;
 pub(crate) mod pq_read;
 mod retention;
 mod sample;
@@ -21,7 +21,6 @@ pub(crate) use crate::commit::dmabuf::sampled::{adopt, converts, samples_current
 use crate::commit::syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
-pub(crate) use color::{refresh_color, restore_color_pixels};
 pub(crate) use pq_read::{land_reads, pixels_color};
 pub(crate) use shadow::{Bind, converted_area};
 use stilra_sys_vulkan::vk::{DmabufDraw, Uploads, WriteFence};

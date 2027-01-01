@@ -7,8 +7,8 @@ use crate::commit::fast::FastStateOps as _;
 use crate::commit::representation::RepresentationSurfaceOps as _;
 use crate::render::animation::hooks::AnimationHooksState as _;
 use crate::render::animation::session::AnimationSessionState as _;
+use crate::render::corner_key::CornerOutlineState as _;
 use crate::render::effects::{EffectsState as _, EffectsSurface as _};
-use crate::render::outline::RenderOutlineState as _;
 use crate::state::contracts::InputMethodPopupState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::surface_scale::SurfaceScaleSurface as _;
@@ -245,7 +245,7 @@ impl ApplyStepsStateOps for State {
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {
-                crate::gpu::dmabuf::refresh_color(self, index);
+                crate::gpu::dmabuf::color::refresh_color(self, index);
             }
 
             let read_white = if preserve_read_white {

@@ -1,41 +1,7 @@
-use super::{Rect, State, Surface};
-use crate::render::popup_place::PopupPlaceState as _;
-use crate::{render::corner_key::detect_corners, scale::resample::Source};
-use wm_buffer::shm::Buffer;
+use super::{Rect, Surface};
+use crate::scale::resample::Source;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
-/// Behaviour of [`State`] for this module.
-pub(crate) trait RenderOutlineState: Sized {
-    /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
-    fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>);
-}
-
-impl RenderOutlineState for State {
-    /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
-    fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
-        let corners = detect_corners(self, index, buffer);
-        let surface = &mut self.surfaces[index];
-        let changed = corners != surface.decoration.corners;
-
-        if changed {
-            surface.decoration.corners = corners;
-
-            if let Some(rect) = surface.rect {
-                self.dirty.add(rect);
-            }
-        }
-
-        if surface.popups.xdg.is_some() && surface.mapped {
-            let content = surface.content();
-            let geometry = surface.geometry_rect();
-
-            if changed || (corners.rounded() && (content.w, content.h) != (geometry.w, geometry.h))
-            {
-                self.position_popups();
-            }
-        }
-    }
-}
 pub(crate) use wm_surface_model::look::Corners;
 
 /// The committed geometry and how far in from each corner detection probes, or

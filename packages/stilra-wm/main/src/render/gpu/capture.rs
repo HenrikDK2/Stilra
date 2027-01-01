@@ -1,6 +1,6 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
-use crate::render::gpu::lost::GpuLostPeerState;
+use super::Renderer;
 use crate::{
     capture::HdrCapture as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
@@ -44,13 +44,21 @@ pub(crate) trait CaptureStateOps {
 
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
-    fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64>;
+    fn gpu_signalled(
+        &mut self,
+        poll: &Poll,
+        lost: impl FnOnce(&mut Self, Renderer, std::io::Error, &Poll),
+    ) -> Option<u64>;
 
     /// When the client fences the last GPU frame waited on signalled, if any.
     fn gpu_client_wait(&self) -> Option<u64>;
 
     /// A render fence the loop waited for signalled: that of the monitors whose frame it is.
-    fn gpu_capture_wake(&mut self, poll: &Poll);
+    fn gpu_capture_wake(
+        &mut self,
+        poll: &Poll,
+        lost: impl Fn(&mut Self, Renderer, std::io::Error, &Poll) + Copy,
+    );
 
     /// Whether the frame of another monitor still runs on the GPU, which takes one at a
     /// time. The loop then wakes when it is done.
@@ -89,14 +97,18 @@ impl CaptureStateOps for State {
         self.render.gpu.as_ref().is_some_and(|gpu| !gpu.core.direct)
     }
 
-    fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
+    fn gpu_signalled(
+        &mut self,
+        poll: &Poll,
+        lost: impl FnOnce(&mut Self, Renderer, std::io::Error, &Poll),
+    ) -> Option<u64> {
         let sequence = self.clock.seq;
 
         match self.render.gpu.as_mut()?.core.signalled(poll, sequence) {
             Ok(signalled) => signalled,
             Err(error) => {
                 let gpu = self.render.gpu.take()?;
-                self.gpu_lost(gpu, error, poll);
+                lost(self, gpu, error, poll);
                 None
             }
         }
@@ -107,9 +119,13 @@ impl CaptureStateOps for State {
         self.render.gpu.as_ref()?.core.capture.client_wait_ns
     }
 
-    fn gpu_capture_wake(&mut self, poll: &Poll) {
+    fn gpu_capture_wake(
+        &mut self,
+        poll: &Poll,
+        lost: impl Fn(&mut Self, Renderer, std::io::Error, &Poll) + Copy,
+    ) {
         if !self.views.several() {
-            return self.finish_watched_frame(poll);
+            return self.finish_watched_frame(poll, lost);
         }
 
         for output in self.views.outputs() {
@@ -117,7 +133,7 @@ impl CaptureStateOps for State {
                 let gpu = state.render.gpu.as_ref();
 
                 if state.views.entered_has_gpu() && gpu.is_some_and(|gpu| gpu.core.capture.woke()) {
-                    state.finish_watched_frame(poll);
+                    state.finish_watched_frame(poll, lost);
                 }
             });
         }
@@ -175,18 +191,26 @@ impl CaptureStateOps for State {
 }
 
 trait CaptureStateLocal {
-    fn finish_watched_frame(&mut self, poll: &Poll);
+    fn finish_watched_frame(
+        &mut self,
+        poll: &Poll,
+        lost: impl Fn(&mut Self, Renderer, std::io::Error, &Poll) + Copy,
+    );
 }
 
 impl CaptureStateLocal for State {
-    fn finish_watched_frame(&mut self, poll: &Poll) {
+    fn finish_watched_frame(
+        &mut self,
+        poll: &Poll,
+        lost: impl Fn(&mut Self, Renderer, std::io::Error, &Poll) + Copy,
+    ) {
         let sequence = self.clock.seq;
 
         if let Some(gpu) = &mut self.render.gpu
             && let Err(error) = gpu.core.capture_signalled(sequence, poll)
             && let Some(gpu) = self.render.gpu.take()
         {
-            self.gpu_lost(gpu, error, poll);
+            lost(self, gpu, error, poll);
             return;
         }
 
@@ -198,7 +222,7 @@ impl CaptureStateLocal for State {
             && let Err(error) = self.finish_gpu_capture()
             && let Some(gpu) = self.render.gpu.take()
         {
-            self.gpu_lost(gpu, error, poll);
+            lost(self, gpu, error, poll);
         }
     }
 }

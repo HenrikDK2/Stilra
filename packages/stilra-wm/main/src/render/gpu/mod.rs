@@ -8,6 +8,7 @@ use propagation::PropagationTrack as _;
 pub use start::initial_frame;
 pub(crate) use start::{device, watch_or_restore};
 pub(crate) mod audit;
+mod backdrop_rules;
 mod banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
@@ -32,6 +33,7 @@ mod ghost;
 mod hdr;
 mod hdr_direct;
 pub(crate) mod hdr_scene;
+mod hdr_submit;
 pub(crate) mod kms;
 pub(crate) mod lazy;
 pub mod lost;

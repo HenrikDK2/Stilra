@@ -1,9 +1,7 @@
-use crate::render::gpu::GpuModState as _;
 use crate::{
     render::{
         frame_callbacks::{FrameCallbacksState as _, FrameCallbacksSurface as _},
         presentation::{Frame, PresentationSurface as _},
-        white_ease::WhiteEaseState as _,
     },
     state::{State, Surface},
 };

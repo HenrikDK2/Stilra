@@ -7,8 +7,9 @@
 //! from that buffer (`buffer_corners`). Only without a usable buffer (none attached, a
 //! placed or 10-bit image) is the texture read into a temporary image once
 //! (`State::detect_corners`).
-use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
+use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+mod commit;
 use super::{
     Rect,
     outline::{Corners, corner_probe_area, corners_from_surface},
@@ -22,6 +23,7 @@ use crate::{
     scale::resample::Source,
     state::{PixelStorage, State, Surface},
 };
+pub(crate) use commit::CornerOutlineState;
 use stilra_sys::memory::Mapping;
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_surface_model::look::CornerKey;

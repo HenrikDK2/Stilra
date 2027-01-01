@@ -1,13 +1,13 @@
 //! Low-level scene drawing primitives: solid fills, borders, blits, and focus handles.
-use super::{area, visible};
 use crate::render::{animated::Placement, outline::Outline};
 use crate::state::Surface;
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
+use wm_gpu::{area, visible};
 
 #[inline(never)]
-pub(in super::super) fn solid(
+pub(crate) fn solid(
     frame: &mut Paint<'_>,
     place: &Placement,
     clip: Rect,
@@ -32,7 +32,7 @@ pub(super) fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.
-pub(in super::super) fn border(
+pub(crate) fn border(
     frame: &mut Paint<'_>,
     outline: Outline,
     clip: Rect,
@@ -53,7 +53,7 @@ pub(in super::super) fn border(
 
 /// Draws texture `texture` stretched over the placed image, clipped to its
 /// content inside `clip`.
-pub(in super::super) fn blit(
+pub(crate) fn blit(
     frame: &mut Paint<'_>,
     texture: u32,
     place: &Placement,

@@ -1,6 +1,8 @@
 use super::complete_kms_staging;
+use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::gpu::lost::GpuLostState;
 use crate::render::gpu::{CAPTURE, STAGING_IDLE, capture::CaptureStateOps as _};
+use crate::state::State;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 
@@ -66,7 +68,7 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
 
     // Complete fence handling just as flip_completed + event loop do: hardware sync_files
     // carry a kernel timestamp immediately, while software Vulkan's EventFd fallback arms CAPTURE.
-    if state.gpu_signalled(&poll).is_none() {
+    if state.gpu_signalled(&poll, State::gpu_lost).is_none() {
         assert_eq!(poll.wait_timeout(50).unwrap(), Some(CAPTURE));
         state.gpu_wake(CAPTURE, &poll, 60_000).unwrap();
     }

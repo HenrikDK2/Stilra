@@ -15,7 +15,6 @@ use crate::handlers::pass::PassState as _;
 use crate::handlers::selection::dnd::DndState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::render::gpu::GpuModState as _;
 use crate::run::wake;
 use crate::{State, backend};
 use std::io;

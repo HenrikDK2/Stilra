@@ -6,7 +6,6 @@
 //! backdrop changed (propagation.rs marks them stale) are filtered again.
 //! All filtering of a frame is recorded before its paint pass begins; lower
 //! filtered surfaces that show through a backdrop are brought up to date first.
-use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::fill::FillState as _;
@@ -17,6 +16,7 @@ use caches::{Entry, Key, LiveCaches as _, SurfaceKey as _};
 use wm_gpu_model::blur::BACKDROP_LIMIT;
 pub(super) use wm_gpu_model::blur::Backdrops;
 
+pub(super) use super::backdrop_rules::{expand, filtered};
 use super::scene::{
     area, visible, {self},
 };
@@ -25,15 +25,6 @@ use crate::state::{State, Surface};
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::{BlurSpec, HdrSceneParams, Uploads};
 use wm_core::layout::Rect;
-
-/// Whether `surface` shows a filtered backdrop: an opaque surface at full
-/// opacity hides it.
-pub(super) fn filtered(effects_enabled: bool, surface: &Surface) -> bool {
-    effects_enabled
-        && (surface.rect.is_some() || surface.visual.is_some())
-        && (surface.material.effects.blur != 0 || surface.material.effects.frost != 0)
-        && (surface.image.alpha || !surface.full_opacity())
-}
 
 /// Output rects of `clip` behind which `surface` shows its filtered backdrop where this
 /// frame draws it: the visible buffer, or only its blur region pieces.
@@ -48,15 +39,6 @@ pub(super) fn pieces(surface: &Surface, clip: Rect) -> impl Iterator<Item = Rect
         .chain(whole)
         .map(move |rect| rect.clip(shown))
         .filter(|rect| visible(*rect))
-}
-
-pub(super) fn expand(rect: Rect, by: i32) -> Rect {
-    Rect::new(
-        rect.x.saturating_sub(by),
-        rect.y.saturating_sub(by),
-        rect.w.saturating_add(2 * by),
-        rect.h.saturating_add(2 * by),
-    )
 }
 
 pub(super) fn scene(state: &State) -> Scene<'_> {

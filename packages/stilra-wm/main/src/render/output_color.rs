@@ -18,7 +18,7 @@ pub(super) use super::output_kernel::{options, try_kernel};
 use super::{hdr_white::description, output_kernel::kernel};
 pub(crate) use super::{
     hdr_white::{Monitor, Settings, fixture_edid},
-    output_kernel::{SceneColor, gamut_text},
+    output_kernel::gamut_text,
 };
 pub(crate) use wm_view_model::output_color::OutputColor;
 
@@ -68,7 +68,7 @@ pub(crate) fn start_with_target(state: &mut State, settings: Settings, pixels: P
         pixels,
     }));
     super::sdr_output::configure(state, &tuning);
-    crate::gpu::dmabuf::restore_color_pixels(state);
+    crate::gpu::dmabuf::color::restore_color_pixels(state);
     state.set_output_color(description);
     stilra_log::info!(
         "hdr",

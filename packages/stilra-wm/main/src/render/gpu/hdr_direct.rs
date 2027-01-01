@@ -1,6 +1,6 @@
 //! Which HDR frames skip the light image (`Paint::light_encoded`): every damaged
 //! pixel then has one opaque source, so blending in light is not needed. Also holds
-//! reusable per-frame scratch storage for `hdr::submit`.
+//! reusable per-frame scratch storage for `hdr_submit::submit`.
 use super::hdr::shader;
 use super::scene::{area, visible};
 use crate::effects::Scene;

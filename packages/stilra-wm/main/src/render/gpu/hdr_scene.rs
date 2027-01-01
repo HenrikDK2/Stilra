@@ -1,13 +1,15 @@
 //! Unified 10-bpc Gamma 2.2 HDR compositing (`Kind::HdrScene`, `1.0 = peak_comp`)
 //! for pure HDR GPU outputs: mode selection, native HDR surface quads, post-capture
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
+mod scene_color;
+pub(crate) use scene_color::SceneColor;
+
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::hdr_surface;
 use crate::render::hdr_surface::shown::hdr_output_copy;
-use crate::render::output_color::SceneColor;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::{State, Surface};
 use std::io::Result;
