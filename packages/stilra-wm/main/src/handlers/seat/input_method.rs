@@ -7,6 +7,8 @@
 
 use crate::user_data::Data;
 mod grab;
+pub(crate) use grab::ImeGrab;
+use grab::ImeGrabBind as _;
 mod method;
 mod popup;
 mod text_input;

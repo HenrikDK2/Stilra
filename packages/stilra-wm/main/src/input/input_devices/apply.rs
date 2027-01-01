@@ -1,6 +1,7 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
+use crate::handlers::input_method::ImeGrab as _;
 use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
 use crate::output::outputs;

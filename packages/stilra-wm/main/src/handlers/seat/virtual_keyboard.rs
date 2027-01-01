@@ -1,4 +1,5 @@
 use crate::capture::policy::access;
+use crate::handlers::input_method::ImeGrab as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 global_impl!(

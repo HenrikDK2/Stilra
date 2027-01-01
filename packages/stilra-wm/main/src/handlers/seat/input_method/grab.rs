@@ -14,7 +14,43 @@ fn live(locked: bool, text_input_active: bool) -> bool {
     !locked && text_input_active
 }
 
-impl State {
+/// The input method's keyboard grab, as the key pipeline drives it.
+pub(crate) trait ImeGrab {
+    /// The method's virtual keyboard forwards a separate stream after its grab.
+    fn ime_forwarding(&self, keyboard: &wayland_server::backend::ObjectId) -> bool;
+
+    fn ime_grab_keymap(&self);
+
+    fn ime_grab_repeat(&self);
+
+    fn ime_grab_key(&mut self, time: u32, key: u32, down: bool, before: [u32; 4]) -> bool;
+
+    /// Modifier state changed: the grab needs it to interpret keys.
+    fn ime_grab_modifiers(&mut self);
+
+    /// Marks the next keyboard events as coming from the input method's virtual keyboard.
+    fn ime_keyboard_source(&mut self, keyboard: &wayland_server::backend::ObjectId);
+
+    fn ime_keyboard_source_done(&mut self);
+}
+
+/// The grab request of the input method protocol object.
+pub(super) trait ImeGrabBind {
+    fn ime_grab(
+        &mut self,
+        init: &mut DataInit<'_, State>,
+        keyboard: New<grab_object::ZwpInputMethodKeyboardGrabV2>,
+    );
+}
+
+trait ImeGrabParts {
+    fn ime_grab_live(&self) -> bool;
+
+    fn ime_grab_modifiers_now(&mut self);
+}
+
+impl ImeGrabParts for State {
+    #[inline]
     fn ime_grab_live(&self) -> bool {
         live(
             self.session.greeter || self.session.lock.locked(),
@@ -22,19 +58,18 @@ impl State {
         )
     }
 
-    /// The method's virtual keyboard forwards a separate stream after its grab.
-    pub(crate) fn ime_forwarding(&self, keyboard: &wayland_server::backend::ObjectId) -> bool {
-        self.ime_grab_live()
-            && self.ime.is_method_client(keyboard)
-            && self
-                .ime
-                .grab
-                .object
-                .as_ref()
-                .is_some_and(|object| object.is_alive() && can_use_method(object))
-    }
+    fn ime_grab_modifiers_now(&mut self) {
+        let Some(object) = self.ime.grab.active() else {
+            return;
+        };
 
-    pub(super) fn ime_grab(
+        let [depressed, latched, locked, group] = self.seat.mods;
+        object.modifiers(self.serial, depressed, latched, locked, group);
+    }
+}
+
+impl ImeGrabBind for State {
+    fn ime_grab(
         &mut self,
         init: &mut DataInit<'_, Self>,
         keyboard: New<grab_object::ZwpInputMethodKeyboardGrabV2>,
@@ -50,8 +85,22 @@ impl State {
         self.ime.grab.pressed = [0; 12];
         self.ime_grab_modifiers();
     }
+}
 
-    pub(crate) fn ime_grab_keymap(&self) {
+impl ImeGrab for State {
+    #[inline]
+    fn ime_forwarding(&self, keyboard: &wayland_server::backend::ObjectId) -> bool {
+        self.ime_grab_live()
+            && self.ime.is_method_client(keyboard)
+            && self
+                .ime
+                .grab
+                .object
+                .as_ref()
+                .is_some_and(|object| object.is_alive() && can_use_method(object))
+    }
+
+    fn ime_grab_keymap(&self) {
         if let Some(grab) = &self.ime.grab.object
             && can_use_method(grab)
         {
@@ -60,7 +109,7 @@ impl State {
         }
     }
 
-    pub(crate) fn ime_grab_repeat(&self) {
+    fn ime_grab_repeat(&self) {
         if let Some(grab) = &self.ime.grab.object
             && can_use_method(grab)
         {
@@ -69,14 +118,8 @@ impl State {
         }
     }
 
-    /// Sends a key to the grab. Returns whether it consumed the event.
-    pub(crate) fn ime_grab_key(
-        &mut self,
-        time: u32,
-        key: u32,
-        down: bool,
-        before: [u32; 4],
-    ) -> bool {
+    #[inline]
+    fn ime_grab_key(&mut self, time: u32, key: u32, down: bool, before: [u32; 4]) -> bool {
         let slot = (key as usize / 64, 1u64 << (key % 64));
         let live = self.ime_grab_live();
         let grab = &mut self.ime.grab;
@@ -127,28 +170,20 @@ impl State {
         true
     }
 
-    /// Modifier state changed: the grab needs it to interpret keys.
-    pub(crate) fn ime_grab_modifiers(&mut self) {
+    #[inline]
+    fn ime_grab_modifiers(&mut self) {
         if self.ime_grab_live() {
             self.ime_grab_modifiers_now();
         }
     }
 
-    fn ime_grab_modifiers_now(&mut self) {
-        let Some(object) = self.ime.grab.active() else {
-            return;
-        };
-
-        let [depressed, latched, locked, group] = self.seat.mods;
-        object.modifiers(self.serial, depressed, latched, locked, group);
-    }
-
-    /// Marks the next keyboard events as coming from the input method's virtual keyboard.
-    pub(crate) fn ime_keyboard_source(&mut self, keyboard: &wayland_server::backend::ObjectId) {
+    #[inline]
+    fn ime_keyboard_source(&mut self, keyboard: &wayland_server::backend::ObjectId) {
         self.ime.grab.bypass = self.ime.is_method_client(keyboard);
     }
 
-    pub(crate) fn ime_keyboard_source_done(&mut self) {
+    #[inline]
+    fn ime_keyboard_source_done(&mut self) {
         self.ime.grab.bypass = false;
     }
 }
