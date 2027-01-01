@@ -1,5 +1,4 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
-use super::Renderer;
 use crate::{
     commit::lazy_leave::LazyLeaveStateOps as _,
     state::{State, Surface},
@@ -7,6 +6,7 @@ use crate::{
 use std::io::Result;
 use stilra_sys_vulkan::vk::Uploads;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_state::GpuRenderer as Renderer;
 
 /// Gpu lazy behaviour of the renderer.
 pub(super) trait GpuLazyPeerRenderer {
@@ -26,7 +26,7 @@ impl GpuLazyPeerRenderer for Renderer {
 pub(super) fn upload_commits(
     uploads: &mut Uploads<'_>,
     damage: &mut std::collections::HashMap<u32, ((i32, i32), crate::render::Damage)>,
-    holds: &mut super::shm_holds::Holds,
+    holds: &mut wm_gpu_model::holds::Holds,
     id: u32,
 ) -> Result<()> {
     let stats = uploads.commit_stats_take(id);

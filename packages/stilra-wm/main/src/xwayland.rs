@@ -4,9 +4,9 @@
 pub use wm_xwayland::*;
 
 pub(crate) mod buttons;
+pub(crate) mod finish;
 pub(crate) mod host;
 pub(crate) mod interactive;
-pub(crate) mod keys;
 pub(crate) mod reconcile;
 mod visibility;
 

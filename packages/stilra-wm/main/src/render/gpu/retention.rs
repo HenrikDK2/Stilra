@@ -2,13 +2,15 @@
 //! stacking order, so repeated id lookups there would scan it once per resource.
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
-use super::{banner, color, cursor, ghost, hdr, overview};
+use super::{cursor, ghost, hdr, overview};
 use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::render::hdr_surface::shown::HdrShownState;
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
+use wm_gpu_paint::banner;
+use wm_gpu_paint::color;
 
 pub(crate) mod snapshot;
 #[cfg(feature = "unit-tests")]
@@ -23,7 +25,7 @@ pub(super) trait RetentionFrame {
         &mut self,
         state: &State,
         canvas: &Canvas,
-        holds: &super::shm_holds::Holds,
+        holds: &wm_gpu_model::holds::Holds,
     ) -> Option<usize>;
     /// Texture residency also covers frame resources that have no surface.
     /// Borrow the prepared membership and scene for this retain call only.
@@ -35,7 +37,7 @@ impl RetentionFrame for Retention {
         &mut self,
         state: &State,
         canvas: &Canvas,
-        holds: &super::shm_holds::Holds,
+        holds: &wm_gpu_model::holds::Holds,
     ) -> Option<usize> {
         self.mapped.clear();
         let mut candidate = None;

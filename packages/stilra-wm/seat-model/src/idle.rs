@@ -1,5 +1,5 @@
 //! Idle values: client notifications, inhibitors, the suspend request and the policy's state.
-//! The compositor drives them from `session/idle`.
+//! The compositor drives them from `wm-idle`.
 
 use std::io;
 
@@ -84,7 +84,8 @@ pub struct Idle {
     pub blank_presented: Vec<u32>,
     /// Blanked outputs a capture composes: once it ends they show black again and may sleep.
     pub blank_interrupted: Vec<u32>,
-    pub power_objects: Vec<power::ZwlrOutputPowerV1>,
+    /// Each power control object with the id of its output.
+    pub power_objects: Vec<(power::ZwlrOutputPowerV1, u32)>,
     /// Lock programs the idle Lock stage started; tests count instead of spawning.
     #[cfg(feature = "unit-tests")]
     pub lock_starts: u32,
@@ -170,7 +171,8 @@ impl Idle {
         if self.inhibitors.len() != before {
             self.rebuild_active_inhibitor_surfaces();
         }
-        self.power_objects.retain(Resource::is_alive);
+
+        self.power_objects.retain(|(object, _)| object.is_alive());
     }
 
     /// Divides every timeout by `scale`.

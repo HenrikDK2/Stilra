@@ -6,7 +6,6 @@ use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
 use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
 use crate::diagnostics::frames::DiagnosticsFramesState as _;
 use crate::profile::motion::ProfileMotionState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::dmabuf::ImportsRetention as _;
 use crate::render::gpu::retention::RetentionFrame as _;
 use crate::render::gpu::retention::snapshot::RetentionSnapshot as _;
@@ -15,11 +14,10 @@ use crate::render::overview::chrome::OverviewChromeState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use submit::SubmitFrame;
 use submit::record_and_submit;
+use wm_render::gpu_capture::CaptureStateOps as _;
 mod downscale;
 mod surface;
 
-use super::Renderer;
-use super::color;
 use super::cursor;
 use super::effects;
 use super::ghost;
@@ -27,10 +25,12 @@ use super::hdr;
 use super::hdr_scene;
 use super::lost;
 use super::overview;
-use super::profile_jobs::Job;
-use super::profile_jobs::{self};
-use super::profile_probe::Probe;
 use super::scene;
+use wm_gpu::profile_jobs::Job;
+use wm_gpu::profile_jobs::{self};
+use wm_gpu::profile_probe::Probe;
+use wm_gpu_paint::color;
+use wm_state::GpuRenderer as Renderer;
 
 use crate::diagnostics::Frames;
 use crate::diagnostics::VulkanStages;
@@ -211,7 +211,7 @@ impl GpuCompose for Renderer {
             uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
         }
 
-        super::banner::upload(&mut self.banner, state, &mut uploads)?;
+        wm_gpu_paint::banner::upload(&mut self.banner, state, &mut uploads)?;
         color::upload(&mut self.color, state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
         self.core.damage.retain(|id, _| mapped(*id));

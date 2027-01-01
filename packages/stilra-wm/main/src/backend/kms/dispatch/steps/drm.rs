@@ -4,13 +4,13 @@ use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::backend::kms::vblank::Vblank;
 use crate::backend::kms::{FlipMode, Head, Session, frame_trace, timing};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::gpu::options::GpuOptionsRenderer;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
 use crate::trace::Event;
 use stilra_sys_display::drm::FlipEvent;
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 impl Session<'_> {
     pub(in crate::backend::kms::dispatch) fn drm_events(

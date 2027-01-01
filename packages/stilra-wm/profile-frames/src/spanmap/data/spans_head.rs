@@ -52,14 +52,14 @@ pub(super) const HEAD: &[Span] = &[
         "compose",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/main/src/render/entry.rs", "compose")],
+        &[("packages/stilra-wm/render/src/entry.rs", "compose")],
     ),
     (
         "damage",
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/mod.rs",
+            "packages/stilra-wm/main/src/render/gpu/frame_plan.rs",
             "merge_dirty",
         )],
     ),
@@ -86,7 +86,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/commit/scaled.rs",
+            "packages/stilra-wm/commit-pixels/src/scaled.rs",
             "finish_scaled_import",
         )],
     ),
@@ -94,7 +94,7 @@ pub(super) const HEAD: &[Span] = &[
         "icc",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/main/src/render/gpu/color.rs", "upload")],
+        &[("packages/stilra-wm/gpu-paint/src/color.rs", "upload")],
     ),
     (
         "record",
@@ -134,7 +134,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "frame-callbacks",
         &[(
-            "packages/stilra-wm/main/src/render/frame_callbacks.rs",
+            "packages/stilra-wm/render/src/frame_callbacks.rs",
             "callbacks",
         )],
     ),
@@ -161,7 +161,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/sampled/import.rs",
+            "packages/stilra-wm/commit-intake/src/sampled/import.rs",
             "sample",
         )],
     ),
@@ -170,7 +170,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/yuv.rs",
+            "packages/stilra-wm/commit-pixels/src/dmabuf/yuv.rs",
             "import_yuv",
         )],
     ),
@@ -188,7 +188,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/import.rs",
+            "packages/stilra-wm/commit-pixels/src/dmabuf/import.rs",
             "profile_readback",
         )],
     ),

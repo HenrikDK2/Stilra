@@ -10,6 +10,9 @@ workspace = true
 unit-tests = ["wm-state/unit-tests"]
 
 [dependencies]
+wm-settings.workspace = true
+wm-capture-model.workspace = true
+stilra-protocols.workspace = true
 wm-output.workspace = true
 wayland-server = "0.31"
 wm-anim.workspace = true
@@ -21,6 +24,7 @@ wm-ops-base.workspace = true
 wm-seat-model.workspace = true
 wm-state.workspace = true
 wm-trace-model.workspace = true
+wm-xwayland.workspace = true
 
 [lib]
 doctest = false

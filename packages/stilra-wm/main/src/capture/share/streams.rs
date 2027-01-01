@@ -6,7 +6,7 @@ use crate::capture::ring::Ring;
 use crate::capture::{CaptureEvent, StopReason, Stream, WindowIntake as _};
 use crate::state::State;
 use crate::trace::Event;
-use crate::window_management::panel_capture::hold::PanelCaptureHold as _;
+use crate::window_management::panel_capture_hold::PanelCaptureHold as _;
 use std::os::fd::AsFd;
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;

@@ -1,6 +1,7 @@
 //! A client changes while the visible placement and all decorations stay fixed.
 use super::*;
 use crate::{animation::Visual, commit::damage::DamageStateOps as _};
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 fn reference(state: &mut State, graphics: &Rc<QuadPipelines>, patch: Option<Rect>) -> Vec<u8> {
     state.dirty.clear();

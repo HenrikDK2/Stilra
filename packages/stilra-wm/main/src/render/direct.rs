@@ -1,5 +1,6 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 use crate::commit::color::ColorStateOps as _;
+use crate::commit::dmabuf::lease::trace_import;
 use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::direct_source::DirectSourceState;
 use crate::render::fill::FillState as _;
@@ -312,12 +313,6 @@ impl DirectOwnState for State {
 
         wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
     }
-}
-
-/// Counts copies of client dma-buf pixels into surface pixels; flows assert none while
-/// the buffer is scanned out.
-pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
-    trace.push(Event::Number("dmabuf-import", id.into()));
 }
 
 #[cfg(feature = "unit-tests")]

@@ -1,7 +1,5 @@
 //! Lives in `wm_ops_base`.
 
-pub(crate) use wm_ops_base::profile::pixels::scaling;
-
 #[cfg(feature = "unit-tests")]
 mod tests {
     use wm_ops_base::profile::pixels::pack_pair;

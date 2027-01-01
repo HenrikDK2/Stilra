@@ -17,12 +17,12 @@ pub(crate) mod composed;
 mod import;
 pub(crate) mod refusal;
 mod show;
-pub(crate) mod trace;
+pub(crate) use wm_gpu_paint::trace;
 use wm_kms::scanout::retry;
 pub(crate) use wm_scanout_model::retirement::Retirement;
 pub(crate) use wm_scanout_model::scanout::{Key, MAX_PLANES, Scanout, key_index, kms_like};
 
-pub(crate) mod fake_cursor;
+pub(crate) use wm_gpu_paint::fake_cursor;
 
 use crate::render::planes::{CursorPath, Format, MAX_OVERLAYS, Primary, Slot};
 use crate::state::State;
@@ -31,7 +31,9 @@ use crate::trace::Event;
 use caps::KmsPlane;
 #[cfg(feature = "unit-tests")]
 pub(crate) use device::FakeDevice;
-pub(crate) use device::{CardDevice, Device, FbSource};
+#[cfg(feature = "unit-tests")]
+pub(crate) use device::FbSource;
+pub(crate) use device::{CardDevice, Device};
 use request::{CursorImage, Shown};
 use wm_core::layout::Rect;
 

@@ -2,7 +2,6 @@
 use crate::State;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::testing::{PassHarness, peer};
 use std::os::fd::AsFd;
 use std::time::Duration;
@@ -23,6 +22,7 @@ use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_powe
 use wayland_server::Display;
 use wm_core::config::Idle as IdleConfig;
 use wm_core::layout::Rect;
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 mod protocol;
 pub(super) use protocol::Event;

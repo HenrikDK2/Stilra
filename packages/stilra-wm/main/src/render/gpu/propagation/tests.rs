@@ -4,6 +4,7 @@ use crate::user_data::Data;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface::WlSurface;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 mod completion;
 mod diagnostics;

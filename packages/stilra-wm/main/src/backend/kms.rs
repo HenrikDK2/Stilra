@@ -1,6 +1,5 @@
+use wm_compose::mirror_paint as buffer;
 use wm_kms_scanout::blobs;
-mod buffer;
-mod connectors;
 mod crtc_color;
 mod cursor;
 pub(crate) mod devices;
@@ -75,7 +74,7 @@ pub struct Session<'a> {
     wait: resume::Wait,
     /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
     retry: Timer,
-    connectors: connectors::Connectors,
+    connectors: wm_kms::connectors::Connectors,
 }
 
 impl<'a> Session<'a> {
@@ -100,7 +99,7 @@ impl<'a> Session<'a> {
             poll,
             wait: resume::Wait::default(),
             retry,
-            connectors: connectors::Connectors::watch(poll),
+            connectors: wm_kms::connectors::Connectors::watch(poll),
         })
     }
 

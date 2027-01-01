@@ -44,7 +44,7 @@ impl SubsurfacesStateOps for State {
                     .client()
                     .and_then(|client| {
                         client
-                            .get_data::<crate::capture::policy::Origin>()
+                            .get_data::<wm_capture::policy::Origin>()
                             .and_then(|origin| origin.pid)
                     })
                     .map_or(0, u64::from),
@@ -235,5 +235,5 @@ impl SubsurfacesStateLocal for State {
     }
 }
 
-pub(crate) mod cache;
 pub use wm_commit_model::subsurface::Subsurface;
+pub(crate) use wm_render::subsurface_cache as cache;

@@ -16,7 +16,6 @@ use caches::{Entry, Key, LiveCaches as _, SurfaceKey as _};
 use wm_gpu_model::blur::BACKDROP_LIMIT;
 pub(super) use wm_gpu_model::blur::Backdrops;
 
-pub(super) use super::backdrop_rules::{expand, filtered};
 use super::scene::{
     area, visible, {self},
 };
@@ -25,6 +24,7 @@ use crate::state::{State, Surface};
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::{BlurSpec, HdrSceneParams, Uploads};
 use wm_core::layout::Rect;
+pub(super) use wm_gpu_paint::backdrop_rules::{expand, filtered};
 
 /// Output rects of `clip` behind which `surface` shows its filtered backdrop where this
 /// frame draws it: the visible buffer, or only its blur region pieces.

@@ -7,12 +7,12 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
+use wm_idle::evaluate::IdleEvaluateState as _;
 mod drm;
 #[cfg(feature = "unit-tests")]
 use drm::{complete_kms_staging, complete_vblank_callback};
 
-use super::{chord, noop::is_noop, profile_input};
+use super::profile_input;
 use crate::{
     backend::kms::{Seat, key_state::Record, plan::Result},
     state::State,
@@ -22,6 +22,7 @@ use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
+use wm_input::{chord, noop::is_noop};
 
 impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {

@@ -58,7 +58,7 @@ impl DmabufFenceStateOps for State {
         };
 
         // A large shm commit copies off the event loop and waits here like a fence.
-        let shm_copy = self.start_shm_copy(index, plain);
+        let shm_copy = self.start_shm_copy(index, plain, State::retain_candidate);
         let surface = &mut self.surfaces[index];
         let image = surface
             .staged
@@ -268,7 +268,7 @@ impl DmabufFenceSurfaceOps for crate::state::Surface {
 /// Whether the pixels behind a plane lease stay: the surface and its image are unchanged.
 fn retains_pixels(
     surface: &crate::state::Surface,
-    gpu: &Option<crate::gpu::Renderer>,
+    gpu: &Option<wm_state::GpuRenderer>,
     size: (i32, i32),
 ) -> bool {
     surface.mapped

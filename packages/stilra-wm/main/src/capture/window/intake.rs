@@ -33,7 +33,7 @@ impl WindowIntake for State {
                 crate::render::hdr_surface::ensure_shadow(self, index);
 
                 if !previous {
-                    crate::gpu::dmabuf::capture_pixels(self, index);
+                    crate::commit::dmabuf::recolor::capture_pixels(self, index);
                 }
             } else if previous {
                 crate::render::hdr_surface::release_shadow(self, index);
@@ -74,7 +74,7 @@ impl WindowIntake for State {
         };
 
         // A commit queued before capture opened can still take the sampling path.
-        crate::gpu::dmabuf::capture_pixels(self, index);
+        crate::commit::dmabuf::recolor::capture_pixels(self, index);
 
         let toplevel = &self.surfaces[root];
         let surface = &self.surfaces[index];

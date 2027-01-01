@@ -2,11 +2,9 @@
 //! from the case instead of `WM_TEST_DEVICE_LOST` (which needs a fixture host).
 
 use super::Fixture;
-use crate::{
-    gpu::lost::{self, Point},
-    render::gpu::capture::CaptureStateOps as _,
-};
+use crate::gpu::lost::{self, Point};
 use std::path::PathBuf;
+use wm_render::gpu_capture::CaptureStateOps;
 
 impl Fixture {
     /// The next frame submission fails like `VK_ERROR_DEVICE_LOST`: the compositor

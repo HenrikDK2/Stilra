@@ -7,7 +7,6 @@
 //! HDR output the light pass then converts the damaged frame into output
 //! light and draws "direct", "over" and "copy" surfaces from their native
 //! images over it, and the encode pass writes PQ codes.
-use super::coalesce;
 use super::scene::{area, visible};
 use crate::profile::surfaces;
 use crate::render::Damage;
@@ -18,6 +17,7 @@ use stilra_color::Transform;
 use stilra_sys_vulkan::shaders::{Color, OPAQUE};
 use stilra_sys_vulkan::vk::{Format, Uploads};
 use wm_core::layout::Rect;
+use wm_gpu::coalesce;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;
@@ -66,8 +66,7 @@ impl NativeUpload for NativeImages {
         damage: Option<&Damage>,
         merged: &mut Vec<Rect>,
     ) -> Result<bool> {
-        let overview_native =
-            state.render.anim.overview.visible() && super::hdr_scene::supports_unified_hdr(state);
+        let overview_native = state.render.anim.overview.visible() && state.supports_unified_hdr();
         self.upload_inner(uploads, surface, damage, merged, overview_native)
     }
 
@@ -173,7 +172,7 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
     }
 
     let overview = state.render.anim.overview.visible();
-    let unified_overview = overview && super::hdr_scene::supports_unified_hdr(state);
+    let unified_overview = overview && state.supports_unified_hdr();
     state.surfaces.iter().any(|surface| {
         native_texture(surface.id) == id
             && surface.mapped

@@ -3,34 +3,21 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, shadow};
-use crate::capture::WindowIntake as _;
+use crate::commit::dmabuf::half_float::PQ_COPY;
 #[cfg(feature = "unit-tests")]
-pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
-pub(crate) use crate::commit::dmabuf::sampled::half_float::{
-    reread_half_float, reread_half_float_on,
-};
+pub(crate) use crate::commit::dmabuf::half_float::reread_half_float_with;
 use crate::{
-    commit::{color::ColorSurfaceOps as _, dmabuf::half::DmabufHalfStateOps as _},
+    commit::dmabuf::half::DmabufHalfStateOps as _,
     state::{State, Surface},
 };
-use std::{io::Result, sync::LazyLock};
-use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
+use std::io::Result;
+use stilra_color::{ColorDescription, Options, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {
-    let mut pq = ColorDescription {
-        primaries: Primaries::Bt2020,
-        transfer: Transfer::Pq,
-        ..ColorDescription::default()
-    };
-    pq.luminance.max = 10000.;
-    pq
-});
 
 /// What the PQ copy holds: absolute light as BT.2020 PQ codes.
 pub(super) fn pq_copy() -> &'static ColorDescription {
@@ -44,22 +31,6 @@ pub(super) fn pq_copy_at(white: f32) -> ColorDescription {
         .luminance
         .reference_white;
     pq
-}
-
-/// What `surface.pixels` hold: the PQ copy of a half-float buffer
-/// (`State::land_half_float`), otherwise the current description.
-pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
-    let half_float = surface
-        .dma
-        .current
-        .as_ref()
-        .and_then(|buffer| buffer.data::<Image>());
-
-    if surface.x.client.is_none() && half_float.is_some_and(Image::half_float) {
-        &PQ_COPY
-    } else {
-        surface.current_color()
-    }
 }
 
 pub(in crate::render::gpu) trait ImportsReads {
@@ -125,8 +96,10 @@ fn read_color(source: &ColorDescription, alpha: bool, white: f32) -> shaders::Co
 }
 
 /// Lands the reads of the frame that just completed; one not yet readable
-/// waits for the next frame that binds its buffer.
-pub(crate) fn land_reads(state: &mut State) {
+/// waits for the next frame that binds its buffer. `capture` feeds a landed
+/// surface to the window captures showing it.
+#[inline]
+pub(crate) fn land_reads(state: &mut State, capture: fn(&mut State, usize)) {
     let Some(gpu) = state.render.gpu.as_mut() else {
         return;
     };
@@ -153,7 +126,7 @@ pub(crate) fn land_reads(state: &mut State) {
         let half_float = buffer.data::<Image>().is_some_and(Image::half_float);
 
         if let Some(index) = index.filter(|_| half_float) {
-            state.land_half_float(index, &buffer, &pixels, white, State::capture_commit);
+            state.land_half_float(index, &buffer, &pixels, white, capture);
         }
     }
 }

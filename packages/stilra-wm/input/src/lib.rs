@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
+pub mod chord;
 pub mod cursor;
 pub mod cursor_theme;
 pub mod devices;
@@ -18,6 +19,7 @@ pub mod keyboard;
 pub mod keymap;
 pub mod layouts;
 pub mod nodes;
+pub mod noop;
 pub mod ownership;
 pub mod route;
 pub mod seat;

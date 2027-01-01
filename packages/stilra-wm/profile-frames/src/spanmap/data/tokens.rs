@@ -168,7 +168,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855895,
         "overdue frames",
-        "packages/stilra-wm/main/src/render/frame_callbacks/overdue.rs",
+        "packages/stilra-wm/render/src/frame_callbacks/overdue.rs",
         Some("TOKEN"),
     ),
     (

@@ -7,7 +7,6 @@ pub(crate) use scene_color::SceneColor;
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::hdr_surface;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::render::views::frame::ViewsFrameState as _;
@@ -20,6 +19,7 @@ use stilra_sys_vulkan::vk::{
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 /// Re-exports `hdr::shader` for `OutputColor`'s unified HDR transform helpers.
 pub(crate) fn shader_color(
@@ -27,12 +27,6 @@ pub(crate) fn shader_color(
     opaque: bool,
 ) -> stilra_sys_vulkan::shaders::Color {
     super::hdr::shader(transform, opaque)
-}
-
-/// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
-/// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
-pub(crate) fn supports_unified_hdr(state: &State) -> bool {
-    state.render.output_color.is_some() && !state.mixed_hdr() && state.render.sdr_output.is_none()
 }
 
 /// Whether this frame on a pure HDR output should composite in the unified
@@ -138,7 +132,7 @@ pub(super) fn draw_native_surface(
     };
     let has_native = native_ready
         && (image.output_path().is_some()
-            || (state.render.anim.overview.visible() && supports_unified_hdr(state)));
+            || (state.render.anim.overview.visible() && state.supports_unified_hdr()));
     if !has_native {
         return Ok(false);
     }
@@ -245,7 +239,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         .map(area)
         .collect();
 
-    let icc = output.icc_grid().map(|_| super::color::HDR_LUT);
+    let icc = output.icc_grid().map(|_| wm_gpu_paint::color::HDR_LUT);
     let sdr_capture = matches!(
         state.gpu_capture_planes(),
         CapturePlanes::Scene | CapturePlanes::SceneAndPq

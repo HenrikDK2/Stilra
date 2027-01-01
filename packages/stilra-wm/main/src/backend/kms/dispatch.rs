@@ -4,8 +4,6 @@ use crate::{render::views::ViewsState as _, state::State};
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;
 
-mod chord;
-mod noop;
 mod release;
 mod steps;
 
@@ -42,7 +40,7 @@ impl Session<'_> {
             return self.input_nodes_changed(state);
         }
 
-        if token == super::connectors::TOKEN {
+        if token == wm_kms::connectors::TOKEN {
             return Ok(self.power_uevent()?);
         }
 

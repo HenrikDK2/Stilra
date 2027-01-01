@@ -1,0 +1,82 @@
+//! Verify the portal's D-Bus process descriptor once, then retain only the Wayland connection identity.
+//! Window titles, app IDs and X11's _NET_WM_PID are all chosen by clients.
+use super::{Combo, Delivery, State, WmShareV1};
+use crate::contracts::SeatInputLockState;
+use crate::shortcuts::PortalShortcuts as _;
+use std::os::fd::{AsRawFd, OwnedFd};
+use wayland_server::{Resource, backend::ClientId};
+use wm_capture::policy::Origin;
+
+pub trait ShortcutOwners {
+    fn focused_shortcut_key(&mut self, time: u32, combo: Combo);
+
+    /// The ordinary pointer route has settled and no modal or drag took this press.
+    fn focused_shortcut_button(&mut self, time: u32, button: u32);
+
+    fn shortcut_client(&self, process: &OwnedFd) -> Option<ClientId>;
+
+    fn identify_shortcut_owner(&mut self, bind: &WmShareV1, session: String, process: OwnedFd);
+}
+
+impl ShortcutOwners for State {
+    fn focused_shortcut_key(&mut self, time: u32, combo: Combo) {
+        if self.consent.share.shortcuts.has_owners() {
+            self.portal_shortcut_press(time, combo, Delivery::FocusedKey);
+        }
+    }
+
+    fn focused_shortcut_button(&mut self, time: u32, button: u32) {
+        if !self.consent.share.shortcuts.has_owners()
+            || self.drag.is_some()
+            || self.selection.drag_drop.is_some()
+            || self.shortcuts_inhibited()
+        {
+            return;
+        }
+
+        let combo = Combo {
+            modifiers: wm_core_api::keymap::Mods::from_xkb(self.seat.mods[0]),
+            key: button,
+        };
+        self.portal_shortcut_press(time, combo, Delivery::FocusedButton);
+    }
+
+    fn shortcut_client(&self, process: &OwnedFd) -> Option<ClientId> {
+        // fdinfo reports -1 once the process exits, even if its old PID has been
+        // reused. Read it before matching the already-connected Wayland clients.
+        let info =
+            std::fs::read_to_string(format!("/proc/self/fdinfo/{}", process.as_raw_fd())).ok()?;
+        let pid = info
+            .lines()
+            .find_map(|line| line.strip_prefix("Pid:"))?
+            .trim()
+            .parse::<u32>()
+            .ok()?;
+        if pid == 0 {
+            return None;
+        }
+
+        let start = wm_ops_base::profile::surfaces::owner_start_ticks(pid)?;
+        let mut clients = self.surfaces.iter().filter_map(|surface| {
+            if !surface.mapped || surface.window.toplevel.is_none() {
+                return None;
+            }
+
+            let client = surface.obj.client()?;
+            let origin = client.get_data::<Origin>()?;
+            (origin.pid == Some(pid) && origin.process_start_ticks == Some(start))
+                .then(|| client.id())
+        });
+        let owner = clients.next()?;
+
+        // Refuse ambiguous ownership. Multiple windows of the same client are fine.
+        clients.all(|client| client == owner).then_some(owner)
+    }
+
+    fn identify_shortcut_owner(&mut self, bind: &WmShareV1, session: String, process: OwnedFd) {
+        let client = self.shortcut_client(&process);
+        let shortcuts = &mut self.consent.share.shortcuts;
+        let available = shortcuts.claim(bind, &session, client);
+        bind.shortcut_owner(session, available.into());
+    }
+}

@@ -14,7 +14,7 @@ pub(crate) use wm_capture_model::indicator::Strip;
 use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
 
-pub(crate) mod colors;
+pub(crate) use wm_commit_intake::colors;
 
 pub(crate) trait IndicatorState {
     fn prepare_share_indicator(&mut self);

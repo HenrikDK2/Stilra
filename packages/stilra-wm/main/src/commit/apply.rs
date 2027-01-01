@@ -46,7 +46,7 @@ impl ApplyStateLocal for State {
             .staged
             .buffer
             .as_set()
-            .and_then(crate::render::direct::DirectPresent::from_resource);
+            .and_then(wm_commit_model::direct::DirectPresent::from_resource);
         self.leave_lazy_for_other_buffer(index, lease.is_some());
 
         if !self.begin_scaled_import(index) {

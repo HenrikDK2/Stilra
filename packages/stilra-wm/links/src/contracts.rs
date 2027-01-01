@@ -1,5 +1,5 @@
 //! Behaviour of `State` that `commit`, `render`, `capture` and `window_management` call. The
-//! trait is declared here, below them; the module named on each trait implements it.
+//! trait is declared here, below them, and implemented here or in the sibling module it names.
 
 use wayland_server::Resource;
 use wayland_server::protocol::wl_pointer;
@@ -9,7 +9,7 @@ use wm_output::outputs::Output;
 use wm_state::State;
 use wm_trace_model::Event;
 
-/// Shortcut inhibition and constraint upkeep; implemented in `state/input_lock`.
+/// Shortcut inhibition and constraint upkeep; implemented in `input_lock`.
 pub trait SeatInputLockState: Sized {
     /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
     fn input_lock_focus(&mut self);
@@ -33,13 +33,13 @@ pub trait SeatInputLockState: Sized {
     fn input_lock_pointer_left(&mut self);
 }
 
-/// Input method popup placement; implemented in `state/input_popups`.
+/// Input method popup placement; implemented in `input_popups`.
 pub trait InputMethodPopupState {
     /// Places every popup by the active text field's cursor, or hides it.
     fn position_input_popups(&mut self);
 }
 
-/// Cursor shape behaviour; implemented in `state/cursor_shape`.
+/// Cursor shape behaviour; implemented in `cursor_shape`.
 pub trait SeatCursorShapeState: Sized {
     /// Show `shape` and record it; the next frame draws the new image.
     fn set_cursor_shape(&mut self, shape: u32);
@@ -54,7 +54,7 @@ pub trait SeatCursorShapeState: Sized {
     fn cursor_image_changed(&mut self);
 }
 
-/// What lower layers ask of `handlers` (session/session_lock/surface); implemented there.
+/// What lower layers ask about `session/session_lock/surface`; implemented below.
 pub trait SessionLockSurfaceState: Sized {
     /// Surface id of the mapped lock surface that takes keyboard focus while locked: the one on
     /// the primary output, where the password field is, or any until that one is there.
@@ -80,7 +80,7 @@ impl SessionLockSurfaceState for State {
     }
 }
 
-/// What lower layers ask of `handlers` (output/globals); implemented there.
+/// What lower layers ask about `output/globals`; implemented below.
 pub trait OutputGlobalsState: Sized {
     fn output_by_id(&self, id: u32) -> Option<&Output>;
 }
@@ -92,7 +92,7 @@ impl OutputGlobalsState for State {
     }
 }
 
-/// What lower layers ask of `handlers` (session/session_lock/presented); implemented there.
+/// What lower layers ask about `session/session_lock/presented`; implemented below.
 pub trait SessionLockPresentedState: Sized {
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.
     fn lock_presented(&self) -> bool;
@@ -180,7 +180,7 @@ pub fn confirm_lock(state: &mut State, sequence: u64) {
     }
 }
 
-/// What lower layers ask of `handlers` (session/system_bell); implemented there.
+/// What lower layers ask about `session/system_bell`; implemented below.
 pub trait SessionSystemBellState: Sized {
     fn bell_flash_rect(&self) -> Option<Rect>;
 }
@@ -196,7 +196,7 @@ impl SessionSystemBellState for State {
     }
 }
 
-/// Workspace swipe cancellation; implemented in `state/workspace_swipe`.
+/// Workspace swipe cancellation; implemented in `workspace_swipe`.
 pub trait SeatPointerGesturesState {
     fn cancel_workspace_swipe(&mut self);
 }
@@ -224,7 +224,7 @@ impl ArrangeRequestState for State {
 }
 
 /// The end of `xdg_foreign` parenting, asked by surface cleanup and `handlers`
-/// (shell/xdg_foreign); implemented in `state/foreign_links`.
+/// (shell/xdg_foreign); implemented in `foreign_links`.
 pub trait ForeignLinkState {
     /// Invalidate dead handles before cleanup removes their surfaces.
     fn cleanup_foreign_links(&mut self);

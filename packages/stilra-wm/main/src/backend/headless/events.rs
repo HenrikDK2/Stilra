@@ -75,11 +75,11 @@ impl Events {
 
                 if deadline != 0 && deadline <= now {
                     output.headless_deadline_ns = 0;
-                    state.headless_tick_output(index);
+                    state.headless_tick_output(index, crate::output::outputs::output_id);
                 }
             }
         } else {
-            state.headless_tick(refresh);
+            state.headless_tick(refresh, crate::output::outputs::output_id);
         }
 
         Ok(())

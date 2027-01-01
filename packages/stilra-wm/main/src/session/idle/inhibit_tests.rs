@@ -6,11 +6,11 @@ use super::{
         Pair,
     },
 };
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use std::time::Duration;
 use stilra_sys::time::monotonic_ns;
 use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 #[stilra_unit::test]
 fn batched_inhibitor_creation_resumes_only_inhibitor_aware_notifications() {

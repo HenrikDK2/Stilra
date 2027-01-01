@@ -8,7 +8,6 @@ use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::{
     State, backend, gpu, handlers,
     output::hotplug::start_outputs,
-    session::idle::evaluate::IdleEvaluateState as _,
     spawn,
     state::{init::InitState as _, time_scale::TimeScaleState as _},
     trace,
@@ -17,6 +16,7 @@ use backend::kms::Start as _;
 use std::os::fd::AsFd;
 use wayland_server::Display;
 use wm_core::config::Config;
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 const BACKEND: &str = "headless";
 

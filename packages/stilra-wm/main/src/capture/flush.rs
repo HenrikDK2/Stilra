@@ -7,9 +7,9 @@ use crate::capture::{
     StreamPacing as _,
 };
 use crate::render::fill::FillState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::views::frame::ViewsFrameState as _;
 pub(super) use wm_capture_model::main_copy::{Delivery, deliver};
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 use crate::state::{Output, State};
 

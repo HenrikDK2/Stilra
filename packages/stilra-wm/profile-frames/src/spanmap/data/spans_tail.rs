@@ -38,7 +38,7 @@ pub(super) const TAIL: &[Span] = &[
         "cpu",
         "capture",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/capture.rs",
+            "packages/stilra-wm/render/src/gpu_capture.rs",
             "finish_gpu_capture",
         )],
     ),
@@ -133,7 +133,7 @@ pub(super) const TAIL: &[Span] = &[
         "shm-route",
         "marker",
         "evidence",
-        &[("packages/stilra-wm/main/src/commit/shm_gpu.rs", "route")],
+        &[("packages/stilra-wm/commit-pixels/src/shm_gpu.rs", "route")],
     ),
     (
         "pixel-lease-wait",
@@ -195,11 +195,11 @@ pub(super) const TAIL: &[Span] = &[
         "client-commit",
         &[
             (
-                "packages/stilra-wm/main/src/commit/shm.rs",
+                "packages/stilra-wm/commit-pixels/src/shm.rs",
                 "copy_shm_damage",
             ),
             (
-                "packages/stilra-wm/main/src/commit/lazy.rs",
+                "packages/stilra-wm/commit-pixels/src/lazy.rs",
                 "commit_lazily",
             ),
         ],

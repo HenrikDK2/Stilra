@@ -1,8 +1,9 @@
 //! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_gpu::coalesce;
 
 use super::{
-    super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds},
+    super::{dmabuf, hdr, lazy, pinned},
     State, Surface,
 };
 use crate::render::gpu::dmabuf::ImportsSample as _;
@@ -18,7 +19,7 @@ use wm_core::layout::Rect;
 pub(super) struct Parts<'a> {
     pub damage: &'a mut HashMap<u32, ((i32, i32), crate::render::Damage)>,
     pub merged: &'a mut Vec<Rect>,
-    pub holds: &'a mut shm_holds::Holds,
+    pub holds: &'a mut wm_gpu_model::holds::Holds,
     pub native: &'a mut hdr::NativeImages,
     pub imports: &'a mut dmabuf::Imports,
 }

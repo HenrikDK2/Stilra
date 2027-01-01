@@ -1,0 +1,43 @@
+[package]
+name = "wm-compose"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-state/unit-tests", "wm-render/unit-tests"]
+
+[dependencies]
+stilra-log.workspace = true
+wm-commit.workspace = true
+wm-gpu.workspace = true
+wm-window.workspace = true
+wm-scene.workspace = true
+wm-render.workspace = true
+wm-ops-base.workspace = true
+wm-links.workspace = true
+wm-kms-scanout.workspace = true
+wm-kms-plan.workspace = true
+wm-gpu-paint.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-anim.workspace = true
+stilra-sys-vulkan-canvas.workspace = true
+wm-view-model.workspace = true
+wm-trace-model.workspace = true
+wm-settings.workspace = true
+wm-scanout-model.workspace = true
+wm-gpu-model.workspace = true
+wm-commit-model.workspace = true
+wm-buffer.workspace = true
+wayland-server = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+stilra-sys-display.workspace = true
+stilra-sys.workspace = true
+wm-core-api.workspace = true
+wm-state.workspace = true
+
+[lib]
+doctest = false

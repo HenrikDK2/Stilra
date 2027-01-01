@@ -7,12 +7,10 @@ use sink::SceneSink;
 mod backdrop;
 pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
-mod primitives;
 use super::effects::{
     Backdrops, {self},
 };
 use super::ghost;
-use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Placement;
 use crate::render::tile_preview::paint_zone;
 use crate::state::{State, Surface};
@@ -21,6 +19,8 @@ use primitives::{handle, premultiplied};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
+use wm_gpu_paint::primitives;
+use wm_scene::exclude::ApplyExclusions as _;
 
 pub(super) fn draw(
     state: &State,
@@ -120,7 +120,7 @@ pub(super) fn paint_whole_excluding(
     frame: &mut Paint<'_>,
     backdrops: &Backdrops,
     region: Rect,
-    exclude: &crate::capture::exclude::Exclusions,
+    exclude: &wm_scene::exclude::Exclusions,
 ) -> Result<()> {
     paint_rects(
         state,
@@ -176,7 +176,7 @@ fn paint_rects(
     backdrops: &Backdrops,
     damages: impl Iterator<Item = Rect>,
     report: bool,
-    exclude: Option<&crate::capture::exclude::Exclusions>,
+    exclude: Option<&wm_scene::exclude::Exclusions>,
 ) -> Result<()> {
     let (vis, stack) = SCENE_SCRATCH.with(|cell| cell.take());
     let mut guard = ScratchGuard(vis, reuse_vec(stack));

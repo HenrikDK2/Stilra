@@ -5,9 +5,9 @@ use crate::input::pointer::space::PointerSpaceState as _;
 use crate::{
     drag::DragState as _, handlers::selection::dnd_grab::DndGrabState as _,
     render::overview::input::OverviewInputState as _,
-    session::idle::evaluate::IdleEvaluateState as _,
 };
 use wm_focus::hit::PointerHitStateParent as _;
+use wm_idle::evaluate::IdleEvaluateState as _;
 pub(crate) mod coalesce;
 pub(crate) use coalesce::TOKEN as MOTION;
 pub(crate) mod follow;
