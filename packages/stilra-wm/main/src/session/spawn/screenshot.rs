@@ -1,7 +1,6 @@
 //! Screenshot tool launch: which output and windows it is offered, and the
 //! capture origin of its private connection. `wm_session` starts the process.
 
-use crate::input::pointer::follow::PointerFollowSurface as _;
 use std::{ffi::OsString, io, os::unix::net::UnixStream, sync::Arc};
 
 use wayland_server::DisplayHandle;

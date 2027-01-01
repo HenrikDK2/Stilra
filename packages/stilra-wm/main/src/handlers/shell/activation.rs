@@ -101,19 +101,11 @@ requests!(
 );
 
 pub(crate) trait ActivationState {
-    /// The next process the wm starts gets a valid token.
-    fn pass_activation_token(&mut self);
-
     /// Urgency ends when the window gets focus or goes away.
     fn activation_cleanup(&mut self);
 }
 
 impl ActivationState for State {
-    fn pass_activation_token(&mut self) {
-        let token = self.shell.activation.issue(true);
-        self.session.programs.set_activation_token(token);
-    }
-
     fn activation_cleanup(&mut self) {
         if self.shell.activation.urgent.is_empty() {
             return;

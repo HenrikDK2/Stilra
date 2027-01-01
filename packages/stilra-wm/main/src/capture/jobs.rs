@@ -13,9 +13,6 @@ use crate::{state::State, trace::Event};
 use wm_capture_model::Failed;
 
 pub(crate) trait CaptureJobsDone {
-    /// Keep portal pools across a canvas resize, discarding copies of the old canvas.
-    fn capture_canvas_changed(&mut self);
-
     /// Keep a copy that crossed the lock boundary from announcing old pixels.
     fn capture_lock_changed(&mut self);
 
@@ -24,17 +21,6 @@ pub(crate) trait CaptureJobsDone {
 }
 
 impl CaptureJobsDone for State {
-    fn capture_canvas_changed(&mut self) {
-        self.capture.invalidate_frame();
-        for stream in &mut self.capture.streams {
-            if let Some(copy) = &mut stream.copying {
-                copy.masked = true;
-            }
-
-            stream.damage_all();
-        }
-    }
-
     fn capture_lock_changed(&mut self) {
         self.capture.invalidate_frame();
         let locked = self.session.lock.locked();

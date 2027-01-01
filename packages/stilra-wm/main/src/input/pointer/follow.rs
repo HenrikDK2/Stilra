@@ -5,7 +5,7 @@
 use crate::output::output_scale::follow_cursor_scale;
 use crate::output::outputs::output_at;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::state::{State, Surface};
+use crate::state::State;
 use crate::window_management::arrange::ArrangeState as _;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
@@ -17,24 +17,6 @@ pub(crate) const FOCUS_DWELL_TOKEN: u64 = (1 << 57) + 21;
 /// Hover dwell before focus-follows-mouse switches windows (~28 ms).
 /// Flushed immediately before any button press, scroll, or key press.
 const FOCUS_DWELL_NS: u64 = 28_000_000;
-
-/// Behaviour of [`Surface`] for this module.
-pub(crate) trait PointerFollowSurface: Sized {
-    /// Window id when this surface is a toplevel a hover may focus. Popups,
-    /// layer surfaces and X11 override-redirect windows are not.
-    fn focusable_window(&self) -> Option<u32>;
-}
-
-impl PointerFollowSurface for Surface {
-    /// Window id when this surface is a toplevel a hover may focus. Popups,
-    /// layer surfaces and X11 override-redirect windows are not.
-    fn focusable_window(&self) -> Option<u32> {
-        let is_window =
-            self.window.toplevel.is_some() || self.x.window.is_some() && !self.x.floating;
-
-        is_window.then_some(self.id)
-    }
-}
 
 pub(crate) trait PointerFollowState {
     /// The hover-focus dwell timer fired.

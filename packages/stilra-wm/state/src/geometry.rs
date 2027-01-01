@@ -92,6 +92,16 @@ impl Surface {
         changed
     }
 
+    /// Window id when this surface is a toplevel a hover may focus. Popups,
+    /// layer surfaces and X11 override-redirect windows are not.
+    #[inline]
+    pub fn focusable_window(&self) -> Option<u32> {
+        let is_window =
+            self.window.toplevel.is_some() || self.x.window.is_some() && !self.x.floating;
+
+        is_window.then_some(self.id)
+    }
+
     /// Reserved outline width at this output's scale. Handles overlay the content.
     pub fn border_width(&self) -> i32 {
         if self.decoration.indicator.handle {

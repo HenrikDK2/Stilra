@@ -1,6 +1,5 @@
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowStateParent as _;
-use crate::input::pointer::follow::PointerFollowSurface as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::pointer::hit::PointerHitStateParent as _;
 use crate::input::pointer::space::PointerSpaceState as _;

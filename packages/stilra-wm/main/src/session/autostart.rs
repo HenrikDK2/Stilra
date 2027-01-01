@@ -1,6 +1,6 @@
 use crate::{
-    capture::share::ShareActions as _, handlers::shell::activation::ActivationState as _,
-    session::notice::SessionNoticeState as _, state::State, trace::Event,
+    capture::share::ShareActions as _, session::notice::SessionNoticeState as _, state::State,
+    trace::Event,
 };
 use std::{
     collections::BTreeSet,

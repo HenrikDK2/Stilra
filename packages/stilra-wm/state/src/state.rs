@@ -66,3 +66,24 @@ pub struct State {
     pub displays: wm_view_model::displays::Displays,
     pub hdr: wm_view_model::hdr_policy::HdrPolicy,
 }
+
+impl State {
+    /// The canvas gets another size: captured frames of the old one are void.
+    pub fn capture_canvas_changed(&mut self) {
+        self.capture.invalidate_frame();
+
+        for stream in &mut self.capture.streams {
+            if let Some(copy) = &mut stream.copying {
+                copy.masked = true;
+            }
+
+            stream.damage_all();
+        }
+    }
+
+    /// Hands the programs started next a token that lets their window take focus.
+    pub fn pass_activation_token(&mut self) {
+        let token = self.shell.activation.issue(true);
+        self.session.programs.set_activation_token(token);
+    }
+}
