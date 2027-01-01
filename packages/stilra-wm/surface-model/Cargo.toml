@@ -10,9 +10,13 @@ workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-profiling = { workspace = true }
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
 wayland-server = "0.31"
 wm-buffer = { workspace = true }
 wm-trace-model = { workspace = true }
+wm-core-api.workspace = true
+wm-output.workspace = true
+wm-settings.workspace = true
 
 [lib]
 doctest = false

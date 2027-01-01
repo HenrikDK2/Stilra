@@ -3561,8 +3561,12 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
  "wayland-protocols",
+ "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
+ "wm-core-api",
+ "wm-output",
+ "wm-settings",
  "wm-trace-model",
 ]
 
