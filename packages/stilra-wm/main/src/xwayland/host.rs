@@ -26,7 +26,7 @@ const ARROW: &[&str] = &["default", "left_ptr"];
 /// Inputs of the next Xwayland start: client data, binary, render node, cursor theme.
 pub fn launch() -> Launch {
     Launch {
-        peer: Arc::new(super::Peer),
+        peer: Arc::new(wm_seat_model::peer::Peer),
         program: program(),
         render_node: render_node(),
         cursor: Theme::selection(),

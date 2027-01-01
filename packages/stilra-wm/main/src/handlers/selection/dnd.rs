@@ -1,9 +1,8 @@
-use super::dnd_offer::DragOffer;
-use super::toplevel_drag::AttachedSurface;
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::drag_icon::DragIconState as _;
 use crate::drag::DragState as _;
 use crate::drag::float::drop_on_output;
+use crate::handlers::selection::dnd_contract::{AttachedSurface, DragOfferDevice, DragOfferOps};
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::*;
 use crate::input::input_devices::touch::TouchState as _;
@@ -58,7 +57,7 @@ impl DndState for State {
             .and_then(|drag| drag.target.as_ref())
             .and_then(|target| target.offer.as_ref())
         {
-            DragOffer::modifiers(offer, self.seat.mods[0]);
+            offer.drag_modifiers(self.seat.mods[0]);
         }
 
         self.update_dnd_cursor();
@@ -79,7 +78,7 @@ impl DndState for State {
             .as_ref()
             .and_then(|target| target.offer.as_ref())
             .filter(|offer| offer.is_alive())
-            .map(DragOffer::action);
+            .map(DragOfferOps::drag_action);
 
         let shape = match action {
             Some(DndAction::Copy) => Shape::Copy,
@@ -219,7 +218,7 @@ impl DndState for State {
                 let offer = drag
                     .source
                     .as_ref()
-                    .and_then(|source| DragOffer::create(device, source));
+                    .and_then(|source| device.create_drag_offer(source));
                 self.serial = self.serial.wrapping_add(1);
                 device.enter(self.serial, &surface, x, y, offer.as_ref());
                 target_changed = true;
@@ -262,7 +261,7 @@ impl DndState for State {
                     && target
                         .offer
                         .as_ref()
-                        .map_or(drag.source.is_none(), DragOffer::drop)
+                        .map_or(drag.source.is_none(), DragOfferOps::drag_drop)
             });
 
         if let Some(target) = drag.target.take() {
@@ -336,7 +335,7 @@ impl DndStateLocal for State {
 
 fn leave(target: Target) {
     if let Some(offer) = target.offer {
-        DragOffer::leave(&offer);
+        offer.drag_leave();
     }
 
     if target.device.is_alive() {

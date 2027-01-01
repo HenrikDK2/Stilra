@@ -6,7 +6,7 @@ use crate::commit::cursor_surface::follow_cursor_scale;
 use crate::output::outputs::output_at;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
-use crate::window_management::arrange::ArrangeState as _;
+use crate::state::contracts::ArrangeRequestState as _;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
@@ -167,7 +167,7 @@ impl PointerFollowStateParent for State {
         self.model.focus_monitor(index);
         let text = format!("output-focus {}", self.outputs[index].name);
         self.trace.push(crate::trace::Event::Text(text.into()));
-        self.arrange();
+        self.request_arrange();
     }
 }
 
@@ -191,8 +191,8 @@ impl PointerFollowStateLocal for State {
         let old = self.model.current();
         self.pointer_focus(id);
         // PERF: use lightweight focus-only update when window geometry did not change.
-        if !self.arrange_focus_only(old, id) {
-            self.arrange();
+        if !self.request_focus_arrange(old, id) {
+            self.request_arrange();
         }
     }
 }
@@ -202,7 +202,7 @@ mod tests {
     use crate::input::ownership::OwnershipState as _;
     use crate::input::pointer::follow::{PointerFollowState as _, PointerFollowStateParent as _};
     use crate::output::outputs::add_outputs;
-    use crate::window_management::arrange::ArrangeState as _;
+    use crate::state::contracts::ArrangeRequestState as _;
 
     use crate::output::output_size::sync_output_monitors;
 
@@ -270,7 +270,7 @@ mod tests {
         state.model.insert_with_geometry(a, None, None);
         state.model.insert_with_geometry(b, None, None);
         state.model.focus(a);
-        state.arrange();
+        state.request_arrange();
         state.dirty.clear();
         state.seat.pointer_focus.follows_mouse = true;
 
@@ -312,7 +312,7 @@ mod tests {
         state
             .model
             .set_float(a, true, wm_core::layout::Rect::new(10, 10, 200, 200));
-        state.arrange();
-        assert!(!state.arrange_focus_only(Some(a), b));
+        state.request_arrange();
+        assert!(!state.request_focus_arrange(Some(a), b));
     }
 }

@@ -1,5 +1,6 @@
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::drag::DragState as _;
+use crate::state::discard_image::LifecycleSurface as _;
 use crate::window_management::close::WindowCloseState as _;
 use crate::window_management::surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _};
 use wm_surface_model::roles::Dialog;
@@ -173,27 +174,5 @@ impl LifecycleState for State {
         let id = s.id;
         self.cancel_window_drag(id);
         true
-    }
-}
-
-/// Lifecycle behaviour of the surface.
-pub(crate) trait LifecycleSurface {
-    /// After any close snapshot has taken its pixels, forget both the displayed
-    /// image and its scaling sources. Viewport requests belong to the surface.
-    fn discard_image(&mut self);
-}
-
-impl LifecycleSurface for Surface {
-    fn discard_image(&mut self) {
-        if !self.image.pixels.is_empty() {
-            self.image.pixels = PixelStorage::default();
-        }
-        self.image.upload.lazy = false;
-        self.image.solid_rows = Vec::new();
-        self.scaling.other = None;
-        self.scaling.gpu_pixels = None;
-        self.scaling.placement = None;
-        self.scaling.downscale = Default::default();
-        self.scaling.resample = false;
     }
 }

@@ -1,8 +1,18 @@
-use super::*;
 use crate::output::outputs::output_id;
 use crate::state::output_bit;
+use crate::state::{State, Surface};
 use crate::window_management::window::WindowState as _;
-use wl_output::WlOutput;
+use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr_handle;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_output::WlOutput;
+use wm_shell_model::foreign_toplevel::{Entry, Handle, Key, WlrHandle};
+
+/// Whether a surface is a window the lists show.
+pub(super) fn listed(surface: &Surface) -> bool {
+    surface.mapped
+        && (surface.window.toplevel.is_some()
+            || surface.x.window.is_some() && !surface.x.override_redirect)
+}
 
 pub(super) fn update_entry(
     entry: &mut Entry,

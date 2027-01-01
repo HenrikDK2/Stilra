@@ -1,4 +1,5 @@
-use super::{State, WmPanelV1};
+use crate::state::State;
+use stilra_protocols::server::panel::wm_panel_v1::WmPanelV1;
 use wayland_server::Resource;
 
 pub(crate) trait PanelKeyboardState {

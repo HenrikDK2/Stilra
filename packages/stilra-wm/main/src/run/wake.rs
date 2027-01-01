@@ -13,7 +13,7 @@ use crate::diagnostics;
 use crate::diagnostics::mapping::MappingState as _;
 use crate::gpu;
 use crate::handlers;
-use crate::handlers::system_bell::expire_overlay;
+use crate::handlers::session::system_bell::expire_overlay;
 use crate::input;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
@@ -49,7 +49,7 @@ pub(crate) fn owned(token: u64) -> bool {
             | gpu::HIDDEN_SNAPSHOT
             | overdue::TOKEN
             | 10
-            | handlers::system_bell::TOKEN
+            | handlers::session::system_bell::TOKEN
             | render::night_light::TOKEN
             | session::idle::TOKEN
             | session::idle::SUPPLY_TOKEN
@@ -95,7 +95,7 @@ pub(crate) fn serve(
         overdue::TOKEN => {
             maintenance_quiet = !state.overdue_timer_fired()?;
         }
-        token @ (10 | handlers::system_bell::TOKEN) => expire_overlay(state, token)?,
+        token @ (10 | handlers::session::system_bell::TOKEN) => expire_overlay(state, token)?,
         render::night_light::TOKEN => night_fired(state)?,
         session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
         session::idle::TOKEN => state.idle_timer_fired()?,

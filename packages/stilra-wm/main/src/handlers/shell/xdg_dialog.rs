@@ -7,11 +7,12 @@
 use super::toplevel::Toplevel;
 use crate::handlers::*;
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::{Surface, SurfaceIndex, check_nesting};
+use crate::input::pointer::modal::ModalState as _;
+use crate::state::check_nesting;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use wayland_protocols::xdg::dialog::v1::server::{
     xdg_dialog_v1 as dialog, xdg_wm_dialog_v1 as manager,
@@ -99,9 +100,6 @@ pub(crate) trait DialogState {
     /// The modal dialog blocking window `id`, if any: the innermost mapped
     /// modal child, so nested dialogs block the whole chain.
     fn modal_child(&self, id: u32) -> Option<u32>;
-
-    /// What a pointer must pass over while a modal dialog is mapped; `None` without one.
-    fn modal_blocks(&self) -> Option<ModalBlocks>;
 }
 
 impl DialogState for State {
@@ -132,46 +130,6 @@ impl DialogState for State {
         }
 
         found
-    }
-
-    fn modal_blocks(&self) -> Option<ModalBlocks> {
-        self.surfaces
-            .iter()
-            .any(|s| s.window.dialog == Dialog::Modal && s.mapped)
-            .then(|| ModalBlocks {
-                windows: self.blocking_dialogs().map(|(window, _)| window).collect(),
-                parents: SurfaceIndex::build(&self.surfaces),
-            })
-    }
-}
-
-trait DialogStateLocal {
-    /// Mapped modal dialogs with the window each one blocks.
-    fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)>;
-}
-
-impl DialogStateLocal for State {
-    fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
-        self.surfaces
-            .iter()
-            .filter(|s| s.window.dialog == Dialog::Modal && s.rect.is_some())
-            .filter_map(|s| Some((s.window.parent_id?, s.id)))
-    }
-}
-
-/// Windows blocked by a modal dialog, resolved once for a whole hit test.
-pub(crate) struct ModalBlocks {
-    windows: HashSet<u32>,
-    parents: SurfaceIndex,
-}
-
-impl ModalBlocks {
-    /// Whether pointer input must skip surface `index`: the window it, or the
-    /// popup or subsurface chain it hangs from, belongs to has a modal child.
-    pub(crate) fn blocks(&self, surfaces: &[Surface], index: usize) -> bool {
-        surfaces[self.parents.root(surfaces, index)]
-            .focusable_window()
-            .is_some_and(|window| self.windows.contains(&window))
     }
 }
 

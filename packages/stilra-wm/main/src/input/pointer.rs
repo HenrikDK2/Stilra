@@ -17,12 +17,13 @@ pub(crate) mod button;
 pub(crate) mod frame_motion;
 pub(crate) mod grab;
 pub(crate) mod hit;
+pub(crate) mod modal;
 mod recorder;
 pub(crate) mod space;
 mod state;
 
 use crate::{
-    handlers::input_lock::Motion,
+    handlers::seat::input_lock::Motion,
     state::{State, Surface},
 };
 use stilra_trace::profile::Span;

@@ -10,6 +10,7 @@ use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
+use crate::state::contracts::DeviceApplyStateParent;
 use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{
     handlers::{input_method::ImeGrab as _, tablet::Hardware},
@@ -196,10 +197,6 @@ impl DeviceApplyState for State {
             source,
         );
     }
-}
-
-pub(super) trait DeviceApplyStateParent {
-    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Event, monotonic: bool);
 }
 
 impl DeviceApplyStateParent for State {

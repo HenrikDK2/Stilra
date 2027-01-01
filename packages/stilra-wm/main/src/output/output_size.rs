@@ -6,7 +6,7 @@ use crate::capture::share::ShareActions as _;
 use crate::commit::cursor_surface::follow_cursor_scale;
 use crate::handlers::desktop::panel::primary::PanelPrimaryState as _;
 use crate::handlers::output::globals::announce_scale;
-use crate::handlers::session_lock::presented::lock_outputs_changed;
+use crate::handlers::session::session_lock::presented::lock_outputs_changed;
 use crate::output::hotplug::take_output;
 use crate::output::output_scale::sync_output_gap_scales;
 use crate::output::outputs::trace_outputs;

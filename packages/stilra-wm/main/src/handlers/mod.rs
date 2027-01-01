@@ -169,7 +169,7 @@ pub(crate) mod output;
 pub(crate) mod pass;
 pub(crate) mod pending;
 pub(crate) mod role;
-mod seat;
+pub(crate) mod seat;
 pub(crate) mod selection;
 pub(crate) mod session;
 pub(crate) mod shell;
@@ -178,12 +178,11 @@ pub(crate) mod surface;
 pub(crate) mod test_control;
 
 pub(crate) use desktop::panel;
-pub(crate) use seat::{input_lock, input_method, tablet};
+pub(crate) use seat::{input_method, tablet};
 pub(crate) use selection::data_control::OwnerData;
 pub(crate) use selection::data_device::ClipboardData;
 pub(crate) use selection::dnd_grab;
-pub(crate) use session::{security_context, session_lock, system_bell};
-pub(crate) use shell::xdg_dialog::ModalBlocks;
+pub(crate) use session::security_context;
 
 pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
@@ -211,19 +210,13 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 
     surface::viewporter::register(display);
     surface::single_pixel_buffer::register(display);
-    seat::cursor_shape::register(display);
-    seat::input_lock::register(display);
-    seat::input_method::register(display);
+    seat::register(display);
     selection::toplevel_drag::register(display);
     selection::ext_data_control::register(display);
     selection::wlr_data_control::register(display);
     selection::primary_selection::register(display);
 
-    session::idle_notify::register(display);
-    session::idle_inhibit::register(display);
-    session::session_lock::register(display);
-    session::security_context::register(display);
-    session::system_bell::register(display);
+    session::register(display);
     output::output_power::register(display);
     desktop::panel::register(display);
     desktop::panel::primary::register(display);

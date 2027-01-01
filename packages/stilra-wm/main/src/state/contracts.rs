@@ -115,3 +115,23 @@ pub trait SeatPointerGesturesState: Sized {
 
     fn cancel_workspace_swipe(&mut self);
 }
+
+/// What `input` asks of `window_management` (arrange); implemented there.
+pub(crate) trait ArrangeRequestState {
+    /// A full arrange.
+    fn request_arrange(&mut self);
+
+    /// The focus-only update; `false` if a full arrange is required.
+    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
+}
+
+/// What surface cleanup asks of `handlers` (shell/xdg_foreign); implemented there.
+pub(crate) trait ForeignLinkState {
+    /// Invalidate dead handles before cleanup removes their surfaces.
+    fn cleanup_foreign_links(&mut self);
+}
+
+/// What device removal and reset ask of event delivery (input_devices/apply); implemented there.
+pub(crate) trait DeviceApplyStateParent {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Input, monotonic: bool);
+}

@@ -1,10 +1,20 @@
-use super::*;
+use super::events::listed;
 use crate::drag::DragState as _;
 use crate::drag::float::DragFloatState as _;
 use crate::input::FocusStateApi as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::state::State;
+use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowState as _;
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
+    ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
+};
+use wayland_protocols_wlr::foreign_toplevel::v1::server::{
+    zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
+};
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
+use wm_shell_model::foreign_toplevel::{ExtHandle, Manager, WlrHandle};
 
 macro_rules! invalidate_on_destroy {
     ($interface:ty, $data:ty) => {

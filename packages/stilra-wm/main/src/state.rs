@@ -1,3 +1,4 @@
+pub(crate) mod discard_image;
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 

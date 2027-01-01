@@ -13,7 +13,7 @@ mod rig;
 use super::held_by_login;
 use crate::{
     backend::kms::{Pixels, pacing::Pace},
-    handlers::session_lock::presented::display_unlit,
+    handlers::session::session_lock::presented::display_unlit,
     output::hotplug::{Connected, monitors_connected},
     render::output_color,
     testing::scene::Scene,
