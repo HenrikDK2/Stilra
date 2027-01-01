@@ -2801,6 +2801,7 @@ dependencies = [
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
+ "wm-commit-model",
  "wm-core",
  "wm-ctl",
  "wm-effects",
@@ -3119,6 +3120,23 @@ dependencies = [
  "wm-core-api",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-commit-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-api",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-buffer",
+ "wm-core-api",
+ "wm-output",
 ]
 
 [[package]]

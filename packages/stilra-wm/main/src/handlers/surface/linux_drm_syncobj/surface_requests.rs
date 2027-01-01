@@ -1,6 +1,7 @@
 //! Requests of a surface's `wp_linux_drm_syncobj_surface_v1`: stage acquire and
 //! release points for the next commit.
-use super::{Point, Timeline, surface, timeline};
+use super::{Timeline, surface, timeline};
+use crate::commit::syncobj::client_point;
 use crate::handlers::*;
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
@@ -35,12 +36,12 @@ impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, Data<WlSurface>> for State {
                 timeline,
                 point_hi,
                 point_lo,
-            } => state.pending.acquire = Point::new(&timeline, point_hi, point_lo),
+            } => state.pending.acquire = client_point(&timeline, point_hi, point_lo),
             surface::Request::SetReleasePoint {
                 timeline,
                 point_hi,
                 point_lo,
-            } => state.pending.release = Point::new(&timeline, point_hi, point_lo),
+            } => state.pending.release = client_point(&timeline, point_hi, point_lo),
             surface::Request::Destroy => state.forget(),
             _ => {}
         }

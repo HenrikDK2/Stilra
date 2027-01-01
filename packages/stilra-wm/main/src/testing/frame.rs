@@ -2,6 +2,7 @@
 
 use super::Frame;
 use crate::State;
+use wm_commit_model::direct::Pixel;
 
 /// Reads the latest composed frame the way `backend::headless::dump` does for an
 /// untransformed SDR output (a directly presented client buffer, else GPU readback, else
@@ -54,7 +55,7 @@ fn direct(state: &mut State, width: usize, height: usize) -> Option<Vec<u8>> {
 
     for (y, line) in bgra.chunks_exact_mut(row).enumerate() {
         assert!(
-            source.copy_rows((0, y), line, row, row, 1),
+            source.copy_rows(Pixel { x: 0, y }, line, row, row, 1),
             "read the directly presented buffer"
         );
     }

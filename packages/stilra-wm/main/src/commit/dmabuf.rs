@@ -19,7 +19,7 @@ mod release;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
 
-pub(crate) use readback::Retry as ReadbackRetry;
+pub(crate) use readback::Readback;
 pub(crate) use release::Release;
 
 pub(crate) type Accounts = std::collections::HashMap<

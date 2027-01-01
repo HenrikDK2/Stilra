@@ -1,29 +1,7 @@
 //! A retry permission belongs only to content currently showing a placeholder.
 use super::Pending;
 
-#[derive(Default)]
-pub(in crate::commit::dmabuf) enum Fallback {
-    #[default]
-    None,
-    Placeholder,
-    RetryPending,
-}
-
-impl Fallback {
-    /// Returns the previous placeholder state for full-image damage and logging.
-    /// A failed readback reasserts the placeholder without consuming its retry.
-    pub(in crate::commit::dmabuf) fn replace(&mut self, placeholder: bool) -> bool {
-        let previous = !matches!(self, Self::None);
-
-        if !placeholder {
-            *self = Self::None;
-        } else if !previous {
-            *self = Self::Placeholder;
-        }
-
-        previous
-    }
-}
+pub(in crate::commit::dmabuf) use wm_commit_model::fallback::Fallback;
 
 impl Pending {
     pub(in crate::commit::dmabuf) fn placeholder(&self) -> bool {

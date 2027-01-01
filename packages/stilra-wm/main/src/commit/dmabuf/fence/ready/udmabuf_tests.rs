@@ -96,10 +96,7 @@ impl UdmabufRig {
         let surface = &mut self.state.surfaces[surface_index];
         surface.staged.buffer = Update::Set(buffer.clone());
         let sync = surface.sync.get_or_insert_with(Default::default);
-        sync.pending.acquire = Some(crate::commit::syncobj::Point::for_test(
-            timeline.clone(),
-            point,
-        ));
+        sync.pending.acquire = Some(crate::commit::syncobj::Point::new(timeline.clone(), point));
         self.state.defer_dma(surface_index, None, None)
     }
 }

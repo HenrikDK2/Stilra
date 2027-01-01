@@ -1,0 +1,30 @@
+[package]
+name = "wm-commit-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`stilra-wm/testing`); never in product builds.
+testing = ["wm-buffer/testing"]
+# The helpers only the compositor's unit tests call.
+unit-tests = ["testing"]
+
+[dependencies]
+stilra-log.workspace = true
+stilra-scale.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-vulkan-api.workspace = true
+wm-buffer = { workspace = true }
+wm-core-api.workspace = true
+wm-output = { workspace = true }
+wayland-server = "0.31"
+# Viewporter, commit timing, fifo, color representation and syncobj objects.
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+
+[lib]
+doctest = false

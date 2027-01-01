@@ -5,6 +5,7 @@
 
 use super::tree::Member;
 use crate::{render::direct::DirectPresent, state::Surface};
+use wm_commit_model::direct::Pixel;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -105,7 +106,10 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect, ov
 
         // A truncated client pool leaves the area black rather than faulting wm.
         let _ = source.copy_rows(
-            (column / BYTES_PER_PIXEL, first),
+            Pixel {
+                x: column / BYTES_PER_PIXEL,
+                y: first,
+            },
             &mut canvas.pixels[start..],
             stride,
             width,

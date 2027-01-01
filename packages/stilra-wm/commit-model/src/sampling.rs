@@ -1,10 +1,13 @@
 //! Which placements of a client's GPU buffer the renderer can draw without a CPU copy.
-use super::MAX_SIDE;
-use crate::scale::surface::Placement;
 use wm_buffer::dmabuf::Image;
-use wm_core::layout::Rect;
+use wm_output::scale::surface::Placement;
 
-pub(crate) fn samples_placement(image: &Image, placement: Placement) -> bool {
+use wm_core_api::layout::Rect;
+
+/// Longest side of a buffer or surface image, in pixels.
+pub const MAX_SIDE: i32 = 8192;
+
+pub fn samples_placement(image: &Image, placement: Placement) -> bool {
     let size = (image.width, image.height);
     let (x, y, width, height) = placement.crop;
 
@@ -28,7 +31,7 @@ pub(crate) fn samples_placement(image: &Image, placement: Placement) -> bool {
 
 /// Whether a converted buffer can be drawn as `placement`: part of it pixel for pixel, or
 /// the whole buffer at another size. `converted_area` is where the buffer goes.
-pub(crate) fn converts_placement(image: &Image, placement: Placement) -> bool {
+pub fn converts_placement(image: &Image, placement: Placement) -> bool {
     let size = (image.width, image.height);
     let (x, y, width, height) = placement.crop;
 
@@ -50,7 +53,7 @@ pub(crate) fn converts_placement(image: &Image, placement: Placement) -> bool {
 
 /// Whether the converted buffer is scaled without filtering, as the CPU path scales
 /// packed ten-bit pixels. Half-float ones have no CPU path and are filtered.
-pub(crate) fn steps_texels(image: &Image, placement: Placement) -> bool {
+pub fn steps_texels(image: &Image, placement: Placement) -> bool {
     image.ten_bit()
         && !image.half_float()
         && placement.physical != (placement.crop.2, placement.crop.3)
@@ -58,7 +61,7 @@ pub(crate) fn steps_texels(image: &Image, placement: Placement) -> bool {
 
 /// Where the whole converted buffer lies when `placement` is drawn at `origin`. A cropped
 /// buffer reaches past the placed image, which clips it, so its texels keep their pixels.
-pub(crate) fn converted_area(image: &Image, placement: Placement, origin: (i32, i32)) -> Rect {
+pub fn converted_area(image: &Image, placement: Placement, origin: (i32, i32)) -> Rect {
     let (x, y, width, height) = placement.crop;
 
     if placement.physical == (width, height) {

@@ -3,24 +3,6 @@
 use super::{Resource, State, Surface, WlSurface};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;
-use wm_core::layout::Rect;
-
-impl Subsurface {
-    pub(crate) fn placed(
-        &self,
-        parent: Rect,
-        scale: crate::scale::Scale,
-        size: (i32, i32),
-    ) -> Rect {
-        let (x, y) = self.offset();
-        Rect::new(
-            parent.x.saturating_add(scale.to_physical(x)),
-            parent.y.saturating_add(scale.to_physical(y)),
-            size.0,
-            size.1,
-        )
-    }
-}
 
 /// Indices into `State::surfaces` of every subsurface, by parent: one pass over the surfaces
 /// instead of one per tree level. Valid until the surfaces are reordered.
@@ -335,8 +317,5 @@ fn child_settled<'a>(
 }
 
 mod cache;
-#[cfg(feature = "unit-tests")]
-mod caching;
 mod layout;
-mod role;
-pub use role::Subsurface;
+pub use wm_commit_model::subsurface::Subsurface;

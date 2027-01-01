@@ -72,8 +72,8 @@ impl BoundsRig {
         let surface = &mut self.scene.state.surfaces[self.surface];
         surface.staged.buffer = Update::Set(self.held.clone());
         let sync = surface.sync.as_mut().unwrap();
-        sync.pending.acquire = Some(Point::for_test(self.acquire_tl.clone(), value));
-        sync.pending.release = Some(Point::for_test(self.timeline.clone(), value));
+        sync.pending.acquire = Some(Point::new(self.acquire_tl.clone(), value));
+        sync.pending.release = Some(Point::new(self.timeline.clone(), value));
         surface.commit_sync(&mut self.scene.state.sync.release.syncobj)
     }
 }
@@ -137,7 +137,7 @@ fn subsurface_null_buffer_commit_clears_cached_and_cannot_bypass_cap() {
             .sync
             .release
             .syncobj
-            .add(&rig.held, Point::for_test(rig.timeline.clone(), i));
+            .add(&rig.held, Point::new(rig.timeline.clone(), i));
     }
     assert_eq!(
         rig.scene.state.sync.release.syncobj.points.len(),

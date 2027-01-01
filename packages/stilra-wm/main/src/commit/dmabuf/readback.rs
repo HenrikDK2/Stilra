@@ -1,14 +1,15 @@
 //! A sync file wakes the event loop. Only the Vulkan host fence makes the pixels readable.
-use super::fence::TOKEN;
+
 use std::{io, rc::Rc};
-use stilra_sys::{
-    event::{Poll, Timer},
-    time::monotonic_ns,
-};
+use stilra_sys::{event::Poll, time::monotonic_ns};
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use stilra_sys_vulkan::vk::{
     Device,
     external::{Copy, HostBuffer},
+};
+use wm_commit_model::{
+    readback::{Retry, TOKEN},
+    release::OrphanCopy,
 };
 
 const RETRY_NS: u64 = 1_000_000;
@@ -97,38 +98,9 @@ impl Wake {
     }
 }
 
-/// One coalesced one-shot timer for all copies between sync and host readiness.
-#[derive(Default)]
-pub(crate) struct Retry {
-    timer: Option<Timer>,
-    at: Option<u64>,
-}
-
-impl Retry {
-    fn arm(&mut self, poll: &Poll, at: u64) -> io::Result<()> {
-        if self.at.is_some_and(|earlier| earlier <= at) {
-            return Ok(());
-        }
-        if self.timer.is_none() {
-            self.timer = Some(Timer::registered(poll, TOKEN)?);
-        }
-
-        self.timer.as_ref().unwrap().set_at(at)?;
-        self.at = Some(at);
-        Ok(())
-    }
-
-    pub(super) fn drain(&mut self) {
-        let Some(timer) = &self.timer else { return };
-        match timer.expired() {
-            Ok(true) => self.at = None,
-            Ok(false) => {}
-            Err(error) => {
-                stilra_log::warn!("dmabuf", "read host retry timer: {error}");
-                self.timer = None;
-                self.at = None;
-            }
-        }
+impl OrphanCopy for Readback {
+    fn ready(&mut self, poll: &Poll, retry: &mut Retry) -> io::Result<bool> {
+        Readback::ready(self, poll, retry)
     }
 }
 

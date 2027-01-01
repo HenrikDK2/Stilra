@@ -2,34 +2,8 @@
 //! commit boundaries of the surface's buffer.
 use crate::state::{State, Surface};
 
-/// `wp_alpha_modifier_v1` multiplier meaning "no change": the full 32-bit range.
-pub const OPAQUE: u32 = u32::MAX;
-
+pub use wm_commit_model::hints::{OPAQUE, Tearing};
 pub use wm_trace_model::ContentKind;
-
-/// Whether the client wants its frames shown without waiting for the display.
-#[derive(Default)]
-pub struct Tearing {
-    pub(crate) active: bool,
-    pub pending: Option<bool>,
-    pub cached: Option<bool>,
-    pub current: bool,
-}
-
-impl Tearing {
-    /// The client has a tearing-control object and so decides by itself.
-    pub fn requested(&self) -> bool {
-        self.active
-    }
-
-    pub fn commit_slot(&mut self, subsurface: bool) -> &mut Option<bool> {
-        if subsurface {
-            &mut self.cached
-        } else {
-            &mut self.pending
-        }
-    }
-}
 
 impl State {
     /// Kind of content the surface with this window id declared.
