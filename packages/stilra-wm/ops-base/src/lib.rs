@@ -20,4 +20,5 @@ pub mod session {
     pub mod notice;
     pub mod socket;
 }
+pub mod pixels;
 pub mod trace;

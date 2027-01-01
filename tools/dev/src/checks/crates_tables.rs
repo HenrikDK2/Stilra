@@ -106,6 +106,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-view-model",
             "wm-surface-model",
             "wm-capture-model",
+            "wm-capture-window",
             "wm-commit-model",
             "wm-gpu-model",
             "wm-seat-model",

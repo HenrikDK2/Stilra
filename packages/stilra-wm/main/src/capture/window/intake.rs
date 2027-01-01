@@ -176,11 +176,12 @@ mod tests {
             CaptureLifecycle as _, ComposeWindow as _, Content, Session, StopReason,
             WindowIntake as _, window::Window,
         },
-        commit::{scaled::gpu::ScaledGpuSurfaceOps as _, viewport::Swapped},
+        commit::viewport::Swapped,
         scale::Scale,
         state::PixelStorage,
     };
     use wm_core::layout::Rect;
+    use wm_ops_base::pixels::PhysicalPixels as _;
 
     #[stilra_unit::test]
     fn last_window_capture_releases_the_native_scaled_reader_copy() {

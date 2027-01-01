@@ -129,14 +129,12 @@ impl ScaledSnapshotStateOps for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use crate::{
-        commit::scaled::{
-            ScaledStateOps as _, gpu::ScaledGpuSurfaceOps as _,
-            snapshot::ScaledSnapshotSurfaceOps as _,
-        },
+        commit::scaled::{ScaledStateOps as _, snapshot::ScaledSnapshotSurfaceOps as _},
         scale::surface::Transform,
         state::PixelStorage,
     };
     use wm_buffer::staged::Update;
+    use wm_ops_base::pixels::PhysicalPixels as _;
 
     #[stilra_unit::test]
     fn hidden_downscale_recrops_retained_pixels_in_client_coordinates() {

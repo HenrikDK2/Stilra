@@ -27,7 +27,9 @@ use wm_capture_model::trace;
 pub(crate) use wm_scene::underlay;
 mod window;
 
-use wm_capture::{copy, damage, frame, overlay, target};
+#[cfg(feature = "unit-tests")]
+use wm_capture::damage;
+use wm_capture::{copy, frame, overlay, target};
 pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
 
 pub(crate) use cursor::CursorSession;

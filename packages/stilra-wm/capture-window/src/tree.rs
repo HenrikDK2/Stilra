@@ -4,30 +4,30 @@
 //! popups land where they appear on screen relative to it; hidden windows place
 //! subsurfaces at their offsets and leave popups out.
 
-pub(super) use crate::commit::lazy_leave::root_of;
-use crate::state::{Surface, SurfaceIndex};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+pub use wm_state::root_of;
+use wm_state::{Surface, SurfaceIndex};
 
 /// Most surfaces composited per window: the toplevel, its subsurfaces and popups.
-pub(super) const MAX_MEMBERS: usize = 32;
+pub const MAX_MEMBERS: usize = 32;
 
 /// One tree surface and where its image lies in window coordinates.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Member {
-    pub(super) index: usize,
-    pub(super) image: Rect,
+pub struct Member {
+    pub index: usize,
+    pub image: Rect,
 }
 
 /// Tree surfaces in stacking order, bottom first. Fixed capacity, so listing never allocates.
-pub(super) struct Members {
+pub struct Members {
     entries: [Member; MAX_MEMBERS],
     len: usize,
 }
 
 impl Members {
     /// Every placed surface of the tree rooted at `root`, in `State.surfaces` order.
-    pub(super) fn list(surfaces: &[Surface], root: usize) -> Self {
+    pub fn list(surfaces: &[Surface], root: usize) -> Self {
         let mut members = Self {
             entries: [Member::default(); MAX_MEMBERS],
             len: 0,
@@ -59,12 +59,12 @@ impl Members {
         members
     }
 
-    pub(super) fn as_slice(&self) -> &[Member] {
+    pub fn as_slice(&self) -> &[Member] {
         &self.entries[..self.len]
     }
 
     /// Fingerprint of placement, size and blending; a change repaints the whole window.
-    pub(super) fn layout(&self, surfaces: &[Surface]) -> u64 {
+    pub fn layout(&self, surfaces: &[Surface]) -> u64 {
         let mut hasher = DefaultHasher::new();
 
         for member in self.as_slice() {
@@ -82,7 +82,7 @@ impl Members {
 
 /// `root_of` for loops over many surfaces: `parents` is built on the first child surface met,
 /// so a loop over toplevels alone builds nothing.
-pub(super) fn root_in(
+pub fn root_in(
     surfaces: &[Surface],
     index: usize,
     parents: &mut Option<SurfaceIndex>,
@@ -102,7 +102,7 @@ pub(super) fn root_in(
 ///
 /// Call only for surfaces whose `root_of` is `root`, so the parent walk terminates.
 // perf-ok: one surface, a chain only for a hidden window; `Members::list` uses `position_in`.
-pub(super) fn position(surfaces: &[Surface], index: usize, root: usize) -> Option<(i32, i32)> {
+pub fn position(surfaces: &[Surface], index: usize, root: usize) -> Option<(i32, i32)> {
     position_in(surfaces, index, root, &mut None)
 }
 
@@ -143,4 +143,14 @@ fn position_in(
     let (dx, dy) = sub.offset();
 
     Some((x.saturating_add(dx), y.saturating_add(dy)))
+}
+
+pub fn find(surfaces: &[Surface], (surface, generation): (u32, u64)) -> Option<usize> {
+    surfaces
+        .iter()
+        .position(|s| s.id == surface && s.map_generation == generation && s.mapped)
+}
+
+pub fn buffer_bounds(surface: &Surface) -> Rect {
+    Rect::new(0, 0, surface.image.w.max(1), surface.image.h.max(1))
 }

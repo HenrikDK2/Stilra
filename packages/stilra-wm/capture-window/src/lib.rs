@@ -1,0 +1,11 @@
+//! What a capture source shows: where it lands on the desktop, and a toplevel's
+//! surface tree composited off screen.
+//!
+//! Behavior: `docs/usage/capture.md` `# Screen sharing`.
+
+#![forbid(unsafe_code)]
+
+pub mod composite;
+pub mod source;
+pub mod tree;
+pub mod window;
