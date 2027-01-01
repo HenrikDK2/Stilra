@@ -17,5 +17,8 @@ pub mod peer;
 pub mod pointer;
 pub mod quiet;
 pub mod recorder;
+pub mod recovery;
+pub mod session_lock;
+pub mod session_state;
 pub mod sources;
 pub mod tablet;

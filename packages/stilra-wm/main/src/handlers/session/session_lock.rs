@@ -13,7 +13,7 @@ mod presented;
 mod recovery;
 mod surface;
 
-pub(crate) use surface::LockSurface;
+pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 use crate::handlers::*;
 use crate::trace::Event;
@@ -24,46 +24,6 @@ use wayland_protocols::ext::session_lock::v1::server::{
 
 /// Protocol version advertised.
 const VERSION: u32 = 1;
-
-/// Whether the session is locked, and which client holds the lock.
-#[derive(Default)]
-pub struct SessionLock {
-    /// Content is hidden and input restricted.
-    locked: bool,
-    /// Lock object of the live lock client; `None` after a crash.
-    owner: Option<lock::ExtSessionLockV1>,
-    recovery: Option<recovery::Recovery>,
-    /// Replacements started since the last mapped one (or unlock).
-    attempts: u8,
-    /// Mapped replacements in a row that died within seconds.
-    quick: u8,
-    started: Option<u64>,
-    presentation: presented::Presentation,
-    #[cfg(feature = "testing")]
-    pub(crate) fixture: Option<std::process::Command>,
-}
-
-impl SessionLock {
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn set_locked(&mut self, locked: bool) {
-        self.locked = locked;
-    }
-
-    /// Whether the session is locked, with or without a live lock client.
-    pub(crate) fn locked(&self) -> bool {
-        self.locked
-    }
-
-    /// Only private recovery takes over the watcher's child retry and
-    /// suspend delay. Public owners cannot vouch for a drawn lock screen.
-    pub(crate) fn watcher_managed(&self) -> bool {
-        self.locked && self.recovery.is_some()
-    }
-
-    pub(crate) fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
-        self.owner.as_ref() == Some(object)
-    }
-}
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ExtSessionLockManagerV1, _>(VERSION, Data(()));
@@ -130,7 +90,7 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
     ) {
         // A crashed or erroring lock client never unlocks: stay locked.
         if state.session.lock.owns(object) {
-            state.session.lock.owner = None;
+            state.session.lock.clear_owner();
             state.trace.push(Event::Number("lock-client", 0));
             state.arrange();
         }
@@ -140,14 +100,13 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
 impl State {
     /// Initial locks are public. Recovery requires the current private connection.
     fn take_lock(&mut self, object: lock::ExtSessionLockV1) {
-        let was_locked = self.session.lock.locked;
+        let was_locked = self.session.lock.locked();
         if was_locked
-            && (self.session.lock.owner.is_some()
+            && (self.session.lock.has_owner()
                 || !self
                     .session
                     .lock
-                    .recovery
-                    .as_ref()
+                    .recovery()
                     .is_some_and(|child| child.accepts(&object)))
         {
             object.finished();
@@ -156,10 +115,11 @@ impl State {
         if !was_locked {
             self.refresh_virtual_input(crate::input::ownership::Refresh::Lock);
         }
-        self.session.lock.locked = true;
+
+        self.session.lock.engage();
         // Drop any client cursor: only the lock client may draw one now.
         self.set_cursor_shape(wm_input::cursor::DEFAULT);
-        self.session.lock.owner = Some(object.clone());
+        self.session.lock.set_owner(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
 
         if !was_locked {
@@ -184,7 +144,7 @@ impl State {
             return;
         }
 
-        if let Some(child) = &mut self.session.lock.recovery {
+        if let Some(child) = self.session.lock.recovery_mut() {
             if child.accepts(object) {
                 child.requested = true;
             }
@@ -197,10 +157,10 @@ impl State {
     fn finish_unlock(&mut self) {
         self.session.lock.attempts = 0;
         self.session.lock.quick = 0;
-        self.session.lock.locked = false;
+        self.session.lock.release();
         self.reveal_desktop();
         self.panel_capture_changed();
-        self.session.lock.owner = None;
+        self.session.lock.clear_owner();
         self.reset_lock_presentation();
         self.capture_lock_changed();
         self.shell.foreign.changed();

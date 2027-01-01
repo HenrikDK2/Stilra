@@ -7,7 +7,7 @@ use super::output_color::apply;
 use crate::state::State;
 use crate::{prelude::*, render::brightness_white::BrightnessWhiteState};
 pub(crate) use wm_view_model::color_control::{
-    ColorControl, ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, MonitorColor, NightOverride,
+    ColorControl, ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, NightOverride,
 };
 
 /// Temperature of a panel switch-on while the config has no night light.
@@ -21,7 +21,11 @@ impl State {
     pub(crate) fn panel_color_report(&self) -> ColorReport {
         let index = self.displays.monitors.primary(&self.outputs);
         let primary = &self.outputs[index];
-        let (monitor, hdr) = self.views.monitor_color(primary.id, &self.render);
+        let (monitor, hdr) = self.views.monitor_color(
+            primary.id,
+            &self.render.color_control.monitor,
+            self.render.output_color.is_some(),
+        );
         let hdr = self.hdr.per_output.map_or(hdr, |_| primary.hdr);
         self.render.color_control.report_monitor(monitor, hdr)
     }

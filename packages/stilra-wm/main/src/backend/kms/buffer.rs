@@ -1,14 +1,10 @@
 mod neutral;
 
-pub(super) use neutral::Record;
 use wm_commit_model::direct::Pixel;
+pub(super) use wm_scanout_model::buffer::{Buffer, OwnedFramebuffer, Record};
 
-use super::dumb_gauge::DumbGauge;
-use super::{Pixels, Plan, plan::Result};
-use crate::{
-    render::{Damage, direct::DirectPresent},
-    state::State,
-};
+use super::{Pixels, plan::Result};
+use crate::{render::direct::DirectPresent, state::State};
 
 use crate::{
     prelude::*,
@@ -19,148 +15,39 @@ use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 use wm_core::sprite::{blend_row, sprite_rect};
 
-/// Removes this framebuffer when its scanout allocation leaves the session.
-pub(super) struct OwnedFramebuffer {
-    card: drm::Card,
-    pub id: u32,
+/// Painting a [`Buffer`] from compositor state.
+pub(super) trait BufferPaint {
+    fn matches_output(&self, state: &State) -> bool;
+
+    /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
+    /// composed it, cursor and indicator included); returns the pixels copied.
+    fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer, overlays: bool) -> Result<u64>;
+
+    fn paint_indicator(&mut self, state: &State);
+
+    /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
+    /// scanout request could not put the dma-buf on the primary plane (`Session::scan_out`
+    /// clears it otherwise). A GPU dma-buf has no CPU view: the buffer keeps its old
+    /// pixels for this frame, and the next frame composes the surface once the Vulkan
+    /// import lands (`State::restore_lease`).
+    fn copy_dmabuf(&mut self, frame: &DirectPresent) -> bool;
+
+    fn copy_shm(&mut self, frame: &DirectPresent) -> bool;
+
+    /// Copies the presented client buffer in, then draws the veil, share indicator and
+    /// `cursor` sprite over it (no plane carries them).
+    fn paint(&mut self, state: &mut State, cursor: Option<Rect>) -> Result<()>;
+
+    fn shade(&mut self, state: &State);
 }
 
-impl OwnedFramebuffer {
-    pub(super) fn close(mut self) -> std::io::Result<u32> {
-        self.card.close_fb(self.id)?;
-        Ok(std::mem::take(&mut self.id))
-    }
-
-    pub fn new(card: &drm::Card, description: drm::Framebuffer) -> std::io::Result<Self> {
-        Ok(Self {
-            card: card.clone(),
-            id: card.add_fb2(description)?,
-        })
-    }
-}
-
-impl Drop for OwnedFramebuffer {
-    fn drop(&mut self) {
-        if self.id != 0 {
-            let _ = self.card.remove_fb(self.id);
-        }
-    }
-}
-
-/// The DRM allocation behind a [`Buffer`]; absent while the buffer is released.
-struct Live {
-    fb: OwnedFramebuffer,
-    pitch: usize,
-    target: Pixels,
-    gauge: DumbGauge,
-}
-
-pub(super) struct Buffer {
-    live: Option<Live>,
-    format: u32,
-    bounds: Rect,
-    pub(super) damage: Damage,
-    neutral: Record,
-}
-
-impl Buffer {
-    pub(super) fn new(plan: &Plan, format: u32) -> Result<Self> {
-        let mut buffer = Self::empty(plan, format);
-        buffer.ensure(plan)?;
-        Ok(buffer)
-    }
-
-    /// The two scanout buffers. Slot 1 waits until a dumb frame needs it;
-    /// slot 0 stays eager because the modeset request needs it.
-    pub(super) fn pair(plan: &Plan, format: u32) -> Result<[Self; 2]> {
-        Ok([Self::new(plan, format)?, Self::empty(plan, format)])
-    }
-
-    fn empty(plan: &Plan, format: u32) -> Self {
-        let (w, h) = (i32::from(plan.mode.hdisplay), i32::from(plan.mode.vdisplay));
-
-        Self {
-            live: None,
-            format,
-            bounds: Rect::new(0, 0, w, h),
-            damage: Damage::new(w, h),
-            neutral: Record::default(),
-        }
-    }
-
-    /// The framebuffer id, 0 while released (a GPU frame replaces it on the plane).
-    pub(super) fn fb_id(&self) -> u32 {
-        self.live.as_ref().map_or(0, |live| live.fb.id)
-    }
-
-    /// Frees the allocation; the next `ensure` repaints it whole. Call only when no
-    /// request or flip shows or queues this framebuffer.
-    pub(super) fn release(&mut self) {
-        if self.live.take().is_some() {
-            self.damage.add(self.bounds);
-        }
-        self.neutral = Record::default();
-    }
-
-    /// Allocates the buffer when released, damaged whole.
-    pub(super) fn ensure(&mut self, plan: &Plan) -> Result<()> {
-        if self.live.is_some() {
-            return Ok(());
-        }
-
-        let (w, h) = (u32::from(plan.mode.hdisplay), u32::from(plan.mode.vdisplay));
-        let dumb = plan.card.create_dumb(w, h, 32)?;
-        let pitch = dumb.pitch();
-
-        if pitch % 4 != 0 || pitch / 4 < w || dumb.size() < u64::from(pitch) * u64::from(h) {
-            return Err("invalid dumb buffer layout".into());
-        }
-
-        let fb = OwnedFramebuffer::new(
-            &plan.card,
-            drm::Framebuffer {
-                width: w,
-                height: h,
-                pixel_format: self.format,
-                handles: [dumb.handle(), 0, 0, 0],
-                pitches: [pitch, 0, 0, 0],
-                ..Default::default()
-            },
-        )?;
-        let mut damage = Damage::new(w as i32, h as i32);
-        damage.add(Rect::new(0, 0, w as i32, h as i32));
-
-        self.live = Some(Live {
-            gauge: DumbGauge::new(dumb.size()),
-            fb,
-            pitch: pitch as usize,
-            target: Pixels::Scanout {
-                map: dumb.into_mapping()?,
-                width: w as usize,
-                stride: pitch as usize / 4,
-            },
-        });
-        self.damage = damage;
-
-        Ok(())
-    }
-
-    fn live(&mut self) -> &mut Live {
-        self.live.as_mut().expect("dumb buffer ensured before use")
-    }
-
-    pub(super) fn matches_output(&self, state: &State) -> bool {
+impl BufferPaint for Buffer {
+    fn matches_output(&self, state: &State) -> bool {
         state.render.sdr_output.is_none()
             && (self.format == drm::XR30) == state.render.output_color.is_some()
     }
 
-    /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
-    /// composed it, cursor and indicator included); returns the pixels copied.
-    pub(super) fn paint_mirror(
-        &mut self,
-        gpu: &crate::gpu::Renderer,
-        overlays: bool,
-    ) -> Result<u64> {
+    fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer, overlays: bool) -> Result<u64> {
         let base = self.neutral.begin(self.covered());
         let (live, damage) = (self.live.as_mut().expect("ensured"), &mut self.damage);
         live.gauge.painted();
@@ -193,11 +80,6 @@ impl Buffer {
         }
     }
 
-    /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
-    /// scanout request could not put the dma-buf on the primary plane (`Session::scan_out`
-    /// clears it otherwise). A GPU dma-buf has no CPU view: the buffer keeps its old
-    /// pixels for this frame, and the next frame composes the surface once the Vulkan
-    /// import lands (`State::restore_lease`).
     fn copy_dmabuf(&mut self, frame: &DirectPresent) -> bool {
         let Self { live, damage, .. } = self;
         let live = live.as_mut().expect("ensured");
@@ -267,9 +149,7 @@ impl Buffer {
         true
     }
 
-    /// Copies the presented client buffer in, then draws the veil, share indicator and
-    /// `cursor` sprite over it (no plane carries them).
-    pub(super) fn paint(&mut self, state: &mut State, cursor: Option<Rect>) -> Result<()> {
+    fn paint(&mut self, state: &mut State, cursor: Option<Rect>) -> Result<()> {
         self.live().gauge.painted();
         let Some(frame) = &state.direct.presented else {
             return Err("a dumb buffer copies only a presented client buffer".into());

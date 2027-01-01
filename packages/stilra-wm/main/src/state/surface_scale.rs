@@ -170,7 +170,7 @@ impl SurfaceScaleState for State {
         if let Some(output) = self.surfaces[index]
             .lock
             .as_ref()
-            .and_then(|lock| lock.output(self.session.lock.owns(&lock.owner), &self.outputs))
+            .and_then(|lock| lock.output(&self.session.lock, &self.outputs))
         {
             return output.scale;
         }

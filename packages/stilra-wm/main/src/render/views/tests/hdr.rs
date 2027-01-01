@@ -112,7 +112,11 @@ fn programs_learn_the_colours_of_their_monitor() {
     state.add_outputs(1);
     state.display_replaced(1, LEFT, 60_000);
     let ids: Vec<_> = state.outputs.iter().map(|output| output.id).collect();
-    let color = |state: &State, id| state.views.color_of(Some(id), &state.render);
+    let color = |state: &State, id| {
+        state
+            .views
+            .color_of(Some(id), state.render.output_color.as_deref())
+    };
     assert_eq!(color(state, ids[0]), None);
 
     state.split_views(&ids);
@@ -126,7 +130,7 @@ fn programs_learn_the_colours_of_their_monitor() {
         state.in_view(*turn, |state| {
             assert_eq!(color(state, ids[1]), Some(hdr));
             assert_eq!(color(state, ids[0]), Some(ColorDescription::default()));
-            assert!(state.views.any_hdr(&state.render));
+            assert!(state.views.any_hdr(state.render.output_color.is_some()));
         });
     }
 

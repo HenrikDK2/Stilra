@@ -1,4 +1,3 @@
-use super::flip::commit_plane_visibility;
 use super::*;
 
 #[stilra_unit::test]

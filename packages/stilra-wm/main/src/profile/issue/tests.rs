@@ -51,7 +51,7 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     // Draining an idle worker is a safe no-op.
     finish(&mut state);
-    assert!(!state.diagnostics.issue.in_flight);
+    assert!(!state.diagnostics.issue.in_flight());
 
     let root = TempDir::new("ok");
     let home = root.0.join("home");
@@ -68,17 +68,19 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
         .issue
         .submit(
             &state.sync.poll,
+            TOKEN,
+            run_snapshot,
             snapshot_in(home.clone(), logs.clone(), config.clone(), &live_facts),
         )
         .unwrap();
-    assert!(state.diagnostics.issue.in_flight);
+    assert!(state.diagnostics.issue.in_flight());
 
     // Concurrent hotkey presses while in flight are ignored rather than spawning/queuing.
     hotkey(&mut state);
-    assert!(state.diagnostics.issue.in_flight);
+    assert!(state.diagnostics.issue.in_flight());
 
     assert_eq!(wait_for_token(&state.sync.poll), TOKEN);
-    let worker = state.diagnostics.issue.worker.as_ref().unwrap();
+    let worker = state.diagnostics.issue.background().unwrap();
     let mut results = Vec::new();
     worker.finished(&mut results);
     assert_eq!(
@@ -92,7 +94,7 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
     assert!(path.exists(), "created archive must exist on disk");
     let message = format_result(Ok(path));
     assert!(message.starts_with("Report saved: "));
-    state.diagnostics.issue.in_flight = false;
+    state.diagnostics.issue.settle();
 
     // After draining, a subsequent failing request completes asynchronously and reports an error.
     let bad_home = PathBuf::from("/dev/null/stilra-cannot-write");
@@ -101,25 +103,27 @@ fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
         .issue
         .submit(
             &state.sync.poll,
+            TOKEN,
+            run_snapshot,
             snapshot_in(bad_home, logs, config, &live_facts),
         )
         .unwrap();
-    assert!(state.diagnostics.issue.in_flight);
+    assert!(state.diagnostics.issue.in_flight());
     assert_eq!(wait_for_token(&state.sync.poll), TOKEN);
 
-    let worker = state.diagnostics.issue.worker.as_ref().unwrap();
+    let worker = state.diagnostics.issue.background().unwrap();
     assert!(
         stilra_sys::event::wait_readable(worker.as_fd(), Duration::from_secs(2)).unwrap(),
         "worker eventfd must remain readable until drained"
     );
     finish(&mut state);
     assert!(
-        !state.diagnostics.issue.in_flight,
+        !state.diagnostics.issue.in_flight(),
         "finish must clear in_flight after draining the completed error"
     );
     assert!(
         !stilra_sys::event::wait_readable(
-            state.diagnostics.issue.worker.as_ref().unwrap().as_fd(),
+            state.diagnostics.issue.background().unwrap().as_fd(),
             Duration::ZERO,
         )
         .unwrap(),
@@ -145,7 +149,12 @@ fn issue_report_settles_through_wake_serve_and_publishes_zip() {
     state
         .diagnostics
         .issue
-        .submit(&poll, snapshot_in(home.clone(), logs, config, &live_facts))
+        .submit(
+            &poll,
+            TOKEN,
+            run_snapshot,
+            snapshot_in(home.clone(), logs, config, &live_facts),
+        )
         .unwrap();
     assert!(state.diagnostics.issue.in_flight());
 

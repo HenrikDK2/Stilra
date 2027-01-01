@@ -57,7 +57,7 @@ impl SurfaceOutputsState for State {
             let several = self.views.several();
 
             if surface.output != primary && several {
-                let color = |id| self.views.color_of(id, &self.render);
+                let color = |id| self.views.color_of(id, self.render.output_color.as_deref());
 
                 if color(surface.output) != color(primary) {
                     self.displays

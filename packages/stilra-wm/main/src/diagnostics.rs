@@ -3,31 +3,11 @@ use std::process::ExitCode;
 pub(crate) mod frames;
 pub(crate) mod mapping;
 pub(crate) use frames::{Frames, VulkanStages};
-pub(crate) use mapping::{MAP_TIMEOUT, Mapping};
+pub(crate) use mapping::MAP_TIMEOUT;
 pub(crate) use wm_core::phase::phase;
 pub(crate) use wm_seat_model::client::disconnected;
 
-/// What the compositor records about itself.
-pub(crate) struct Diagnostics {
-    pub(crate) mapping: Mapping,
-    pub(crate) frames: Frames,
-    pub(crate) capture: crate::profile::Capture,
-    pub(crate) issue: crate::profile::issue::Worker,
-    /// Test runs stretch their time limits by this factor.
-    pub(crate) time_scale: u32,
-}
-
-impl Default for Diagnostics {
-    fn default() -> Self {
-        Self {
-            mapping: Default::default(),
-            frames: Default::default(),
-            capture: Default::default(),
-            issue: Default::default(),
-            time_scale: 1,
-        }
-    }
-}
+pub(crate) use wm_diagnostics_model::Diagnostics;
 
 pub(crate) fn session(name: &str, backend: &str) {
     stilra_log::info!(

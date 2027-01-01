@@ -11,7 +11,7 @@ use wm_core::layout::Rect;
 
 use super::{
     Buffer, Head,
-    cursor::{CursorPlane, Target},
+    cursor::{CursorPlane, target_of},
     frame_trace,
     head::Company,
     plan::{self, Plan, Result},
@@ -134,7 +134,7 @@ impl Head<'_> {
             req.set(self.plan.crtc, prop, enabled.into())?
         }
 
-        let target = Target::of(&self.pointer, self.plan.crtc, software, state);
+        let target = target_of(&self.pointer, self.plan.crtc, software, state);
         if let Some(p) = &mut self.pointer.plane {
             p.place(req, target, &state.pointer.cursor)?;
         }

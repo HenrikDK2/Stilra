@@ -2,35 +2,32 @@
 use super::{Refused, Scanout};
 use crate::render::planes::{Format, Slot};
 
-impl Scanout {
-    /// The plane to blame for a refused request: client overlays first, then client
-    /// primary scanout, then the cursor plane, and composed GPU targets last so a
-    /// client or cursor refusal never poisons GPU scanout targets.
-    fn culprit(&self) -> Refused {
-        let blamed = self
-            .keys
-            .iter()
-            .flatten()
-            .filter_map(|key| {
-                let plane = self.planes.iter().find(|plane| plane.id == key.plane)?;
-                Some((plane.slot, key.surface, key.format))
-            })
-            .max_by_key(|(slot, surface, _)| match slot {
-                Slot::Overlay(index) => 3 + u16::from(*index),
-                Slot::Primary if surface.is_some() => 2,
-                Slot::Cursor => 1,
-                Slot::Primary => 0,
-            });
+/// The plane to blame for a refused request: client overlays first, then client
+/// primary scanout, then the cursor plane, and composed GPU targets last so a
+/// client or cursor refusal never poisons GPU scanout targets.
+fn culprit(scanout: &Scanout) -> Refused {
+    let blamed = scanout
+        .keys
+        .iter()
+        .flatten()
+        .filter_map(|key| {
+            let plane = scanout.planes.iter().find(|plane| plane.id == key.plane)?;
+            Some((plane.slot, key.surface, key.format))
+        })
+        .max_by_key(|(slot, surface, _)| match slot {
+            Slot::Overlay(index) => 3 + u16::from(*index),
+            Slot::Primary if surface.is_some() => 2,
+            Slot::Cursor => 1,
+            Slot::Primary => 0,
+        });
 
-        let (slot, surface, format) =
-            blamed.unwrap_or((Slot::Cursor, None, Format::linear(b"AR24")));
+    let (slot, surface, format) = blamed.unwrap_or((Slot::Cursor, None, Format::linear(b"AR24")));
 
-        Refused(slot, surface, format)
-    }
+    Refused(slot, surface, format)
 }
 
 pub(super) fn profile_refusal(scanout: &Scanout, current: u64) -> Refused {
-    let refusal = scanout.culprit();
+    let refusal = culprit(scanout);
     stilra_trace::profile::instant!(
         "kms-test-refused-plane",
         [
@@ -44,20 +41,6 @@ pub(super) fn profile_refusal(scanout: &Scanout, current: u64) -> Refused {
     );
 
     refusal
-}
-
-impl Scanout {
-    pub(super) fn note_cursor_request(&mut self, cursor: Option<super::CursorImage>) {
-        self.cursor_dropped = cursor.is_some_and(|cursor| {
-            self.plane(Slot::Cursor).is_some_and(|plane| {
-                !self.request.iter().any(|assignment| {
-                    assignment.plane == plane.id
-                        && assignment.prop == super::request::Prop::FbId
-                        && assignment.value == u64::from(cursor.fb)
-                })
-            })
-        });
-    }
 }
 
 impl super::State {
@@ -112,13 +95,13 @@ mod tests {
             destination: rect,
         });
 
-        let Refused(slot, surface, _) = scanout.culprit();
+        let Refused(slot, surface, _) = culprit(&scanout);
         assert_eq!(slot, Slot::Cursor);
         assert_eq!(surface, None);
 
         // Once cursor is removed, composed GpuTargets is blamed only when alone.
         scanout.keys[key_index(Slot::Cursor)] = None;
-        let Refused(slot, surface, _) = scanout.culprit();
+        let Refused(slot, surface, _) = culprit(&scanout);
         assert_eq!(slot, Slot::Primary);
         assert_eq!(surface, None);
     }
@@ -146,12 +129,12 @@ mod tests {
             destination: rect,
         });
 
-        let Refused(slot, surface, _) = scanout.culprit();
+        let Refused(slot, surface, _) = culprit(&scanout);
         assert_eq!(slot, Slot::Overlay(0));
         assert_eq!(surface, Some(42));
 
         scanout.keys[key_index(Slot::Overlay(0))] = None;
-        let Refused(slot, surface, _) = scanout.culprit();
+        let Refused(slot, surface, _) = culprit(&scanout);
         assert_eq!(slot, Slot::Primary);
         assert_eq!(surface, Some(7));
     }

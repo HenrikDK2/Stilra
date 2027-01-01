@@ -214,10 +214,10 @@ impl ArrangeState for State {
             let full = scratch.full_by_monitor.get(monitor).copied().flatten();
 
             let covered = super::layers::under_fullscreen(&self.model, &self.outputs, s);
-            let lock_output = s.lock.as_mut().and_then(|lock| {
-                let owned = self.session.lock.owns(&lock.owner);
-                lock.arrange(owned, &self.outputs, &mut self.serial)
-            });
+            let lock_output = s
+                .lock
+                .as_mut()
+                .and_then(|lock| lock.arrange(&self.session.lock, &self.outputs, &mut self.serial));
 
             let rect = if !s.mapped {
                 None

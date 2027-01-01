@@ -7,58 +7,48 @@ use wayland_protocols::wp::drm_lease::v1::server::{
     wp_drm_lease_connector_v1 as connector, wp_drm_lease_device_v1 as device,
     wp_drm_lease_request_v1 as request, wp_drm_lease_v1 as lease,
 };
+use wm_view_model::fake_leases::{Binding, FakeLeases};
 
 const CONNECTOR_ID: u32 = 91;
 
-struct Binding {
-    device: device::WpDrmLeaseDeviceV1,
-    connector: Option<connector::WpDrmLeaseConnectorV1>,
-}
+fn advertise(binding: &mut Binding, display: &DisplayHandle) {
+    let Some(client) = binding.device.client() else {
+        return;
+    };
 
-#[derive(Default)]
-pub(crate) struct FakeLeases {
-    bindings: Vec<Binding>,
-    active: Option<lease::WpDrmLeaseV1>,
-}
-
-impl Binding {
-    fn advertise(&mut self, display: &DisplayHandle) {
-        let Some(client) = self.device.client() else {
-            return;
-        };
-
-        if let Ok(connector) = client.create_resource::<connector::WpDrmLeaseConnectorV1, _, State>(
-            display,
-            1,
-            Data(self.device.clone()),
-        ) {
-            self.device.connector(&connector);
-            connector.name("FAKE-VR-1".into());
-            connector.description("Fake non-desktop connector".into());
-            connector.connector_id(CONNECTOR_ID);
-            connector.done();
-            self.connector = Some(connector);
-        }
+    if let Ok(connector) = client.create_resource::<connector::WpDrmLeaseConnectorV1, _, State>(
+        display,
+        1,
+        Data(binding.device.clone()),
+    ) {
+        binding.device.connector(&connector);
+        connector.name("FAKE-VR-1".into());
+        connector.description("Fake non-desktop connector".into());
+        connector.connector_id(CONNECTOR_ID);
+        connector.done();
+        binding.connector = Some(connector);
     }
 }
 
-impl FakeLeases {
-    fn reap(&mut self, display: &DisplayHandle) {
-        self.bindings.retain(|binding| binding.device.is_alive());
+fn reap(leases: &mut FakeLeases, display: &DisplayHandle) {
+    leases.bindings.retain(|binding| binding.device.is_alive());
 
-        if self.active.as_ref().is_some_and(|lease| !lease.is_alive()) {
-            self.restore(display);
-        }
+    if leases
+        .active
+        .as_ref()
+        .is_some_and(|lease| !lease.is_alive())
+    {
+        restore(leases, display);
     }
+}
 
-    fn restore(&mut self, display: &DisplayHandle) {
-        self.active = None;
-        self.bindings.retain(|binding| binding.device.is_alive());
+fn restore(leases: &mut FakeLeases, display: &DisplayHandle) {
+    leases.active = None;
+    leases.bindings.retain(|binding| binding.device.is_alive());
 
-        for binding in &mut self.bindings {
-            binding.advertise(display);
-            binding.device.done();
-        }
+    for binding in &mut leases.bindings {
+        advertise(binding, display);
+        binding.device.done();
     }
 }
 
@@ -73,7 +63,7 @@ restricted!(device::WpDrmLeaseDeviceV1, |state, object| {
     };
 
     let display = object.handle().upgrade().expect("bound global").into();
-    state.displays.leases.reap(&display);
+    reap(&mut state.displays.leases, &display);
     object.drm_fd(fd.as_fd());
     let mut binding = Binding {
         device: object,
@@ -81,7 +71,7 @@ restricted!(device::WpDrmLeaseDeviceV1, |state, object| {
     };
 
     if state.displays.leases.active.is_none() {
-        binding.advertise(&display);
+        advertise(&mut binding, &display);
     }
 
     binding.device.done();
@@ -181,7 +171,7 @@ requests!(
 
                 let lease = init.init(id, Data(()));
                 let display = lease.handle().upgrade().expect("new lease").into();
-                state.displays.leases.reap(&display);
+                reap(&mut state.displays.leases, &display);
                 let available = state
                     .displays
                     .leases
@@ -231,7 +221,7 @@ impl Dispatch<lease::WpDrmLeaseV1, Data<()>> for State {
         if state.displays.leases.active.as_ref() == Some(object)
             && let Some(handle) = object.handle().upgrade()
         {
-            state.displays.leases.restore(&handle.into());
+            restore(&mut state.displays.leases, &handle.into());
         }
     }
 }
