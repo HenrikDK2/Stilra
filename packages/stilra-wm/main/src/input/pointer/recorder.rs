@@ -5,7 +5,6 @@
 use crate::state::State;
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
-use wm_seat_model::recorder::Route;
 
 impl State {
     pub(super) fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool {
@@ -13,13 +12,13 @@ impl State {
             return false;
         }
 
-        let route = &mut self.seat.handlers.recorder.0[(button - BTN_SIDE) as usize];
-        if matches!(route, Route::Pointer) {
+        let index = (button - BTN_SIDE) as usize;
+        if !self.seat.handlers.recorder.holds(index) {
             return false;
         }
 
         if !down {
-            if matches!(std::mem::take(route), Route::Key) {
+            if self.seat.handlers.recorder.release(index) {
                 self.serial = self.serial.wrapping_add(1);
                 self.recorder_key(time, button, KeyState::Released);
             }
@@ -64,7 +63,10 @@ impl State {
         }
 
         self.focused_shortcut_button(time, button);
-        self.seat.handlers.recorder.0[(button - BTN_SIDE) as usize] = Route::Key;
+        self.seat
+            .handlers
+            .recorder
+            .capture((button - BTN_SIDE) as usize);
         self.recorder_key(time, button, KeyState::Pressed);
 
         true

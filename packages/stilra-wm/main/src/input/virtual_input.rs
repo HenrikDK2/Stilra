@@ -28,11 +28,8 @@ impl State {
     }
 
     pub(crate) fn virtual_modifiers(&mut self, device: &Keyboard, mods: [u32; 4]) {
-        let saved = &mut self.seat.handlers.virtual_input.modifiers;
-        let original = saved
-            .as_ref()
-            .map_or(self.seat.mods, |(_, original)| *original);
-        *saved = Some((device.clone(), original));
+        let held = &mut self.seat.handlers.virtual_input;
+        held.hold_modifiers(device, self.seat.mods);
         self.source_modifiers(mods);
     }
 
@@ -40,45 +37,36 @@ impl State {
         let Ok(sealed) = copy_sealed_keymap(&file, size) else {
             return;
         };
-        let saved = &mut self.seat.handlers.virtual_input.keymap;
-        if let Some((owner, ..)) = saved {
-            *owner = device.clone();
-        } else {
-            let Ok(original) = self.seat.keymap.try_clone() else {
-                return;
-            };
-            *saved = Some((device.clone(), original, self.seat.keymap_size));
+
+        let saved = self.seat.handlers.virtual_input.hold_keymap(device, || {
+            let original = self.seat.keymap.try_clone().ok()?;
+            Some((original, self.seat.keymap_size))
+        });
+
+        if saved {
+            self.set_keymap(sealed, size);
         }
-        self.set_keymap(sealed, size);
     }
 
     pub(crate) fn refresh_virtual_input(&mut self, reason: Refresh) {
         if self.seat.handlers.ownership.keys.is_empty()
             && self.seat.handlers.ownership.buttons.is_empty()
-            && self.seat.handlers.virtual_input.modifiers.is_none()
-            && self.seat.handlers.virtual_input.keymap.is_none()
+            && self.seat.handlers.virtual_input.is_empty()
         {
             return;
         }
         let seen = self.session.idle.input_seen;
         self.retire_sources(0, |source| source_expires(source, reason));
         let mut held = std::mem::take(&mut self.seat.handlers.virtual_input);
-        if held
-            .modifiers
-            .as_ref()
-            .is_some_and(|(device, _)| expires(reason, device))
-            && let Some((_, original)) = held.modifiers.take()
-        {
+
+        if let Some(original) = held.take_modifiers_if(|device| expires(reason, device)) {
             self.source_modifiers(self.seat.restore_modifiers(original));
         }
-        if held
-            .keymap
-            .as_ref()
-            .is_some_and(|(device, ..)| expires(reason, device))
-            && let Some((_, original, size)) = held.keymap.take()
-        {
+
+        if let Some((original, size)) = held.take_keymap_if(|device| expires(reason, device)) {
             self.set_keymap(original, size);
         }
+
         self.seat.handlers.virtual_input = held;
         self.session.idle.input_seen = seen;
     }

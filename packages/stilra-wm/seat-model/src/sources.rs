@@ -30,6 +30,63 @@ pub struct Ownership {
 /// What virtual devices replaced, to give back when they lose it.
 #[derive(Default)]
 pub struct VirtualInput {
-    pub modifiers: Option<(ZwpVirtualKeyboardV1, [u32; 4])>,
-    pub keymap: Option<(ZwpVirtualKeyboardV1, File, u32)>,
+    modifiers: Option<(ZwpVirtualKeyboardV1, [u32; 4])>,
+    keymap: Option<(ZwpVirtualKeyboardV1, File, u32)>,
+}
+
+impl VirtualInput {
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.modifiers.is_none() && self.keymap.is_none()
+    }
+
+    /// Makes `device` the owner of the modifiers; `current` is kept from the first owner.
+    #[inline]
+    pub fn hold_modifiers(&mut self, device: &ZwpVirtualKeyboardV1, current: [u32; 4]) {
+        let original = self
+            .modifiers
+            .as_ref()
+            .map_or(current, |(_, original)| *original);
+        self.modifiers = Some((device.clone(), original));
+    }
+
+    /// Makes `device` the owner of the keymap. The first owner saves the keymap and size
+    /// `current` returns; `false` when there is nothing to give back later.
+    pub fn hold_keymap(
+        &mut self,
+        device: &ZwpVirtualKeyboardV1,
+        current: impl FnOnce() -> Option<(File, u32)>,
+    ) -> bool {
+        if let Some((owner, ..)) = &mut self.keymap {
+            *owner = device.clone();
+        } else {
+            let Some((original, size)) = current() else {
+                return false;
+            };
+
+            self.keymap = Some((device.clone(), original, size));
+        }
+
+        true
+    }
+
+    /// The modifiers to restore when their owner `expired`.
+    pub fn take_modifiers_if(
+        &mut self,
+        expired: impl FnOnce(&ZwpVirtualKeyboardV1) -> bool,
+    ) -> Option<[u32; 4]> {
+        self.modifiers
+            .take_if(|(device, _)| expired(device))
+            .map(|(_, original)| original)
+    }
+
+    /// The keymap and size to restore when their owner `expired`.
+    pub fn take_keymap_if(
+        &mut self,
+        expired: impl FnOnce(&ZwpVirtualKeyboardV1) -> bool,
+    ) -> Option<(File, u32)> {
+        self.keymap
+            .take_if(|(device, ..)| expired(device))
+            .map(|(_, original, size)| (original, size))
+    }
 }
