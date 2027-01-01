@@ -1,6 +1,5 @@
 //! What each output shows, announced to color management clients.
 use crate::state::State;
-use crate::state::contracts::OutputGlobalsState as _;
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
 
@@ -79,8 +78,10 @@ impl ColorStateLocal for State {
     fn sdr_description(&self, id: Option<u32>) -> bool {
         self.hdr.per_output.is_some()
             && self.render.output_color.is_some()
-            && id
-                .and_then(|id| self.output_by_id(id))
-                .is_some_and(|output| !output.hdr)
+            && id.is_some_and(|id| {
+                self.outputs
+                    .iter()
+                    .any(|output| output.id == id && !output.hdr)
+            })
     }
 }
