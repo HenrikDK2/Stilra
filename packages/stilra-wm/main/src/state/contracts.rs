@@ -66,7 +66,7 @@ pub trait InputMethodPopupState: Sized {
     fn position_input_popups(&mut self);
 }
 
-/// What lower layers ask of `handlers` (seat/cursor_shape); implemented there.
+/// Cursor shape behaviour; implemented in `state/cursor_shape`.
 pub trait SeatCursorShapeState: Sized {
     /// Show `shape` and record it; the next frame draws the new image.
     fn set_cursor_shape(&mut self, shape: u32);
@@ -76,6 +76,9 @@ pub trait SeatCursorShapeState: Sized {
     fn cursor_cleanup(&mut self);
 
     fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool;
+
+    /// Redraw for a new cursor image.
+    fn cursor_image_changed(&mut self);
 }
 
 /// What lower layers ask of `handlers` (session/session_lock/surface); implemented there.
