@@ -1,19 +1,20 @@
 //! Importing client buffers, and marking or dropping what a surface samples.
-use crate::state::{PixelStorage, Surface};
-use stilra_sys_vulkan::vk::external::{ImageSize, Plane};
-use stilra_sys_vulkan::vk::{Canvas, DmabufTexture};
+use stilra_sys_vulkan_canvas::external::{ImageSize, Plane};
+use stilra_sys_vulkan_canvas::{Canvas, DmabufTexture};
 use wayland_server::Resource as _;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::dmabuf::yuv::conversion::Key;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps as _;
 use wm_commit_model::copier;
+use wm_core_api::pixels::PixelStorage;
 use wm_gpu::lost;
 use wm_gpu_model::dmabuf::{Imports, Sampling};
 use wm_state::ImportsDestroy as _;
+use wm_state::Surface;
 
 /// Importing into the renderer's table of client buffers.
-pub(crate) trait ImportsImport {
+pub trait ImportsImport {
     /// Imports `buffer` on first use, and a Y'CbCr buffer again when its
     /// conversion `key` changed. Returns whether the renderer samples it.
     fn sample(
@@ -102,7 +103,7 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
 }
 
 /// What a surface keeps once the renderer samples its buffer, or stops.
-pub(crate) trait ImportsMark {
+pub trait ImportsMark {
     /// Drops state of destroyed surface `id`.
     fn forget(&mut self, id: u32);
     /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
@@ -142,7 +143,7 @@ impl ImportsMark for Imports {
 }
 
 /// When an import was last used, for retention.
-pub(crate) trait ImportsUse {
+pub trait ImportsUse {
     fn touch(&mut self, buffer: &WlBuffer, now: u64);
     fn note_import(&mut self, buffer: &WlBuffer, now: u64);
 }

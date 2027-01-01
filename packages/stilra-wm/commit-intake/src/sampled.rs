@@ -1,26 +1,23 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: whether a commit
 //! needs the copier, and what its apply leaves to the renderer.
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::gpu::Renderer;
-use crate::state::{State, Surface};
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_commit::color::ColorSurfaceOps as _;
 use wm_commit_model::cursor_pixels::fits;
 use wm_gpu_model::dmabuf::Sampling;
+use wm_state::GpuRenderer as Renderer;
+use wm_state::{State, Surface};
 
-pub(crate) mod half_float;
-pub(crate) mod import;
+pub mod import;
 
-use crate::commit::dmabuf::sampled::import::{ImportsImport as _, ImportsMark as _};
+use crate::sampled::import::{ImportsImport as _, ImportsMark as _};
 use wm_commit_dmabuf::sampled_mode::{ImportsPlacement as _, places, sampling};
 
 /// The device of the open renderer, which the dma-buf copier shares.
 #[inline]
-pub(crate) fn device(
-    gpu: &Option<Renderer>,
-) -> Option<&std::rc::Rc<stilra_sys_vulkan::vk::Device>> {
+pub fn device(gpu: &Option<Renderer>) -> Option<&std::rc::Rc<stilra_sys_vulkan_canvas::Device>> {
     gpu.as_ref().map(|gpu| gpu.core.device())
 }
 
@@ -28,7 +25,7 @@ pub(crate) fn device(
 /// buffer (no CPU mapping) that needs the copier. False when the Vulkan
 /// renderer composes and imported it (`Renderer::import`), so the commit needs
 /// no copy and applies as soon as earlier commits did.
-pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: bool) -> bool {
+pub fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: bool) -> bool {
     let Some(buffer) = surface.staged.buffer.as_set() else {
         return false;
     };
@@ -78,7 +75,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
 /// A GPU dma-buf leaving a KMS plane: true when the Vulkan renderer composes and
 /// samples it in place, so it needs no copier import (`State::restore_lease`).
 /// Direct present alone keeps the renderer composing on the GPU once it ends.
-pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool {
+pub fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool {
     let Some(gpu) = state.render.gpu.as_mut() else {
         return false;
     };
@@ -87,7 +84,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
 }
 
 /// Gpu dmabuf behaviour of the renderer.
-pub(crate) trait GpuDmabufRenderer {
+pub trait GpuDmabufRenderer {
     /// Imports `buffer` for sampling unless the renderer cannot draw it:
     /// inverted buffers and failed imports keep the copier path. Ten-bit RGB
     /// samples only through `Sampling::Convert` (`color::sampling`). Y'CbCr buffers sample through the conversion
@@ -109,11 +106,7 @@ impl GpuDmabufRenderer for Renderer {
 /// Apply-time check: true when the renderer draws `buffer` from its import,
 /// so the commit copies no pixels. Keeps `surface.pixels` sized for software
 /// readers, which import the buffer first (`Imports::restore_pixels`).
-pub(crate) fn sampled(
-    gpu: &mut Option<Renderer>,
-    surface: &mut Surface,
-    buffer: &WlBuffer,
-) -> bool {
+pub fn sampled(gpu: &mut Option<Renderer>, surface: &mut Surface, buffer: &WlBuffer) -> bool {
     let Some(gpu) = gpu.as_mut() else {
         return false;
     };
@@ -157,28 +150,28 @@ pub(crate) fn sampled(
 }
 
 /// Whether the renderer converts the buffer `surface` shows (`Sampling::Convert`).
-pub(crate) fn converts(gpu: &Option<Renderer>, surface: &Surface) -> bool {
+pub fn converts(gpu: &Option<Renderer>, surface: &Surface) -> bool {
     surface.dma.current.is_some()
         && gpu
             .as_ref()
             .is_some_and(|gpu| gpu.imports.stale.get(&surface.id) == Some(&Sampling::Convert))
 }
 
-pub(crate) fn samples_current(gpu: &Option<Renderer>, surface: &Surface) -> bool {
+pub fn samples_current(gpu: &Option<Renderer>, surface: &Surface) -> bool {
     surface.dma.current.is_some()
         && gpu
             .as_ref()
             .is_some_and(|gpu| gpu.imports.stale.contains_key(&surface.id))
 }
 
-pub(crate) fn stop_sampling(gpu: &mut Option<Renderer>, id: u32) {
+pub fn stop_sampling(gpu: &mut Option<Renderer>, id: u32) {
     if let Some(gpu) = gpu {
         gpu.imports.forget(id);
     }
 }
 
 /// Adopts `buffer` into `gpu` for in-place sampling on `surface`.
-pub(crate) fn adopt_on(
+pub fn adopt_on(
     gpu: &mut Renderer,
     surface: &mut Surface,
     adjust: bool,
@@ -217,7 +210,7 @@ pub(crate) fn adopt_on(
 }
 
 /// Whether the buffer of a surface without a role can become a cursor sprite.
-pub(crate) fn candidate(surface: &Surface, image: &Image) -> bool {
+pub fn candidate(surface: &Surface, image: &Image) -> bool {
     !surface.has_role()
         && fits(image.width, image.height)
         && !image.inverted

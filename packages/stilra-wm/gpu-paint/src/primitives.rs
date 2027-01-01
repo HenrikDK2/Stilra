@@ -1,13 +1,14 @@
 //! Low-level scene drawing primitives: solid fills, borders, blits, and focus handles.
-use crate::render::{animated::Placement, outline::Outline};
-use crate::state::Surface;
 use std::io::Result;
-use stilra_sys_vulkan::vk::Paint;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Paint;
+use wm_core_api::layout::Rect;
 use wm_gpu::{area, visible};
+use wm_state::Outline;
+use wm_state::Surface;
+use wm_state::picture::Placement;
 
 #[inline(never)]
-pub(crate) fn solid(
+pub fn solid(
     frame: &mut Paint<'_>,
     place: &Placement,
     clip: Rect,
@@ -24,7 +25,7 @@ pub(crate) fn solid(
     Ok(())
 }
 
-pub(super) fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
+pub fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
     let alpha = f32::from(alpha) / 255.0;
     let [red, green, blue] = [red, green, blue].map(|channel| f32::from(channel) / 255.0 * alpha);
 
@@ -32,7 +33,7 @@ pub(super) fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.
-pub(crate) fn border(
+pub fn border(
     frame: &mut Paint<'_>,
     outline: Outline,
     clip: Rect,
@@ -53,7 +54,7 @@ pub(crate) fn border(
 
 /// Draws texture `texture` stretched over the placed image, clipped to its
 /// content inside `clip`.
-pub(crate) fn blit(
+pub fn blit(
     frame: &mut Paint<'_>,
     texture: u32,
     place: &Placement,
@@ -70,7 +71,7 @@ pub(crate) fn blit(
 }
 
 /// The focus handle overlays the client image without reserving any space.
-pub(super) fn handle(
+pub fn handle(
     frame: &mut Paint<'_>,
     place: &Placement,
     clip: Rect,

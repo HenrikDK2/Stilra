@@ -1,8 +1,8 @@
 //! The indicator's colors follow the output color transform.
 
-use crate::state::State;
+use wm_state::State;
 
-pub(crate) trait ShareIndicator {
+pub trait ShareIndicator {
     /// Re-packs the indicator colors through the current output transform.
     fn refresh_indicator_colors(&mut self);
 }

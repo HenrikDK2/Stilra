@@ -13,7 +13,7 @@ mod handoff {
     pub(super) use wm_capture_model::handoff::*;
 }
 mod hdr;
-pub(crate) mod hdr_stream;
+pub(crate) use wm_commit_intake::hdr_stream;
 pub(crate) mod indicator;
 pub(crate) mod jobs;
 mod lifecycle;

@@ -1,10 +1,10 @@
 //! What this frame shows without composing it, asked by colour and composition code.
 
-use crate::state::{State, Surface};
 use stilra_color::ColorDescription;
+use wm_state::{State, Surface};
 
 /// Hdr shown behaviour of the compositor.
-pub(crate) trait HdrShownState {
+pub trait HdrShownState {
     /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
     fn overlay_shows(&self, id: u32) -> bool;
 }
@@ -17,7 +17,7 @@ impl HdrShownState for State {
 }
 
 /// The layers of this frame's overlay planes; empty unless KMS shows them.
-fn plane_overlays(state: &State) -> impl Iterator<Item = Option<&crate::render::planes::Layer>> {
+fn plane_overlays(state: &State) -> impl Iterator<Item = Option<&wm_kms_scanout::planes::Layer>> {
     let planner = state
         .direct
         .planes
@@ -32,7 +32,7 @@ fn plane_overlays(state: &State) -> impl Iterator<Item = Option<&crate::render::
 }
 
 /// The opaque fullscreen copy path: source and output descriptions match.
-pub(crate) fn hdr_output_copy(
+pub fn hdr_output_copy(
     state: &State,
     surface: &Surface,
     source: &ColorDescription,

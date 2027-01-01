@@ -2822,6 +2822,7 @@ dependencies = [
  "wm-capture-model",
  "wm-commit",
  "wm-commit-dmabuf",
+ "wm-commit-intake",
  "wm-commit-model",
  "wm-commit-shm",
  "wm-core",
@@ -2831,6 +2832,7 @@ dependencies = [
  "wm-focus",
  "wm-gpu",
  "wm-gpu-model",
+ "wm-gpu-paint",
  "wm-input",
  "wm-journey",
  "wm-kms",
@@ -3211,6 +3213,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-commit-intake"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-sys-vulkan-canvas",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-model",
+ "wm-commit-shm",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-gpu-paint",
+ "wm-input",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
+]
+
+[[package]]
 name = "wm-commit-model"
 version = "0.1.0"
 dependencies = [
@@ -3385,6 +3419,34 @@ dependencies = [
  "wm-profile-report-api",
  "wm-surface-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-gpu-paint"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "stilra-trace",
+ "wm-anim",
+ "wm-buffer",
+ "wm-commit",
+ "wm-commit-model",
+ "wm-commit-shm",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-links",
+ "wm-scanout-model",
+ "wm-settings",
+ "wm-state",
+ "wm-view-model",
+ "wm-window",
 ]
 
 [[package]]

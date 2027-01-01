@@ -1,18 +1,17 @@
 //! Profiler instants of the requests scanout builds and the commits that carry them.
-use super::device::Device;
-use super::request;
-use crate::state::State;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_trace::profile;
+use wm_kms_scanout::scanout::{Device, request};
+use wm_state::State;
 
-pub(crate) use wm_kms_scanout::reuse::EBUSY;
+pub use wm_kms_scanout::reuse::EBUSY;
 
-pub(crate) fn direct(state: &State, primary_fb: Option<u32>) {
+pub fn direct(state: &State, primary_fb: Option<u32>) {
     profile::observe(false, || {
         primary_fb?;
         let plan = state.direct.planes.as_ref()?.current()?;
-        let crate::render::planes::Primary::Scanout(id) = plan.primary else {
+        let wm_kms_scanout::planes::Primary::Scanout(id) = plan.primary else {
             return None;
         };
 
@@ -23,7 +22,7 @@ pub(crate) fn direct(state: &State, primary_fb: Option<u32>) {
     });
 }
 
-pub(crate) fn atomic(
+pub fn atomic(
     sequence: u64,
     test_only: bool,
     commit: impl FnOnce() -> io::Result<()>,
@@ -50,7 +49,7 @@ pub(crate) fn atomic(
     result
 }
 
-pub(crate) fn test_planes(
+pub fn test_planes(
     device: &mut (impl Device + ?Sized),
     request: &[request::Assignment],
     current: u64,

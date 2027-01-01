@@ -9,14 +9,14 @@ use propagation::PropagationTrack as _;
 pub use start::initial_frame;
 pub(crate) use start::watch_or_restore;
 pub(crate) mod audit;
-mod backdrop_rules;
-mod banner;
+use wm_gpu_paint::backdrop_rules;
+use wm_gpu_paint::banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
 pub(crate) mod capture;
 pub(crate) use capture::CAPTURE;
-mod color;
+use wm_gpu_paint::color;
 mod compose;
 mod cursor;
 mod display;

@@ -1,15 +1,15 @@
 //! Config-error and notice banner as a GPU overlay: its premultiplied pixels are one
 //! texture blitted above the windows, so a banner needs no CPU frame, readback or
 //! software canvas. HDR frames convert it with the rest of the SDR scene.
-use super::scene::{area, visible};
-use crate::state::State;
 use std::io::Result;
-use stilra_sys_vulkan::vk::{Paint, Uploads};
-use wm_core::layout::Rect;
-pub(super) use wm_gpu_model::banner::{TEXTURE, Texture};
+use stilra_sys_vulkan_canvas::{Paint, Uploads};
+use wm_core_api::layout::Rect;
+use wm_gpu::{area, visible};
+pub use wm_gpu_model::banner::{TEXTURE, Texture};
+use wm_state::State;
 
 /// The banner shown on this output, unless the session lock hides it.
-pub(super) fn shown(state: &State) -> Option<&crate::overlay::Banner> {
+pub fn shown(state: &State) -> Option<&wm_view_model::overlay::Banner> {
     state
         .overlays
         .banner
@@ -18,7 +18,7 @@ pub(super) fn shown(state: &State) -> Option<&crate::overlay::Banner> {
 }
 
 /// Draws the banner inside `damage`, above windows and below the bell flash.
-pub(super) fn draw(state: &State, frame: &mut Paint<'_>, damage: Rect) -> Result<()> {
+pub fn draw(state: &State, frame: &mut Paint<'_>, damage: Rect) -> Result<()> {
     let Some(banner) = shown(state) else {
         return Ok(());
     };
@@ -33,10 +33,6 @@ pub(super) fn draw(state: &State, frame: &mut Paint<'_>, damage: Rect) -> Result
 }
 
 #[inline]
-pub(super) fn upload(
-    texture: &mut Texture,
-    state: &State,
-    uploads: &mut Uploads<'_>,
-) -> Result<()> {
+pub fn upload(texture: &mut Texture, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
     texture.upload(shown(state), uploads)
 }

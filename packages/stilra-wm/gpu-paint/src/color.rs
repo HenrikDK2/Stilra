@@ -1,20 +1,16 @@
 //! What the shared LUT textures hold for this frame's `State`.
-use crate::state::State;
 use std::{io::Result, rc::Rc, sync::Arc};
 use stilra_color::IccGrid;
-use stilra_sys_vulkan::vk::Uploads;
-use wm_core::layout::Rect;
-pub(super) use wm_gpu_model::luts::{HDR_LUT, SDR_LUT, Textures};
+use stilra_sys_vulkan_canvas::Uploads;
+use wm_core_api::layout::Rect;
+pub use wm_gpu_model::luts::{HDR_LUT, SDR_LUT, Textures};
+use wm_state::State;
 
-pub(super) fn hdr_cube(state: &State) -> Option<&Arc<IccGrid>> {
+pub fn hdr_cube(state: &State) -> Option<&Arc<IccGrid>> {
     state.render.output_color.as_ref()?.icc_grid()
 }
 
-pub(super) fn upload(
-    textures: &mut Textures,
-    state: &State,
-    uploads: &mut Uploads<'_>,
-) -> Result<()> {
+pub fn upload(textures: &mut Textures, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
     let _icc = stilra_trace::profile::span!("icc");
     let sdr = state.render.sdr_output.as_deref();
     let grid = sdr.and_then(|output| output.icc_grid());
@@ -29,7 +25,7 @@ pub(super) fn upload(
     {
         uploads.write(
             SDR_LUT,
-            super::scene::area(Rect::new(0, 0, 256, 1)),
+            wm_gpu::area(Rect::new(0, 0, 256, 1)),
             output.lut.as_slice(),
             &[],
         )?;

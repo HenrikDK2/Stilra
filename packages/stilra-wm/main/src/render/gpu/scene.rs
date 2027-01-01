@@ -7,7 +7,6 @@ use sink::SceneSink;
 mod backdrop;
 pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
-mod primitives;
 use super::effects::{
     Backdrops, {self},
 };
@@ -21,6 +20,7 @@ use primitives::{handle, premultiplied};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
+use wm_gpu_paint::primitives;
 
 pub(super) fn draw(
     state: &State,

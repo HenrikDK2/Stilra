@@ -1,12 +1,12 @@
 //! Portal output streams that publish the composed PQ image in packed MemFd slots.
 
-use crate::state::State;
 use std::sync::Arc;
-use wm_core::pixels::Pixels;
+use wm_core_api::pixels::Pixels;
+use wm_state::State;
 
-pub(crate) use wm_capture_model::XR30;
+pub use wm_capture_model::XR30;
 
-pub(super) trait HdrStreams {
+pub trait HdrStreams {
     fn share_pq_pixels(&self) -> Option<&Arc<Vec<u32>>>;
 }
 

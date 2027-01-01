@@ -5,10 +5,8 @@
 use super::{Imports, Sampling, shadow};
 use crate::capture::WindowIntake as _;
 #[cfg(feature = "unit-tests")]
-pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
-pub(crate) use crate::commit::dmabuf::sampled::half_float::{
-    reread_half_float, reread_half_float_on,
-};
+pub(crate) use crate::commit::dmabuf::half_float::reread_half_float_with;
+pub(crate) use crate::commit::dmabuf::half_float::{reread_half_float, reread_half_float_on};
 use crate::{
     commit::{color::ColorSurfaceOps as _, dmabuf::half::DmabufHalfStateOps as _},
     state::{State, Surface},

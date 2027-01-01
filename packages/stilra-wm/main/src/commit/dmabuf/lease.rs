@@ -80,7 +80,7 @@ impl DmabufLeaseStateOps for State {
 
         // No host reader: the renderer reads it back as ten-bit PQ codes.
         if image.half_float() {
-            crate::commit::dmabuf::sampled::half_float::read_half_float(self, index);
+            crate::commit::dmabuf::half_float::read_half_float(self, index);
             return;
         }
 
