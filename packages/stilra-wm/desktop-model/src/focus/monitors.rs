@@ -287,4 +287,5 @@ impl Desktop {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests;

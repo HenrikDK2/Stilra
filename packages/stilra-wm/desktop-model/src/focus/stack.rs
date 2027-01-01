@@ -257,6 +257,7 @@ impl wm_core_api::workspace::FloatingStack for Desktop {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests {
     use super::super::ownership::tests::connect;
     use super::*;

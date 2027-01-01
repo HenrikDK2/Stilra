@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 wm-core-api.workspace = true
+wm-desktop-model.workspace = true
 wm-settings.workspace = true
 
 [dev-dependencies]

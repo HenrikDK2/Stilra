@@ -1,0 +1,14 @@
+[package]
+name = "wm-desktop-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wm-core-api.workspace = true
+wm-settings.workspace = true
+
+[lib]
+doctest = false

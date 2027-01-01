@@ -32,6 +32,7 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
     doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
         "packages/stilra-wm/core/src",
+        "packages/stilra-wm/desktop-model/src",
         "packages/stilra-wm/core/api/src",
         "packages/stilra-wm/settings/src",
         "packages/stilra-wm/main/src/input",

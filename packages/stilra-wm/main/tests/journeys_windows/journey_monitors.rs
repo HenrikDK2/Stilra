@@ -11,7 +11,7 @@ const MONITORS_NUMBERED: Meta = Meta {
            lost or shown elsewhere, or unplugging and returning mixes up the workspaces",
     doc: "docs/usage/monitors.md#workspaces",
     paths: &[
-        "packages/stilra-wm/core/src/focus",
+        "packages/stilra-wm/desktop-model/src",
         "packages/stilra-wm/main/src/output",
     ],
     ..Meta::DEFAULT

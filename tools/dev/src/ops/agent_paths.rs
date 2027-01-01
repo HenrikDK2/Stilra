@@ -41,6 +41,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/flow-client", &[WINDOWING]),
     ("packages/stilra-wm/journey", TESTING),
     ("packages/stilra-wm/core", &[WINDOWING]),
+    ("packages/stilra-wm/desktop-model", &[WINDOWING]),
     ("packages/stilra-wm/core/api/src/keymap.rs", INPUT),
     ("packages/stilra-wm/core/api/src/pixels.rs", RENDERING),
     ("packages/stilra-wm/core/api/src/damage.rs", RENDERING),

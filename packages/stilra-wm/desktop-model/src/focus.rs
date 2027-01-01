@@ -9,6 +9,7 @@ mod ownership;
 mod reservations;
 mod stack;
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod storage;
 mod tile_drop;
 mod tiling;

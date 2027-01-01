@@ -3,8 +3,8 @@
 
 #![forbid(unsafe_code)]
 
-pub mod focus;
 pub use wm_core_api::{
     action, damage, floating, keymap, layout, phase, pixels, sprite, text, trace,
 };
+pub use wm_desktop_model::focus;
 pub use wm_settings::config;

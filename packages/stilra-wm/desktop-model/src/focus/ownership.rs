@@ -353,4 +353,5 @@ fn distance(from: Rect, to: Rect) -> (i64, i64) {
 }
 
 #[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 pub(super) mod tests;

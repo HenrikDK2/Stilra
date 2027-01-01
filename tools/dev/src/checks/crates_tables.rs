@@ -74,6 +74,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-testkit",
             "wm-core-api",
             "wm-settings",
+            "wm-desktop-model",
             "wm-core",
             "wm-portal-picker-ui",
             "wm-portal-picker",

@@ -303,6 +303,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - 6.2b: `wm-scanout-model` (the closure's KMS types), `wm-view-model`, `wm-capture-model`, `wm-surface-model`, `wm-seat-model`. Their order among themselves is set by the closure, not assumed.
   - 6.2c: the renderer slice. `render/renderer.rs` holds the GPU `Renderer` and the dma-buf `Copier`, so it follows 6.2a and 6.2b.
 - `[ ]` **6.3 `wm-state` (serial; all other Wave 6 work waits).** `State`, `Surface`, `state/surface/`, id index, parents and geometry. Then `wm-dispatch-base`.
+  - **Done (prerequisite):** `State::model` is `focus::Desktop`, and `check-crates` refuses a library's normal dependency on `wm-core` (it has an API sibling). The focus model, with `Desktop` and `TileDrop`, moved unchanged into `wm-desktop-model`, which `wm-core` re-exports. Libraries depend on it directly.
 - `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`
@@ -325,7 +326,6 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 
 #### Unsure — check before relying on these
 
-- **`wm-state` cannot depend on `wm-core` as things stand.** `State::model` is `wm_core::focus::Desktop` (`main/src/state.rs`), and `check-crates` refuses a normal `wm-core` dependency from a library (`wm-seat-model: replace the dependency on wm-core with wm-core-api`, seen when `drag::Placement`, which holds `wm_core::focus::TileDrop`, moved there). Before 6.3, move `Desktop` and its layout state into `wm-core-api`, or split `wm-core` so that it has no such debt. `Drag` waits on the same.
 - **The upward-call list below misses trait calls, function values and type references** (see its first paragraph). Regenerate it from MIR, not from `cargo check` errors: `RUSTC_BOOTSTRAP=1 cargo rustc -p stilra-wm --lib --profile check -- --cap-lints allow -Ztrim-diagnostic-paths=no -Zmir-include-spans=on --emit=mir=FILE`, then map each call's source files to crates.
 - The **file table is pre-closure**: it assigns whole files. Moving the 2,534 definition lines and their impls down will change most rows. Re-measure after 6.1; any crate over 5,000 lines splits again.
 - `wm-state`'s 936 lines are only today's `state/` files plus the renderer slice, not the size of the finished crate.
