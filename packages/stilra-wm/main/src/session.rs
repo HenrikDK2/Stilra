@@ -1,3 +1,4 @@
+use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::{
     session::{idle::evaluate::IdleEvaluateState as _, spawn::SessionSpawnState as _},
     state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},

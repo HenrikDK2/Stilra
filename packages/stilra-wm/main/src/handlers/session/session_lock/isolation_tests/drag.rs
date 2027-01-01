@@ -2,6 +2,10 @@
 
 use super::Rig;
 use crate::commit::drag_icon::DragIconState as _;
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::ownership::OwnershipStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::{
     drag::DragState as _,
     handlers::{dnd_grab::Grab, selection::dnd_grab::DndGrabState as _},

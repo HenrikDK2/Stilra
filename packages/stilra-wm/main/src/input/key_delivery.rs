@@ -49,10 +49,20 @@ macro_rules! seat_context {
 
 pub(crate) use seat_context;
 
-impl State {
+pub(crate) trait KeyDeliveryState {
     /// Abandon queued presses, but close already delivered keys whose up was
     /// waiting on the same focus ticket. The existing tracker rejects orphan ups.
-    pub(crate) fn discard_xkeys(&mut self) {
+    fn discard_xkeys(&mut self);
+
+    fn change_xfocus(&mut self, next: Option<u32>);
+
+    fn release_delivered_keys(&mut self);
+
+    fn replay_xkey(&mut self, event: wm_xwayland::SeatKey);
+}
+
+impl KeyDeliveryState for State {
+    fn discard_xkeys(&mut self) {
         let keys = std::mem::take(&mut self.x.focus.keys);
         let pending = !keys.is_empty() || self.x.focus.overflowed();
         for event in keys.into_iter().filter(|event| !event.down) {
@@ -63,12 +73,12 @@ impl State {
         }
     }
 
-    pub(crate) fn change_xfocus(&mut self, next: Option<u32>) {
+    fn change_xfocus(&mut self, next: Option<u32>) {
         self.discard_xkeys();
         self.x.focus.change(next);
     }
 
-    pub(crate) fn release_delivered_keys(&mut self) {
+    fn release_delivered_keys(&mut self) {
         for key in 0..768 {
             if !self
                 .seat
@@ -93,8 +103,44 @@ impl State {
         }
     }
 
+    fn replay_xkey(&mut self, event: wm_xwayland::SeatKey) {
+        let lane = if event.forwarded {
+            KeyLane::Forwarded
+        } else {
+            KeyLane::Seat
+        };
+        let delivered = wm_input::route::replay_key(
+            seat_context!(self),
+            KeyEvent::new((event.time, event.key, event.down), event.before),
+            lane,
+            (event.serial, event.mods),
+        );
+        self.record_key_grab(event.key, event.down && delivered, event.serial);
+        if !event.down {
+            self.dnd_key(event.key, false);
+        }
+    }
+}
+
+pub(super) trait KeyDeliveryStateParent {
+    fn profile_dispatch_delay(
+        &self,
+        id: wm_core::trace::InputId,
+        dispatch: &stilra_trace::profile::Span,
+    );
+
+    fn deliver_key(
+        &mut self,
+        event: KeyEvent,
+        lane: KeyLane,
+        id: wm_core::trace::InputId,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) -> KeyDispatch;
+}
+
+impl KeyDeliveryStateParent for State {
     #[cold]
-    pub(super) fn profile_dispatch_delay(
+    fn profile_dispatch_delay(
         &self,
         id: wm_core::trace::InputId,
         dispatch: &stilra_trace::profile::Span,
@@ -110,7 +156,7 @@ impl State {
         }
     }
 
-    pub(super) fn deliver_key(
+    fn deliver_key(
         &mut self,
         event: KeyEvent,
         lane: KeyLane,
@@ -131,24 +177,6 @@ impl State {
             KeyDispatch::Focused
         } else {
             KeyDispatch::Other
-        }
-    }
-
-    pub(crate) fn replay_xkey(&mut self, event: wm_xwayland::SeatKey) {
-        let lane = if event.forwarded {
-            KeyLane::Forwarded
-        } else {
-            KeyLane::Seat
-        };
-        let delivered = wm_input::route::replay_key(
-            seat_context!(self),
-            KeyEvent::new((event.time, event.key, event.down), event.before),
-            lane,
-            (event.serial, event.mods),
-        );
-        self.record_key_grab(event.key, event.down && delivered, event.serial);
-        if !event.down {
-            self.dnd_key(event.key, false);
         }
     }
 }

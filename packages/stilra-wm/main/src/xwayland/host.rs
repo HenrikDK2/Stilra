@@ -1,5 +1,6 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     commit::cursor_surface::CursorSurfaceStateOps as _,
     handlers::selection::data_device::DataDeviceState as _,

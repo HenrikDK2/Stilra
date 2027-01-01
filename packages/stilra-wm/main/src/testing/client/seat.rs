@@ -1,5 +1,8 @@
 //! Ordinary seat events reach an in-process client.
 use super::Client;
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::state::{access::AccessState as _, pass::PassState as _};
 
 #[stilra_unit::test]

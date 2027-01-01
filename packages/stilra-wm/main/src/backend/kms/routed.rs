@@ -1,6 +1,8 @@
 //! Pointing and touch devices: evdev records go to shared decoders.
 
 use super::Seat;
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::{
     input_devices::{PadGeometry, Spec},
     state::State,

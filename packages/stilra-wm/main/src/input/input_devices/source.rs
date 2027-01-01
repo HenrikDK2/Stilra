@@ -1,20 +1,27 @@
 //! Fake input devices for flows; the FIFO reader is `wm_input::source`.
 
+use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::state::State;
 use std::io;
 use stilra_sys::event::Poll;
 pub(crate) use wm_input::source::*;
 
-impl State {
+pub(crate) trait DeviceSourceState {
     /// Opens the fake devices of `WM_TEST_EVDEV`, if set.
-    pub(crate) fn open_fake_input(&mut self, poll: &Poll) -> io::Result<()> {
+    fn open_fake_input(&mut self, poll: &Poll) -> io::Result<()>;
+
+    fn read_fake_input(&mut self, token: u64) -> io::Result<()>;
+}
+
+impl DeviceSourceState for State {
+    fn open_fake_input(&mut self, poll: &Poll) -> io::Result<()> {
         self.seat.fake_input =
             FakeDevices::open(poll, |name, spec| self.add_input_device(name, spec))?;
 
         Ok(())
     }
 
-    pub(crate) fn read_fake_input(&mut self, token: u64) -> io::Result<()> {
+    fn read_fake_input(&mut self, token: u64) -> io::Result<()> {
         let Some(mut fake) = self.seat.fake_input.take() else {
             return Ok(());
         };

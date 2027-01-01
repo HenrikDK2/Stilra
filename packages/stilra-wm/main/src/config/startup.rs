@@ -1,6 +1,8 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::layouts::LayoutState as _;
 use crate::{
     args::Options, capture::indicator::ShareIndicator as _,
     handlers::system_bell::configure_bell_flash, input::layouts::PreparedLayouts,
@@ -132,8 +134,16 @@ impl Companions {
     }
 }
 
-impl State {
-    pub(crate) fn apply_startup_config(
+pub(crate) trait StartupState {
+    fn apply_startup_config(
+        &mut self,
+        config: Config,
+        keyboard: Option<PreparedLayouts>,
+    ) -> io::Result<()>;
+}
+
+impl StartupState for State {
+    fn apply_startup_config(
         &mut self,
         config: Config,
         keyboard: Option<PreparedLayouts>,

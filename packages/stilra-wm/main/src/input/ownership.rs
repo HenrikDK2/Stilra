@@ -1,5 +1,8 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
+use crate::input::key_event::KeyEventStateParent as _;
+use crate::input::pointer::button::PointerButtonState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
 use crate::{
     capture::policy::access, handlers::input_method::ImeGrab as _,
     render::animation::indicator::AnimationIndicatorState as _,
@@ -25,12 +28,45 @@ pub(super) fn source_expires(source: &Source, reason: Refresh) -> bool {
     }
 }
 
-impl State {
-    pub fn pointer_button(&mut self, time: u32, button: u32, state: ButtonState) {
+pub trait OwnershipStateApi {
+    fn pointer_button(&mut self, time: u32, button: u32, state: ButtonState);
+}
+
+impl OwnershipStateApi for State {
+    fn pointer_button(&mut self, time: u32, button: u32, state: ButtonState) {
         self.pointer_button_from_device(time, button, state, None);
     }
+}
 
-    pub(crate) fn pointer_button_from_device(
+pub(crate) trait OwnershipState {
+    fn pointer_button_from_device(
+        &mut self,
+        time: u32,
+        button: u32,
+        state: ButtonState,
+        timestamp: Option<u64>,
+    );
+
+    fn source_key(
+        &mut self,
+        event: (u32, u32, bool),
+        owner: Source,
+        profile: (wm_core::trace::InputId, Option<u64>),
+        num_lock: Option<bool>,
+    );
+
+    fn source_button(
+        &mut self,
+        event: (u32, u32, ButtonState),
+        owner: Source,
+        timestamp: Option<u64>,
+    );
+
+    fn retire_sources(&mut self, time: u32, matches: impl Fn(&Source) -> bool);
+}
+
+impl OwnershipState for State {
+    fn pointer_button_from_device(
         &mut self,
         time: u32,
         button: u32,
@@ -41,7 +77,7 @@ impl State {
         self.source_button((time, button, state), Source::Backend, timestamp);
     }
 
-    pub(crate) fn source_key(
+    fn source_key(
         &mut self,
         event: (u32, u32, bool),
         owner: Source,
@@ -88,7 +124,7 @@ impl State {
         self.finish_key_modifiers(before, change.lane, delivery);
     }
 
-    pub(crate) fn source_button(
+    fn source_button(
         &mut self,
         event: (u32, u32, ButtonState),
         owner: Source,
@@ -112,7 +148,7 @@ impl State {
         }
     }
 
-    pub(crate) fn retire_sources(&mut self, time: u32, matches: impl Fn(&Source) -> bool) {
+    fn retire_sources(&mut self, time: u32, matches: impl Fn(&Source) -> bool) {
         let keys = self.seat.handlers.ownership.keys.matching(&matches);
         let buttons = self.seat.handlers.ownership.buttons.matching(matches);
         let seen = self.session.idle.input_seen;

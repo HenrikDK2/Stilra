@@ -1,3 +1,5 @@
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{
     drag::{DragState as _, tile::DragTileState as _},
     render::overview::OverviewState as _,

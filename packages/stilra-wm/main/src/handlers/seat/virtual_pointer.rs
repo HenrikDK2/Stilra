@@ -1,5 +1,10 @@
 use crate::capture::policy::access;
 use crate::handlers::*;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::space::PointerSpaceState as _;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::user_data::Data;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
 global_impl!(

@@ -4,6 +4,7 @@
 //! codes, and the pointer drawn into HDR frames.
 
 use super::{Codes, Control, Fixture};
+use crate::input::layouts::LayoutState as _;
 use crate::{
     backend::{
         self,

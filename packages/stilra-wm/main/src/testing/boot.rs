@@ -3,6 +3,8 @@
 //! control socket, profiler, config watch, screensaver bus or autostart.
 
 use super::{Fixture, Options, clock, fixture::Result, hdr, input};
+use crate::config::startup::StartupState as _;
+use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::{
     State, backend, gpu, handlers,
     output::hotplug::start_outputs,

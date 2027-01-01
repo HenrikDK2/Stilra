@@ -1,4 +1,7 @@
 //! Ordinary wire events and the existing constraint owner across geometry/focus changes.
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::state::arrange::ArrangeState as _;
 mod fixture;
 mod protocol;

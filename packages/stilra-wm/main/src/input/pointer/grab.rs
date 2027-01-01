@@ -1,9 +1,20 @@
 //! Ordinary client pointer grabs and cancellation of their pending releases.
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::PointerEventStateLocal as _;
+use crate::input::pointer::coalesce::CoalesceStateParent as _;
 use crate::{render::overview::input::OverviewInputState as _, state::State};
 use wayland_server::Resource;
 
-impl State {
-    pub(crate) fn pointer_leave(&mut self) {
+pub(crate) trait PointerGrabState {
+    fn pointer_leave(&mut self);
+
+    /// The slot remains valid until a surface is removed or stacking changes.
+    fn cleanup_pointer_grab(&mut self) -> Option<usize>;
+}
+
+impl PointerGrabState for State {
+    fn pointer_leave(&mut self) {
         self.finish_surface_motion();
         self.seat.pointer_focus.grab.cancel();
 
@@ -22,8 +33,7 @@ impl State {
         self.set_cursor_shape(wm_input::cursor::DEFAULT);
     }
 
-    /// The slot remains valid until a surface is removed or stacking changes.
-    pub(crate) fn cleanup_pointer_grab(&mut self) -> Option<usize> {
+    fn cleanup_pointer_grab(&mut self) -> Option<usize> {
         let target = self.seat.pointer_focus.grab.target()?;
         if target.is_alive()
             && let Some(index) = self
@@ -36,8 +46,16 @@ impl State {
         self.pointer_leave();
         None
     }
+}
 
-    pub(super) fn record_pointer_press(&mut self, button: u32) {
+pub(super) trait PointerGrabStateParent {
+    fn record_pointer_press(&mut self, button: u32);
+
+    fn finish_pointer_button(&mut self, time: u32, down: bool);
+}
+
+impl PointerGrabStateParent for State {
+    fn record_pointer_press(&mut self, button: u32) {
         if self.pointer_targets().next().is_some()
             && let Some(target) = self.pointer.hover.over.clone()
         {
@@ -45,7 +63,7 @@ impl State {
         }
     }
 
-    pub(super) fn finish_pointer_button(&mut self, time: u32, down: bool) {
+    fn finish_pointer_button(&mut self, time: u32, down: bool) {
         if !down && self.drag.is_none() {
             self.overview_resume_pointer();
             self.route_pointer(time, false, None);

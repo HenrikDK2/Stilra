@@ -1,6 +1,7 @@
 //! Size limits a client sets in logical pixels, on an output whose scale changes.
 
 use super::super::Client;
+use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::{
     output::output_scale::set_output_scales,
     scale::Scale,

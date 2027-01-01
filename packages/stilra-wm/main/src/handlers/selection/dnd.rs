@@ -1,5 +1,8 @@
 use super::{dnd_offer::DragOffer, toplevel_drag::AttachedSurface};
 use crate::commit::drag_icon::DragIconState as _;
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{
     commit::cursor_surface::CursorSurfaceSurfaceOps as _,
     drag::DragState as _,

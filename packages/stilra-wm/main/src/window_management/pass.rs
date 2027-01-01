@@ -1,6 +1,11 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
+use crate::capture::indicator::IndicatorState as _;
+use crate::capture::share::picker::PickerState as _;
+use crate::capture::underlay::UnderlayState as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::output::hotplug::HotplugState as _;
 use crate::{
     handlers::{
         desktop::{

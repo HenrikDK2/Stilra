@@ -1,3 +1,5 @@
+use crate::input::pointer::hit::PointerHitState as _;
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     commit::lazy_leave::LazyLeaveStateOps as _,
     drag::DragState as _,

@@ -7,21 +7,67 @@ use crate::{
 use std::fs::File;
 pub(crate) use wm_input::keymap::sealed_us_keymap;
 
-impl State {
-    pub(crate) fn source_modifiers(&mut self, mods: [u32; 4]) {
-        self.seat.source_keyboard_group = mods[3];
-        self.modifiers(mods);
-    }
+pub trait KeymapStateApi {
+    fn modifiers(&mut self, mods: [u32; 4]);
 
-    pub fn modifiers(&mut self, mods: [u32; 4]) {
+    fn init_keyboard(&self, keyboard: &WlKeyboard);
+
+    fn set_keymap(&mut self, file: File, size: u32);
+}
+
+impl KeymapStateApi for State {
+    fn modifiers(&mut self, mods: [u32; 4]) {
         if self.commit_modifiers(mods) {
             self.send_modifiers();
         }
     }
 
+    fn init_keyboard(&self, keyboard: &WlKeyboard) {
+        self.seat
+            .init_keyboard(keyboard, self.serial, self.focused.as_ref());
+    }
+
+    fn set_keymap(&mut self, file: File, size: u32) {
+        self.seat.keymap = file;
+        self.seat.keymap_size = size;
+
+        if self.seat.keyboard_layouts.is_none() {
+            self.send_keymap();
+        }
+    }
+}
+
+pub(crate) trait KeymapState {
+    fn source_modifiers(&mut self, mods: [u32; 4]);
+
+    fn active_keymap(&self) -> (&File, u32);
+}
+
+impl KeymapState for State {
+    fn source_modifiers(&mut self, mods: [u32; 4]) {
+        self.seat.source_keyboard_group = mods[3];
+        self.modifiers(mods);
+    }
+
+    fn active_keymap(&self) -> (&File, u32) {
+        self.seat.active_keymap()
+    }
+}
+
+pub(super) trait KeymapStateParent {
     /// Local state and interaction effects precede shortcut evaluation. Key
     /// delivery publishes the result afterward; standalone updates publish now.
-    pub(super) fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool {
+    fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool;
+
+    fn finish_key_modifiers(&mut self, before: [u32; 4], lane: KeyLane, delivery: KeyDispatch);
+
+    fn send_modifiers(&mut self);
+
+    fn send_keymap(&self);
+}
+
+impl KeymapStateParent for State {
+    fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool {
         let mods = self
             .seat
             .effective_mods(mods, self.consent.share.shortcuts.num_lock_led);
@@ -42,12 +88,7 @@ impl State {
         true
     }
 
-    pub(super) fn finish_key_modifiers(
-        &mut self,
-        before: [u32; 4],
-        lane: KeyLane,
-        delivery: KeyDispatch,
-    ) {
+    fn finish_key_modifiers(&mut self, before: [u32; 4], lane: KeyLane, delivery: KeyDispatch) {
         let changed = before != self.seat.mods;
         let forwarded = lane == KeyLane::Forwarded && matches!(delivery, KeyDispatch::Focused);
         if !changed && !forwarded {
@@ -62,31 +103,13 @@ impl State {
         }
     }
 
-    pub(super) fn send_modifiers(&mut self) {
+    fn send_modifiers(&mut self) {
         self.serial = self.serial.wrapping_add(1);
         self.seat.send_modifiers(self.serial, self.focused.as_ref());
         self.ime_grab_modifiers();
     }
 
-    pub fn init_keyboard(&self, keyboard: &WlKeyboard) {
-        self.seat
-            .init_keyboard(keyboard, self.serial, self.focused.as_ref());
-    }
-
-    pub fn set_keymap(&mut self, file: File, size: u32) {
-        self.seat.keymap = file;
-        self.seat.keymap_size = size;
-
-        if self.seat.keyboard_layouts.is_none() {
-            self.send_keymap();
-        }
-    }
-
-    pub(crate) fn active_keymap(&self) -> (&File, u32) {
-        self.seat.active_keymap()
-    }
-
-    pub(super) fn send_keymap(&self) {
+    fn send_keymap(&self) {
         self.seat.send_keymap();
         self.ime_grab_keymap();
     }

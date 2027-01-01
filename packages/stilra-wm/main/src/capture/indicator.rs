@@ -14,8 +14,12 @@ pub(crate) use wm_capture_model::indicator::Strip;
 use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
 
-impl State {
-    pub(crate) fn prepare_share_indicator(&mut self) {
+pub(crate) trait IndicatorState {
+    fn prepare_share_indicator(&mut self);
+}
+
+impl IndicatorState for State {
+    fn prepare_share_indicator(&mut self) {
         let idle = self.capture.streams.is_empty() && self.capture.sessions.is_empty();
 
         if idle && self.capture.indicator.strips.is_empty() {

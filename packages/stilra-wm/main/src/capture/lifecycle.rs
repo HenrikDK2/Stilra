@@ -1,6 +1,7 @@
 //! Capture session start and stop, and the buffer constraints a session advertises.
 
 use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
+use crate::capture::consent::ConsentState as _;
 use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::{
     capture::{CursorSessions as _, HdrCapture as _, WindowIntake as _},

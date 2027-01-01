@@ -5,6 +5,7 @@
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::{
     handlers::*,
     state::{

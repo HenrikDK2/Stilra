@@ -1,3 +1,10 @@
+use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
+use crate::input::key_delivery::KeyDeliveryState as _;
+use crate::input::keymap::KeymapStateApi as _;
+use crate::input::keymap::KeymapStateParent as _;
+use crate::input::ownership::OwnershipState as _;
+use crate::input::pass::PassState as _;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::{
     capture::share::shortcuts::PortalShortcuts as _,
     drag::tile::DragTileState as _,
@@ -11,21 +18,21 @@ use crate::{
     profile::surfaces::ProfileSurfacesState as _,
     render::overview::input::OverviewInputState as _,
 };
-mod caps;
-mod commands;
+pub(crate) mod caps;
+pub(crate) mod commands;
 pub(crate) use wm_input::cursor_theme;
 pub(crate) mod input_devices;
 pub(crate) mod key_delivery;
 mod key_event;
 use key_event::KeyDispatch;
-mod keymap;
+pub(crate) mod keymap;
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
 pub(crate) mod ownership;
 mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
-mod virtual_input;
+pub(crate) mod virtual_input;
 use crate::{state::State, trace::Event};
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
@@ -35,8 +42,16 @@ use wm_core::config::Combo;
 pub(crate) use wm_input::NUM_LOCK_MODIFIER;
 pub use wm_input::{KeyRoute, Keyboard, keyboard::release_window};
 
-impl State {
-    pub fn change_focus(&mut self, id: Option<u32>) {
+pub trait FocusStateApi {
+    fn change_focus(&mut self, id: Option<u32>);
+
+    fn reset_input(&mut self);
+
+    fn key(&mut self, time: u32, key: u32, down: bool);
+}
+
+impl FocusStateApi for State {
+    fn change_focus(&mut self, id: Option<u32>) {
         // A window with a modal dialog hands its keyboard to the dialog.
         let id = id.map(|id| self.modal_child(id).unwrap_or(id));
         let target = id.and_then(|id| self.surfaces.iter().find(|s| s.id == id));
@@ -72,7 +87,7 @@ impl State {
             .push(Event::Number("focus", id.unwrap_or(0).into()));
     }
 
-    pub fn reset_input(&mut self) {
+    fn reset_input(&mut self) {
         let seen = self.session.idle.input_seen;
         let locked = self.seat.mods[2];
         self.cancel_input_drag();
@@ -109,7 +124,51 @@ impl State {
         self.session.idle.input_seen = seen;
     }
 
+    fn key(&mut self, time: u32, key: u32, down: bool) {
+        let id = self.trace.next_input_id();
+        self.key_from_device((time, key, down), id, None, None);
+    }
+}
+
+pub(crate) trait FocusState {
+    fn set_num_lock(&mut self, enabled: bool);
+
+    fn key_from_device(
+        &mut self,
+        event: (u32, u32, bool),
+        id: wm_core::trace::InputId,
+        source: Option<u64>,
+        num_lock: Option<bool>,
+    );
+}
+
+impl FocusState for State {
+    fn set_num_lock(&mut self, enabled: bool) {
+        if self.consent.share.shortcuts.num_lock_led == Some(enabled) {
+            return;
+        }
+
+        self.consent.share.shortcuts.num_lock_led = Some(enabled);
+        self.modifiers(self.seat.mods);
+    }
+
+    fn key_from_device(
+        &mut self,
+        event: (u32, u32, bool),
+        id: wm_core::trace::InputId,
+        source: Option<u64>,
+        num_lock: Option<bool>,
+    ) {
+        self.source_key(event, ownership::Source::Backend, (id, source), num_lock);
+    }
+}
+
+trait FocusStateLocal {
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
+    fn update_modifiers(&mut self, key: u32);
+}
+
+impl FocusStateLocal for State {
     fn update_modifiers(&mut self, key: u32) {
         if let Some(mods) = self.seat.held_modifiers(key) {
             self.commit_modifiers(mods);
@@ -122,29 +181,5 @@ impl State {
         if let Some(mods) = self.seat.caps_toggled(key) {
             self.commit_modifiers(mods);
         }
-    }
-
-    pub(crate) fn set_num_lock(&mut self, enabled: bool) {
-        if self.consent.share.shortcuts.num_lock_led == Some(enabled) {
-            return;
-        }
-
-        self.consent.share.shortcuts.num_lock_led = Some(enabled);
-        self.modifiers(self.seat.mods);
-    }
-
-    pub fn key(&mut self, time: u32, key: u32, down: bool) {
-        let id = self.trace.next_input_id();
-        self.key_from_device((time, key, down), id, None, None);
-    }
-
-    pub(crate) fn key_from_device(
-        &mut self,
-        event: (u32, u32, bool),
-        id: wm_core::trace::InputId,
-        source: Option<u64>,
-        num_lock: Option<bool>,
-    ) {
-        self.source_key(event, ownership::Source::Backend, (id, source), num_lock);
     }
 }

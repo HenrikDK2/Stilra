@@ -62,48 +62,35 @@ fn clip_out_occluder(valid: Rect, occluder: Rect, (px, py): (i32, i32)) -> Optio
     best
 }
 
-impl State {
+pub(crate) trait PointerHitState {
     /// Invalidates the O(1) pointer hit-test cache. Must be called whenever
     /// surface layout, stacking, mapping, popups, layers, modals, input
     /// regions, or subsurfaces change.
+    fn invalidate_hit_cache(&self);
+
+    /// Topmost input surface at a global point (pointer, touch, tablet).
+    fn input_target(&self, point: (f64, f64)) -> Option<&Surface>;
+}
+
+impl PointerHitState for State {
     #[inline]
-    pub(crate) fn invalidate_hit_cache(&self) {
+    fn invalidate_hit_cache(&self) {
         self.pointer.motion.hit_cache.invalidate();
     }
 
-    /// Topmost input surface at a global point (pointer, touch, tablet).
-    pub(crate) fn input_target(&self, point: (f64, f64)) -> Option<&Surface> {
+    fn input_target(&self, point: (f64, f64)) -> Option<&Surface> {
         self.surface_at(point, None)
     }
+}
 
-    /// Whether `surface` is a lock surface (or a subsurface attached to one).
-    fn is_lock_input_surface(&self, surface: &Surface) -> bool {
-        if surface.lock.is_some() {
-            return true;
-        }
-        let mut parent = surface.sub.as_ref().map(|sub| &sub.parent);
-        for _ in 0..=8 {
-            let Some(obj) = parent else {
-                return false;
-            };
-            let Some(next) = self.surfaces.iter().find(|s| &s.obj == obj) else {
-                return false;
-            };
-            if next.lock.is_some() {
-                return true;
-            }
-            parent = next.sub.as_ref().map(|sub| &sub.parent);
-        }
-        false
-    }
-
+pub(super) trait PointerHitStateParent {
     /// Topmost input surface at `(x, y)`, skipping the window tree rooted at
     /// `excluded_root` (the window being dragged by a toplevel drag).
-    pub(super) fn surface_at(
-        &self,
-        (x, y): (f64, f64),
-        excluded_root: Option<u32>,
-    ) -> Option<&Surface> {
+    fn surface_at(&self, pos: (f64, f64), excluded_root: Option<u32>) -> Option<&Surface>;
+}
+
+impl PointerHitStateParent for State {
+    fn surface_at(&self, (x, y): (f64, f64), excluded_root: Option<u32>) -> Option<&Surface> {
         let px = x.floor() as i32;
         let py = y.floor() as i32;
         let locked = self.session.lock.locked();
@@ -127,6 +114,51 @@ impl State {
         }
 
         self.surface_at_uncached((x, y), excluded_root, true)
+    }
+}
+
+trait PointerHitStateLocal {
+    /// Whether `surface` is a lock surface (or a subsurface attached to one).
+    fn is_lock_input_surface(&self, surface: &Surface) -> bool;
+
+    fn surface_at_uncached(
+        &self,
+        pos: (f64, f64),
+        excluded_root: Option<u32>,
+        populate_cache: bool,
+    ) -> Option<&Surface>;
+
+    fn stack_key(&self, surface: &Surface) -> StackKey;
+
+    /// A part of `rect` around `point` that no surface above `target`, which shows there,
+    /// covers; `None` when one covers the point.
+    fn unoccluded_around(
+        &self,
+        point: (i32, i32),
+        target: (u32, StackKey),
+        rect: Rect,
+    ) -> Option<Rect>;
+}
+
+impl PointerHitStateLocal for State {
+    fn is_lock_input_surface(&self, surface: &Surface) -> bool {
+        if surface.lock.is_some() {
+            return true;
+        }
+        let mut parent = surface.sub.as_ref().map(|sub| &sub.parent);
+        for _ in 0..=8 {
+            let Some(obj) = parent else {
+                return false;
+            };
+            let Some(next) = self.surfaces.iter().find(|s| &s.obj == obj) else {
+                return false;
+            };
+            if next.lock.is_some() {
+                return true;
+            }
+            parent = next.sub.as_ref().map(|sub| &sub.parent);
+        }
+        false
     }
 
     fn surface_at_uncached(
@@ -214,8 +246,6 @@ impl State {
         (surface.order.layer, window)
     }
 
-    /// A part of `rect` around `point` that no surface above `target`, which shows there,
-    /// covers; `None` when one covers the point.
     fn unoccluded_around(
         &self,
         point: (i32, i32),

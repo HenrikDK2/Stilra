@@ -1,3 +1,6 @@
+use crate::config::notice::ConfigNoticeStateApi as _;
+use crate::input::layouts::LayoutState as _;
+use crate::input::layouts::LayoutStateParent as _;
 use crate::{
     capture::share::ShareActions as _,
     drag::{DragState as _, float::DragFloatState as _},
@@ -11,9 +14,13 @@ use crate::{
 use wm_core::action::Action;
 use wm_profile_report::frames::gauges;
 
-impl State {
+trait CommandState {
     /// Closes the focused toplevel. A focused layer surface (panel, launcher)
     /// is never closed; the current workspace window is closed instead.
+    fn close_toplevel(&mut self);
+}
+
+impl CommandState for State {
     fn close_toplevel(&mut self) {
         let focused_toplevel = self
             .surfaces
@@ -41,8 +48,12 @@ impl State {
     }
 }
 
-impl State {
-    pub fn execute(&mut self, action: Action) {
+pub trait ActionState {
+    fn execute(&mut self, action: Action);
+}
+
+impl ActionState for State {
+    fn execute(&mut self, action: Action) {
         // A locked session runs no command, whoever asks (keys, panel, portal). Only its
         // keyboard layout still switches: the password may need another one.
         if self.session.lock.locked() {

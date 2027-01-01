@@ -6,6 +6,7 @@
 //! candidates are small and rare), so `set_cursor` may come before or after the
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     cursor_theme::Image,
     render::planes::scene::PlanesSceneState as _,

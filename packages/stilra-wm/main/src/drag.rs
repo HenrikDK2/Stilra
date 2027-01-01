@@ -1,3 +1,5 @@
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{
     drag::{float::DragFloatState as _, tile::DragTileState as _},
     handlers::shell::xdg_shell::popup::PopupState as _,

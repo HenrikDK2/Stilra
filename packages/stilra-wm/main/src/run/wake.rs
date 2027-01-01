@@ -1,6 +1,8 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
 use crate::{
     State, capture,
     capture::FlushCaptures as _,

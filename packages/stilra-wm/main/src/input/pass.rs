@@ -5,8 +5,14 @@
 use super::{key_delivery::seat_context, *};
 use crate::xwayland::keys::XKeyRouteState as _;
 
-impl State {
-    pub(super) fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]) {
+pub(super) trait PassState {
+    fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]);
+
+    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool, before: [u32; 4]) -> bool;
+}
+
+impl PassState for State {
+    fn release_pass(&mut self, time: u32, key: u32, before: [u32; 4]) {
         self.route_xrule(
             time,
             Combo {
@@ -21,13 +27,7 @@ impl State {
         self.dnd_key(key, false);
     }
 
-    pub(super) fn pass_press(
-        &mut self,
-        time: u32,
-        combo: Combo,
-        bound: bool,
-        before: [u32; 4],
-    ) -> bool {
+    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool, before: [u32; 4]) -> bool {
         let Some(exclusive) = self.seat.keys.pass_mode(combo) else {
             return false;
         };

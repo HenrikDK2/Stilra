@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::FocusState as _;
 use crate::xwayland::keys::XKeyFocusState as _;
 
 const NUM_LOCK: [u32; 4] = [0, 0, 16, 0];

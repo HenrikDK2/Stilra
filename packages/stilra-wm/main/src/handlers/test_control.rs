@@ -8,6 +8,10 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
+use crate::input::FocusStateApi as _;
+use crate::input::ownership::OwnershipStateApi as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::space::PointerSpaceState as _;
 use crate::{
     handlers::shell::foreign_toplevel::requests::ForeignRequestState as _, state::State,
     user_data::Data,

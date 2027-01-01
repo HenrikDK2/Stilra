@@ -2,16 +2,22 @@
 //! `wm_input::layouts`.
 
 use super::State;
+use crate::input::keymap::KeymapStateApi as _;
+use crate::input::keymap::KeymapStateParent as _;
 use crate::{handlers::desktop::panel::keyboard::PanelKeyboardState as _, trace::Event};
 use std::io;
 use wm_core::keymap::ALT;
 pub(crate) use wm_input::layouts::*;
 
-impl State {
-    pub(crate) fn configure_keyboard_layouts(
-        &mut self,
-        prepared: Option<PreparedLayouts>,
-    ) -> io::Result<()> {
+pub(crate) trait LayoutState {
+    fn configure_keyboard_layouts(&mut self, prepared: Option<PreparedLayouts>) -> io::Result<()>;
+
+    /// Switches and shows the new layout; refused while locked, where nothing may start.
+    fn next_keyboard_layout(&mut self);
+}
+
+impl LayoutState for State {
+    fn configure_keyboard_layouts(&mut self, prepared: Option<PreparedLayouts>) -> io::Result<()> {
         if self.seat.keyboard_layouts.as_ref().map(Layouts::prepared) == prepared.as_ref() {
             return Ok(());
         }
@@ -42,8 +48,7 @@ impl State {
         Ok(())
     }
 
-    /// Switches and shows the new layout; refused while locked, where nothing may start.
-    pub(crate) fn next_keyboard_layout(&mut self) {
+    fn next_keyboard_layout(&mut self) {
         if self.session.lock.locked() {
             return;
         }
@@ -52,8 +57,14 @@ impl State {
             self.session.programs.show_layout(index);
         }
     }
+}
 
-    pub(super) fn advance_keyboard_layout(&mut self) -> Option<usize> {
+pub(super) trait LayoutStateParent {
+    fn advance_keyboard_layout(&mut self) -> Option<usize>;
+}
+
+impl LayoutStateParent for State {
+    fn advance_keyboard_layout(&mut self) -> Option<usize> {
         let layouts = self.seat.keyboard_layouts.as_mut()?;
 
         if !layouts.switchable() {
@@ -66,7 +77,13 @@ impl State {
 
         Some(index)
     }
+}
 
+trait LayoutStateLocal {
+    fn trace_layout(&mut self);
+}
+
+impl LayoutStateLocal for State {
     fn trace_layout(&mut self) {
         self.broadcast_keyboard_layout();
 

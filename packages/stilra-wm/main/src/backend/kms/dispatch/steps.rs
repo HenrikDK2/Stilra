@@ -1,5 +1,12 @@
 //! Named steps of the KMS event dispatch: DRM events, the repaint wake and input devices.
 
+use crate::input::FocusState as _;
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::ownership::OwnershipState as _;
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::follow::PointerFollowState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 mod drm;
 #[cfg(feature = "unit-tests")]

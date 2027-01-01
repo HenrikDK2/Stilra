@@ -1,5 +1,7 @@
 //! Ordinary pointer grabs keep delivery paired across clients and cancellation.
 use super::*;
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{state::lifecycle::cleanup::LifecycleCleanupState as _, testing::peer};
 use stilra_wlclient::noop_core;
 use wayland_client::{

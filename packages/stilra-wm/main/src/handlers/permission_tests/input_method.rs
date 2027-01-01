@@ -1,5 +1,7 @@
 use super::*;
 use crate::handlers::input_method::ImeGrab as _;
+use crate::input::FocusStateApi as _;
+use crate::input::input_devices::apply::DeviceApplyState as _;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
 use wayland_protocols::{

@@ -3,6 +3,7 @@
 //! resamples the shown image, resends the preferred scale and reconfigures.
 
 use super::{State, Surface, SurfaceIndex};
+use crate::output::output_scale::OutputScaleState as _;
 use crate::{
     commit::scaled::rescale::ScaledRescaleStateOps as _, output::outputs, scale::Scale,
     trace::Event,

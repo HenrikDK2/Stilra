@@ -1,6 +1,11 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
+use crate::capture::consent::ConsentState as _;
+use crate::input::input_devices::touch::TouchState as _;
+use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::{
     commit::{
         dmabuf::fence::DmabufFenceSurfaceOps as _, shm_copy::ShmCopyStateOps as _,

@@ -11,6 +11,9 @@
 //! relative events share the absolute motion's frame.
 //! A held motion also leaves early with a frame callback (`input/pointer/frame_motion.rs`).
 
+use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::PointerEventStateLocal as _;
 use crate::state::State;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
@@ -23,10 +26,29 @@ pub(crate) const TOKEN: u64 = (1 << 57) + 20;
 pub(crate) use wm_seat_model::coalesce::interval;
 use wm_seat_model::coalesce::{Held, due};
 
-impl State {
+pub(crate) trait CoalesceState {
     /// Delivers motion to the currently hovered surface, updating a held motion in place
     /// when the coalescing timer is already armed to avoid clock/timer/clone overhead.
-    pub(crate) fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
+    fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64);
+
+    /// Sends the held motion, if any, while its surface is still hovered. Call before
+    /// any other event to the hovered client's pointers.
+    fn flush_motion(&mut self);
+
+    /// Sends the held motion if its coalescing interval has already elapsed,
+    /// piggybacking on an existing frame pass to avoid a separate timer wakeup.
+    fn flush_due_motion(&mut self);
+
+    /// The hold timer fired.
+    fn motion_timer_fired(&mut self);
+
+    /// A virtual pointer frame often flushes motion in the same dispatch.
+    /// Keep delivery synchronous but only arm a timer for a surviving hold.
+    fn batch_motion<R>(&mut self, dispatch: impl FnOnce(&mut Self) -> R) -> R;
+}
+
+impl CoalesceState for State {
+    fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
         let Some(over) = self.pointer.hover.over.as_ref() else {
             return;
         };
@@ -57,7 +79,112 @@ impl State {
         }
     }
 
+    fn flush_motion(&mut self) {
+        let Some(held) = self.pointer.motion.held.take() else {
+            return;
+        };
+
+        if held.surface.is_alive() && self.pointer.hover.over.as_ref() == Some(&held.surface) {
+            self.send_motion(held.time, held.local, held.dispatch_ns);
+            self.pointer.motion.sent_ns = monotonic_ns();
+        }
+
+        self.arm_motion(0);
+    }
+
+    fn flush_due_motion(&mut self) {
+        if self.pointer.motion.held.is_none() {
+            return;
+        }
+
+        // PERF: piggyback due motion flush on an already-awake event-loop pass.
+        if monotonic_ns().saturating_sub(self.pointer.motion.sent_ns) >= self.motion_interval() {
+            self.flush_motion();
+        }
+    }
+
+    fn motion_timer_fired(&mut self) {
+        if let Some(timer) = &mut self.pointer.motion.timer {
+            let _ = timer.consume();
+        }
+
+        self.pointer.motion.armed = false;
+        // PERF: count real coalesced motion deliveries as work so the timer
+        // does not inflate `no_work_dispatches`.
+        if self.pointer.motion.held.is_some() {
+            stilra_sys::event::note_work();
+            self.flush_motion();
+        }
+    }
+
+    fn batch_motion<R>(&mut self, dispatch: impl FnOnce(&mut Self) -> R) -> R {
+        self.pointer.motion.deferred = Some(0);
+        let result = dispatch(self);
+
+        if let Some(deadline) = self.pointer.motion.deferred.take()
+            && deadline != 0
+        {
+            self.arm_motion(deadline);
+        }
+
+        result
+    }
+}
+
+pub(super) trait CoalesceStateParent {
+    /// Finish the old surface's motion before leave. The next surface
+    /// should not wait for the previous surface's coalescing deadline.
+    fn finish_surface_motion(&mut self);
+
+    /// Half the shortest refresh period of the outputs.
+    fn motion_interval(&self) -> u64;
+}
+
+impl CoalesceStateParent for State {
+    fn finish_surface_motion(&mut self) {
+        self.flush_motion();
+        self.pointer.motion.sent_ns = 0;
+    }
+
+    fn motion_interval(&self) -> u64 {
+        let period = self
+            .outputs
+            .iter()
+            .map(|output| output.refresh_period_ns())
+            .filter(|&ns| ns > 0)
+            .min()
+            .unwrap_or(16_666_667);
+
+        interval(period)
+    }
+}
+
+trait CoalesceStateLocal {
     /// Delivers motion at `local` on the hovered `surface`, at once or coalesced.
+    #[cfg(feature = "unit-tests")]
+    fn deliver_motion(&mut self, surface: WlSurface, time: u32, local: (f64, f64), at_ns: u64);
+
+    /// When motion on `surface` must wait: `None` sends it at once, else the deadline to hold it to.
+    fn hold_deadline(&self, surface: &WlSurface, now: u64) -> Option<u64>;
+
+    fn send_motion_now(&mut self, time: u32, local: (f64, f64), dispatch_ns: u64, now: u64);
+
+    fn hold_motion(
+        &mut self,
+        surface: WlSurface,
+        time: u32,
+        local: (f64, f64),
+        dispatch_ns: u64,
+        deadline: u64,
+    );
+
+    /// Arms the timer at `deadline`, or disarms it for 0; touches it only on change.
+    fn arm_motion(&mut self, deadline: u64);
+
+    fn send_motion(&self, time: u32, pos: (f64, f64), dispatch_ns: u64);
+}
+
+impl CoalesceStateLocal for State {
     #[cfg(feature = "unit-tests")]
     fn deliver_motion(&mut self, surface: WlSurface, time: u32, local: (f64, f64), at_ns: u64) {
         let now = monotonic_ns();
@@ -67,7 +194,6 @@ impl State {
         }
     }
 
-    /// When motion on `surface` must wait: `None` sends it at once, else the deadline to hold it to.
     fn hold_deadline(&self, surface: &WlSurface, now: u64) -> Option<u64> {
         let interval = self.motion_interval();
         let out = &self.pointer.motion;
@@ -104,72 +230,6 @@ impl State {
         self.arm_motion(deadline);
     }
 
-    /// Sends the held motion, if any, while its surface is still hovered. Call before
-    /// any other event to the hovered client's pointers.
-    pub(crate) fn flush_motion(&mut self) {
-        let Some(held) = self.pointer.motion.held.take() else {
-            return;
-        };
-
-        if held.surface.is_alive() && self.pointer.hover.over.as_ref() == Some(&held.surface) {
-            self.send_motion(held.time, held.local, held.dispatch_ns);
-            self.pointer.motion.sent_ns = monotonic_ns();
-        }
-
-        self.arm_motion(0);
-    }
-
-    /// Finish the old surface's motion before leave. The next surface
-    /// should not wait for the previous surface's coalescing deadline.
-    pub(super) fn finish_surface_motion(&mut self) {
-        self.flush_motion();
-        self.pointer.motion.sent_ns = 0;
-    }
-
-    /// Sends the held motion if its coalescing interval has already elapsed,
-    /// piggybacking on an existing frame pass to avoid a separate timer wakeup.
-    pub(crate) fn flush_due_motion(&mut self) {
-        if self.pointer.motion.held.is_none() {
-            return;
-        }
-
-        // PERF: piggyback due motion flush on an already-awake event-loop pass.
-        if monotonic_ns().saturating_sub(self.pointer.motion.sent_ns) >= self.motion_interval() {
-            self.flush_motion();
-        }
-    }
-
-    /// The hold timer fired.
-    pub(crate) fn motion_timer_fired(&mut self) {
-        if let Some(timer) = &mut self.pointer.motion.timer {
-            let _ = timer.consume();
-        }
-
-        self.pointer.motion.armed = false;
-        // PERF: count real coalesced motion deliveries as work so the timer
-        // does not inflate `no_work_dispatches`.
-        if self.pointer.motion.held.is_some() {
-            stilra_sys::event::note_work();
-            self.flush_motion();
-        }
-    }
-
-    /// A virtual pointer frame often flushes motion in the same dispatch.
-    /// Keep delivery synchronous but only arm a timer for a surviving hold.
-    pub(crate) fn batch_motion<R>(&mut self, dispatch: impl FnOnce(&mut Self) -> R) -> R {
-        self.pointer.motion.deferred = Some(0);
-        let result = dispatch(self);
-
-        if let Some(deadline) = self.pointer.motion.deferred.take()
-            && deadline != 0
-        {
-            self.arm_motion(deadline);
-        }
-
-        result
-    }
-
-    /// Arms the timer at `deadline`, or disarms it for 0; touches it only on change.
     fn arm_motion(&mut self, deadline: u64) {
         let out = &mut self.pointer.motion;
 
@@ -216,24 +276,12 @@ impl State {
             self.finish_pointer_frame(p);
         }
     }
-
-    /// Half the shortest refresh period of the outputs.
-    pub(super) fn motion_interval(&self) -> u64 {
-        let period = self
-            .outputs
-            .iter()
-            .map(|output| output.refresh_period_ns())
-            .filter(|&ns| ns > 0)
-            .min()
-            .unwrap_or(16_666_667);
-
-        interval(period)
-    }
 }
 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::input::pointer::grab::PointerGrabState as _;
     use wm_seat_model::coalesce::{MAX_INTERVAL_NS, MIN_INTERVAL_NS};
 
     #[stilra_unit::test]

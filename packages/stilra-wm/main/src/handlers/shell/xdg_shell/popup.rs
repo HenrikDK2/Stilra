@@ -1,4 +1,5 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
+use crate::input::pointer::hit::PointerHitState as _;
 use crate::state::place::PlaceState as _;
 use crate::{
     handlers::*,

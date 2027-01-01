@@ -1,3 +1,4 @@
+use crate::input::pointer::PointerEventState as _;
 use crate::{
     drag::DragState as _,
     handlers::{State, selection::dnd::DndState as _, wl_surface::WlSurface},

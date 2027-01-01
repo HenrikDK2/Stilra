@@ -1,6 +1,7 @@
 //! Places transients and override-redirect windows relative to their parents.
 
 use super::x_window_index;
+use crate::input::FocusStateApi as _;
 use crate::{
     scale::Scale,
     state::{State, access::AccessState as _},

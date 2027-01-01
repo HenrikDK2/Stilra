@@ -1,3 +1,6 @@
+use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::layouts::LayoutState as _;
+use crate::input::virtual_input::VirtualInputState as _;
 use crate::{
     capture::{indicator::ShareIndicator as _, share::ShareConfig as _},
     handlers::selection::data_device::DataDeviceState as _,

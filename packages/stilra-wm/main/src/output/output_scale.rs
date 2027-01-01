@@ -19,9 +19,13 @@ use crate::{
 use wm_core::config::{NamedOutput, XwaylandScale};
 use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 
-impl State {
+pub trait OutputScaleState {
     /// X root units use one scale across the packed canvas.
-    pub fn xscale(&self) -> Scale {
+    fn xscale(&self) -> Scale;
+}
+
+impl OutputScaleState for State {
+    fn xscale(&self) -> Scale {
         self.displays.scaling.xscale(self.scale)
     }
 }

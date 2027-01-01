@@ -1,4 +1,5 @@
 use super::*;
+use crate::input::key_delivery::KeyDeliveryState as _;
 use crate::xwayland::keys::XKeyFocusState as _;
 
 fn pending(fixture: &mut Fixture) {
