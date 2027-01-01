@@ -21,7 +21,7 @@ packages/<component>/<crate>/
     profile-probe/   motion/surface/app-id profiler instants; no State
     trace-model/     wm-trace-model: compositor trace payload types and their text/profiler rendering; no State
     desktop-model/   wm-desktop-model: window model (desktops, workspaces, monitors, tiling, focus); wm-core re-exports it
-    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, color control overrides, SDR white ease, SDR and HDR output stages, login log lines, frame clock, overlays, notice, bell flash, slow-frame counts; no State
+    view-model/      wm-view-model: window style, message banner, night light schedule, HDR output settings, HDR policy and replayed SDR pieces, color control overrides, SDR white ease, SDR and HDR output stages, login log lines, frame clock, overlays, notice, bell flash, slow-frame counts; no State
     surface-model/   wm-surface-model: toplevel icons, xdg-foreign registry and configured-size, map-log and frame-callback state, shell roles, surface regions and look (decoration, material, corner radii); no State
     capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
     commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source, the committed and HDR images and per-surface frame state; no State

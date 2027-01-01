@@ -2,10 +2,7 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
-use crate::{
-    render::image_rect,
-    state::{State, Surface},
-};
+use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
 /// Only images whose ordinary blit can be reproduced by COLOR.
@@ -27,48 +24,7 @@ pub(super) fn texture(surface: &Surface) -> bool {
         && surface.image.h <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
 }
 
-#[derive(Default)]
-pub(crate) struct Foregrounds {
-    slots: Vec<(u32, Coverage)>,
-    used: usize,
-}
-
-impl Foregrounds {
-    pub(super) fn clear(&mut self) {
-        self.used = 0;
-    }
-
-    pub(in crate::render) fn get(&self, id: u32) -> Option<&Coverage> {
-        self.slots[..self.used]
-            .iter()
-            .find(|(key, _)| *key == id)
-            .map(|(_, pieces)| pieces)
-    }
-
-    pub(super) fn add(&mut self, surface: &Surface, native: Rect) -> bool {
-        let area = image_rect(surface);
-        let cut = native.clip(area);
-        if cut.is_empty() {
-            return true;
-        }
-
-        let index = self.slots[..self.used]
-            .iter()
-            .position(|(id, _)| *id == surface.id)
-            .unwrap_or_else(|| {
-                if self.slots.len() == self.used {
-                    self.slots.push(Default::default());
-                }
-
-                let index = self.used;
-                self.used += 1;
-                self.slots[index].0 = surface.id;
-                self.slots[index].1.clear();
-                index
-            });
-        self.slots[index].1.cut(area, cut)
-    }
-}
+pub(crate) use wm_view_model::hdr_policy::Foregrounds;
 
 pub(super) struct Stack {
     pub above: Rect,

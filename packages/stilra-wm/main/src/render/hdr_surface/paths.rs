@@ -244,7 +244,7 @@ fn record_foregrounds(
         }
 
         for &piece in native {
-            if !foregrounds.add(upper, piece) {
+            if !foregrounds.add(upper.id, super::image_rect(upper), piece) {
                 return None;
             }
         }
