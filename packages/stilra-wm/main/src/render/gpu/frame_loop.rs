@@ -30,8 +30,6 @@ use wm_gpu_model::sim;
 
 /// Behaviour of [`State`] for this module.
 pub trait GpuModState: Sized {
-    fn gpu_busy(&self) -> bool;
-
     fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()>;
 
     fn headless_compose(&mut self, poll: &Poll) -> Result<()>;
@@ -40,13 +38,6 @@ pub trait GpuModState: Sized {
 }
 
 impl GpuModState for State {
-    fn gpu_busy(&self) -> bool {
-        self.render
-            .gpu
-            .as_ref()
-            .is_some_and(|gpu| gpu.core.pending.is_some())
-    }
-
     fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self
             .render

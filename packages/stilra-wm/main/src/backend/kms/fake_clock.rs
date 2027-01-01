@@ -2,7 +2,6 @@
 
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::pass::PassState as _;
-use crate::render::gpu::GpuModState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 mod compose;
 mod controls;

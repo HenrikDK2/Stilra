@@ -34,6 +34,14 @@ impl GpuRenderer {
 }
 
 impl State {
+    #[inline]
+    pub fn gpu_busy(&self) -> bool {
+        self.render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.core.pending.is_some())
+    }
+
     /// A white ease needs the frame clock.
     #[inline]
     pub fn white_ease_active(&self) -> bool {

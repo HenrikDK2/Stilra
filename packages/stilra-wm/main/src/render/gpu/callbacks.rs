@@ -1,4 +1,3 @@
-use crate::render::gpu::GpuModState as _;
 use crate::{
     render::{
         frame_callbacks::{FrameCallbacksState as _, FrameCallbacksSurface as _},
