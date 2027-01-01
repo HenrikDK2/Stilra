@@ -5,10 +5,11 @@ use std::{ffi::OsString, io, os::unix::net::UnixStream, sync::Arc};
 
 use wayland_server::DisplayHandle;
 
-use crate::{capture::policy::Origin, state::State};
+use wm_capture::policy::Origin;
+use wm_state::State;
 
 /// Spawn screenshot behaviour of the compositor.
-pub(crate) trait SpawnScreenshotState {
+pub trait SpawnScreenshotState {
     fn start_screenshot(&mut self, display: &DisplayHandle);
     fn launch_screenshot(&mut self, display: &DisplayHandle, full: bool) -> io::Result<()>;
     fn screenshot_targets(&self, full: bool) -> Vec<OsString>;
@@ -51,7 +52,7 @@ impl SpawnScreenshotState for State {
 
     fn screenshot_targets(&self, full: bool) -> Vec<OsString> {
         let (x, y) = self.pointer.hover.position;
-        let point = wm_core::layout::Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
+        let point = wm_core_api::layout::Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
         let output = self
             .outputs
             .iter()

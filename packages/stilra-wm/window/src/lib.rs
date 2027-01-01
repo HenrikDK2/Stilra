@@ -7,6 +7,7 @@ pub mod init;
 pub mod outline;
 pub mod outputs;
 pub mod overview;
+pub mod screenshot;
 pub mod seat;
 pub mod spawn;
 pub mod surface_outputs;

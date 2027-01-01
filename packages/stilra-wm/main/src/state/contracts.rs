@@ -4,13 +4,8 @@
 use crate::state::Output;
 use crate::state::State;
 use crate::trace::Event;
-use stilra_input::Event as Input;
-use wayland_protocols_misc::zwp_input_method_v2::server::{
-    zwp_input_method_v2 as method_object, zwp_input_popup_surface_v2 as popup_object,
-};
 use wayland_server::Resource;
-use wayland_server::protocol::{wl_pointer, wl_surface};
-use wayland_server::{DataInit, New};
+use wayland_server::protocol::wl_pointer;
 use wm_core::layout::Rect;
 use wm_ops_base::idle::blank::IdleBlankState as _;
 
