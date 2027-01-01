@@ -2,7 +2,9 @@
 use super::{adopt, adopt_on, samples_current};
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::state::{State, Surface};
+use std::sync::LazyLock;
 use stilra_color::Transfer;
+use stilra_color::{ColorDescription, Primaries};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::Image;
 use wm_gpu_model::dmabuf::Sampling;
@@ -110,4 +112,30 @@ pub(crate) fn reread_half_float_with(
 
     crate::render::hdr_surface::mark_gpu_sampled(state, index, true);
     true
+}
+
+pub(crate) static PQ_COPY: LazyLock<ColorDescription> = LazyLock::new(|| {
+    let mut pq = ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        ..ColorDescription::default()
+    };
+    pq.luminance.max = 10000.;
+    pq
+});
+
+/// What `surface.pixels` hold: the PQ copy of a half-float buffer
+/// (`State::land_half_float`), otherwise the current description.
+pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
+    let half_float = surface
+        .dma
+        .current
+        .as_ref()
+        .and_then(|buffer| buffer.data::<Image>());
+
+    if surface.x.client.is_none() && half_float.is_some_and(Image::half_float) {
+        &PQ_COPY
+    } else {
+        surface.current_color()
+    }
 }
