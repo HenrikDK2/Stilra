@@ -3576,12 +3576,15 @@ name = "wm-shell-model"
 version = "0.1.0"
 dependencies = [
  "stilra-protocols",
+ "stilra-scale",
  "stilra-sys",
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-capture",
+ "wm-core-api",
+ "wm-output",
  "wm-surface-model",
 ]
 
