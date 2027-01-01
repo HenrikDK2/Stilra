@@ -12,25 +12,7 @@ use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 
-pub struct Popup {
-    pub role: xdg_popup::XdgPopup,
-    pub parent: wl_surface::WlSurface,
-    pub(super) placement: Positioner,
-    pub grabbed: bool,
-    pub dismissed: bool,
-    pub(crate) pending_configure: bool,
-}
-
-impl Popup {
-    pub(crate) fn placed(
-        &self,
-        parent: Rect,
-        scale: crate::scale::Scale,
-        bounds: Rect,
-    ) -> Option<Rect> {
-        (!self.dismissed).then(|| self.placement.to_physical(scale).rect(parent, bounds))
-    }
-}
+pub use wm_shell_model::popup::Popup;
 
 requests!(
     xdg_surface::XdgSurface,
@@ -116,7 +98,7 @@ requests!(
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                 let role = init.init(id, Data((surface.clone(), placement)));
 
-                if placement.w <= 0 || placement.h <= 0 {
+                if !placement.is_complete() {
                     role.post_error(0u32, "incomplete positioner");
                     return;
                 }

@@ -20,7 +20,7 @@ use wayland_protocols_misc::zwp_input_method_v2::server::{
     zwp_input_method_manager_v2 as method_manager, zwp_input_method_v2 as method_object,
     zwp_input_popup_surface_v2 as popup_object,
 };
-pub(crate) use wm_shell_model::input_method::{InputMethod, PopupRole};
+pub(crate) use wm_shell_model::input_method::InputMethod;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ti_manager::ZwpTextInputManagerV3, _>(1, Data(()));
