@@ -5,9 +5,11 @@ pub(crate) mod gpu;
 pub(crate) mod hdr_surface;
 pub(crate) mod panel_color;
 pub(crate) mod visibility;
+
 use crate::state::State;
 use crate::state::Surface;
 use wm_core::layout::Rect;
+pub(super) use wm_render::{image_rect, uses_rounded_outline};
 pub(crate) mod animated;
 pub(crate) mod brightness_white;
 pub(crate) mod color_control;
@@ -38,15 +40,3 @@ pub(crate) mod outline;
 pub(crate) mod overview;
 pub(crate) use wm_anim::tile_preview;
 pub(crate) use wm_commit::pad;
-
-/// The part of `surface`'s buffer inside its content area.
-pub(super) fn image_rect(surface: &Surface) -> Rect {
-    surface.buffer_rect().clip(surface.content())
-}
-
-/// The surface draws its own rounded outline (not a tiled one).
-pub(super) fn uses_rounded_outline(surface: &Surface) -> bool {
-    surface.decoration.border
-        && !surface.decoration.tiled_outline
-        && surface.decoration.corners.rounded()
-}

@@ -3,7 +3,7 @@
 use super::*;
 use stilra_sys::time::monotonic_ns;
 
-pub(super) fn sync(state: &mut State) {
+pub fn sync(state: &mut State) {
     if state.render.anim.overview.session.is_none() {
         return;
     }
