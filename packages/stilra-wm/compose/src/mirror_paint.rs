@@ -1,27 +1,27 @@
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_render::views::frame::ViewsFrameState as _;
 
 use wm_commit_model::direct::Pixel;
-pub(super) use wm_scanout_model::buffer::{Buffer, OwnedFramebuffer, Record};
+pub use wm_scanout_model::buffer::{Buffer, OwnedFramebuffer, Record};
 
-use super::Pixels;
-use super::plan::Result;
-use crate::render::direct::DirectPresent;
-use crate::state::State;
+use wm_commit_model::direct::DirectPresent;
+use wm_core_api::pixels::Pixels;
+use wm_kms_plan::plan::Result;
+use wm_state::State;
 
-use crate::render::sprite::{blend_xr30_row, expand_xr30};
+use wm_core_api::sprite::{blend_xr30_row, expand_xr30};
 
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
-use wm_core::sprite::{blend_row, sprite_rect};
+use wm_core_api::layout::Rect;
+use wm_core_api::sprite::{blend_row, sprite_rect};
 
 /// Painting a [`Buffer`] from compositor state.
-pub(super) trait BufferPaint {
+pub trait BufferPaint {
     fn matches_output(&self, state: &State) -> bool;
 
     /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
     /// composed it, cursor and indicator included); returns the pixels copied.
-    fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer, overlays: bool) -> Result<u64>;
+    fn paint_mirror(&mut self, gpu: &wm_state::GpuRenderer, overlays: bool) -> Result<u64>;
 
     fn paint_indicator(&mut self, state: &State);
 
@@ -47,7 +47,7 @@ impl BufferPaint for Buffer {
             && (self.format == drm::XR30) == state.render.output_color.is_some()
     }
 
-    fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer, overlays: bool) -> Result<u64> {
+    fn paint_mirror(&mut self, gpu: &wm_state::GpuRenderer, overlays: bool) -> Result<u64> {
         let base = self.neutral.begin(self.covered());
         let (live, damage) = (self.live.as_mut().expect("ensured"), &mut self.damage);
         live.gauge.painted();
@@ -55,7 +55,7 @@ impl BufferPaint for Buffer {
             unreachable!()
         };
 
-        let mut target = crate::gpu::DumbTarget {
+        let mut target = wm_gpu::dumb::DumbTarget {
             bytes: map.bytes_mut(),
             pitch: live.pitch,
             ten_bit: self.format == drm::XR30,
@@ -217,7 +217,7 @@ impl BufferPaint for Buffer {
     }
 
     fn shade(&mut self, state: &State) {
-        use crate::session::idle::{shade_rgb, shade_xr30};
+        use wm_ops_base::idle::veil::{shade_rgb, shade_xr30};
 
         let Self {
             live,

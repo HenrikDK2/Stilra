@@ -3,7 +3,7 @@
 use super::*;
 
 /// Planes scene behaviour of the compositor.
-pub(crate) trait PlanesSceneState {
+pub trait PlanesSceneState {
     fn plane_cursor(&self) -> Cursor;
     fn plane_layer(
         &self,

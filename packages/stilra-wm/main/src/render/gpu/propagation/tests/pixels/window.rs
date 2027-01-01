@@ -2,6 +2,7 @@
 //! update the blur while damage behind the opaque app stays hidden.
 use super::*;
 use crate::commit::damage::DamageStateOps as _;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 use wm_output::scale::Scale;
 
 const WINDOW: Rect = Rect {

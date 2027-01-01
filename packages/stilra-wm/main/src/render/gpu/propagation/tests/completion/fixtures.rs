@@ -1,4 +1,5 @@
 use super::*;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Case {

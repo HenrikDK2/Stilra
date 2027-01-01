@@ -1,8 +1,8 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
-use crate::backdrop_rules::{expand, filtered};
 use wm_core_api::layout::Rect;
 use wm_gpu::visible;
 use wm_gpu_model::blur::BlurCaches;
+use wm_gpu_paint::backdrop_rules::{expand, filtered};
 use wm_scene::effects::EffectsSurface as _;
 use wm_scene::effects::animated::EffectsAnimatedSurface as _;
 use wm_scene::effects::{GeometryMode, Grid, Scene};

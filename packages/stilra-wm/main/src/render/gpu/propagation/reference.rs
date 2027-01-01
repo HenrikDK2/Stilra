@@ -10,7 +10,7 @@ use crate::render::{
 use wm_effects::History;
 
 #[derive(Default)]
-pub struct Reference {
+pub(super) struct Reference {
     history: History,
     pub changes: Vec<(u32, Rect)>,
     pub entries: usize,
@@ -54,7 +54,7 @@ impl Reference {
                 let Some(tile) = above.backdrop_extent().filter(|_| filtered(enabled, above))
                 else {
                     if let Some(cover) =
-                        wm_render::visibility::occluder(state, above, area, enabled)
+                        crate::render::visibility::occluder(state, above, area, enabled)
                     {
                         open = open
                             .iter()

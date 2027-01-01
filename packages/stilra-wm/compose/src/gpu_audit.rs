@@ -1,7 +1,7 @@
 //! Test audit (`WM_TEST_IMAGE_AUDIT=<file>`): after each scanout frame every swapchain
 //! image must equal the image just rendered everywhere outside its own stale damage.
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
-use crate::targets::GpuTargetState;
+use crate::gpu_targets::GpuTargetState;
 use std::io::Write;
 use stilra_sys_vulkan_canvas::Canvas;
 use wm_core_api::layout::Rect;
@@ -117,8 +117,8 @@ impl GpuAuditState for State {
             .append(true)
             .open(path);
 
-        if let Err(error) = file.and_then(|mut file| file.write_all(report.as_bytes())) {
-            stilra_log::warn!("app", "audit report: {error}");
+        if let Ok(mut file) = file {
+            let _ = file.write_all(report.as_bytes());
         }
     }
 }
