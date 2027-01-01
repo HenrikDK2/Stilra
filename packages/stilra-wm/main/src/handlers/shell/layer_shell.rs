@@ -2,6 +2,7 @@ use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
 use crate::user_data::Data;
+use wm_shell_model::positioner::Positioner;
 use wm_surface_model::layer_layout::stack;
 restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
@@ -120,10 +121,7 @@ fn adopt_popup(
     };
 
     let Data((child, placement)) = popup
-        .data::<Data<(
-            wl_surface::WlSurface,
-            wm_shell_model::positioner::Positioner,
-        )>>()
+        .data::<Data<(wl_surface::WlSurface, Positioner)>>()
         .unwrap();
     if child == parent
         || state.surface_mut(child).is_some_and(|w| {
