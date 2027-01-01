@@ -11,7 +11,7 @@ mod focus_tests;
 mod fullscreen_tests;
 mod ghost;
 pub(crate) mod hooks;
-pub(crate) mod indicator;
+pub(crate) use wm_anim::indicator;
 pub(crate) mod login;
 use wm_view_model::animation_path as path;
 pub(crate) mod peek;

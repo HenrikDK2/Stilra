@@ -5,15 +5,15 @@
 //! while only one focusable area exists. The machine owns a single
 //! deadline, so an idle desktop has no timer.
 
-use crate::state::State;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
-use wm_core::config::{FocusIndicator, IndicatorStyle};
+use wm_settings::config::{FocusIndicator, IndicatorStyle};
+use wm_state::State;
 
-pub(crate) use wm_state::anim::indicator::{Cause, TOKEN};
+pub use wm_state::anim::indicator::{Cause, TOKEN};
 
 /// Animation indicator behaviour of the compositor.
-pub(crate) trait AnimationIndicatorState {
+pub trait AnimationIndicatorState {
     /// Called by arrange with the focus it settled on. Returns whether the
     /// indicator's visibility changed, so surfaces must retarget.
     fn indicator_arranged(&mut self, focused: Option<u32>) -> bool;
@@ -45,6 +45,7 @@ pub(crate) trait AnimationIndicatorState {
 }
 
 impl AnimationIndicatorState for State {
+    #[inline]
     fn indicator_arranged(&mut self, focused: Option<u32>) -> bool {
         let areas = self
             .model
@@ -66,6 +67,7 @@ impl AnimationIndicatorState for State {
         self.indicator_sync()
     }
 
+    #[inline]
     fn indicator_sync(&mut self) -> bool {
         let indicator = &mut self.render.anim.indicator;
 
@@ -98,6 +100,7 @@ impl AnimationIndicatorState for State {
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
 
+    #[inline]
     fn indicator_expired(&mut self) -> bool {
         if let Some(timer) = &mut self.render.anim.indicator.timer {
             let _ = timer.consume();
@@ -109,6 +112,7 @@ impl AnimationIndicatorState for State {
         self.indicator_sync()
     }
 
+    #[inline]
     fn indicator_held(&mut self, depressed: u32) -> bool {
         // Virtual keyboards report the mask; real ones only press the key.
         let keys = match self.seat.binding_mod {
@@ -130,18 +134,20 @@ impl AnimationIndicatorState for State {
         self.indicator_sync()
     }
 
+    #[inline]
     fn indicator_configured(&mut self, config: FocusIndicator) -> bool {
         let style_changed = self.render.anim.indicator.machine.config.style != config.style;
         self.render.anim.indicator.machine.configure(config);
 
         // Switching styles changes client geometry even if visibility is unchanged.
         if style_changed {
-            self.dirty = crate::render::Damage::full(self.w, self.h);
+            self.dirty = wm_core_api::damage::Damage::full(self.w, self.h);
         }
 
         self.indicator_sync() || style_changed
     }
 
+    #[inline]
     fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {
         self.indicator_arranged(focused);
         let style = self.render.anim.indicator.machine.config.style;
@@ -155,6 +161,7 @@ impl AnimationIndicatorState for State {
         self.render.anim.indicator.applied
     }
 
+    #[inline]
     fn pointer_focus(&mut self, id: u32) {
         self.render.anim.indicator.machine.cause = Cause::Pointer;
         self.model.focus(id);

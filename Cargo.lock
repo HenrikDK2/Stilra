@@ -3090,6 +3090,7 @@ dependencies = [
  "stilra-sys",
  "wm-core-api",
  "wm-desktop-model",
+ "wm-settings",
  "wm-state",
  "wm-trace-model",
  "wm-view-model",

@@ -32,7 +32,7 @@ packages/<component>/<crate>/
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     state/           wm-state: `State`, `Surface`, the renderer and animation records, id index and parents; above the model crates
     ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket)
-    anim/            wm-anim: animation behaviour over `State` (dock peek, tiling drop zone, workspace swipe)
+    anim/            wm-anim: animation behaviour over `State` (dock peek, tiling drop zone, workspace swipe, focus indicator)
     commit-dmabuf/   wm-commit-dmabuf: dma-buf commit behaviour over `State` (held buffers, release, scanout feedback, sampling mode, renderer damage)
     commit-shm/      wm-commit-shm: SHM commit behaviour (warm-page release, commit digests, settled frames, renderer holds)
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints)
