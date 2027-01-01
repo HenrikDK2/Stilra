@@ -1,6 +1,7 @@
 //! Off-workspace, animated, captured, overview, and 0-FPS idle eviction of DMA-BUF imports.
 use super::*;
 use crate::render::animation::Visual;
+use crate::render::overview::input::OverviewInputState as _;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

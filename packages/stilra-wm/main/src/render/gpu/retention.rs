@@ -7,8 +7,10 @@ use super::cursor;
 use super::ghost;
 use super::hdr;
 use super::overview;
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 #[cfg(feature = "unit-tests")]
-use crate::prelude::*;
 use crate::state::State;
 use crate::state::Surface;
 use stilra_sys_vulkan::vk::Canvas;

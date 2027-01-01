@@ -7,9 +7,12 @@ use crate::effects::GeometryMode;
 use crate::effects::Grid;
 use crate::effects::History;
 use crate::effects::Scene;
-use crate::prelude::*;
+use crate::render::effects::EffectsSurface as _;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::fill::FillState as _;
 use crate::state::State;
 use crate::state::Surface;
+use crate::state::access::AccessState as _;
 use std::collections::HashSet;
 use wm_core::layout::Rect;
 

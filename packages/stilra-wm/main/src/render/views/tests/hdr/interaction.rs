@@ -1,4 +1,5 @@
 //! An ordinary SDR popup must leave unchanged HDR pixels at their original luminance.
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 mod peak;
 
 use super::*;

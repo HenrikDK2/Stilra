@@ -1,4 +1,5 @@
-use crate::{prelude::*, user_data::Data};
+use crate::state::access::AccessState as _;
+use crate::user_data::Data;
 // Blur region requests become surface state on commit.
 use super::compositor::RegionData;
 use crate::effects::Region;

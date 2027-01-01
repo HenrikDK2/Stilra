@@ -1,8 +1,12 @@
 use super::Image;
-use crate::prelude::*;
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 use crate::render::direct::DirectPresent;
 use crate::state::State;
 use crate::state::Surface;
+use crate::state::access::AccessState as _;
 use crate::trace::Event;
 
 use std::io;

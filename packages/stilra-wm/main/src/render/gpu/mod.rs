@@ -1,3 +1,8 @@
+use crate::profile::motion::ProfileMotionState as _;
+use crate::render::entry::EntryState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::trace::TraceState as _;
 mod audit;
 mod banner;
 mod callbacks;
@@ -38,7 +43,6 @@ pub(crate) mod shm_holds;
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
-use crate::prelude::*;
 use crate::state::State;
 use crate::trace::Event;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;

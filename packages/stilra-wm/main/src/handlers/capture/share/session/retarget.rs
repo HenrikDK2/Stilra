@@ -6,7 +6,7 @@ use super::WmShareSourceV1;
 use super::session;
 use crate::capture::WindowIntake as _;
 use crate::handlers::ShareSessions as _;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 use wayland_server::Resource;
 

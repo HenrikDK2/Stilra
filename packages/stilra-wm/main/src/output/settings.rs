@@ -6,8 +6,8 @@ use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::sync_output_monitors;
 use crate::output::relayout::change_outputs;
 #[cfg(feature = "unit-tests")]
-use crate::prelude::*;
 use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
 use wm_core::config::{Config, NamedOutput};
 #[cfg(feature = "unit-tests")]
 use wm_view_model::monitor_settings::MonitorSettings;

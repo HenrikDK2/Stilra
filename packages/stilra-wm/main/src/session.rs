@@ -1,3 +1,7 @@
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::spawn::SessionSpawnState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::pass::PassState as _;
 pub(crate) mod autostart;
 pub(crate) mod idle;
 pub(crate) mod notice;
@@ -7,7 +11,7 @@ mod state;
 pub(crate) use state::SessionState;
 pub(crate) use wm_session_api::{greeter, latency};
 
-use crate::{prelude::*, xwayland::XwmState};
+use crate::xwayland::XwmState;
 use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},

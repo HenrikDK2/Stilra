@@ -4,10 +4,10 @@ use super::{
     hdr::{OutputStatus, Target},
     report,
 };
+use crate::render::views::ViewsState as _;
 
 use crate::{
     backend::kms::{Options, hdr_switch},
-    prelude::*,
     render::output_color::{Settings, gamut_text},
     state::{Output, State},
 };

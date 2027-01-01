@@ -1,4 +1,11 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
+use crate::commit::color::ColorStateOps as _;
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::fill::FillState as _;
+use crate::render::planes::scene::PlanesSceneState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::blank::IdleBlankState as _;
+use crate::session::idle::veil::IdleVeilState as _;
 mod scanout;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;
@@ -11,7 +18,6 @@ use super::direct_source::BufferInfo;
 use super::image_rect;
 use super::visibility;
 use crate::commit::hints::ContentKind;
-use crate::prelude::*;
 use crate::trace::Event;
 use stilra_color::ColorDescription;
 use stilra_color::Transfer;

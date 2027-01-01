@@ -1,8 +1,16 @@
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::drag::DragState as _;
+use crate::handlers::surface::subcompositor::place::PlaceState as _;
+use crate::render::animation::hooks::close::HooksCloseState as _;
+use crate::state::access::AccessState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::surface_scale::SurfaceScaleState as _;
+use crate::state::surface_scale::SurfaceScaleSurface as _;
+use crate::state::window::WindowSurface as _;
 pub(crate) mod cleanup;
 pub(crate) mod quiet;
 
 use super::*;
-use crate::prelude::*;
 
 /// Largest buffer side a surface tracks damage for, as for resampled buffers.
 const SURFACE_DAMAGE_SIDE: i32 = 8192;

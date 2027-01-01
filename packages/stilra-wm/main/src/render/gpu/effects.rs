@@ -6,6 +6,11 @@
 //! backdrop changed (propagation.rs marks them stale) are filtered again.
 //! All filtering of a frame is recorded before its paint pass begins; lower
 //! filtered surfaces that show through a backdrop are brought up to date first.
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::effects::EffectsSurface as _;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::fill::FillState as _;
+use crate::state::access::AccessState as _;
 mod caches;
 #[cfg(feature = "unit-tests")]
 use caches::BACKDROP_LIMIT;
@@ -18,7 +23,6 @@ use super::scene::visible;
 use super::scene::{self};
 use crate::effects::Grid;
 use crate::effects::Scene;
-use crate::prelude::*;
 use crate::state::State;
 use crate::state::Surface;
 use std::collections::HashMap;

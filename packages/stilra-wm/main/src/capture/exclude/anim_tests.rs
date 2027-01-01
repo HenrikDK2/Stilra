@@ -1,8 +1,9 @@
 //! Unit tests for animated rects and rounded-corner opaque_area handling in capture exclusions.
 
 use super::{Exclusions, Scene, opaque_area};
+use crate::capture::ApplyExclusions as _;
 use crate::render::Damage;
-use crate::{capture::ApplyExclusions as _, prelude::*};
+use crate::render::fill::FillState as _;
 use wm_core::{
     config::{ExcludeMatch, ExcludeMode, ExcludeRule},
     layout::Rect,

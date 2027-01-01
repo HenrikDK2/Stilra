@@ -4,7 +4,7 @@ use super::Rect;
 use super::Slot;
 use super::State;
 use super::request;
-use crate::prelude::*;
+use crate::render::views::frame::ViewsFrameState as _;
 
 /// The cursor sprite of fake-device frames.
 pub(super) fn fake_cursor(state: &State) -> CursorImage {

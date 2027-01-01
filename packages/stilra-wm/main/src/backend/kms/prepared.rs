@@ -9,7 +9,7 @@ use super::plan::Result;
 use crate::State;
 use crate::backend::kms::scanout::retirement::retire_buffers;
 use crate::backend::kms::scanout::retirement::retire_scanout;
-use crate::prelude::*;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use stilra_sys_display::drm;
 
 pub(super) struct Prepared {

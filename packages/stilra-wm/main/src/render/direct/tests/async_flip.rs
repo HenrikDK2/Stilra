@@ -1,6 +1,7 @@
 use super::*;
 use crate::commit::hints::ContentKind;
 use crate::output::output_size::display_replaced;
+use crate::session::notice::SessionNoticeState as _;
 use wm_core::layout::Rect;
 
 fn fullscreen_surface(

@@ -1,6 +1,10 @@
 //! X11 requests that change compositor windows: visibility, activation, unmap and destroy.
 
-use crate::prelude::*;
+use crate::drag::DragState as _;
+use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::layers::LayersState as _;
+use crate::state::window::WindowState as _;
 use stilra_x11::Event;
 use stilra_x11::wm::Atoms;
 
@@ -142,6 +146,7 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::state::lifecycle::LifecycleState as _;
     use crate::user_data::Data;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;

@@ -4,8 +4,9 @@
 //! which clears it, so the config file is the source of truth after an edit.
 
 use super::output_color::apply;
-use crate::prelude::*;
+use crate::handlers::desktop::panel::color::PanelColorState as _;
 use crate::render::brightness_white::BrightnessWhiteState;
+use crate::render::views::ViewsState as _;
 use crate::state::State;
 pub(crate) use wm_view_model::color_control::ColorControl;
 pub(crate) use wm_view_model::color_control::ColorReport;

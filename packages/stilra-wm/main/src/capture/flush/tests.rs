@@ -10,7 +10,7 @@ use crate::capture::FrameObject;
 use crate::capture::Session;
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::output::output_size::frame_bytes;
-use crate::prelude::*;
+use crate::render::fill::FillState as _;
 use crate::render::output_color::Settings;
 use crate::render::output_color::{self};
 use crate::state::State;

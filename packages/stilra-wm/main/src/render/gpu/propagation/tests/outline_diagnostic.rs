@@ -5,6 +5,7 @@ use crate::render::{
     animated::{Placement, Visual},
     outline::{Corners, Outline},
 };
+use crate::state::window::WindowSurface as _;
 
 fn outline_pixels(surface: &Surface, tile: Rect, animated: bool) -> Vec<bool> {
     let mut pixels = vec![false; (tile.w * tile.h) as usize];

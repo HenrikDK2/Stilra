@@ -1,5 +1,7 @@
 //! Replacing an unmapped tab's subsurface does not require a round trip.
 use super::*;
+use crate::drag::DragState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 
 #[stilra_unit::test]
 fn recreate_in_one_dispatch_after_switching_workspaces() {

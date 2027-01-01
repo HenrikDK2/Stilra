@@ -1,7 +1,9 @@
 //! The notifications daemon learns about lock and share holds, and nothing else.
 
 use super::*;
+use crate::handlers::desktop::panel::PanelRequestState as _;
 use crate::handlers::desktop::panel::WmPanelV1;
+use crate::state::pass::PassState as _;
 
 use crate::user_data::Data;
 use std::io::Read;

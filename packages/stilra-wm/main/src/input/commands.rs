@@ -1,6 +1,11 @@
 use crate::capture::share::ShareActions as _;
-use crate::prelude::*;
+use crate::drag::DragState as _;
+use crate::drag::float::DragFloatState as _;
+use crate::handlers::desktop::panel::PanelState as _;
+use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
+use crate::render::overview::input::OverviewInputState as _;
 use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
 use wm_core::action::Action;
 use wm_profile_report::frames::gauges;
 

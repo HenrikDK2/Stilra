@@ -1,9 +1,9 @@
 //! Ordinary wire events and the existing constraint owner across geometry/focus changes.
+use crate::state::arrange::ArrangeState as _;
 mod fixture;
 mod protocol;
 
 use super::Motion;
-use crate::prelude::*;
 use fixture::{Fixture, LIFETIMES, MODES, Mode};
 use protocol::manager::Lifetime;
 use wm_core::layout::Rect;

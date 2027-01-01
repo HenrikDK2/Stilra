@@ -12,6 +12,7 @@ use crate::capture::HdrCapture as _;
 use crate::capture::HiddenWindowCapture as _;
 use crate::capture::ShareStreams as _;
 use crate::capture::hdr_stream::HdrStreams as _;
+use crate::render::fill::FillState as _;
 mod copy;
 
 #[cfg(feature = "unit-tests")]
@@ -30,7 +31,6 @@ use super::window;
 use crate::capture::ApplyExclusions as _;
 use crate::capture::ComposeWindow as _;
 use crate::capture::ResolveSource as _;
-use crate::prelude::*;
 use wm_capture_model::Failed;
 
 use crate::state::State;

@@ -1,3 +1,11 @@
+use crate::commit::lazy::LazyStateOps as _;
+use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
+use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
+use crate::diagnostics::frames::DiagnosticsFramesState as _;
+use crate::profile::motion::ProfileMotionState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::overview::chrome::OverviewChromeState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 mod downscale;
 mod surface;
 
@@ -18,7 +26,6 @@ use crate::output::output_scale::mixed_hdr;
 
 use crate::diagnostics::Frames;
 use crate::diagnostics::VulkanStages;
-use crate::prelude::*;
 use crate::state::State;
 use crate::state::Surface;
 use std::io::Result;

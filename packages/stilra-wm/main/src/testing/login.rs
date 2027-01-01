@@ -1,7 +1,8 @@
 //! The session's login reveal, started as a fresh session after a display handoff.
 
 use super::Fixture;
-use crate::prelude::*;
+use crate::render::animation::login::AnimationLoginState as _;
+use crate::render::animation::session::AnimationSessionState as _;
 use std::time::Duration;
 
 impl Fixture {

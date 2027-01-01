@@ -196,8 +196,8 @@ mod tests {
     use crate::capture::StopReason;
     use crate::capture::WindowIntake as _;
     use crate::capture::window::Window;
+    use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
     use crate::commit::viewport::Swapped;
-    use crate::prelude::*;
     use crate::scale::Scale;
     use crate::state::PixelStorage;
     use wm_core::layout::Rect;

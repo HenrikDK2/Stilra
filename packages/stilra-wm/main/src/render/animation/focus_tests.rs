@@ -1,7 +1,11 @@
 use super::FIRST_STEP_NS;
 use super::Settings;
-use crate::prelude::*;
+use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
+use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::window::WindowSurface as _;
 use crate::testing::PassHarness;
 use wm_core::config::FocusIndicator;
 use wm_core::config::IndicatorStyle;

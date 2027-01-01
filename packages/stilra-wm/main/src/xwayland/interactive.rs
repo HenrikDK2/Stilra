@@ -1,4 +1,6 @@
-use crate::{prelude::*, state::State};
+use crate::drag::DragState as _;
+use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
 pub use wm_seat_model::fixed_axis::FixedAxis;
 
 pub(super) fn request(state: &mut State, id: u32, direction: u32, button: u32) {

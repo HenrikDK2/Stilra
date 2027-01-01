@@ -1,5 +1,8 @@
 //! One pass of the product event loop: serve what woke it, then draw.
 
+use crate::handlers::selection::dnd::DndState as _;
+use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 mod frame;
 
 use super::wake;
@@ -12,7 +15,6 @@ use crate::ctl;
 use crate::handlers;
 use crate::handlers::security_context::security_ready;
 use crate::input_devices;
-use crate::prelude::*;
 use crate::profile;
 use crate::session;
 use crate::socket;

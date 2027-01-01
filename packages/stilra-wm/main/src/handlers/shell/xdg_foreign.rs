@@ -5,8 +5,11 @@
 //! `set_parent_of` does what `xdg_toplevel.set_parent` does: the child floats
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
+use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::window::WindowSurface as _;
 use crate::user_data::Data;
 use std::hash::BuildHasher;
 use wayland_protocols::xdg::foreign::zv2::server::zxdg_exported_v2 as exported;

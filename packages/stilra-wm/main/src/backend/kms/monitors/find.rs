@@ -6,7 +6,7 @@ use crate::backend::kms::Session;
 use crate::backend::kms::devices::Devices;
 use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::retirement::overlay_planes;
-use crate::prelude::*;
+use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;

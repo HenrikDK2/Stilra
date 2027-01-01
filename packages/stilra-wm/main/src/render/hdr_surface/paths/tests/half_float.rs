@@ -1,4 +1,6 @@
 use super::*;
+use crate::commit::apply::ApplyStateOps as _;
+use crate::commit::dmabuf::half::DmabufHalfStateOps as _;
 use crate::gpu::dmabuf::pq_read;
 use crate::output::output_scale::reapply_hdr;
 use crate::output::outputs::add_outputs;

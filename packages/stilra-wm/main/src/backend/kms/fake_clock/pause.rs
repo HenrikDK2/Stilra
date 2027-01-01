@@ -1,5 +1,7 @@
 use super::{Clock, Phase, Wake, timing};
-use crate::{prelude::*, state::State, trace::Event};
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys::event::{Poll, Timer};
 

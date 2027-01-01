@@ -4,7 +4,7 @@
 use super::DisplayHandle;
 use super::State;
 use crate::handlers::session_lock::finish_unlock;
-use crate::prelude::*;
+use crate::state::arrange::ArrangeState as _;
 use std::io;
 use std::path::Path;
 use std::process::Command;

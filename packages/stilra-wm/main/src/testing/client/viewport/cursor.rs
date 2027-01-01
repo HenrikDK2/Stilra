@@ -2,9 +2,10 @@
 
 use super::super::Client;
 use super::super::wl_shm;
-use crate::prelude::*;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::scale::Scale;
 use crate::state::State;
+use crate::state::pass::PassState as _;
 use crate::testing::PassHarness;
 use std::os::fd::AsFd;
 use stilra_sys::memory::OutputMemory;

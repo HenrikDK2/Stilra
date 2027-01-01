@@ -3,9 +3,9 @@
 use super::scene::{area, blit, border, solid, visible};
 use crate::animation::Ghost;
 #[cfg(feature = "unit-tests")]
-use crate::prelude::*;
 use crate::render::animated::Placement;
 use crate::state::State;
+use crate::state::lifecycle::LifecycleState as _;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Paint, Uploads};
 use wm_core::layout::Rect;

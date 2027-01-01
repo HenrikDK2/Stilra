@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
 use crate::output::output_size::display_replaced;
 
 #[stilra_unit::test]

@@ -1,8 +1,9 @@
 //! Effects data lives in `wm-effects`; this module re-exports it at the old
 //! paths and keeps the glue that reads `State` and `Surface`.
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::state::window::WindowSurface as _;
 pub(crate) mod animated;
 
-use crate::prelude::*;
 use crate::render::animated::Placement;
 use crate::render::outline::Outline;
 use crate::state::State;

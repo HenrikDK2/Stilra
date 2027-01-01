@@ -1,3 +1,8 @@
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::shell::xdg_shell::popup::PopupState as _;
+use crate::state::access::AccessState as _;
+use crate::state::lifecycle::LifecycleState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 #[cfg(feature = "unit-tests")]
 mod nesting_tests;
 pub(crate) mod popup;
@@ -8,7 +13,6 @@ mod tests;
 
 use super::positioner::Positioner;
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;

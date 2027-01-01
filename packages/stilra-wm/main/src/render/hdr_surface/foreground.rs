@@ -2,7 +2,8 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
-use crate::prelude::*;
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::state::State;
 use crate::state::Surface;
 use wm_core::layout::Rect;

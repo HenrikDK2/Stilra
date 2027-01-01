@@ -1,6 +1,7 @@
 use super::*;
+use crate::output::outputs::output_id;
 use crate::state::output_bit;
-use crate::{output::outputs::output_id, prelude::*};
+use crate::state::window::WindowState as _;
 use wl_output::WlOutput;
 
 pub(super) fn update_entry(

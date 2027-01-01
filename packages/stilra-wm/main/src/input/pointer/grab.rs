@@ -1,5 +1,6 @@
 //! Ordinary client pointer grabs and cancellation of their pending releases.
-use crate::{prelude::*, state::State};
+use crate::render::overview::input::OverviewInputState as _;
+use crate::state::State;
 use wayland_server::Resource;
 
 impl State {

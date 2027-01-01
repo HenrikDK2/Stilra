@@ -4,7 +4,12 @@ use super::State;
 use super::Surface;
 use super::Tree;
 use super::WlSurface;
-use crate::prelude::*;
+use crate::commit::representation::RepresentationSurfaceOps as _;
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::commit::viewport::ViewportSurfaceOps as _;
+use crate::render::presentation::PresentationSurface as _;
+use crate::state::access::AccessState as _;
 use std::rc::Rc;
 use wayland_server::protocol::wl_buffer;
 

@@ -1,7 +1,7 @@
 //! `locked` follows the presentation of the first frame composed while locked.
 use crate::output::hotplug::apply_output_states;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 use crate::testing::pass::session_lock::LockPeer;
 use wm_core::config::NamedOutput;
 

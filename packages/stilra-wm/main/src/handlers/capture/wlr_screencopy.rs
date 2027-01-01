@@ -23,7 +23,7 @@ use crate::capture::consent::Permission;
 use crate::capture::consent::Subject;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::policy::Verdict;
-use crate::prelude::*;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::user_data::Data;
 
 use crate::handlers::*;

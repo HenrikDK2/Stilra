@@ -1,4 +1,5 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
+use crate::render::views::frame::ViewsFrameState as _;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
@@ -8,7 +9,6 @@ use super::request::Assignment;
 use crate::backend::kms::Head;
 use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
-use crate::prelude::*;
 use crate::state::State;
 
 use stilra_sys_display::drm;

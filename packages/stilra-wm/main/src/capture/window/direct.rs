@@ -19,7 +19,7 @@ use crate::capture::flush::deliver;
 use crate::capture::handoff::Lender;
 use crate::capture::lifecycle::send_constraints;
 use crate::capture::overlay::Overlay;
-use crate::prelude::*;
+use crate::render::fill::FillState as _;
 use crate::state::State;
 use crate::trace::Event;
 use wm_capture_model::Failed;

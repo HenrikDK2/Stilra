@@ -5,8 +5,8 @@
 use super::State;
 use super::Surface;
 use super::SurfaceIndex;
+use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
 use crate::output::outputs;
-use crate::prelude::*;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;

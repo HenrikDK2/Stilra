@@ -14,9 +14,9 @@ use crate::backend::kms::scanout::request::Assignment;
 use crate::backend::kms::scanout::request::Prop;
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
 use crate::render::planes::Format;
 use crate::render::planes::PlaneModel;
+use crate::render::views::ViewsState as _;
 use std::os::fd::AsRawFd;
 use wm_core::layout::Rect;
 

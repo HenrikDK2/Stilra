@@ -5,9 +5,15 @@ use super::Rect;
 use super::State;
 use super::Surface;
 use crate::capture::WindowQueries as _;
-use crate::prelude::*;
+use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
+use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
 use crate::profile::storage::Read;
 use crate::profile::storage::{self};
+use crate::state::arrange::configure::ArrangeConfigureState as _;
 use wm_buffer::shm::Buffer;
 
 /// `Surface` operations of this module.
@@ -177,7 +183,9 @@ impl LazyLeaveStateOps for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::prelude::*;
+    use crate::commit::apply::ApplyStateOps as _;
+    use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+    use crate::commit::shm::ShmStateOps as _;
     use wm_buffer::staged::Update;
 
     #[stilra_unit::test]

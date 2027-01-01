@@ -1,8 +1,17 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
-use crate::prelude::*;
+use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
+use crate::diagnostics::mapping::MappingSurface as _;
+use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::dnd::DndState as _;
+use crate::handlers::shell::activation::ActivationState as _;
+use crate::handlers::shell::xdg_foreign::ForeignLinkState as _;
 use crate::profile::storage::Change;
+use crate::render::presentation::PresentationSurface as _;
+use crate::state::arrange::ArrangeState as _;
 use crate::state::lifecycle::quiet::LifecycleQuietState;
 use std::collections::HashMap;
 

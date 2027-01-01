@@ -1,3 +1,4 @@
+use crate::render::fill::FillState as _;
 mod subsurface;
 
 use super::super::{
@@ -5,7 +6,7 @@ use super::super::{
     scene,
 };
 use super::{Visible, cover, pixels};
-use crate::{animation::Visual, prelude::*, render::animated::Placement};
+use crate::{animation::Visual, render::animated::Placement};
 use wm_core::layout::Rect;
 
 fn placed(surface: &crate::state::Surface) -> (i8, &crate::state::Surface, Placement) {

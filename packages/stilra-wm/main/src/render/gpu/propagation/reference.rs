@@ -5,7 +5,10 @@
 use super::{
     BlurCaches, GeometryMode, Grid, History, Rect, Scene, State, expand, filtered, visible,
 };
-use crate::prelude::*;
+use crate::render::effects::EffectsSurface as _;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::fill::FillState as _;
+use crate::state::access::AccessState as _;
 
 #[derive(Default)]
 pub(super) struct Reference {

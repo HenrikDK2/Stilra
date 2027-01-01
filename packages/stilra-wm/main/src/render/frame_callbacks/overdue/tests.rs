@@ -1,4 +1,5 @@
-use crate::prelude::*;
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::session::idle::stages::IdleStagesState as _;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

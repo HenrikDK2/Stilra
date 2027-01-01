@@ -1,8 +1,9 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
-use crate::prelude::*;
+use crate::commit::shm_restore::ShmRestoreStateOps as _;
 use crate::render::gpu::Renderer;
 use crate::render::gpu::shm_import::ShmImport;
 use crate::state::State;
+use crate::state::arrange::configure::ArrangeConfigureState as _;
 use stilra_sys::event::Poll;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_dmabuf::shm_route::Cause;

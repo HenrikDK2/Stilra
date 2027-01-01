@@ -1,5 +1,5 @@
 use super::{Renderer, Result, State, scene};
-use crate::prelude::*;
+use crate::render::views::frame::ViewsFrameState as _;
 
 impl Renderer {
     /// Gives the images the size of the monitor this frame is for. Client buffers stay.

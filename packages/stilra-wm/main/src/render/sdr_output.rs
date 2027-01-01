@@ -6,8 +6,8 @@
 //! acts only together with an ICC profile of a wider display.
 
 use crate::output::output_scale::mixed_hdr;
-use crate::prelude::*;
 use crate::render::night_light::night_temperature;
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 pub(crate) use wm_kms::sdr::needed;
 pub(crate) use wm_kms::sdr::needed_now;

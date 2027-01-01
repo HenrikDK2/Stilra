@@ -1,5 +1,5 @@
+use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::state::Surface;
 use crate::user_data::Data;
 use wayland_protocols::xdg::toplevel_drag::v1::server::{

@@ -5,7 +5,8 @@
 //! read the buffer back first (`gpu::dmabuf::capture_pixels`).
 use super::Image;
 use super::hdr_content;
-use crate::prelude::*;
+use crate::commit::color::ColorStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;

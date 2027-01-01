@@ -5,9 +5,9 @@ use crate::backend::kms::hdr_auto;
 use crate::backend::kms::hdr_switch;
 use crate::output::output_scale::hdr_mode;
 use crate::output::output_scale::reapply_hdr;
-use crate::prelude::*;
 use crate::render::color_control::keeping_colors;
 use crate::render::hdr_surface::content_on;
+use crate::render::views::ViewsState as _;
 
 use wm_core::config::HdrMode;
 
@@ -110,11 +110,11 @@ mod tests {
     use super::switch_preserving_white;
     use crate::State;
     use crate::output::outputs::add_outputs;
-    use crate::prelude::*;
     use crate::render::color_control::keeping_colors;
     use crate::render::color_control::set_reference_white;
     use crate::render::output_color::Settings;
     use crate::render::output_color::start_with_target;
+    use crate::render::views::ViewsState as _;
     use crate::testing::scene::Scene;
     use wm_core::pixels::Pixels;
 

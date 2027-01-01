@@ -7,7 +7,7 @@ use super::source::Resolved;
 use super::stream::Purpose;
 use super::window;
 use crate::capture::ApplyExclusions as _;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 
 use crate::state::State;
 use crate::state::Surface;

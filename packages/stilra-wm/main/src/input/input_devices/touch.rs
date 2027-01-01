@@ -2,8 +2,11 @@
 //! contact bookkeeping and `wl_touch` delivery in `wm_input::touch`.
 
 use crate::handlers::dnd_grab::Grab;
-use crate::prelude::*;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::shell::xdg_shell::popup::PopupState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
 use stilra_input::Event;
 use wm_input::touch;
 pub(crate) use wm_input::touch::Touch;

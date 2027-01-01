@@ -3,7 +3,11 @@
 use super::lock;
 use super::lock_surface;
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::lifecycle::LifecycleState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::window::WindowSurface as _;
 
 pub(crate) use wm_seat_model::session_lock::LockSurface;
 

@@ -1,10 +1,11 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::state::Configure;
 use crate::state::NestingError;
 use crate::state::Surface;
 use crate::state::SurfaceIndex;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
 use crate::state::check_nesting;
 use wm_core::layout::Rect;
 

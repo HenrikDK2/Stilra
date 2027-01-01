@@ -1,6 +1,5 @@
 //! Row conversion from native HDR pixels to the SDR shadow.
 use crate::output::output_scale::mixed_hdr;
-use crate::prelude::*;
 use crate::render::animated::Placement;
 use crate::state::State;
 use crate::state::Surface;

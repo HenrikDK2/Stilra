@@ -1,3 +1,4 @@
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 mod events;
 mod rotated;
 mod stress;
@@ -5,7 +6,6 @@ mod stress;
 pub use events::Events;
 use wm_commit_model::direct::Pixel;
 
-use crate::prelude::*;
 use std::{
     fs::File,
     io::{self, BufWriter, Write},

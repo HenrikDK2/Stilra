@@ -1,3 +1,8 @@
+use crate::commit::color::ColorStateOps as _;
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
 use wm_view_model::coverage;
 mod foreground;
 pub(crate) use foreground::Foregrounds;
@@ -9,7 +14,6 @@ mod paths;
 mod pixels;
 pub(crate) mod shown;
 use super::image_rect;
-use crate::prelude::*;
 use crate::state::PixelStorage;
 use crate::state::State;
 use crate::state::Surface;

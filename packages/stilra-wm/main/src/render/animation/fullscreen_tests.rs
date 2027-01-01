@@ -1,7 +1,8 @@
 //! A fullscreen change keeps its stretched last frame until the client answers
 //! the new size, so a slow client never shows the old buffer at its old offset.
 use super::*;
-use crate::{prelude::*, state::State};
+use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::state::State;
 use wm_core::layout::Rect;
 
 const START: u64 = 1_000_000_000;

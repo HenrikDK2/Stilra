@@ -1,6 +1,6 @@
 //! A Wayland parent with one synchronized child, before either attaches a buffer.
 use super::{Display, State};
-use crate::prelude::*;
+use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 

@@ -1,5 +1,8 @@
 //! Device-free repaint and flip events on an absolute monotonic clock.
 
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::session::idle::blank::IdleBlankState as _;
+use crate::state::pass::PassState as _;
 mod compose;
 mod controls;
 mod pause;
@@ -18,7 +21,6 @@ use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 use crate::backend::kms::scanout::fake_cursor::move_fake_cursor_plane;
 use pause::note_pause;
 
-use crate::prelude::*;
 use crate::state::State;
 use crate::trace::Event;
 use std::io;

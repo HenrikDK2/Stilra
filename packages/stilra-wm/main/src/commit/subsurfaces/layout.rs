@@ -2,7 +2,7 @@
 use super::Resource;
 use super::State;
 use super::Tree;
-use crate::prelude::*;
+use crate::handlers::surface::subcompositor::place::PlaceState as _;
 use std::collections::HashMap;
 use std::collections::HashSet;
 

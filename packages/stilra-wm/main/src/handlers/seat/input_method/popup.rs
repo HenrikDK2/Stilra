@@ -3,6 +3,9 @@
 //! is room, else above it, and always inside the output.
 
 use super::*;
+use crate::state::access::AccessState as _;
+use crate::state::lifecycle::LifecycleState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_core::layout::Rect;
 
 use wm_capture::policy::access::can_use_method;

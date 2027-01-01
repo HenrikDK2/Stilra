@@ -3,11 +3,13 @@
 
 use super::Clock;
 use super::Phase;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::blank::IdleBlankState as _;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
 use crate::backend::kms::power::Step;
-use crate::prelude::*;
 use crate::state::State;
 use crate::trace::Event;
 

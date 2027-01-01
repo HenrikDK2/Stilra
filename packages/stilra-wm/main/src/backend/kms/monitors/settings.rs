@@ -1,11 +1,12 @@
 //! Follows what the user sets for a monitor while it runs: its mode, and on or off.
 use super::light::same_mode;
+use crate::render::views::ViewsState as _;
+use crate::session::notice::SessionNoticeState as _;
 use crate::{
     backend::kms::{
         Head, Options, Plan, Session, devices::Devices, plan, prepared::Prepared,
         start::PreparedPlanes,
     },
-    prelude::*,
     state::State,
 };
 use std::cell::RefCell;

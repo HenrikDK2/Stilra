@@ -1,6 +1,7 @@
 //! Where a surface shows its blurred backdrop while an animation moves it.
+use crate::render::animated::Placement;
+use crate::render::effects::EffectsSurface as _;
 use crate::state::Surface;
-use crate::{prelude::*, render::animated::Placement};
 use wm_core::layout::Rect;
 
 /// Effects animated behaviour of the surface.

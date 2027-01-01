@@ -4,8 +4,13 @@
 use super::Renderer;
 use super::callbacks;
 use super::options::Selection;
-use crate::prelude::*;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::commit::lazy::LazyStateOps as _;
+use crate::render::animation::hooks::close::HooksCloseState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::ViewsState as _;
 use crate::state::State;
+use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use std::io::Error;
 use std::io::Result;

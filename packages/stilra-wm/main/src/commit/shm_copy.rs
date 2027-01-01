@@ -13,7 +13,11 @@
 
 use super::Rect;
 use super::State;
-use crate::prelude::*;
+use crate::commit::lazy::LazyStateOps as _;
+use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
+use crate::commit::shm_gpu::ShmGpuStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::window::WindowSurface as _;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;

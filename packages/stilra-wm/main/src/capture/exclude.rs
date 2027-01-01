@@ -7,6 +7,7 @@
 //! partly over it: its visible pieces are masked or frosted instead of copied.
 //! Any change damages old and new rectangles, so every buffer catches up.
 
+use crate::commit::hints::HintsSurfaceOps as _;
 use crate::{render::Damage, state::Surface};
 #[cfg(feature = "unit-tests")]
 mod anim_tests;
@@ -14,7 +15,6 @@ mod anim_tests;
 mod tests;
 use wm_core::{config::ExcludeMode, layout::Rect};
 
-use crate::prelude::*;
 pub(crate) use wm_capture::overlay::Covered;
 pub(crate) use wm_capture_model::exclusions::{BANNER, Exclusions};
 

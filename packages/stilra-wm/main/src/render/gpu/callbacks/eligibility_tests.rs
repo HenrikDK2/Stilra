@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::output::outputs::add_outputs;
+use crate::render::overview::input::OverviewInputState as _;
+use crate::state::arrange::configure::ArrangeConfigureState as _;
 use crate::state::output_bit;
 use wm_core::layout::Rect;
 

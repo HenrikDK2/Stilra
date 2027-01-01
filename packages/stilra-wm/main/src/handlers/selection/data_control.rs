@@ -3,9 +3,9 @@
 //! Both protocols are the same requests on different interfaces, so one macro implements them
 //! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
 //! they see every selection and primary selection change and may set either at any time.
+use crate::handlers::selection::data_device::DataDeviceState as _;
 mod types;
 
-use crate::prelude::*;
 pub(crate) use types::OwnerData;
 pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
 #[cfg(feature = "unit-tests")]

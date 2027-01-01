@@ -12,7 +12,7 @@
 
 use super::State;
 use super::lock;
-use crate::prelude::*;
+use crate::session::idle::blank::IdleBlankState as _;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wm_seat_model::session_lock::Presentation;

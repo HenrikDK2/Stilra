@@ -2,6 +2,8 @@
 use super::*;
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
 
 #[stilra_unit::test]
 fn uninitialized_secondary_view_has_no_gpu_state() {

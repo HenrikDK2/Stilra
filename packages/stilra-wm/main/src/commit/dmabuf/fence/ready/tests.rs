@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::surface_scale::SurfaceScaleState as _;
 
 mod tree_client;
 use tree_client::TreeCase;

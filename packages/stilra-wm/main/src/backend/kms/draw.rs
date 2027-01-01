@@ -1,3 +1,5 @@
+use crate::handlers::surface::color_management::ColorState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 mod cursor;
 mod dumb;
 pub(super) mod reuse;
@@ -21,7 +23,6 @@ use super::plan::Plan;
 use super::plan::Result;
 use super::plan::{self};
 use super::power::Power;
-use crate::prelude::*;
 use crate::render::direct::PresentPath;
 use crate::state::State;
 use stilra_sys_display::drm;

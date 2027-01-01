@@ -1,7 +1,6 @@
 //! Power supply events: the idle deadlines follow the `on-battery` multiplier.
 
-use crate::prelude::*;
-
+use crate::session::idle::evaluate::IdleEvaluateState as _;
 /// Idle supply behaviour of the compositor.
 pub(crate) trait IdleSupplyState {
     fn watch_supplies(&mut self);

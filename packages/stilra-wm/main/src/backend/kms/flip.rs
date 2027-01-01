@@ -1,5 +1,5 @@
 use super::{FlipMode, frame_trace};
-use crate::prelude::*;
+use crate::render::views::frame::ViewsFrameState as _;
 use std::io;
 use stilra_sys_display::drm;
 

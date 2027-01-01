@@ -7,7 +7,9 @@ use super::plan::Options;
 use super::plan::Plan;
 use super::plan::hdr::Request;
 use super::start::PreparedPlanes;
-use crate::prelude::*;
+use crate::handlers::surface::color_management::ColorState as _;
+use crate::render::views::ViewsState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 
 use wm_core::config::HdrMode;
 

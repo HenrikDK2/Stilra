@@ -1,4 +1,7 @@
-use crate::prelude::*;
+use crate::render::frame_callbacks::FrameCallbacksState as _;
+use crate::render::frame_callbacks::FrameCallbacksSurface as _;
+use crate::render::presentation::PresentationSurface as _;
+use crate::render::white_ease::WhiteEaseState as _;
 use crate::{
     render::presentation::Frame,
     state::{State, Surface},

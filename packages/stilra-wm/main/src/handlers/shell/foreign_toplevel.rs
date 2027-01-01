@@ -261,8 +261,8 @@ pub(crate) mod requests;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::prelude::*;
 
+    use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
     #[stilra_unit::test]
     fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
         let (harness, _peer) = crate::testing::PassHarness::new(false);

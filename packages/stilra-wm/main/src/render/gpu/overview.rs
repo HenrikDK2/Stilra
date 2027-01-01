@@ -1,3 +1,6 @@
+use crate::render::overview::OverviewState as _;
+use crate::render::overview::chrome::OverviewChromeState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 mod cards;
 
 use super::{
@@ -7,7 +10,6 @@ use super::{
 use cards::paint_workspace;
 
 use crate::{
-    prelude::*,
     render::{
         effects::Grid,
         overview::{SCRIM, Scene, blur_mix},

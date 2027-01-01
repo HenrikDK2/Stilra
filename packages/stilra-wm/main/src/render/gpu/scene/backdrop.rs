@@ -4,7 +4,8 @@ use super::{
     Backdrops, Paint, Placement, Rect, Result, State, Surface, area, background, draw, effects,
     visible,
 };
-use crate::prelude::*;
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::effects::EffectsSurface as _;
 
 /// Every sample in the clipped layer will be covered by the wallpaper blit.
 fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {

@@ -4,9 +4,16 @@ use super::Format;
 use super::Layer;
 use super::MAX_OVERLAYS;
 use super::Primary;
-use crate::prelude::*;
+use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::animation::preview::AnimationPreviewState as _;
+use crate::render::fill::FillState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
 use crate::state::State;
 use crate::state::Surface;
+use crate::state::access::AccessState as _;
 use crate::trace::Event;
 
 use wayland_server::Resource;

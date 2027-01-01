@@ -2,6 +2,9 @@
 use super::*;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::handlers::input_method::ImeGrab as _;
+use crate::handlers::shell::xdg_shell::popup::PopupState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::xwayland::keys::XKeyState as _;
 
 use wm_core::action::Action;
 

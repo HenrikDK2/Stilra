@@ -1,6 +1,20 @@
 use super::*;
-use crate::prelude::*;
+use crate::drag::float::DragFloatState as _;
+use crate::drag::tile::DragTileState as _;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
+use crate::handlers::shell::xdg_shell::popup::PopupState as _;
+use crate::handlers::surface::subcompositor::place::PlaceState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::animation::peek::AnimationPeekState as _;
+use crate::render::damage::DamageSurface as _;
+use crate::render::effects::EffectsState as _;
 use crate::state::Configure;
+use crate::state::arrange::configure::ArrangeConfigureSurface as _;
+use crate::state::layers::LayersState as _;
+use crate::state::layers::LayersSurface as _;
+use crate::state::surface_outputs::SurfaceOutputsState as _;
+use crate::state::surface_scale::SurfaceScaleState as _;
+use crate::state::window::WindowSurface as _;
 
 /// Arrange behaviour of the compositor.
 pub trait ArrangeState {

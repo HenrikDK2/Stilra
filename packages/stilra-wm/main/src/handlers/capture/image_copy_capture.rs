@@ -22,7 +22,7 @@ use crate::capture::consent::Subject;
 use crate::capture::fail_frame;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::policy::Verdict;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 
 use crate::handlers::*;

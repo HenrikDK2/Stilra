@@ -1,5 +1,6 @@
 use super::*;
 use crate::output::output_size::display_replaced;
+use crate::state::access::AccessState as _;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
 use wm_buffer::staged::Update;

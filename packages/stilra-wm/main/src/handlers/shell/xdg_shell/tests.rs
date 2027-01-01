@@ -1,5 +1,5 @@
 use super::*;
-use crate::prelude::*;
+use crate::state::arrange::ArrangeState as _;
 use crate::testing::{PassHarness, peer};
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;

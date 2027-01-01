@@ -1,6 +1,7 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
 use crate::handlers::selection::data_control::{announce_controls, control_select};
+use crate::state::lifecycle::LifecycleState as _;
 
 use crate::xwayland::XwmState;
 use std::sync::Arc;

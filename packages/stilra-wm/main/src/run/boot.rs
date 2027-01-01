@@ -1,6 +1,8 @@
 //! Booting the compositor from command-line options up to a configured `State`.
 
 use crate::output::hotplug::start_outputs;
+use crate::state::init::InitState as _;
+use crate::state::time_scale::TimeScaleState as _;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -16,7 +18,6 @@ use crate::backend::kms::Start as _;
 use crate::config;
 use crate::diagnostics;
 use crate::handlers;
-use crate::prelude::*;
 use crate::profile;
 use crate::session;
 use crate::socket;

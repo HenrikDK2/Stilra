@@ -1,7 +1,7 @@
 //! Glue to `wm_input::route`: the surface view, the seat context, the Xwayland
 //! sink and key delivery to the focused client.
 
-use crate::prelude::*;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::{
     state::{State, Surface},
     xwayland::FocusDelivery,

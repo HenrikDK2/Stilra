@@ -8,6 +8,8 @@
 //! trace every request that would be committed.
 use crate::backend::kms::scanout::fake_cursor::fake_cursor;
 use crate::backend::kms::scanout::show::show;
+use crate::render::planes::scene::PlanesSceneState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 pub(crate) use wm_kms::scanout::caps;
 pub(crate) use wm_kms::scanout::device;
 pub(crate) use wm_kms::scanout::request;
@@ -29,7 +31,6 @@ pub(crate) use wm_scanout_model::scanout::kms_like;
 
 pub(crate) mod fake_cursor;
 
-use crate::prelude::*;
 use crate::render::planes::CursorPath;
 use crate::render::planes::Format;
 use crate::render::planes::MAX_OVERLAYS;

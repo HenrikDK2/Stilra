@@ -1,6 +1,5 @@
 use super::tests::{Probe, make_popup};
 use super::*;
-use crate::prelude::*;
 use crate::testing::{PassHarness, peer};
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;

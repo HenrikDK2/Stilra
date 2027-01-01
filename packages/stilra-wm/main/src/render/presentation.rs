@@ -1,7 +1,7 @@
 //! Presentation feedback, from the commit that asked to the frame that showed it.
 
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::{
-    prelude::*,
     state::{State, Surface},
     trace::{Event, Trace},
 };

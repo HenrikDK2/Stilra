@@ -4,9 +4,9 @@ use crate::capture::CaptureLifecycle as _;
 use crate::capture::Content;
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
 use crate::render::output_color::Settings;
 use crate::render::output_color::{self};
+use crate::render::views::ViewsState as _;
 use crate::render::views::monitor_composed;
 use crate::testing::scene::Scene;
 

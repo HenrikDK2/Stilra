@@ -1,5 +1,6 @@
 use super::*;
-use crate::prelude::*;
+use crate::commit::apply::ApplyStateOps as _;
+use crate::commit::shm::ShmStateOps as _;
 use crate::user_data::Data;
 use stilra_sys::memory::anonymous_file;
 

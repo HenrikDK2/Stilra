@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::overview::input::OverviewInputState as _;
 
 #[stilra_unit::test]
 fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {

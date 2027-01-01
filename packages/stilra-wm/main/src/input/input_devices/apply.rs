@@ -7,7 +7,7 @@ use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
 use crate::output::outputs;
 use crate::output::outputs::output_at;
-use crate::prelude::*;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::state::State;
 use stilra_input::Event;
 use stilra_input::Raw;

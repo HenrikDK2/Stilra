@@ -3,7 +3,7 @@
 
 use super::super::{coalesce, lazy, pinned, scene};
 use super::surface::Parts;
-use crate::prelude::*;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::state::Surface;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};

@@ -1,6 +1,11 @@
 use super::Rect;
 use super::fill_solid_rows;
 use super::post_placement_error;
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::lazy::LazySurfaceOps as _;
+use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
+use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::viewport::Swapped;
 use crate::gpu::Renderer;
 use crate::render::corner_key::corner_key_supported;
@@ -13,7 +18,6 @@ use crate::state::State;
 use crate::state::Surface;
 use wm_buffer::dmabuf::Image;
 
-use crate::prelude::*;
 use wayland_server::Resource;
 
 /// `State` operations of this module.
@@ -225,6 +229,7 @@ impl ScaledGpuSurfaceOps for Surface {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::commit::lazy::LazyStateOps as _;
 
     #[stilra_unit::test]
     fn resize_sampled_drops_pixels_without_eager_allocation() {

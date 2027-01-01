@@ -6,10 +6,12 @@
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::state::Surface;
 use crate::state::SurfaceIndex;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
 use crate::state::check_nesting;
+use crate::state::window::WindowSurface as _;
 use crate::user_data::Data;
 use std::collections::HashMap;
 use std::collections::HashSet;

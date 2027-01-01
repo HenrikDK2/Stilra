@@ -2,9 +2,10 @@
 
 use super::super::Client;
 use crate::output::output_scale::set_output_scales;
-use crate::prelude::*;
 use crate::scale::Scale;
 use crate::state::State;
+use crate::state::pass::PassState as _;
+use crate::state::surface_scale::SurfaceScaleState as _;
 use crate::testing::PassHarness;
 
 const RULE: &str = "app limited {\n floating = yes\n}\n";

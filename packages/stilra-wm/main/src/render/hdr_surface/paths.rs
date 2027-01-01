@@ -1,4 +1,9 @@
 //! How each HDR image reaches the frame: as it is, over the scene, or as its SDR copy.
+use crate::commit::hints::HintsSurfaceOps as _;
+use crate::render::fill::FillState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
+use crate::state::access::AccessState as _;
 mod shadows;
 
 use super::Path;
@@ -6,7 +11,6 @@ use super::foreground;
 use super::hdr_content;
 use crate::effects::Scene;
 use crate::output::output_scale::mixed_hdr;
-use crate::prelude::*;
 use crate::render::animated::Placement;
 use crate::render::animated::reuse_vec;
 use crate::render::hdr_surface::shown::hdr_output_copy;

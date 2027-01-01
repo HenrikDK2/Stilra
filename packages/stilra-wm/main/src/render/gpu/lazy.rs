@@ -1,6 +1,7 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::{Renderer, scene};
-use crate::prelude::*;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::state::{PixelStorage, State, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::{DetachedRows, Uploads};

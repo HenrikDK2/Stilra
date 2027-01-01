@@ -1,5 +1,5 @@
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::user_data::Data;
 use wayland_protocols::ext::workspace::v1::server::ext_workspace_group_handle_v1 as group;
 use wayland_protocols::ext::workspace::v1::server::ext_workspace_handle_v1 as space;

@@ -1,7 +1,7 @@
 use crate::output::output_scale::set_output_scales;
 use crate::output::outputs::add_outputs;
 use crate::output::settings::reload_outputs;
-use crate::prelude::*;
+use crate::render::animation::workspace_swipe::AnimationWorkspaceSwipeState as _;
 use wm_core::config::Config;
 use wm_core::keymap::Mods;
 

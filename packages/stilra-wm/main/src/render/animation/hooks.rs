@@ -4,9 +4,9 @@ use super::{
     Animations, Fade, Ghost, HOLD_NS, Track,
     path::{Path, ZOOM},
 };
+use crate::state::window::WindowSurface as _;
 
 use crate::{
-    prelude::*,
     render::Damage,
     state::{State, Surface},
     trace::Event,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::shm::ShmSurfaceOps as _;
 use std::os::unix::fs::FileExt;
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};

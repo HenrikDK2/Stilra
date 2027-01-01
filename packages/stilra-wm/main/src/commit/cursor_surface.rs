@@ -7,9 +7,10 @@
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
 use crate::cursor_theme::Image;
-use crate::prelude::*;
+use crate::render::planes::scene::PlanesSceneState as _;
 use crate::state::State;
 use crate::state::Surface;
+use crate::state::window::WindowSurface as _;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
 use wayland_server::Resource;

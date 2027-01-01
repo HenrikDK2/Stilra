@@ -1,12 +1,16 @@
 use super::hdr_icc::HdrIcc;
 use super::output_icc::load_profile;
 use crate::capture::indicator::ShareIndicator as _;
+use crate::handlers::desktop::panel::color::PanelColorState as _;
+use crate::handlers::surface::color_management::ColorState as _;
 use crate::output::output_scale::mixed_hdr;
-use crate::prelude::*;
 #[cfg(feature = "unit-tests")]
 use crate::render::color_control::set_reference_white;
 use crate::render::night_light::night_configure;
 use crate::render::night_light::night_temperature;
+use crate::render::views::ViewsState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::access::AccessState as _;
 
 use crate::state::State;
 use crate::trace::Event;

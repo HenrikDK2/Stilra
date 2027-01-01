@@ -15,8 +15,8 @@ use crate::capture::share::shortcuts::PortalShortcuts as _;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::capture::source::ShareSource;
 use crate::handlers::capture::share::sources::ShareSources as _;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::user_data::Data;
 use std::sync::atomic::Ordering;
 

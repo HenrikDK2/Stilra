@@ -5,17 +5,26 @@ use crate::State;
 use crate::capture;
 use crate::capture::FlushCaptures as _;
 use crate::commit;
+use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::shm_warm::ShmWarmStateOps as _;
+use crate::commit::timing::TimingStateOps as _;
 use crate::diagnostics;
+use crate::diagnostics::mapping::MappingState as _;
 use crate::gpu;
 use crate::handlers;
 use crate::handlers::system_bell::expire_overlay;
 use crate::input;
-use crate::prelude::*;
 use crate::profile;
 use crate::render;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::frame_callbacks::overdue;
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::night_light::night_fired;
 use crate::session;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::idle::logind::IdleLogindState as _;
+use crate::session::idle::supply::IdleSupplyState as _;
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.

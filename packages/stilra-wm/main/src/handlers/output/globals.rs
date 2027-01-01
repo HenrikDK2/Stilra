@@ -1,8 +1,9 @@
 use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
-use crate::prelude::*;
 use crate::state::Output;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::user_data::Data;
 use wayland_protocols::xdg::xdg_output::zv1::server::zxdg_output_manager_v1 as xdg_output_manager;
 use wayland_protocols::xdg::xdg_output::zv1::server::zxdg_output_v1 as xdg_output;

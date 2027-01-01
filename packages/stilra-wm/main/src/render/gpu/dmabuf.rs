@@ -1,6 +1,11 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: no copier pass,
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
+use crate::commit::lazy_leave::LazyLeaveStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
 mod color;
 mod placement;
 pub(crate) mod pq_read;
@@ -25,7 +30,6 @@ use stilra_sys_vulkan::vk::{
 };
 use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
 
-use crate::prelude::*;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 /// Imported client buffers, one entry per wl_buffer. Client swapchains reuse

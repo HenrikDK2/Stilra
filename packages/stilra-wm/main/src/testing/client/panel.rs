@@ -1,7 +1,8 @@
 //! A fullscreen window covers the output and the top-layer panel stays out of sight.
 
 use super::Client;
-use crate::{prelude::*, testing::PassHarness};
+use crate::state::arrange::ArrangeState as _;
+use crate::testing::PassHarness;
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };

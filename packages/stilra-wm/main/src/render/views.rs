@@ -5,8 +5,9 @@
 //! its view with what `State` holds ([`State::in_view`]). The parts of one of them, its home,
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
 use super::Damage;
-use crate::prelude::*;
+use crate::handlers::surface::color_management::ColorState as _;
 use crate::state::State;
+use crate::state::access::AccessState as _;
 use std::io;
 #[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;

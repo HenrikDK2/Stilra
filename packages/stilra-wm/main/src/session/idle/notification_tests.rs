@@ -5,7 +5,8 @@ use super::{
         Pair,
     },
 };
-use crate::prelude::*;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::state::pass::PassState as _;
 use stilra_sys::time::monotonic_ns;
 
 #[stilra_unit::test]

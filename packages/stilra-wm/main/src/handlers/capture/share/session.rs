@@ -16,7 +16,8 @@ use crate::capture::StreamPacing as _;
 use crate::capture::WindowIntake as _;
 use crate::capture::share::picker::PickerFeed as _;
 use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
-use crate::prelude::*;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
+use crate::state::access::AccessState as _;
 
 use crate::capture::CaptureEvent;
 use crate::capture::StopReason;

@@ -5,7 +5,6 @@
 //! method is activated with its state; the input method's preedit and commit go back to
 //! that text field.
 
-use crate::prelude::*;
 use crate::user_data::Data;
 mod grab;
 pub(crate) use grab::ImeGrab;

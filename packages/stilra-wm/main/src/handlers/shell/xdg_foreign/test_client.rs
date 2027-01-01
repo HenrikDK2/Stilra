@@ -1,7 +1,9 @@
 //! Two ordinary Wayland clients with native toplevels and foreign-handle events.
+use crate::state::arrange::ArrangeState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::pass::PassState as _;
 use crate::{
     State,
-    prelude::*,
     testing::{PassHarness, peer},
 };
 use wayland_client::{Proxy, protocol::wl_surface::WlSurface};

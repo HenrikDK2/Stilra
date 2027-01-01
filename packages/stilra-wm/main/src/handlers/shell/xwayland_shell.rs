@@ -1,5 +1,6 @@
+use crate::handlers::*;
+use crate::state::access::AccessState as _;
 use crate::user_data::Data;
-use crate::{handlers::*, prelude::*};
 use wayland_protocols::xwayland::shell::v1::server::{
     xwayland_shell_v1 as shell, xwayland_surface_v1 as surface,
 };

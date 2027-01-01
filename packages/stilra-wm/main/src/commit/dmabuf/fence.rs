@@ -1,3 +1,9 @@
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
 pub(crate) mod acquire;
 pub(crate) mod ready;
 
@@ -17,7 +23,6 @@ use crate::commit::scaled::kept_size;
 use crate::commit::syncobj::Acquire;
 use crate::commit::syncobj::FenceWaiter;
 use crate::commit::syncobj::ShownAcquire;
-use crate::prelude::*;
 use crate::state::State;
 
 use std::io;

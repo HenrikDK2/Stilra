@@ -1,4 +1,5 @@
-use crate::prelude::*;
+use crate::handlers::shell::toplevel::ToplevelSurface as _;
+use crate::render::presentation::PresentationSurface as _;
 use crate::state::Configure;
 use crate::state::*;
 

@@ -2,6 +2,7 @@
 //! keyboard shortcut inhibitors (`inhibit.rs`), pointer locks and confinement
 //! (`constraints.rs`) and relative pointer motion (`relative.rs`).
 
+use crate::state::layers::LayersSurface as _;
 mod constraints;
 mod inhibit;
 mod relative;
@@ -11,8 +12,8 @@ mod geometry_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
+use crate::handlers::*;
 use crate::state::Surface;
-use crate::{handlers::*, prelude::*};
 use wm_core::layout::Rect;
 
 /// A confinement has no usable position when its content rectangle is empty.

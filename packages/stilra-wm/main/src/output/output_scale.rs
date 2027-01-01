@@ -1,6 +1,8 @@
 //! Applying configured output scales and positions at startup and on reload.
 
 use crate::capture::share::ShareActions as _;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::handlers::surface::color_management::ColorState as _;
 use crate::output::output_size::damage_output_layout;
 use crate::output::output_size::frame_bytes;
 use crate::output::output_size::outputs_changed;
@@ -11,9 +13,9 @@ use crate::output::outputs::output_at;
 use crate::output::outputs::trace_outputs;
 use crate::output::relayout::keep_pointer;
 use crate::output::relayout::pointer_spot;
-use crate::prelude::*;
 use crate::scale::Scale;
 use crate::state::State;
+use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use wm_core::config::NamedOutput;
 use wm_core::config::XwaylandScale;

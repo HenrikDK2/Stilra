@@ -1,5 +1,6 @@
 //! Virtual wheel requests reach receivers as complete versioned pointer frames.
 use super::*;
+use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 use wayland_client::{
     WEnum,

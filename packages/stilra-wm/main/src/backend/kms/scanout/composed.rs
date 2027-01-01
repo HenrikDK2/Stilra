@@ -2,10 +2,10 @@
 //! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
 use super::CursorImage;
 use super::Device;
+use crate::render::views::frame::ViewsFrameState as _;
 
 use crate::backend::kms::gpu_target::GpuTargets;
 use crate::backend::kms::gpu_target::{self};
-use crate::prelude::*;
 use crate::render::planes::Slot;
 use crate::state::State;
 

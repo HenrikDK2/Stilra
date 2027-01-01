@@ -1,6 +1,10 @@
 //! Pairs Xwayland surfaces with tracked X windows and places them: tiling, transients,
 //! urgency, frame extents, class rules. The X side configures what this reports.
 
+use crate::render::effects::EffectsState as _;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::window::WindowSurface as _;
 use std::collections::HashMap;
 use wayland_server::Resource;
 use wayland_server::backend::ClientId;
@@ -9,7 +13,6 @@ use wm_xwayland::Placement;
 use wm_xwayland::Reconcile;
 use wm_xwayland::Window;
 
-use crate::prelude::*;
 mod floating;
 use floating::XFloatingState;
 

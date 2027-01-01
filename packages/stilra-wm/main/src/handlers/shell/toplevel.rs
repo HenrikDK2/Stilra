@@ -1,8 +1,16 @@
 use super::positioner::Positioner;
+use crate::drag::DragState as _;
+use crate::drag::float::DragFloatState as _;
+use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::render::effects::EffectsState as _;
 use crate::state::Configure;
 use crate::state::Surface;
+use crate::state::access::AccessState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::window::WindowState as _;
+use crate::state::window::WindowSurface as _;
 use crate::trace::Event;
 use crate::user_data::Data;
 use std::sync::Mutex;

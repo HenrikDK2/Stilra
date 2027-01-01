@@ -6,7 +6,8 @@
 //! so the capture overlay restores from it (`underlay_source`).
 use super::effects::{self, Backdrops};
 use super::scene::{area, background, draw, visible};
-use crate::{prelude::*, state::State};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::State;
 use std::io::Result;
 use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;

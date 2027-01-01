@@ -1,3 +1,5 @@
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
 mod neutral;
 
 use wm_commit_model::direct::Pixel;
@@ -6,10 +8,7 @@ pub(super) use wm_scanout_model::buffer::{Buffer, OwnedFramebuffer, Record};
 use super::{Pixels, plan::Result};
 use crate::{render::direct::DirectPresent, state::State};
 
-use crate::{
-    prelude::*,
-    render::sprite::{blend_xr30_row, expand_xr30},
-};
+use crate::render::sprite::{blend_xr30_row, expand_xr30};
 
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;

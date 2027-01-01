@@ -2,8 +2,10 @@
 //! beside the KMS gate, in `backend/kms/draw/steps/tests.rs`.
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
 use crate::render::animation::Settings;
+use crate::render::animation::login::AnimationLoginState as _;
+use crate::render::animation::login::report::LoginReportState as _;
+use crate::render::animation::session::AnimationSessionState as _;
 use crate::state::State;
 use crate::testing::PassHarness;
 use wm_core::layout::Rect;

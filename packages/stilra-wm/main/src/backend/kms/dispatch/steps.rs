@@ -1,14 +1,12 @@
 //! Named steps of the KMS event dispatch: DRM events, the repaint wake and input devices.
 
+use crate::session::idle::evaluate::IdleEvaluateState as _;
 mod drm;
 #[cfg(feature = "unit-tests")]
 use drm::{complete_kms_staging, complete_vblank_callback};
 
 use super::{chord, noop::is_noop, profile_input};
-use crate::{
-    backend::kms::{Seat, key_state::Record, plan::Result},
-    prelude::*,
-};
+use crate::backend::kms::{Seat, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;

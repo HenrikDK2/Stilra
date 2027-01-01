@@ -1,11 +1,14 @@
 //! Idle state machine: input and inhibit changes, stage and notification deadlines, the timer.
 
+use crate::session::idle::stages::IdleStagesState as _;
+use crate::session::idle::supply::IdleSupplyState as _;
+use crate::state::access::AccessState as _;
 use std::io;
 
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use crate::{prelude::*, state::State, trace::Event};
+use crate::{state::State, trace::Event};
 use wm_session::idle::{
     battery,
     stage::{self, Stage},
@@ -352,7 +355,7 @@ impl IdleEvaluateState for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::super::{NANOS_PER_MILLISECOND, stage, test_client::Pair};
-    use crate::prelude::*;
+    use crate::session::idle::evaluate::IdleEvaluateState as _;
     use std::time::Duration;
 
     #[stilra_unit::test]

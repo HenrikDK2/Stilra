@@ -1,5 +1,5 @@
 use super::*;
-use crate::prelude::*;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 
 #[stilra_unit::test]
 fn only_an_explicitly_hidden_pointer_can_move_without_a_frame() {

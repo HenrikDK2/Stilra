@@ -1,7 +1,8 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::session::idle::stages::IdleStagesState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_manager_v1 as manager;
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1 as power;

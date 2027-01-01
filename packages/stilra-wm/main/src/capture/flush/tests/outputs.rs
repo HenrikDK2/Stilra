@@ -11,7 +11,8 @@ use crate::output::hotplug::apply_output_states;
 use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::frame_bytes;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
+use crate::render::views::ViewsState as _;
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use wm_core::config::NamedOutput;
 

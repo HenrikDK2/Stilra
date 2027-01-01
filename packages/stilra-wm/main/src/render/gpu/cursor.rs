@@ -6,8 +6,10 @@
 //! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
 //! without the sprite before the copy.
 use super::scene::{area, visible};
+use crate::render::sprite::sdr_under;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::veil::IdleVeilState as _;
 use crate::state::State;
-use crate::{prelude::*, render::sprite::sdr_under};
 use stilra_sys_vulkan::vk::{Area, Shown};
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;

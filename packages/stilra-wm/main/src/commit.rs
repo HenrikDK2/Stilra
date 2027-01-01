@@ -29,7 +29,6 @@ pub(crate) mod syncobj;
 pub(crate) mod timing;
 pub(crate) mod viewport;
 
-use crate::prelude::*;
 use crate::render::Damage;
 use crate::state::PixelStorage;
 use crate::state::State;

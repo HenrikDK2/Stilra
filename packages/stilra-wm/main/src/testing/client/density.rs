@@ -1,10 +1,12 @@
 //! A client drawing at twice the logical size on an output of scale 1.15.
 
+use crate::drag::float::DragFloatState as _;
+use crate::state::pass::PassState as _;
 mod size_limits;
 mod tall_window;
 
 use super::Client;
-use crate::{prelude::*, scale::Scale, testing::PassHarness};
+use crate::{scale::Scale, testing::PassHarness};
 
 /// Physical size of the client's default 400x300 window at a scale of 1.15.
 const PHYSICAL: (i32, i32) = (460, 345);

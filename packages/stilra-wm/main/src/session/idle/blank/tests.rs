@@ -2,7 +2,9 @@
 
 use crate::output::hotplug::apply_output_states;
 use crate::output::outputs::add_outputs;
-use crate::prelude::*;
+use crate::session::idle::blank::IdleBlankState as _;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::session::idle::stages::IdleStagesState as _;
 use crate::testing::PassHarness;
 use wm_core::layout::Rect;
 

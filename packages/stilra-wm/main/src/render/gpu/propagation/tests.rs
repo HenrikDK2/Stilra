@@ -1,5 +1,6 @@
 use super::*;
 use crate::render::gpu::effects::propagation_test_support as cache;
+use crate::state::lifecycle::LifecycleState as _;
 use crate::user_data::Data;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 

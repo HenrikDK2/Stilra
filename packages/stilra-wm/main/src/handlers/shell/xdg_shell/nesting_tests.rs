@@ -2,7 +2,6 @@
 
 use super::tests::{Probe, make_popup};
 use super::*;
-use crate::prelude::*;
 use crate::state::{MAX_NESTING_DEPTH, SurfaceIndex};
 use crate::testing::{PassHarness, peer};
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};

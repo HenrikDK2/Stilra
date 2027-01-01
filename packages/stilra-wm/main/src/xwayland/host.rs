@@ -1,6 +1,11 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
-use crate::prelude::*;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
+use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::window::WindowState as _;
+use crate::xwayland::keys::XKeyFocusState as _;
+use crate::xwayland::reconcile::XReconcileState as _;
 use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;

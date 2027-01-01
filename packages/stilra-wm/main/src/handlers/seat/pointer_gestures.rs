@@ -1,9 +1,11 @@
 //! `zwp_pointer_gestures_v1`: swipe, pinch and hold from touchpads.
 
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::animation::workspace_swipe::AnimationWorkspaceSwipeState as _;
 mod protocol;
 pub use protocol::register;
 
-use crate::{handlers::*, prelude::*, render::animation::PreviewEnd};
+use crate::{handlers::*, render::animation::PreviewEnd};
 use stilra_input::Event as Input;
 use wayland_protocols::wp::pointer_gestures::zv1::server::{
     zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,

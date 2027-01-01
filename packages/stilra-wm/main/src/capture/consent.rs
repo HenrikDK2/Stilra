@@ -12,7 +12,7 @@ use super::policy::Verdict;
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::share::ShareConfig as _;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 
 use crate::state::State;

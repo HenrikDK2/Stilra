@@ -1,9 +1,15 @@
+use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::subsurfaces::Subsurface;
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
 use crate::handlers::*;
-use crate::prelude::*;
 use crate::render::Damage;
 use crate::state::NestingError;
+use crate::state::access::AccessState as _;
 use crate::state::check_nesting;
+use crate::state::lifecycle::LifecycleState as _;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
+use crate::state::window::WindowSurface as _;
 use crate::user_data::Data;
 use wl_surface::WlSurface;
 

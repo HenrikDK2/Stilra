@@ -1,4 +1,9 @@
 use super::*;
+use crate::commit::apply::ApplyStateOps as _;
+use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
+use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::state::access::AccessState as _;
 use crate::{render::gpu::Renderer, scale::surface::Placement};
 
 const BUFFER: (i32, i32) = (2048, 1536);

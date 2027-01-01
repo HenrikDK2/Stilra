@@ -4,13 +4,16 @@
 use super::scene::area;
 use super::scene::visible;
 use crate::output::output_scale::mixed_hdr;
-use crate::prelude::*;
 use crate::render::animated::Placement;
+use crate::render::effects::animated::EffectsAnimatedSurface as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::hdr_surface;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::render::output_color::SceneColor;
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use crate::state::Surface;
+use crate::state::access::AccessState as _;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_sys_vulkan::vk::Area;

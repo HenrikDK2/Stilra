@@ -1,7 +1,8 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::handlers::*;
 use crate::output::outputs::output_at;
-use crate::prelude::*;
+use crate::session::notice::SessionNoticeState as _;
+use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use crate::user_data::Data;
 use stilra_sys::event::Timer;

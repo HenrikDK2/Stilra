@@ -13,7 +13,6 @@ mod dumps;
 pub(crate) mod handlers;
 mod input;
 pub(crate) mod output;
-mod prelude;
 mod privilege;
 pub(crate) mod profile;
 pub(crate) mod render;

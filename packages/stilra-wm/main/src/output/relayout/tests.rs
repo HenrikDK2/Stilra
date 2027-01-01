@@ -1,10 +1,11 @@
+use crate::drag::DragState as _;
 use crate::output::hotplug::apply_output_states;
 use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::outputs_changed;
 use crate::output::outputs::add_outputs;
 use crate::output::relayout::output_at;
-use crate::prelude::*;
 use crate::state::State;
+use crate::state::arrange::ArrangeState as _;
 use wm_core::config::NamedOutput;
 use wm_core::layout::Rect;
 

@@ -7,10 +7,11 @@ use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::composed::gpu_shown_clean;
 use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 use crate::backend::kms::timing;
-use crate::prelude::*;
 use crate::profile::motion::Refusal;
 use crate::profile::motion::{self};
+use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
+use crate::trace::TraceState as _;
 use stilra_sys_display::drm;
 
 impl Head<'_> {

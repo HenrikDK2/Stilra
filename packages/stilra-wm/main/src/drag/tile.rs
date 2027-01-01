@@ -1,7 +1,8 @@
 use super::Drag;
 use super::State;
 use crate::output::outputs::output_at;
-use crate::prelude::*;
+use crate::render::animation::preview::AnimationPreviewState as _;
+use crate::state::arrange::ArrangeState as _;
 use crate::trace::Event;
 use wm_core::keymap::SHIFT;
 use wm_core::layout::Rect;

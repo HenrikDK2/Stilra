@@ -10,10 +10,12 @@ use crate::capture::DirectWindowCapture as _;
 use crate::capture::HdrCapture as _;
 use crate::capture::StreamPacing as _;
 use crate::capture::jobs::CaptureJobsDone as _;
+use crate::render::fill::FillState as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::views::frame::ViewsFrameState as _;
 pub(super) use wm_capture_model::main_copy::Delivery;
 pub(super) use wm_capture_model::main_copy::deliver;
 
-use crate::prelude::*;
 use crate::state::Output;
 use crate::state::State;
 

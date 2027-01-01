@@ -1,5 +1,6 @@
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::handlers::*;
-use crate::prelude::*;
+use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 use crate::user_data::Data;
 global!(wl_seat::WlSeat, |_s, obj| {
     obj.capabilities(

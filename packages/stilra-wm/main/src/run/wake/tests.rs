@@ -1,4 +1,5 @@
 use super::*;
+use crate::session::notice::SessionNoticeState as _;
 use crate::testing::PassHarness;
 use stilra_sys::event::Timer;
 

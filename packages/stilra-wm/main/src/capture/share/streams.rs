@@ -2,7 +2,8 @@
 //! so that neither names the protocol handlers.
 
 use crate::capture::WindowIntake as _;
-use crate::prelude::*;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
+use crate::state::access::AccessState as _;
 use crate::{
     capture::{CaptureEvent, StopReason, Stream, hdr_stream::XR30, ring::Ring},
     state::State,

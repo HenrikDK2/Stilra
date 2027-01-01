@@ -3,6 +3,9 @@
 //!
 //! A `Head` needs a DRM card, so these call the gate `Head::frame_gate` calls.
 
+use crate::render::animation::login::AnimationLoginState as _;
+use crate::render::fill::FillState as _;
+use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 mod log;
 mod rig;
 
@@ -12,7 +15,6 @@ use crate::backend::kms::pacing::Pace;
 use crate::handlers::session_lock::presented::display_unlit;
 use crate::output::hotplug::Connected;
 use crate::output::hotplug::monitors_connected;
-use crate::prelude::*;
 use crate::render::output_color;
 use crate::testing::scene::Scene;
 use rig::FRACTIONAL;

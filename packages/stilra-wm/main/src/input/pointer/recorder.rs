@@ -3,8 +3,9 @@
 //! global listeners, or the Xwayland seat.
 
 use crate::capture::share::shortcuts::ShortcutOwners as _;
-use crate::prelude::*;
+use crate::render::overview::input::OverviewInputState as _;
 use crate::state::State;
+use crate::state::window::WindowSurface as _;
 use stilra_input::keys::BTN_EXTRA;
 use stilra_input::keys::BTN_SIDE;
 use stilra_input::keys::KEY_F13;

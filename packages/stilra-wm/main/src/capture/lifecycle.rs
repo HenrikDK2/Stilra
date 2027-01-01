@@ -8,7 +8,8 @@ use super::trace::CaptureEvent;
 use crate::capture::CursorSessions as _;
 use crate::capture::HdrCapture as _;
 use crate::capture::WindowIntake as _;
-use crate::prelude::*;
+use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
+use crate::state::access::AccessState as _;
 
 use crate::state::State;
 use crate::trace::Event;

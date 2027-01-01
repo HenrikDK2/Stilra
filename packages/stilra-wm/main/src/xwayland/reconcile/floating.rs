@@ -1,7 +1,7 @@
 //! Places transients and override-redirect windows relative to their parents.
 
 use super::x_window_index;
-use crate::prelude::*;
+use crate::state::access::AccessState as _;
 use crate::{scale::Scale, state::State};
 use std::collections::HashMap;
 use wm_core::layout::Rect;

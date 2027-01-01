@@ -6,8 +6,8 @@
 
 use super::tree;
 use crate::capture::FrameObject;
-use crate::prelude::*;
 use crate::render::presentation;
+use crate::render::presentation::PresentationSurface as _;
 use crate::state::State;
 
 pub(in crate::capture) trait HiddenWindowCapture {

@@ -1,5 +1,6 @@
 use crate::capture::share::ShareActions as _;
-use crate::prelude::*;
+use crate::handlers::shell::activation::ActivationState as _;
+use crate::session::notice::SessionNoticeState as _;
 use crate::state::State;
 use crate::trace::Event;
 use std::collections::BTreeSet;

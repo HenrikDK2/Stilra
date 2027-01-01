@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::overview::OverviewState as _;
 
 /// `State` operations of this module.
 pub(crate) trait DamageStateOps {

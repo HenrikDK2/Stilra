@@ -1,4 +1,5 @@
-use crate::prelude::*;
+use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::state::pass::PassState as _;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

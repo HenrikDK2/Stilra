@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::frame_callbacks::FrameCallbacksState as _;
 
 #[stilra_unit::test]
 fn a_missing_paint_root_is_only_hidden_by_a_blanked_output() {

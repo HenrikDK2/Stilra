@@ -1,8 +1,9 @@
 //! Session overlays (shades, notice banner, bell flash, veil) and resize padding strips.
 use super::super::super::lazy;
 use super::super::{area, premultiplied, visible};
+use crate::render::animated::Placement;
+use crate::session::idle::veil::IdleVeilState as _;
 use crate::state::{State, Surface};
-use crate::{prelude::*, render::animated::Placement};
 use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;

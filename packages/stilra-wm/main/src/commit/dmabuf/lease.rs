@@ -8,11 +8,13 @@ use super::Image;
 use super::fence::gate_passed;
 use super::readback::Readback;
 use crate::capture::WindowIntake as _;
+use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
+use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
+use crate::commit::scaled::ScaledStateOps as _;
 use crate::state::PixelStorage;
 use crate::state::State;
 use crate::trace::Event;
 
-use crate::prelude::*;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 

@@ -1,6 +1,7 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::{Rect, State};
-use crate::prelude::*;
+use crate::commit::lazy::LazySurfaceOps as _;
+use crate::commit::shm::ShmSurfaceOps as _;
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::shm_holds::Miss;
 use stilra_sys_dmabuf::shm_route::Cause;

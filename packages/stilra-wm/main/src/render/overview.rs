@@ -1,5 +1,6 @@
 //! Keyboard and pointer state for the compositor's workspace overview.
 
+use crate::state::access::AccessState as _;
 pub(crate) mod chrome;
 pub(crate) mod input;
 mod scene;
@@ -16,7 +17,7 @@ pub(super) fn blur_mix(amount: f32) -> f32 {
 use stilra_ui_core::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
 use wm_core::{focus::WORKSPACES, layout::Rect};
 
-use crate::{prelude::*, state::State};
+use crate::state::State;
 
 #[derive(Clone, Copy, Default)]
 struct Fade {

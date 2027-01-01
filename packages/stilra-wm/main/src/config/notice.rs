@@ -2,7 +2,8 @@
 
 use crate::capture::share::ShareActions as _;
 use crate::handlers::panel::launch_started;
-use crate::prelude::*;
+use crate::handlers::shell::activation::ActivationState as _;
+use crate::session::notice::SessionNoticeState as _;
 use crate::state::State;
 use std::io;
 
