@@ -22,4 +22,5 @@ wm-core-api.workspace = true
 doctest = false
 
 [dev-dependencies]
+stilra-sys = { workspace = true, features = ["virtual-time-control"] }
 stilra-sys-vulkan = { workspace = true }

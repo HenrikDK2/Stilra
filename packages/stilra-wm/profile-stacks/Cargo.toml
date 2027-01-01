@@ -18,4 +18,5 @@ doctest = false
 workspace = true
 
 [dev-dependencies]
+profile-base = { workspace = true, features = ["test-support"] }
 stilra-os-files = { workspace = true }
