@@ -142,7 +142,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `commit-schedule` | cpu | client-commit | `commit/timing.rs::schedule_commits` |
 | `prepare-draw` | cpu | scene | `handlers/pass.rs::before_draw` |
 | `wayland-flush` | cpu | dispatch | `handlers/pass.rs::flush_wayland` |
-| `compose` | cpu | compose | `render/entry.rs::compose` |
+| `compose` | cpu | compose | `render/src/entry.rs::compose` |
 | `damage` | cpu | compose | `render/gpu/mod.rs::merge_dirty` |
 | `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
 | `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
@@ -151,7 +151,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `record` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
 | `submit` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
 | `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
-| `frame-callbacks` | cpu | frame-callbacks | `render/frame_callbacks.rs::callbacks` |
+| `frame-callbacks` | cpu | frame-callbacks | `render/src/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
 | `surface-scene` | cpu | scene | `render/gpu/scene/draw.rs::draw` |
 | `focus-change` | marker | evidence | `profile/surfaces.rs::profile_focus_change` |

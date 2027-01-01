@@ -64,7 +64,7 @@ fn callbacks_drain_clears_completed_callbacks_and_prevents_underflow() {
     surface.frames.completed = count;
     surface.frames.submitted = count;
 
-    state.callbacks(Some(60));
+    state.callbacks(Some(60), crate::output::outputs::output_id);
     display.flush_clients().unwrap();
 
     let surface = &state.surfaces[0];
@@ -96,7 +96,7 @@ fn hidden_surface_with_completed_callbacks_is_pending_and_not_stranded() {
         "completed callbacks on a now-hidden surface must still trigger a tick"
     );
 
-    state.callbacks(Some(60));
+    state.callbacks(Some(60), crate::output::outputs::output_id);
 
     assert_eq!(state.surfaces[0].frames.completed, 0);
     assert_eq!(state.surfaces[0].frames.committed, 0);

@@ -192,6 +192,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
                 &state.displays.wl,
                 surface.frames.monitor,
                 &mut state.trace,
+                crate::output::outputs::output_id,
             );
         } else {
             frame.complete(surface, &state.displays.wl, &mut state.trace);

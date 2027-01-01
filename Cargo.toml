@@ -256,6 +256,7 @@ wm-commit = { path = "packages/stilra-wm/commit" }
 wm-commit-shm = { path = "packages/stilra-wm/commit-shm" }
 wm-focus = { path = "packages/stilra-wm/focus" }
 wm-scene = { path = "packages/stilra-wm/scene" }
+wm-render = { path = "packages/stilra-wm/render" }
 wm-window = { path = "packages/stilra-wm/window" }
 wm-idle = { path = "packages/stilra-wm/idle" }
 wm-links = { path = "packages/stilra-wm/links" }
@@ -427,6 +428,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-links]
+opt-level = 1
+
+[profile.dev.package.wm-render]
 opt-level = 1
 
 [profile.dev.package.wm-profile-glue]
