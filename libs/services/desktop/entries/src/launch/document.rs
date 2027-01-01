@@ -91,10 +91,7 @@ impl Launch {
             return launch;
         }
 
-        // Starting never changes a file's permissions. Pinning is what grants them.
-        let mut launch = Self::file(path);
-        launch.grant_app_image_execute = false;
-        launch
+        Self::file(path)
     }
 }
 

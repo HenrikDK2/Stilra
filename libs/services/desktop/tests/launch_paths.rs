@@ -51,6 +51,22 @@ fn starting_a_pin_never_makes_its_file_executable() {
 }
 
 #[test]
+fn an_execute_bit_removed_before_launch_is_not_restored() {
+    let dir = scratch("removed");
+    let target = dir.join("Editor.AppImage");
+    file(&target, b"#!/bin/sh\nexit 0\n", 0o755);
+    let mut launches = [Launch::program(&target), Launch::file(&target)];
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o644)).unwrap();
+
+    for launch in &mut launches {
+        assert!(launch.spawn().is_err());
+        assert_eq!(mode_of(&target), 0o644);
+    }
+
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_link_named_appimage_starts_and_its_target_keeps_its_mode() {
     let dir = scratch("link");
     let real = dir.join("editor-1.2");

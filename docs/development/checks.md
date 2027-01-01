@@ -25,13 +25,13 @@ Docs and policy (unchanged passes are cached):
 - `just tool check-vclock`: clock reads, exceptions
 - `just tool check-shipped`: release compiler, per-program features
 - `just tool check-test-list`: every test function runs; CI filter terms match
-- `just tool check-build-shape`: build, test and Clippy share profile, flags, linker, features
+- `just tool check-build-shape`: build, test and Clippy share profile, flags, linker, features; `.nix` paths
 
 Gates:
 
 - Dev fast CI checks quality for the pushed range and the `origin/main` merge base when different, catching cumulative staging failures.
 - `just prepush`: `stilra-dev prepush`
-- `just lint`: format changed Rust; source checks and scoped Clippy
+- `just lint`: format changed Rust; source checks, scoped Clippy
 - `just gate --changed`: lint, shipped programs, affected tests and journeys
 - `just gate`: lint, shipped programs, all tests, normal journeys, test list
 - [`just slowest --record missing`](agent-tools.md): add unrecorded journeys

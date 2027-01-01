@@ -14,7 +14,6 @@ impl Launch {
     /// # Ok::<(), std::io::Error>(())
     /// ```
     pub fn spawn_independent(mut self) -> io::Result<()> {
-        self.prepare_file()?;
         let id = self.id().to_owned();
 
         self.command

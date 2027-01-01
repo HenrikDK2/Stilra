@@ -122,3 +122,18 @@ fn exec_failures_disconnect_the_attached_client() {
         assert_eq!(peer.disconnected.load(Ordering::Relaxed), 1);
     }
 }
+
+#[test]
+fn stop_ends_the_child_before_the_connection_closes() {
+    let peer = Arc::new(Peer::default());
+    let mut portal = portal(peer.clone());
+    let display = Display::<()>::new().unwrap();
+    let (launch, mut input) = waiting_child();
+    portal.spawn(launch, &mut display.handle()).unwrap();
+
+    portal.stop();
+
+    assert!(!portal.busy());
+    assert!(input.write_all(b"probe").is_err(), "the child is gone");
+    assert_eq!(peer.disconnected.load(Ordering::Relaxed), 0);
+}

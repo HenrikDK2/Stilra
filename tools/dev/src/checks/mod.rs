@@ -29,6 +29,7 @@ pub(crate) mod journey_meta;
 mod journey_skips;
 mod lines;
 mod lint;
+mod nix_paths;
 mod opt;
 mod opt_verify;
 mod package_scope;

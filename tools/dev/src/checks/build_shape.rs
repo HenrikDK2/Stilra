@@ -7,7 +7,10 @@
 //! test-only features are on in every one; the aliases name `stilra-sys/test-switches` too, so a
 //! stable Cargo, which ignores the resolver setting, builds the same shape. Release paths set
 //! `CARGO_RESOLVER_FEATURE_UNIFICATION=package` (check-test-switches guards shipped binaries).
+//!
+//! A Nix build shape needs its sources: every relative path a `.nix` file names must exist.
 
+use super::nix_paths;
 use crate::common::{Result, finish, repo};
 use std::process::ExitCode;
 
@@ -76,6 +79,9 @@ pub fn check() -> Result<()> {
     );
     let aliases = [&dev, &build, &test];
     let mut issues = Vec::new();
+    let missing = nix_paths::check()?;
+
+    issues.extend(missing.iter().map(String::as_str));
 
     if rustflags(&config) != nix_rustflags(&nix) || rustflags(&config).is_none() {
         issues.push("rustflags differ: .cargo/config.toml vs RUSTFLAGS in nix/packages.nix");

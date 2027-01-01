@@ -16,6 +16,7 @@ use crate::handlers::selection::dnd::DndState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::run::wake;
+use crate::window_management::overview::OverviewControlState as _;
 use crate::{State, backend};
 use std::io;
 use std::rc::Rc;
@@ -183,6 +184,7 @@ impl Fixture {
         let backends = (&mut None, &mut self.headless);
         let input = s.pending_input(serial, &mut self.display);
         backend::draw(backends, (s, &self.poll), false, input)?;
+        s.settle_overview_pointer();
         s.schedule_diagnostics();
         s.flush_capture();
         s.flush_client_events(&mut self.display)?;
