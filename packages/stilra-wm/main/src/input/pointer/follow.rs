@@ -13,14 +13,6 @@ pub(crate) const FOCUS_DWELL_TOKEN: u64 = (1 << 57) + 21;
 /// Flushed immediately before any button press, scroll, or key press.
 const FOCUS_DWELL_NS: u64 = 28_000_000;
 
-#[derive(Default)]
-pub(super) struct HoverFocusDebounce {
-    pending: Option<u32>,
-    deadline_ns: u64,
-    timer: Option<Timer>,
-    armed: bool,
-}
-
 impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
