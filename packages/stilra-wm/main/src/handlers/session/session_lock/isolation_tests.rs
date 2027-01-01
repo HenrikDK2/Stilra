@@ -3,6 +3,7 @@
 mod clipboard;
 mod drag;
 
+use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::{
     State,
     testing::{PassHarness, peer},
@@ -202,7 +203,7 @@ impl Rig {
         self.state.prepare_present();
         self.state.clock.seq += 1;
         let seq = self.state.clock.seq;
-        self.state.lock_frame_shown(seq);
+        lock_frame_shown(&mut self.state, seq);
         self.pump();
         lock
     }
@@ -222,7 +223,7 @@ impl Rig {
         self.state.prepare_present();
         self.state.clock.seq += 1;
         let seq = self.state.clock.seq;
-        self.state.lock_frame_shown(seq);
+        lock_frame_shown(&mut self.state, seq);
         self.pump();
         (lock, role, id)
     }

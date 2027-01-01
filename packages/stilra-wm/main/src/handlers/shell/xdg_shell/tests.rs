@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::testing::{PassHarness, peer};
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
@@ -135,7 +136,7 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     state.prepare_present();
     state.clock.seq += 1;
     let seq = state.clock.seq;
-    state.lock_frame_shown(seq);
+    lock_frame_shown(&mut state, seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);
@@ -221,7 +222,7 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
     state.prepare_present();
     state.clock.seq += 1;
     let seq = state.clock.seq;
-    state.lock_frame_shown(seq);
+    lock_frame_shown(&mut state, seq);
     pump(&mut client, &mut state);
     lock.unlock_and_destroy();
     pump(&mut client, &mut state);

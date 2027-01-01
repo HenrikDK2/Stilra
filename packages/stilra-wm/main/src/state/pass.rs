@@ -1,6 +1,9 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
+use crate::handlers::session_lock::presented::lock_presented;
+use crate::handlers::session_lock::recovery::recover_lock;
+use crate::handlers::session_lock::surface::lock_surface_id;
 use wayland_server::{Display, DisplayHandle};
 
 impl State {
@@ -50,12 +53,12 @@ impl State {
             self.pointer.motion.note_client_event();
         }
 
-        self.recover_lock(display);
+        recover_lock(self, display);
 
         if self.session.programs.lock_watcher_running() {
             // `D` needs both a lock surface to unlock with and a presented lock.
             let recovering = self.session.lock.watcher_managed();
-            let drawn = self.lock_presented() && self.lock_surface_id().is_some();
+            let drawn = lock_presented(self) && lock_surface_id(self).is_some();
             self.session
                 .programs
                 .report_lock(recovering, recovering && drawn);

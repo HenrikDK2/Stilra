@@ -3,6 +3,7 @@
 mod frame;
 
 use super::wake;
+use crate::handlers::security_context::security_ready;
 use crate::xwayland::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
@@ -185,7 +186,7 @@ impl Live<'_, '_> {
             }
             config::RELOAD_TOKEN => self.apply_config()?,
             handlers::security_context::BASE..xwayland::LISTENER => {
-                self.state.security_ready(token, self.handle)?;
+                security_ready(self.state, token, self.handle)?;
             }
             xwayland::WIRE | xwayland::TRANSFER.. => {
                 if let Some(x) = self.xserver {

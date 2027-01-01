@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::session_lock::surface::lock_surface_id;
 use crate::state::Configure;
 
 impl State {
@@ -8,7 +9,7 @@ impl State {
         let layer_focus = self.arrange_layers();
 
         if self.session.lock.locked() {
-            self.lock_surface_id()
+            lock_surface_id(self)
         } else {
             layer_focus.or(current)
         }

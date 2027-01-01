@@ -1,5 +1,6 @@
 //! A locked session on several monitors.
 use super::*;
+use crate::handlers::session_lock::presented::{display_unlit, lock_frame_shown, lock_presented};
 
 /// Whether every pixel is the plain background.
 fn blank(state: &State, image: &[u8]) -> bool {
@@ -88,18 +89,18 @@ fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
     let second = compose(state, 2);
 
     // The slower monitor still shows its frame from before.
-    state.in_view(2, |state| state.lock_frame_shown(queued));
-    state.in_view(1, |state| state.lock_frame_shown(first));
-    assert!(!state.lock_presented());
+    state.in_view(2, |state| lock_frame_shown(state, queued));
+    state.in_view(1, |state| lock_frame_shown(state, first));
+    assert!(!lock_presented(state));
 
     // A later flip of the fast one says nothing about the slow one.
     let later = compose(state, 1);
     assert!(later > second);
-    state.in_view(1, |state| state.lock_frame_shown(later));
-    assert!(!state.lock_presented());
+    state.in_view(1, |state| lock_frame_shown(state, later));
+    assert!(!lock_presented(state));
 
-    state.in_view(2, |state| state.lock_frame_shown(second));
-    assert!(state.lock_presented());
+    state.in_view(2, |state| lock_frame_shown(state, second));
+    assert!(lock_presented(state));
 }
 
 /// The only monitor is turned off by its button, and the session locks before or after. Then
@@ -127,7 +128,7 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
             state.prepare_present();
             let image = draw(state).remove(0);
             state.clock.seq += 1;
-            state.lock_frame_shown(state.clock.seq);
+            lock_frame_shown(state, state.clock.seq);
             image
         };
         let image = frame(state);
@@ -141,7 +142,7 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
         if locked_first {
             lock(state);
             frame(state);
-            assert!(state.lock_presented());
+            assert!(lock_presented(state));
         }
 
         state.monitors_connected(&[]);
@@ -150,16 +151,16 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
         if !locked_first {
             lock(state);
             assert!(
-                !state.lock_presented(),
+                !lock_presented(state),
                 "the driver may still show the desktop"
             );
         }
 
         if off {
-            state.display_unlit();
+            display_unlit(state);
         }
 
-        assert_eq!(state.lock_presented(), off);
+        assert_eq!(lock_presented(state), off);
 
         state.display_replaced(1, LEFT, 60_000);
         state.monitors_connected(&[connected(1, LEFT)]);
@@ -167,6 +168,6 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
         state.dirty.add(state.bounds());
         let image = frame(state);
         assert!(blank(state, &image), "locked first: {locked_first}");
-        assert!(state.lock_presented());
+        assert!(lock_presented(state));
     }
 }

@@ -162,6 +162,7 @@ impl State {
 mod tests {
     use super::*;
     use crate::capture::share::Bind;
+    use crate::handlers::session_lock::session_changed;
     use crate::user_data::Data;
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
@@ -190,7 +191,7 @@ mod tests {
 
         // Real lock transition path (`session_changed`) must release all held shortcuts.
         state.session.lock.set_locked(true);
-        state.session_changed();
+        session_changed(&mut state);
         assert!(state.consent.share.shortcuts.held_keys().is_empty());
         assert!(!state.portal_shortcut_release(9999, 30));
 

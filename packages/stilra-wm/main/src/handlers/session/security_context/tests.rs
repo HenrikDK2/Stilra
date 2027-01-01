@@ -28,7 +28,7 @@ fn connected_socket_cannot_be_registered_as_a_listener() {
     };
     peer.write_all(b"ready").unwrap();
 
-    state.listen_sandboxed(&mut pending);
+    listen_sandboxed(&mut state, &mut pending);
 
     assert!(state.shell.security.active.is_empty());
     assert_eq!(state.sync.poll.try_wait().unwrap(), None);
@@ -45,7 +45,7 @@ fn failed_close_watch_removes_the_listener_watch() {
         ..Default::default()
     };
 
-    state.listen_sandboxed(&mut pending);
+    listen_sandboxed(&mut state, &mut pending);
     let _queued = UnixStream::connect_addr(&socket.local_addr().unwrap()).unwrap();
 
     assert!(state.shell.security.active.is_empty());
@@ -74,7 +74,7 @@ fn terminal_accept_error_removes_both_watches() {
     });
     peer.write_all(b"ready").unwrap();
 
-    state.security_ready(BASE, &mut display.handle()).unwrap();
+    security_ready(&mut state, BASE, &mut display.handle()).unwrap();
     drop(keep_open);
 
     assert!(state.shell.security.active.is_empty());
@@ -91,17 +91,15 @@ fn valid_listener_accepts_clients_until_its_close_signal() {
         sockets: Some((socket.try_clone().unwrap().into(), close.into())),
         ..Default::default()
     };
-    state.listen_sandboxed(&mut pending);
+    listen_sandboxed(&mut state, &mut pending);
     let _queued = UnixStream::connect_addr(&socket.local_addr().unwrap()).unwrap();
 
-    state.security_ready(BASE, &mut display.handle()).unwrap();
+    security_ready(&mut state, BASE, &mut display.handle()).unwrap();
     assert_eq!(state.shell.security.active.len(), 1);
     assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 
     drop(keep_open);
-    state
-        .security_ready(BASE + 1, &mut display.handle())
-        .unwrap();
+    security_ready(&mut state, BASE + 1, &mut display.handle()).unwrap();
     assert!(state.shell.security.active.is_empty());
     assert_eq!(state.sync.poll.try_wait().unwrap(), None);
 }

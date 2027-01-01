@@ -2,6 +2,7 @@
 //! instead of pixels. Return indices into its allowlist, never titles, commands or typed input.
 
 use crate::State;
+use crate::handlers::session_lock::surface::lock_surface_id;
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 use wm_core::{config::Combo, keymap::Mods};
@@ -23,7 +24,7 @@ pub(super) fn write(out: &mut impl Write, state: &State, spec: &str) -> io::Resu
         model.active_workspace() + 1,
         model.current().unwrap_or(0),
         group,
-        state.lock_surface_id().unwrap_or(0),
+        lock_surface_id(state).unwrap_or(0),
         u8::from(state.capture.private),
         state.capture.sessions.len(),
         u8::from(stilra_trace::profile::enabled())

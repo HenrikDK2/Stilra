@@ -1,5 +1,7 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 mod scanout;
+use crate::handlers::session_lock::presented::lock_composing;
+use crate::handlers::system_bell::bell_flash_rect;
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
@@ -69,7 +71,7 @@ impl State {
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
-        if self.bell_flash_rect().is_some()
+        if bell_flash_rect(self).is_some()
             || self.overlays.banner.is_some()
             || self.veil_active()
             || self.render.anim.moving()
@@ -228,7 +230,7 @@ impl State {
 
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
-        self.lock_composing();
+        lock_composing(self);
         self.render
             .anim
             .session_composing(self.clock.seq.wrapping_add(1));

@@ -1,6 +1,7 @@
 //! What a change of the output list does to the pointer and to a window drag.
 
 use super::outputs;
+use crate::handlers::session_lock::presented::lock_outputs_changed;
 use crate::state::State;
 
 /// Where the pointer was before the outputs changed.
@@ -30,7 +31,7 @@ impl State {
         }
 
         self.repack_outputs();
-        self.lock_outputs_changed();
+        lock_outputs_changed(self);
         self.trace_outputs();
         self.damage_output_layout(self.bounds());
         self.announce_scale();

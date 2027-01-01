@@ -2,6 +2,7 @@
 //! added at startup, a KMS output that comes back on another monitor).
 
 use super::outputs;
+use crate::handlers::session_lock::presented::lock_outputs_changed;
 use crate::render::Damage;
 use crate::state::{PixelStorage, State};
 use wm_core::focus::ConnectedMonitor;
@@ -76,7 +77,7 @@ impl State {
         if self.repack_outputs() {
             self.stop_direct_captures();
         }
-        self.lock_outputs_changed();
+        lock_outputs_changed(self);
         self.trace_outputs();
         self.outputs_changed();
     }

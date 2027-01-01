@@ -10,7 +10,7 @@ mod ctl;
 mod diagnostics;
 mod drag;
 mod dumps;
-mod handlers;
+pub(crate) mod handlers;
 mod input;
 mod output;
 mod privilege;

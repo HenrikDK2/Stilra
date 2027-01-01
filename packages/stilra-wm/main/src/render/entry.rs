@@ -1,5 +1,6 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
+use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::state::State;
 
 impl State {
@@ -22,7 +23,7 @@ impl State {
             self.trace_frame(None, self.clock.seq, false);
             // A fake KMS clock reports the frame with its flip instead.
             if !self.clock.fake_kms {
-                self.lock_frame_shown(self.clock.seq);
+                lock_frame_shown(self, self.clock.seq);
             }
         }
     }

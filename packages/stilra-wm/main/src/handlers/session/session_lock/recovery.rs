@@ -2,6 +2,8 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
+use crate::handlers::session_lock::finish_unlock;
+use crate::handlers::session_lock::surface::lock_surface_id;
 use std::{io, path::Path, process::Command, time::Duration};
 use stilra_sys::time::monotonic_ns;
 use wm_seat_model::recovery::Recovery;
@@ -44,77 +46,77 @@ fn packaged() -> io::Result<Command> {
     Ok(command)
 }
 
-impl State {
-    fn recovery_command(&mut self) -> io::Result<Command> {
-        #[cfg(feature = "testing")]
-        if let Some(command) = self.session.lock.fixture.take() {
-            return Ok(command);
-        }
+fn recovery_command(state: &mut State) -> io::Result<Command> {
+    #[cfg(not(feature = "testing"))]
+    let _ = state;
 
-        packaged()
+    #[cfg(feature = "testing")]
+    if let Some(command) = state.session.lock.fixture.take() {
+        return Ok(command);
     }
 
-    /// SIGCHLD and Wayland dispatch both run before this pass. The lock
-    /// client roundtrips its unlock before returning PAM success to the OS.
-    pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
-        if !self.session.lock.locked() || self.session.greeter {
-            return;
+    packaged()
+}
+
+/// SIGCHLD and Wayland dispatch both run before this pass. The lock
+/// client roundtrips its unlock before returning PAM success to the OS.
+pub(crate) fn recover_lock(state: &mut State, display: &DisplayHandle) {
+    if !state.session.lock.locked() || state.session.greeter {
+        return;
+    }
+    let mapped = lock_surface_id(state).is_some();
+    if let Some(recovery) = state.session.lock.recovery_mut() {
+        if mapped && recovery.mapped.is_none() {
+            recovery.mapped = Some(monotonic_ns());
         }
-        let mapped = self.lock_surface_id().is_some();
-        if let Some(recovery) = self.session.lock.recovery_mut() {
-            if mapped && recovery.mapped.is_none() {
-                recovery.mapped = Some(monotonic_ns());
-            }
-            let status = match recovery.child.try_wait() {
-                Ok(None) => return,
-                Ok(Some(status)) => status.success(),
-                Err(_) => false,
+        let status = match recovery.child.try_wait() {
+            Ok(None) => return,
+            Ok(Some(status)) => status.success(),
+            Err(_) => false,
+        };
+        let granted = recovery.requested && status;
+        if let Some(lived) = recovery.mapped.map(elapsed_since) {
+            // A replacement that drew a lock screen worked: a later crash
+            // gets fresh attempts, with a delay while it keeps dying fast.
+            state.session.lock.attempts = 0;
+            state.session.lock.quick = if lived < QUICK {
+                state.session.lock.quick + 1
+            } else {
+                0
             };
-            let granted = recovery.requested && status;
-            if let Some(lived) = recovery.mapped.map(elapsed_since) {
-                // A replacement that drew a lock screen worked: a later crash
-                // gets fresh attempts, with a delay while it keeps dying fast.
-                self.session.lock.attempts = 0;
-                self.session.lock.quick = if lived < QUICK {
-                    self.session.lock.quick + 1
-                } else {
-                    0
-                };
-            }
-
-            self.session.lock.clear_recovery();
-            self.session.lock.clear_owner();
-            if granted {
-                self.finish_unlock();
-                return;
-            }
-            self.arrange();
         }
 
-        // Retry one crashed replacement. Never spin on a missing helper.
-        if self.session.lock.has_owner() || self.session.lock.attempts >= 2 {
+        state.session.lock.clear_recovery();
+        state.session.lock.clear_owner();
+        if granted {
+            finish_unlock(state);
             return;
         }
-        let looping = self.session.lock.quick >= QUICK_LIMIT
-            && self
-                .session
-                .lock
-                .started
-                .is_some_and(|at| elapsed_since(at) < BACKOFF);
-        if looping {
-            return;
-        }
-        self.session.lock.attempts += 1;
-        self.session.lock.started = Some(monotonic_ns());
-        match self
-            .recovery_command()
-            .and_then(|command| Recovery::start(command, display, &self.session.programs.signals))
-        {
-            Ok(child) => self.session.lock.set_recovery(child),
-            Err(error) => {
-                self.session.lock.attempts = 2;
-                stilra_log::warn!("app", "lock recovery unavailable: {error}");
-            }
+        state.arrange();
+    }
+
+    // Retry one crashed replacement. Never spin on a missing helper.
+    if state.session.lock.has_owner() || state.session.lock.attempts >= 2 {
+        return;
+    }
+    let looping = state.session.lock.quick >= QUICK_LIMIT
+        && state
+            .session
+            .lock
+            .started
+            .is_some_and(|at| elapsed_since(at) < BACKOFF);
+    if looping {
+        return;
+    }
+    state.session.lock.attempts += 1;
+    state.session.lock.started = Some(monotonic_ns());
+    match recovery_command(state)
+        .and_then(|command| Recovery::start(command, display, &state.session.programs.signals))
+    {
+        Ok(child) => state.session.lock.set_recovery(child),
+        Err(error) => {
+            state.session.lock.attempts = 2;
+            stilra_log::warn!("app", "lock recovery unavailable: {error}");
         }
     }
 }

@@ -1,4 +1,6 @@
 //! `locked` follows the presentation of the first frame composed while locked.
+use crate::handlers::session_lock::lock_presented;
+use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::testing::pass::session_lock::LockPeer;
 use wm_core::config::NamedOutput;
 
@@ -15,21 +17,21 @@ fn waiting() -> (LockPeer, u64) {
 #[stilra_unit::test]
 fn locked_waits_for_the_first_locked_frame_to_be_shown() {
     let (mut peer, queued) = waiting();
-    peer.state.lock_frame_shown(queued);
+    lock_frame_shown(&mut peer.state, queued);
     peer.pump();
     assert_eq!(
         peer.events.locked, 0,
         "the pre-lock frame shows the desktop"
     );
     let frame = peer.compose();
-    assert!(!peer.state.lock_presented());
-    peer.state.lock_frame_shown(frame);
+    assert!(!lock_presented(&peer.state));
+    lock_frame_shown(&mut peer.state, frame);
     peer.pump();
     assert_eq!(peer.events.locked, 1);
-    assert!(peer.state.lock_presented());
+    assert!(lock_presented(&peer.state));
     // Later frames never repeat the event.
     let later = peer.compose();
-    peer.state.lock_frame_shown(later);
+    lock_frame_shown(&mut peer.state, later);
     peer.pump();
     assert_eq!(peer.events.locked, 1);
 }
@@ -52,12 +54,12 @@ fn output_change_during_the_wait_needs_a_later_frame() {
     let mut off = NamedOutput::new(&second);
     off.enabled = Some(false);
     assert!(peer.state.apply_output_states(&[off]));
-    peer.state.lock_frame_shown(before);
+    lock_frame_shown(&mut peer.state, before);
     peer.pump();
     assert_eq!(peer.events.locked, 0, "frame predates the output change");
     assert!(peer.state.apply_output_states(&[]), "plugged back");
     let after = peer.compose();
-    peer.state.lock_frame_shown(after);
+    lock_frame_shown(&mut peer.state, after);
     peer.pump();
     assert_eq!(peer.events.locked, 1);
 }
@@ -75,7 +77,7 @@ fn vt_away_defers_locked_until_a_flip_after_return() {
     peer.state.dirty.add(peer.state.bounds());
     let resumed = peer.compose();
     assert!(resumed > lost);
-    peer.state.lock_frame_shown(resumed);
+    lock_frame_shown(&mut peer.state, resumed);
     peer.pump();
     assert_eq!(peer.events.locked, 1);
 }
@@ -86,7 +88,7 @@ fn client_that_dies_before_locked_leaves_a_blank_lock() {
     peer.disconnect();
     assert!(!peer.state.session.lock.has_owner());
     let frame = peer.compose();
-    peer.state.lock_frame_shown(frame);
+    lock_frame_shown(&mut peer.state, frame);
     assert!(peer.state.session.lock.locked());
-    assert!(peer.state.lock_presented());
+    assert!(lock_presented(&peer.state));
 }

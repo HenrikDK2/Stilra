@@ -98,7 +98,7 @@ requests!(
             }
             context::Request::Commit => {
                 pending.committed = true;
-                state.listen_sandboxed(&mut pending);
+                listen_sandboxed(state, &mut pending);
                 return;
             }
             _ => return,
@@ -121,104 +121,104 @@ fn sandbox(pending: &mut Pending) -> Sandbox {
     }
 }
 
-impl State {
-    /// Starts accepting clients on the committed socket.
-    fn listen_sandboxed(&mut self, pending: &mut Pending) {
-        let Some((listen, close)) = pending.sockets.take() else {
-            return;
-        };
+/// Starts accepting clients on the committed socket.
+fn listen_sandboxed(state: &mut State, pending: &mut Pending) {
+    let Some((listen, close)) = pending.sockets.take() else {
+        return;
+    };
 
-        if !stilra_sys_net::socket::is_unix_listener(&listen).unwrap_or(false) {
-            return;
-        }
-
-        let socket = UnixListener::from(listen);
-        let token = BASE + self.shell.security.next * 2;
-        if socket.set_nonblocking(true).is_err()
-            || self.sync.poll.watch(socket.as_fd(), token).is_err()
-        {
-            return;
-        }
-        if self.sync.poll.watch(close.as_fd(), token + 1).is_err() {
-            let _ = self.sync.poll.unwatch(socket.as_fd());
-            return;
-        }
-
-        self.shell.security.next += 1;
-        let sandbox = Arc::new(sandbox(pending));
-        self.trace
-            .push(Event::Protocol(ProtocolEvent::SecurityContext {
-                label: sandbox.label(),
-                listening: true,
-            }));
-        self.shell.security.active.push(Listener {
-            token,
-            socket,
-            close,
-            sandbox,
-        });
+    if !stilra_sys_net::socket::is_unix_listener(&listen).unwrap_or(false) {
+        return;
     }
 
-    fn stop_sandbox_listener(&mut self, index: usize) {
-        let listener = self.shell.security.active.remove(index);
-        let _ = self.sync.poll.unwatch(listener.socket.as_fd());
-        let _ = self.sync.poll.unwatch(listener.close.as_fd());
-        self.trace
-            .push(Event::Protocol(ProtocolEvent::SecurityContext {
-                label: listener.sandbox.label(),
-                listening: false,
-            }));
+    let socket = UnixListener::from(listen);
+    let token = BASE + state.shell.security.next * 2;
+    if socket.set_nonblocking(true).is_err()
+        || state.sync.poll.watch(socket.as_fd(), token).is_err()
+    {
+        return;
+    }
+    if state.sync.poll.watch(close.as_fd(), token + 1).is_err() {
+        let _ = state.sync.poll.unwatch(socket.as_fd());
+        return;
     }
 
-    /// A listener socket has clients waiting, or its close fd hung up.
-    pub(crate) fn security_ready(
-        &mut self,
-        token: u64,
-        handle: &mut DisplayHandle,
-    ) -> std::io::Result<()> {
-        let listener_token = token & !1;
-        let Some(index) = self
-            .shell
-            .security
-            .active
-            .iter()
-            .position(|listener| listener.token == listener_token)
-        else {
-            return Ok(());
-        };
+    state.shell.security.next += 1;
+    let sandbox = Arc::new(sandbox(pending));
+    state
+        .trace
+        .push(Event::Protocol(ProtocolEvent::SecurityContext {
+            label: sandbox.label(),
+            listening: true,
+        }));
+    state.shell.security.active.push(Listener {
+        token,
+        socket,
+        close,
+        sandbox,
+    });
+}
 
-        if token & 1 == 1 {
-            self.stop_sandbox_listener(index);
-            return Ok(());
-        }
+fn stop_sandbox_listener(state: &mut State, index: usize) {
+    let listener = state.shell.security.active.remove(index);
+    let _ = state.sync.poll.unwatch(listener.socket.as_fd());
+    let _ = state.sync.poll.unwatch(listener.close.as_fd());
+    state
+        .trace
+        .push(Event::Protocol(ProtocolEvent::SecurityContext {
+            label: listener.sandbox.label(),
+            listening: false,
+        }));
+}
 
-        let listener = &self.shell.security.active[index];
+/// A listener socket has clients waiting, or its close fd hung up.
+pub(crate) fn security_ready(
+    state: &mut State,
+    token: u64,
+    handle: &mut DisplayHandle,
+) -> std::io::Result<()> {
+    let listener_token = token & !1;
+    let Some(index) = state
+        .shell
+        .security
+        .active
+        .iter()
+        .position(|listener| listener.token == listener_token)
+    else {
+        return Ok(());
+    };
 
-        loop {
-            match listener.socket.accept() {
-                Ok((stream, _)) => {
-                    let origin = Origin::new(&stream, &self.consent.policy)
-                        .sandboxed(listener.sandbox.clone());
-                    if let Err(error) = handle.insert_client(stream, Arc::new(origin)) {
-                        stilra_log::warn!("security", "Cannot add sandboxed client: {error}");
-                    }
+    if token & 1 == 1 {
+        stop_sandbox_listener(state, index);
+        return Ok(());
+    }
+
+    let listener = &state.shell.security.active[index];
+
+    loop {
+        match listener.socket.accept() {
+            Ok((stream, _)) => {
+                let origin =
+                    Origin::new(&stream, &state.consent.policy).sandboxed(listener.sandbox.clone());
+                if let Err(error) = handle.insert_client(stream, Arc::new(origin)) {
+                    stilra_log::warn!("security", "Cannot add sandboxed client: {error}");
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) if stilra_sys::file_limit::exhausted(&error) => {
-                    // Client-reachable: drop the queued connection so the listener stops
-                    // reporting readiness, and keep the compositor.
-                    match stilra_sys::file_limit::shed(|| listener.socket.accept()) {
-                        Ok(true) => stilra_log::warn!("security", "Out of descriptors: {error}"),
-                        Ok(false) => {}
-                        Err(_) => return Ok(()),
-                    }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) if stilra_sys::file_limit::exhausted(&error) => {
+                // Client-reachable: drop the queued connection so the listener stops
+                // reporting readiness, and keep the compositor.
+                match stilra_sys::file_limit::shed(|| listener.socket.accept()) {
+                    Ok(true) => stilra_log::warn!("security", "Out of descriptors: {error}"),
+                    Ok(false) => {}
+                    Err(_) => return Ok(()),
                 }
-                Err(error) => {
-                    stilra_log::warn!("security", "Cannot accept sandboxed client: {error}");
-                    self.stop_sandbox_listener(index);
-                    return Ok(());
-                }
+            }
+            Err(error) => {
+                stilra_log::warn!("security", "Cannot accept sandboxed client: {error}");
+                stop_sandbox_listener(state, index);
+                return Ok(());
             }
         }
     }

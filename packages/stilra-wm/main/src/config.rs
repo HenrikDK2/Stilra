@@ -1,4 +1,5 @@
 pub(crate) mod notice;
+use crate::handlers::system_bell::configure_bell_flash;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
@@ -56,7 +57,7 @@ pub fn apply_saved(
                 .session
                 .programs
                 .configure_reload(&term, &launch, &c, &mut search);
-            state.configure_bell_flash(c.bell_flash.unwrap_or_default());
+            configure_bell_flash(state, c.bell_flash.unwrap_or_default());
             state.overlays.notice.configure(term, launch, path);
             state.diagnostics.capture.config_saved();
 

@@ -1,6 +1,7 @@
 //! Session overlays (shades, notice banner, bell flash, veil) and resize padding strips.
 use super::super::super::lazy;
 use super::super::{area, premultiplied, visible};
+use crate::handlers::system_bell::bell_flash_rect;
 use crate::render::animated::Placement;
 use crate::state::{State, Surface};
 use std::io::Result;
@@ -27,8 +28,7 @@ pub(in super::super) fn paint_overlays(
         drew = true;
     }
 
-    if let Some(flash) = state
-        .bell_flash_rect()
+    if let Some(flash) = bell_flash_rect(state)
         .map(|rect| rect.clip(damage))
         .filter(|rect| visible(*rect))
     {

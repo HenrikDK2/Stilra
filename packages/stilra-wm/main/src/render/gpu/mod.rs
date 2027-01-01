@@ -38,6 +38,7 @@ pub(crate) mod shm_holds;
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
+use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
@@ -198,7 +199,7 @@ impl State {
             self.clock.seq += 1;
             self.trace_frame(None, self.clock.seq, self.clock.fake_kms);
             if !self.clock.fake_kms {
-                self.lock_frame_shown(self.clock.seq);
+                lock_frame_shown(self, self.clock.seq);
             }
 
             let follows = !self.dirty.is_empty();

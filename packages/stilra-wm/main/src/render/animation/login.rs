@@ -3,6 +3,7 @@
 //! display handoff skip the black reveal and briefly wait for the wallpaper.
 mod report;
 
+use crate::handlers::session_lock::surface::lock_surface_id;
 use crate::state::State;
 use report::{HoldEnd, Note, Report, Wait};
 use std::collections::HashSet;
@@ -81,8 +82,7 @@ impl State {
             return None;
         }
 
-        let shown = self
-            .lock_surface_id()
+        let shown = lock_surface_id(self)
             .and_then(|id| self.surfaces.iter().find(|surface| surface.id == id))
             .and_then(|surface| Connection::of(&surface.obj));
         let screen = &mut self.render.anim.login.screen;

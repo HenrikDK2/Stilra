@@ -1,5 +1,6 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
 use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
+use crate::handlers::system_bell::bell_flash_rect;
 use crate::{
     state::{State, Surface},
     trace::Event,
@@ -177,7 +178,7 @@ impl State {
 
         // The banner, bell flash, veil, ghosts, and scene overlays compose above every window.
         if self.overlays.banner.is_some()
-            || self.bell_flash_rect().is_some()
+            || bell_flash_rect(self).is_some()
             || self.veil_active()
             || self.render.anim.scene_overlay()
             || !self.render.anim.ghosts.is_empty()
