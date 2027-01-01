@@ -2,9 +2,7 @@
 //! It shares the corrected geometry/history front end and own-cache invalidation;
 //! independent history/transition tests verify that correction. Only the original
 //! traversal and its bounded damage/cache call order are the worklist oracle.
-use super::{
-    BlurCaches, GeometryMode, Grid, History, Rect, Scene, State, expand, filtered, visible,
-};
+use super::{BlurCaches, GeometryMode, Grid, Rect, Scene, State, expand, filtered, visible};
 use crate::{
     render::{
         effects::{EffectsSurface as _, animated::EffectsAnimatedSurface as _},
@@ -12,6 +10,7 @@ use crate::{
     },
     state::access::AccessState as _,
 };
+use wm_effects::History;
 
 #[derive(Default)]
 pub(super) struct Reference {

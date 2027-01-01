@@ -14,6 +14,7 @@ use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::composed::fake::ComposedFakeState;
 use crate::trace::TraceState as _;
+use propagation::PropagationTrack as _;
 pub use start::initial_frame;
 pub(crate) use start::{device, watch_or_restore};
 pub(crate) mod audit;

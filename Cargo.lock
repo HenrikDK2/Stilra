@@ -3285,6 +3285,7 @@ dependencies = [
  "wm-buffer",
  "wm-commit-model",
  "wm-core-api",
+ "wm-effects",
  "wm-gpu",
  "wm-input",
  "wm-profile-report-api",

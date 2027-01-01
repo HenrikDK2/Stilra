@@ -1,4 +1,5 @@
 use super::Renderer;
+use crate::render::gpu::propagation::PropagationTrack as _;
 use crate::{commit::scaled::gpu::ScaledGpuSurfaceOps as _, state::Surface};
 
 /// Gpu damage behaviour of the renderer.

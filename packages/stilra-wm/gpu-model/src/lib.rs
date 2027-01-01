@@ -8,6 +8,8 @@ pub mod banner;
 pub mod blur;
 pub mod holds;
 pub mod luts;
+pub mod native;
 pub mod panel;
+pub mod propagation;
 pub mod sim;
 pub mod sprite;

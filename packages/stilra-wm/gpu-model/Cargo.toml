@@ -20,6 +20,7 @@ stilra-trace.workspace = true
 wm-buffer = { workspace = true }
 wm-commit-model = { workspace = true }
 wm-core-api.workspace = true
+wm-effects.workspace = true
 wm-gpu = { workspace = true }
 wm-input.workspace = true
 wm-profile-report-api.workspace = true

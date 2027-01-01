@@ -10,7 +10,7 @@ use crate::state::{State, Surface};
 
 use wm_core::config::Effects;
 use wm_core::layout::Rect;
-pub use wm_effects::{Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region};
+pub use wm_effects::{Geometry, GeometryMode, Grid, REGION_RADIUS, Region};
 
 /// The paint order of `State`'s surfaces.
 pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;

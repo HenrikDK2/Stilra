@@ -1,13 +1,12 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
 use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
-use crate::effects::{GeometryMode, Grid, History, Scene};
+use crate::effects::{GeometryMode, Grid, Scene};
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::fill::FillState as _;
 use crate::state::access::AccessState as _;
 use crate::state::{State, Surface};
-use std::collections::HashSet;
 use wm_core::layout::Rect;
 
 #[cfg(feature = "unit-tests")]
@@ -31,24 +30,31 @@ impl PropagationStateOps for State {
     }
 }
 
-#[derive(Default)]
-pub(super) struct Propagation {
-    history: History,
-    /// Output areas that changed under whatever lies above their surface.
-    changes: Vec<(u32, Rect)>,
-    /// Exact partial dependencies already scheduled, in the same scene stack.
-    scheduled: HashSet<(u32, [i32; 4])>,
-    open: Vec<Rect>,
-    uncovered: Vec<Rect>,
-    /// Sources whose complete current tile received dirty and stale coverage.
-    full_tiles: Vec<u32>,
-    /// Sorted source IDs with damage committed before an output placement exists.
-    unplaced: Vec<u32>,
+pub(super) use wm_gpu_model::propagation::Propagation;
+
+/// Tracking and spreading of changes through `Propagation`.
+pub(super) trait PropagationTrack {
+    /// Records the committed damage of `surface`.
+    fn commit(&mut self, surface: &Surface);
+    /// Records a full-surface pixel change without reading pending commit damage.
+    fn commit_full(&mut self, surface: &Surface);
+    fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode);
+    fn prepare_unplaced(&mut self, state: &State, mode: GeometryMode) -> Option<bool>;
+    fn fully_covered(
+        surfaces: &[Surface],
+        enabled: bool,
+        marked: usize,
+        remaining: usize,
+        count: &mut Option<usize>,
+    ) -> bool;
+    /// Adds each change, widened by the blur halo, to the filtered surfaces
+    /// above it as damage and stale cache cells, and their own changes to
+    /// the surfaces above them.
+    fn apply(&mut self, state: &mut State, caches: &mut BlurCaches);
 }
 
-impl Propagation {
-    /// Records the committed damage of `surface`.
-    pub fn commit(&mut self, surface: &Surface) {
+impl PropagationTrack for Propagation {
+    fn commit(&mut self, surface: &Surface) {
         if surface.rect.is_none() {
             if surface.damage.is_empty() {
                 return;
@@ -64,8 +70,7 @@ impl Propagation {
         });
     }
 
-    /// Records a full-surface pixel change without reading pending commit damage.
-    pub fn commit_full(&mut self, surface: &Surface) {
+    fn commit_full(&mut self, surface: &Surface) {
         if let Some(place) = crate::render::animated::Placement::of(surface) {
             let area = place.image.clip(place.content.clip(place.tile));
             if visible(area) {
@@ -73,21 +78,6 @@ impl Propagation {
             }
         } else if let Err(index) = self.unplaced.binary_search(&surface.id) {
             self.unplaced.insert(index, surface.id);
-        }
-    }
-
-    /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
-    pub fn clear(&mut self) {
-        self.changes.clear();
-        self.scheduled.clear();
-        self.full_tiles.clear();
-        self.unplaced.clear();
-    }
-
-    /// Destroyed sources cannot be revealed by a later composition.
-    pub fn forget(&mut self, id: u32) {
-        if let Ok(index) = self.unplaced.binary_search(&id) {
-            self.unplaced.remove(index);
         }
     }
 
@@ -151,10 +141,7 @@ impl Propagation {
         marked == *total
     }
 
-    /// Adds each change, widened by the blur halo, to the filtered surfaces
-    /// above it as damage and stale cache cells, and their own changes to
-    /// the surfaces above them.
-    pub fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
+    fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
         let enabled = state.render.effects_enabled;
         let geometry = if enabled {
             GeometryMode::Animated

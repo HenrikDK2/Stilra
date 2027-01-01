@@ -15,7 +15,6 @@ use crate::render::hdr_surface::Path;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::veil::IdleVeilState as _;
 use crate::state::{State, Surface};
-use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_color::Transform;
@@ -27,21 +26,43 @@ use wm_core::sprite::sprite_rect;
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;
 
-/// Native image paths seen by the previous frame, by surface id.
-#[derive(Default)]
-pub(super) struct NativeImages {
-    paths: HashMap<u32, (Path, bool)>,
-}
+pub(super) use wm_gpu_model::native::NativeImages;
 
-impl NativeImages {
-    /// Forgets surfaces whose id `keep` rejects.
-    pub(super) fn retain(&mut self, keep: impl Fn(u32) -> bool) {
-        self.paths.retain(|id, _| keep(*id));
-    }
-
+/// Uploads of the native images.
+pub(super) trait NativeUpload {
     /// Uploads the native image of `surface` while it paints in output space, or
     /// while unified HDR overview renders off-workspace thumbnails natively.
-    pub(super) fn upload_for(
+    fn upload_for(
+        &mut self,
+        state: &State,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        damage: Option<&Damage>,
+        merged: &mut Vec<Rect>,
+    ) -> Result<bool>;
+    /// Uploads the native image of `surface` while it paints in output space.
+    /// Returns true when its SDR texture must be rewritten in full: a path
+    /// change replaced or blanked the SDR shadow without surface damage.
+    #[cfg(feature = "unit-tests")]
+    fn upload(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        damage: Option<&Damage>,
+        merged: &mut Vec<Rect>,
+    ) -> Result<bool>;
+    fn upload_inner(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        damage: Option<&Damage>,
+        merged: &mut Vec<Rect>,
+        overview_native: bool,
+    ) -> Result<bool>;
+}
+
+impl NativeUpload for NativeImages {
+    fn upload_for(
         &mut self,
         state: &State,
         uploads: &mut Uploads<'_>,
@@ -54,11 +75,8 @@ impl NativeImages {
         self.upload_inner(uploads, surface, damage, merged, overview_native)
     }
 
-    /// Uploads the native image of `surface` while it paints in output space.
-    /// Returns true when its SDR texture must be rewritten in full: a path
-    /// change replaced or blanked the SDR shadow without surface damage.
     #[cfg(feature = "unit-tests")]
-    pub(super) fn upload(
+    fn upload(
         &mut self,
         uploads: &mut Uploads<'_>,
         surface: &Surface,
