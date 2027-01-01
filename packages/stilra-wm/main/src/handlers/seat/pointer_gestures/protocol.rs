@@ -1,37 +1,12 @@
 //! Protocol registration, per-client object caps, and destroy/disconnect cleanup
 //! for `zwp_pointer_gestures_v1`.
 
-use super::{Gestures, gestures, hold, pinch, swipe};
+use super::{gestures, hold, pinch, swipe};
 use crate::handlers::*;
 use crate::user_data::Data;
 
 /// Most pointer gesture objects one client may hold at once (across swipe, pinch, hold).
 pub(crate) const MAX_GESTURES_PER_CLIENT: usize = 64;
-
-impl Gestures {
-    pub(super) fn prune_dead(&mut self) {
-        self.swipes.retain(|(p, g)| p.is_alive() && g.is_alive());
-        self.pinches.retain(|(p, g)| p.is_alive() && g.is_alive());
-        self.holds.retain(|(p, g)| p.is_alive() && g.is_alive());
-    }
-
-    fn client_count(&self, id: &wayland_server::backend::ObjectId) -> usize {
-        self.swipes
-            .iter()
-            .filter(|(_, g)| g.id().same_client_as(id))
-            .count()
-            + self
-                .pinches
-                .iter()
-                .filter(|(_, g)| g.id().same_client_as(id))
-                .count()
-            + self
-                .holds
-                .iter()
-                .filter(|(_, g)| g.id().same_client_as(id))
-                .count()
-    }
-}
 
 global!(gestures::ZwpPointerGesturesV1);
 requests!(

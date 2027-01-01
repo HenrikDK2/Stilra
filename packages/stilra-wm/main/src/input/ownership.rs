@@ -1,51 +1,24 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
 use crate::capture::policy::access;
-use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
-use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1;
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
-use wm_input::{keyboard::KeyLane, ownership::Owners};
+pub(crate) use wm_seat_model::sources::{Refresh, Source};
 
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) enum Source {
-    Backend,
-    Routed(usize),
-    Keyboard(ZwpVirtualKeyboardV1),
-    Pointer(ZwlrVirtualPointerV1),
-}
-
-/// Why virtual input is checked, and so which devices lose what they hold.
-#[derive(Clone, Copy)]
-pub(crate) enum Refresh {
-    Disconnected,
-    Policy,
-    Lock,
-}
-
-impl Refresh {
-    pub(crate) fn expires(&self, device: &impl Resource) -> bool {
-        match self {
-            Self::Disconnected => !device.is_alive(),
-            Self::Policy => !device.client().as_ref().is_some_and(access::virtual_input),
-            Self::Lock => true,
-        }
+/// Whether `reason` takes what `device` holds.
+pub(crate) fn expires(reason: Refresh, device: &impl Resource) -> bool {
+    match reason {
+        Refresh::Disconnected => !device.is_alive(),
+        Refresh::Policy => !device.client().as_ref().is_some_and(access::virtual_input),
+        Refresh::Lock => true,
     }
 }
 
-impl Source {
-    pub(crate) fn expires(&self, reason: Refresh) -> bool {
-        match self {
-            Self::Keyboard(device) => reason.expires(device),
-            Self::Pointer(device) => reason.expires(device),
-            _ => false,
-        }
+pub(super) fn source_expires(source: &Source, reason: Refresh) -> bool {
+    match source {
+        Source::Keyboard(device) => expires(reason, device),
+        Source::Pointer(device) => expires(reason, device),
+        _ => false,
     }
-}
-
-#[derive(Default)]
-pub(crate) struct Ownership {
-    pub keys: Owners<Source, KeyLane>,
-    pub buttons: Owners<Source, ()>,
 }
 
 impl State {

@@ -1,16 +1,10 @@
 //! Release only the input held by devices that lost permission or went away.
-use super::ownership::{Refresh, Source};
+use super::ownership::{Refresh, Source, expires, source_expires};
 use crate::state::State;
 use std::fs::File;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as Keyboard;
 use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer;
 use wayland_server::protocol::wl_pointer::ButtonState;
-
-#[derive(Default)]
-pub(crate) struct VirtualInput {
-    modifiers: Option<(Keyboard, [u32; 4])>,
-    keymap: Option<(Keyboard, File, u32)>,
-}
 
 impl State {
     pub(crate) fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool) {
@@ -67,12 +61,12 @@ impl State {
             return;
         }
         let seen = self.session.idle.input_seen;
-        self.retire_sources(0, |source| source.expires(reason));
+        self.retire_sources(0, |source| source_expires(source, reason));
         let mut held = std::mem::take(&mut self.seat.handlers.virtual_input);
         if held
             .modifiers
             .as_ref()
-            .is_some_and(|(device, _)| reason.expires(device))
+            .is_some_and(|(device, _)| expires(reason, device))
             && let Some((_, original)) = held.modifiers.take()
         {
             self.source_modifiers(self.seat.restore_modifiers(original));
@@ -80,7 +74,7 @@ impl State {
         if held
             .keymap
             .as_ref()
-            .is_some_and(|(device, ..)| reason.expires(device))
+            .is_some_and(|(device, ..)| expires(reason, device))
             && let Some((_, original, size)) = held.keymap.take()
         {
             self.set_keymap(original, size);

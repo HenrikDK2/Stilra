@@ -6,7 +6,6 @@ mod frame_motion;
 mod grab;
 mod hit;
 mod recorder;
-pub(super) use recorder::Recorder;
 mod space;
 mod state;
 pub(crate) use state::PointerState;

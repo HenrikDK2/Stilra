@@ -3521,6 +3521,7 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "wayland-protocols",
+ "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-core-api",

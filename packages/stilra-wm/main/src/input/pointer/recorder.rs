@@ -5,29 +5,7 @@
 use crate::state::State;
 use stilra_input::keys::{BTN_EXTRA, BTN_SIDE, KEY_F13, KEY_F14};
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
-
-#[derive(Default)]
-enum Route {
-    #[default]
-    Pointer,
-    Key,
-    ReleasedOnLeave,
-}
-
-#[derive(Default)]
-pub(in crate::input) struct Recorder([Route; 2]);
-
-impl Recorder {
-    pub(in crate::input) fn leave(&mut self) {
-        // wl_keyboard.leave releases all keys. Swallow the eventual button up,
-        // even if focus has returned to the original surface by then.
-        for route in &mut self.0 {
-            if matches!(route, Route::Key) {
-                *route = Route::ReleasedOnLeave;
-            }
-        }
-    }
-}
+use wm_seat_model::recorder::Route;
 
 impl State {
     pub(super) fn recorder_held(&mut self, time: u32, button: u32, down: bool) -> bool {
