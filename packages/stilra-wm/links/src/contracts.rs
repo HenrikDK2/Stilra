@@ -1,16 +1,45 @@
-//! Behaviour of `State` this crate and the layers above it call: the traits declared and
-//! implemented here, below their callers. `stilra-wm`'s `state::contracts` re-exports them.
+//! Behaviour of `State` that `commit`, `render`, `capture` and `window_management` call. The
+//! trait is declared here, below them; the module named on each trait implements it.
 
 use wayland_server::Resource;
 use wayland_server::protocol::wl_pointer;
 use wm_core_api::layout::Rect;
-use wm_input::cursor::DEFAULT;
 use wm_ops_base::idle::blank::IdleBlankState as _;
 use wm_output::outputs::Output;
 use wm_state::State;
-use wm_trace_model::{Event, protocol::ProtocolEvent};
+use wm_trace_model::Event;
 
-/// Cursor shape behaviour; implemented below.
+/// Shortcut inhibition and constraint upkeep; implemented in `state/input_lock`.
+pub trait SeatInputLockState: Sized {
+    /// Keyboard focus changed: synchronize inhibitors and pointer constraints.
+    fn input_lock_focus(&mut self);
+
+    /// The focused surface asked for every key, compositor shortcuts included,
+    /// or the session is locked and only the lock client may see keys.
+    /// Whether only a client's inhibitor (not the greeter or a session lock) holds the shortcuts
+    /// back, so the actions that survive it (`Action::survives_inhibitor`) still run.
+    fn inhibitor_only(&self) -> bool;
+
+    /// Whether a mapped overlay-layer surface currently holds exclusive keyboard focus
+    /// (such as a Polkit authentication prompt).
+    fn exclusive_overlay(&self) -> bool;
+
+    fn shortcuts_inhibited(&self) -> bool;
+
+    /// Geometry and focus have settled, or a new constraint was requested.
+    fn input_lock_geometry(&mut self);
+
+    /// The pointer left its surface: deactivate that surface's lock or confinement.
+    fn input_lock_pointer_left(&mut self);
+}
+
+/// Input method popup placement; implemented in `state/input_popups`.
+pub trait InputMethodPopupState {
+    /// Places every popup by the active text field's cursor, or hides it.
+    fn position_input_popups(&mut self);
+}
+
+/// Cursor shape behaviour; implemented in `state/cursor_shape`.
 pub trait SeatCursorShapeState: Sized {
     /// Show `shape` and record it; the next frame draws the new image.
     fn set_cursor_shape(&mut self, shape: u32);
@@ -122,7 +151,7 @@ impl SessionLockPresentedState for State {
 
             !landed
         });
-        let hidden = |output: &Output| {
+        let hidden = |output: &wm_output::outputs::Output| {
             // perf-ok: small fixed list (one entry per output).
             self.session.lock.presentation.seen.contains(&output.id)
                 || self.output_may_sleep(output.id)
@@ -151,54 +180,60 @@ pub fn confirm_lock(state: &mut State, sequence: u64) {
     }
 }
 
-impl SeatCursorShapeState for State {
-    /// Show `shape` and record it; the next frame draws the new image.
+/// What lower layers ask of `handlers` (session/system_bell); implemented there.
+pub trait SessionSystemBellState: Sized {
+    fn bell_flash_rect(&self) -> Option<Rect>;
+}
+
+impl SessionSystemBellState for State {
     #[inline]
-    fn set_cursor_shape(&mut self, shape: u32) {
-        if !self.pointer.cursor.set(shape) {
-            return;
-        }
-
-        self.cursor_image_changed();
-        let image = self.pointer.cursor.image();
-
-        let event = ProtocolEvent::CursorShape {
-            shape,
-            size: (image.width, image.height),
-            hotspot: image.hotspot,
-        };
-
-        self.trace.push(Event::Protocol(event));
+    fn bell_flash_rect(&self) -> Option<Rect> {
+        let id = self.overlays.bell.output?;
+        self.outputs
+            .iter()
+            .find(|output| output.id == id)
+            .map(|output| output.canvas)
     }
+}
 
-    /// The surface under the pointer is gone: show the default cursor until
-    /// the pointer enters another surface.
-    fn cursor_cleanup(&mut self) {
-        if self
-            .pointer
-            .hover
-            .over
-            .as_ref()
-            .is_some_and(|over| !over.is_alive())
-        {
-            self.set_cursor_shape(DEFAULT);
-        }
-    }
+/// Workspace swipe cancellation; implemented in `state/workspace_swipe`.
+pub trait SeatPointerGesturesState {
+    fn cancel_workspace_swipe(&mut self);
+}
 
-    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
-        self.pointer
-            .hover
-            .over
-            .as_ref()
-            .is_some_and(|over| over.id().same_client_as(&pointer.id()))
-    }
+/// What `input` and `panel_capture` ask of `window_management` (arrange), through
+/// `State::arranger`.
+pub trait ArrangeRequestState {
+    /// A full arrange.
+    fn request_arrange(&mut self);
 
-    /// A new cursor image can move the cursor between its plane and composition:
-    /// damage one pixel so the next frame replans (a no-op without the planner).
+    /// The focus-only update; `false` if a full arrange is required.
+    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
+}
+
+impl ArrangeRequestState for State {
     #[inline]
-    fn cursor_image_changed(&mut self) {
-        if self.direct.planes.is_some() {
-            self.dirty.add(Rect::new(0, 0, 1, 1));
-        }
+    fn request_arrange(&mut self) {
+        (self.arranger.full)(self);
     }
+
+    #[inline]
+    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool {
+        (self.arranger.focus)(self, old, new)
+    }
+}
+
+/// The end of `xdg_foreign` parenting, asked by surface cleanup and `handlers`
+/// (shell/xdg_foreign); implemented in `state/foreign_links`.
+pub trait ForeignLinkState {
+    /// Invalidate dead handles before cleanup removes their surfaces.
+    fn cleanup_foreign_links(&mut self);
+
+    /// Withdraws the export `handle`: imports go inert and children lose the parent.
+    fn unexport(&mut self, handle: &str);
+
+    fn clear_foreign_children(
+        &mut self,
+        children: Vec<wayland_server::protocol::wl_surface::WlSurface>,
+    );
 }

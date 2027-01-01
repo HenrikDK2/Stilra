@@ -1,9 +1,9 @@
 //! Dropping a touchpad workspace swipe that is still in progress.
 
-use crate::state::State;
-use crate::state::contracts::SeatPointerGesturesState;
+use crate::contracts::SeatPointerGesturesState;
 use wm_anim::workspace_swipe::{AnimationWorkspaceSwipeState as _, PreviewEnd};
 use wm_seat_model::gestures::Swipe;
+use wm_state::State;
 
 impl SeatPointerGesturesState for State {
     #[inline]

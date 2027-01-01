@@ -3,7 +3,6 @@
 
 pub mod animation;
 pub mod color_announce;
-pub mod contracts;
 pub mod damage;
 pub mod direct_source;
 pub mod entry;

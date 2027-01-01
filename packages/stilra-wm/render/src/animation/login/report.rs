@@ -3,8 +3,8 @@
 //! compositor tells what the display handoff copied; the desktop tells whether
 //! its first frames had a wallpaper.
 
-use crate::contracts::OutputGlobalsState as _;
 use wm_core_api::layout::Rect;
+use wm_links::contracts::OutputGlobalsState as _;
 use wm_state::anim::login::Screen;
 use wm_state::{State, Surface};
 pub use wm_view_model::login_note::{HoldEnd, Note, Wait};

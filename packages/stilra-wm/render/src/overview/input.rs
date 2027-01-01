@@ -1,4 +1,4 @@
-use crate::contracts::SeatCursorShapeState as _;
+use wm_links::contracts::SeatCursorShapeState as _;
 use wm_state::anim::overview::Fade;
 use wm_window::overview::OverviewState as _;
 mod api;

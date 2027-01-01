@@ -12,7 +12,7 @@
 
 use super::{State, lock};
 use crate::session::idle::blank::IdleBlankState as _;
-use wm_render::contracts::confirm_lock;
+use wm_links::contracts::confirm_lock;
 use wm_seat_model::session_lock::Presentation;
 
 /// Sends `locked` now if the locked scene is shown, else after it is.

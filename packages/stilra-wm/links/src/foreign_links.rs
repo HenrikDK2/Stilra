@@ -1,9 +1,9 @@
 //! Ends `xdg_foreign` parenting. Surface cleanup and the protocol requests both call it, and it
 //! writes only `Surface` and shell records, so it sits beside its contract.
-use crate::state::State;
-use crate::state::contracts::ForeignLinkState;
+use crate::contracts::ForeignLinkState;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface;
+use wm_state::State;
 
 impl ForeignLinkState for State {
     #[inline]

@@ -2,7 +2,7 @@
 //! screen's last frame while the greeter ends. Outputs that still show it after a
 //! display handoff skip the black reveal and briefly wait for the wallpaper.
 use crate::animation::login::report::LoginReportState as _;
-use crate::contracts::SessionLockSurfaceState as _;
+use wm_links::contracts::SessionLockSurfaceState as _;
 pub mod report;
 
 use report::{HoldEnd, Note, Wait};

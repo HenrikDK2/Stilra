@@ -1,7 +1,7 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::contracts::SessionLockPresentedState as _;
 use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
+use wm_links::contracts::SessionLockPresentedState as _;
 use wm_ops_base::diagnostics::frames::DiagnosticsFramesState as _;
 use wm_ops_base::trace::TraceState as _;
 use wm_state::State;

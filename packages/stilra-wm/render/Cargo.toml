@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [features]
-unit-tests = ["wm-state/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit/unit-tests", "wm-commit-model/unit-tests"]
+unit-tests = ["wm-state/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests"]
 
 [dependencies]
 stilra-color.workspace = true
@@ -27,6 +27,7 @@ wm-core-api.workspace = true
 wm-desktop-model.workspace = true
 wm-gpu.workspace = true
 wm-input.workspace = true
+wm-links.workspace = true
 wm-kms-scanout.workspace = true
 wm-ops-base.workspace = true
 wm-output.workspace = true
