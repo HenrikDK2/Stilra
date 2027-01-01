@@ -5,7 +5,7 @@
 //! re-offered to the newly focused client. Data-control clients (ext and wlr) see every change
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
-use super::data_control::{ControlSource, Owner};
+use super::data_control::OwnerData;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
@@ -13,29 +13,10 @@ use wayland_protocols::wp::primary_selection::zv1::server::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
     zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
 };
+use wm_shell_model::selection::{ControlSource, Owner, Primary};
+pub use wm_shell_model::selection::{PrimaryDevice, PrimarySource};
 
-pub type PrimaryDevice = device::ZwpPrimarySelectionDeviceV1;
-pub type PrimarySource = source::ZwpPrimarySelectionSourceV1;
 type PrimaryOffer = offer::ZwpPrimarySelectionOfferV1;
-
-/// Primary selection state; lives inside `Clipboard`.
-#[derive(Default)]
-pub struct Primary {
-    devices: Vec<PrimaryDevice>,
-    source: Option<PrimarySource>,
-    /// Owned by a data-control client; at most one of this and `source`.
-    pub(super) control: Option<Arc<dyn ControlSource>>,
-    /// Bumped on every offer round; older offers can no longer be received.
-    generation: u64,
-    /// Bumped on every data-control announcement; stale data-control offers cannot receive.
-    pub(super) control_generation: u64,
-}
-
-impl Primary {
-    pub(super) fn is_unused(&self) -> bool {
-        self.devices.is_empty() && self.source.is_none() && self.control.is_none()
-    }
-}
 
 /// What a primary offer remembers: its owner and the round it was made in.
 struct Snapshot {
@@ -124,7 +105,7 @@ requests!(
     |s, obj, req, snapshot, _init| {
         if let offer::Request::Receive { mime_type, fd } = req
             && !s.session.lock.locked()
-            && s.selection.clipboard.primary.generation == snapshot.generation
+            && s.selection.clipboard.primary.generation() == snapshot.generation
             && s.is_focused_client(&obj.id())
             && let Some(owner) = &snapshot.owner
         {
@@ -133,23 +114,11 @@ requests!(
     }
 );
 
-impl Primary {
-    /// Who owns the primary selection now, if anyone.
-    pub(super) fn owner(&self) -> Option<Owner> {
-        if let Some(control) = self
-            .control
-            .as_ref()
-            .filter(|c| c.is_alive() && c.authorized())
-        {
-            return Some(Owner::Control(control.clone()));
-        }
+pub(crate) trait PrimaryData {
+    fn offer(&self, dev: &PrimaryDevice);
+}
 
-        self.source
-            .as_ref()
-            .filter(|source| source.is_alive())
-            .map(|source| Owner::Primary(source.clone()))
-    }
-
+impl PrimaryData for Primary {
     fn offer(&self, dev: &PrimaryDevice) {
         let Some(owner) = self.owner() else {
             dev.selection(None);
@@ -162,7 +131,7 @@ impl Primary {
 
         let snapshot = Snapshot {
             owner: Some(owner.clone()),
-            generation: self.generation,
+            generation: self.generation(),
         };
 
         if let Ok(offer) = client.create_resource::<PrimaryOffer, _, State>(
@@ -190,9 +159,9 @@ impl State {
     ) {
         let primary = &mut self.selection.clipboard.primary;
 
-        let same_source = source.is_some() && source == primary.source;
+        let same_source = source.is_some() && source.as_ref() == primary.source();
         let same_control = control.is_some()
-            && control.as_ref().map(|c| c.id()) == primary.control.as_ref().map(|c| c.id());
+            && control.as_ref().map(|c| c.id()) == primary.control().map(|c| c.id());
 
         if same_source
             || same_control
@@ -201,18 +170,17 @@ impl State {
             return;
         }
 
-        if let Some(old) = primary.source.take()
+        if let Some(old) = primary.take_source()
             && old.is_alive()
         {
             old.cancelled();
         }
 
-        if let Some(old) = primary.control.take() {
+        if let Some(old) = primary.take_control() {
             old.cancel();
         }
 
-        primary.source = source;
-        primary.control = control;
+        primary.set_owner(source, control);
 
         self.primary_focus();
         self.announce_primary_controls();
@@ -246,8 +214,7 @@ impl State {
 
     /// Offers the current primary selection to the focused client's devices.
     pub fn primary_focus(&mut self) {
-        let generation = self.selection.clipboard.primary.generation;
-        self.selection.clipboard.primary.generation = generation.wrapping_add(1);
+        self.selection.clipboard.primary.next_generation();
         let locked = self.session.lock.locked();
 
         for device in &self.selection.clipboard.primary.devices {
@@ -268,15 +235,13 @@ impl State {
         let primary = &mut self.selection.clipboard.primary;
         primary.devices.retain(Resource::is_alive);
 
-        let source_died = primary.source.as_ref().is_some_and(|s| !s.is_alive());
+        let source_died = primary.source().is_some_and(|s| !s.is_alive());
         let control_died = primary
-            .control
-            .as_ref()
+            .control()
             .is_some_and(|c| !c.is_alive() || (policy_changed && !c.authorized()));
 
         if source_died || control_died {
-            primary.source = None;
-            primary.control = None;
+            primary.set_owner(None, None);
             self.primary_focus();
             self.announce_primary_controls();
         }

@@ -13,7 +13,6 @@ use wayland_protocols::xdg::foreign::zv2::server::{
     zxdg_importer_v2 as importer,
 };
 
-pub(crate) use wm_surface_model::foreign::Registry;
 use wm_surface_model::foreign::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {

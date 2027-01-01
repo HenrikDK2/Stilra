@@ -5,7 +5,7 @@
 //! other events. It hides its toasts while the session is locked or a share hides
 //! notifications, the same state that hides its layer surfaces here.
 
-use super::{WmPanelV1, wm_panel_v1};
+use super::WmPanelV1;
 use crate::state::State;
 use wayland_server::Resource;
 
@@ -13,15 +13,6 @@ use wayland_server::Resource;
 const HOLD_VERSION: u32 = 7;
 /// First protocol version with `focused_output`.
 const FOCUS_VERSION: u32 = 14;
-
-#[derive(Default)]
-pub(super) struct Holders {
-    objects: Vec<WmPanelV1>,
-    /// Last value sent to every object.
-    sent: bool,
-    /// Id of the focused output sent last.
-    focused: u32,
-}
 
 impl State {
     /// Keeps `obj` when `client` is the launched notifications daemon.
@@ -100,12 +91,6 @@ impl State {
                 obj.notification_hold(held.into());
             }
         }
-    }
-}
-
-impl super::Panel {
-    pub(super) fn forget_holder(&mut self, obj: &wm_panel_v1::WmPanelV1) {
-        self.holders.objects.retain(|holder| holder != obj);
     }
 }
 

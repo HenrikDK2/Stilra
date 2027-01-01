@@ -5,6 +5,7 @@ use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 use stilra_x11::{Event, wm::Atoms};
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
 
+use crate::handlers::{ClipboardData, OwnerData};
 use crate::{cursor_theme::Theme, scale::Scale, state::State};
 
 /// Xcursor names of the default arrow, as for Wayland clients' `default` shape.
@@ -146,7 +147,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn clear_x_text(&mut self) {
-        if self.0.selection.clipboard.x_text.is_some() {
+        if self.0.selection.clipboard.x_text().is_some() {
             State::set_x_text(self.0, None);
         }
     }
@@ -158,7 +159,9 @@ impl XwmHost for XwmState<'_> {
 
         match text {
             Some(text) => State::set_x_text(self.0, Some(text)),
-            None if self.0.selection.clipboard.x_text.is_some() => State::set_x_text(self.0, None),
+            None if self.0.selection.clipboard.x_text().is_some() => {
+                State::set_x_text(self.0, None)
+            }
             None => {}
         }
     }

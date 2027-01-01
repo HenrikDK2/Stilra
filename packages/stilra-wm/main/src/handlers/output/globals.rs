@@ -1,3 +1,4 @@
+use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
 use crate::state::Output;

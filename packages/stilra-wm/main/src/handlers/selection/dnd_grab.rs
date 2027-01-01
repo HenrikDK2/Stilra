@@ -3,38 +3,7 @@ use wayland_server::Resource;
 
 mod icon;
 
-#[derive(Clone, Copy)]
-pub(crate) enum Grab {
-    Pointer(u32),
-    Keyboard(u32),
-    Touch {
-        device: usize,
-        slot: u32,
-        point: (f64, f64),
-    },
-}
-
-impl Grab {
-    pub(super) fn point(self, pointer: (f64, f64)) -> (f64, f64) {
-        match self {
-            Self::Touch { point, .. } => point,
-            _ => pointer,
-        }
-    }
-
-    pub(super) fn code(self) -> u32 {
-        match self {
-            Self::Pointer(button) => button,
-            Self::Keyboard(key) => key,
-            Self::Touch { slot, .. } => slot,
-        }
-    }
-
-    fn is_contact(self, device: usize, slot: Option<u32>) -> bool {
-        matches!(self, Self::Touch { device: owner, slot: contact, .. }
-            if owner == device && slot.is_none_or(|slot| slot == contact))
-    }
-}
+pub(crate) use wm_shell_model::selection::Grab;
 
 pub(crate) struct Press {
     surface: WlSurface,

@@ -178,7 +178,8 @@ pub(crate) use seat::input_lock;
 pub(crate) use seat::input_method;
 pub(crate) use seat::pointer_gestures;
 pub(crate) use seat::tablet;
-pub(crate) use selection::Selection;
+pub(crate) use selection::data_control::OwnerData;
+pub(crate) use selection::data_device::ClipboardData;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::security_context;
 pub(crate) use session::session_lock;
@@ -187,6 +188,7 @@ pub(crate) use shell::ShellState;
 pub(crate) use shell::toplevel_icon;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
 pub(crate) use surface::color_management;
+pub(crate) use wm_shell_model::selection::Selection;
 
 pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {
@@ -254,7 +256,6 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     Ok(())
 }
 
-pub use selection::data_device::Clipboard;
 pub use shell::xdg_shell::Popup;
 
 #[cfg(feature = "unit-tests")]

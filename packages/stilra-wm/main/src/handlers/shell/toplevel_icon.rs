@@ -4,7 +4,7 @@
 //! client may release them at once.
 
 use crate::user_data::Data;
-pub(crate) use wm_surface_model::icon::{IconDraft, ToplevelIcon, ToplevelIcons};
+pub(crate) use wm_surface_model::icon::{IconDraft, ToplevelIcon};
 use wm_surface_model::icon::{MAX_CLIENT_ICON_BYTES, MAX_STORED_SIDE};
 
 use crate::handlers::*;
