@@ -14,8 +14,6 @@ pub(super) use wm_view_model::white_ease::{EASE_NS, Ease};
 
 /// White ease behaviour of the compositor.
 pub(crate) trait WhiteEaseState {
-    /// A white ease needs the frame clock.
-    fn white_ease_active(&self) -> bool;
     /// MaxFALL white to commit once, after the ease ended.
     fn take_max_fall_signal(&mut self) -> Option<u16>;
     /// Per frame at the frame time `now`: runs the ease of every monitor.
@@ -24,11 +22,6 @@ pub(crate) trait WhiteEaseState {
 }
 
 impl WhiteEaseState for State {
-    #[inline]
-    fn white_ease_active(&self) -> bool {
-        self.render.color_control.monitor.eased.active() || self.views.easing()
-    }
-
     #[inline]
     fn take_max_fall_signal(&mut self) -> Option<u16> {
         self.render.color_control.monitor.eased.signal.take()

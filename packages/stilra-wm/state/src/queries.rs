@@ -34,6 +34,12 @@ impl GpuRenderer {
 }
 
 impl State {
+    /// A white ease needs the frame clock.
+    #[inline]
+    pub fn white_ease_active(&self) -> bool {
+        self.render.color_control.monitor.eased.active() || self.views.easing()
+    }
+
     #[inline]
     pub fn present_path(&self) -> PresentPath {
         self.direct.path.unwrap_or(PresentPath::Compose)

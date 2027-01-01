@@ -3,7 +3,6 @@
 use super::stilra_test_control_v1::StilraTestControlV1;
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::render::gpu::GpuModState as _;
-use crate::render::white_ease::WhiteEaseState as _;
 use crate::state::{State, Surface};
 use wm_input::space::canvas_to_logical;
 
