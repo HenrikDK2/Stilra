@@ -11,7 +11,7 @@ use crate::{
         dmabuf::lease::{DmabufLeaseStateOps as _, recovery::DmabufLeaseRecoveryStateOps as _},
         subsurfaces::layout::SubsurfacesLayoutStateOps as _,
     },
-    handlers::surface::subcompositor::place::PlaceState as _,
+    state::place::PlaceState as _,
 };
 
 /// `State` operations of this module.

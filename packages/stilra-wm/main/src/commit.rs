@@ -11,6 +11,7 @@ pub(crate) mod color;
 pub(crate) mod cursor_surface;
 pub(crate) mod damage;
 pub(crate) mod dmabuf;
+pub(crate) mod drag_icon;
 pub(crate) mod fast;
 pub(crate) mod hints;
 pub(crate) mod lazy;

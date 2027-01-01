@@ -1,9 +1,9 @@
 use super::{Backdrops, Placement, Rect, Visible, Visual, cover, scene};
 use crate::{
     commit::{subsurfaces::SubsurfacesStateOps as _, timing::TimingStateOps as _},
-    handlers::surface::subcompositor::place::PlaceState as _,
     scale::Scale,
     state::State,
+    state::place::PlaceState as _,
     testing::pass::subsurface::pair,
 };
 

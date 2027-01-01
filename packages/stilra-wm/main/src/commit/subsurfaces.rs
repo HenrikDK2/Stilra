@@ -11,8 +11,8 @@ use crate::{
         },
     },
     diagnostics::mapping::MappingState as _,
-    handlers::surface::subcompositor::place::PlaceState as _,
     state::access::AccessState as _,
+    state::place::PlaceState as _,
 };
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;

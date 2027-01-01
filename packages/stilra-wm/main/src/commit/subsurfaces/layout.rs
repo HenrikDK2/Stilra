@@ -1,6 +1,6 @@
 //! Commit a whole sibling branch as a unit, including below-parent descendants.
 use super::{Resource, State, Tree};
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
+use crate::state::place::PlaceState as _;
 use std::collections::{HashMap, HashSet};
 
 // The attachment check bounds recursion by MAX_NESTING_DEPTH.

@@ -1,6 +1,6 @@
 use crate::{
-    handlers::shell::toplevel::ToplevelSurface as _,
     render::presentation::PresentationSurface as _,
+    state::toplevel::ToplevelSurface as _,
     state::{Configure, *},
 };
 

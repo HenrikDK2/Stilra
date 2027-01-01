@@ -13,6 +13,7 @@ mod parents;
 pub(crate) use id_index::IdLookups;
 pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
 pub(crate) mod pass;
+pub(crate) mod place;
 mod surface;
 pub(crate) mod surface_outputs;
 pub(crate) use surface_outputs::output_bit;
@@ -21,6 +22,7 @@ pub use surface::Surface;
 pub(crate) use surface::{Configure, Decoration, FocusIndicator, InputRegionUpdate, Material};
 pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
+pub(crate) mod toplevel;
 pub(crate) mod window;
 
 use crate::{

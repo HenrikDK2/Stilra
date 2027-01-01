@@ -1,17 +1,15 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
+use crate::state::place::PlaceState as _;
 use crate::{
     handlers::*,
     state::{
-        Configure, NestingError, Surface, SurfaceIndex, access::AccessState as _,
+        Configure, NestingError, SurfaceIndex, access::AccessState as _,
         arrange::ArrangeState as _, check_nesting,
     },
 };
 use wm_core::layout::Rect;
 
 pub(crate) trait PopupState {
-    /// The content area of popup `id`'s parent and where the popup sits on it, both on screen.
-    fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)>;
-
     /// `popup_rect` of a popup whose parent is not on screen: as if it filled the output's corner.
     fn hidden_popup_rect(&self, surface: &wl_surface::WlSurface) -> Option<(Rect, Rect)>;
 
@@ -40,14 +38,6 @@ pub(crate) trait PopupState {
 }
 
 impl PopupState for State {
-    fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
-        let popup = self.surfaces.iter().find(|s| s.id == id)?;
-        let parent = &popup.popups.xdg.as_ref()?.parent;
-        let parent = self.surfaces.iter().find(|s| s.obj == *parent)?;
-
-        self.popup_rect_on(popup, parent)
-    }
-
     fn hidden_popup_rect(&self, surface: &wl_surface::WlSurface) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.obj == *surface)?;
         let role = popup.popups.xdg.as_ref()?;
@@ -174,8 +164,6 @@ impl PopupState for State {
 }
 
 trait PopupStateLocal {
-    fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)>;
-
     /// A popup whose initial commit arrived while locked (parent had no rect)
     /// receives its first configure once unlocked and its parent is placed.
     fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect);
@@ -195,18 +183,6 @@ trait PopupStateLocal {
 }
 
 impl PopupStateLocal for State {
-    fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)> {
-        parent.rect?;
-        let content = parent.content();
-        let placed = popup
-            .popups
-            .xdg
-            .as_ref()?
-            .placed(content, parent.scale, self.bounds())?;
-
-        Some((content, placed))
-    }
-
     fn configure_waiting_popup(&mut self, index: usize, parent: Rect, rect: Rect) {
         let surface = &mut self.surfaces[index];
 

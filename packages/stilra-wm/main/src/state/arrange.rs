@@ -1,9 +1,9 @@
 use super::*;
+use crate::state::place::PlaceState as _;
 use crate::{
     drag::{float::DragFloatState as _, tile::DragTileState as _},
     handlers::{
         desktop::panel::capture::PanelCaptureState as _, shell::xdg_shell::popup::PopupState as _,
-        surface::subcompositor::place::PlaceState as _,
     },
     render::{
         animation::{indicator::AnimationIndicatorState as _, peek::AnimationPeekState as _},
