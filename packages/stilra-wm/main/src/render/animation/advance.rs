@@ -5,9 +5,9 @@ use crate::render::animation::peek::AnimationPeekState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::animation::session::AnimationSessionState as _;
 use crate::render::overview::input::OverviewInputState as _;
-use crate::session::idle::stages::IdleStagesState as _;
 use crate::state::{State, Surface};
 use crate::trace::Event;
+use wm_idle::stages::IdleStagesState as _;
 
 use wm_core::layout::Rect;
 

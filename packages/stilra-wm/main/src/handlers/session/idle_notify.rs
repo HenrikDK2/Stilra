@@ -4,11 +4,11 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::*;
 use crate::session::idle::Watch;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::user_data::Data;
 use wayland_protocols::ext::idle_notify::v1::server::{
     ext_idle_notification_v1 as notification, ext_idle_notifier_v1 as notifier,
 };
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 /// Most idle notifications one client may hold at once.
 const MAX_WATCHES_PER_CLIENT: usize = 16;

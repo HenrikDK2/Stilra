@@ -1,19 +1,17 @@
 //! What each built-in idle stage does.
 
-use crate::config::companions::ConfigCompanionsState as _;
-use crate::state::contracts::OutputGlobalsState as _;
-use crate::{
-    session::idle::{blank::IdleBlankState as _, logind::IdleLogindState as _},
-    user_data::Data,
-};
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
-use wm_session::idle::{
+use wm_links::contracts::OutputGlobalsState as _;
+use wm_ops_base::idle::{blank::IdleBlankState as _, logind::IdleLogindState as _};
+use wm_session_api::idle::{
     stage::Stage,
     veil::{DIM_FADE_NS, dim_alpha},
 };
+use wm_window::companions::ConfigCompanionsState as _;
 
-use crate::{state::State, trace::Event};
+use wm_state::State;
+use wm_trace_model::Event;
 
 /// Smallest resident clean file mapping (radv, the wm text, large shared libs) released on idle.
 const IDLE_ZAP_MIN_KIB: u64 = 256;
@@ -35,7 +33,7 @@ fn trim_app_output() {
 }
 
 /// Idle stages behaviour of the compositor.
-pub(crate) trait IdleStagesState {
+pub trait IdleStagesState {
     fn run_idle_stage(&mut self, stage: Stage, now: u64);
     fn dim_screen(&mut self, now: u64);
     /// Starts the lock screen, preferring the binary beside the compositor. A failure is
@@ -144,10 +142,10 @@ impl IdleStagesState for State {
         self.session
             .idle
             .power_objects
-            .retain(|object| object.is_alive());
+            .retain(|(object, _)| object.is_alive());
 
-        for object in &self.session.idle.power_objects {
-            if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
+        for (object, output) in &self.session.idle.power_objects {
+            if *output == id {
                 object.mode(if on { Mode::On } else { Mode::Off });
             }
         }

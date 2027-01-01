@@ -2,12 +2,12 @@
 
 use crate::{
     output::{hotplug::apply_output_states, outputs::add_outputs},
-    session::idle::{
-        blank::IdleBlankState as _, evaluate::IdleEvaluateState as _, stages::IdleStagesState as _,
-    },
+    session::idle::blank::IdleBlankState as _,
     testing::PassHarness,
 };
 use wm_core::layout::Rect;
+use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_idle::stages::IdleStagesState as _;
 
 #[stilra_unit::test]
 fn damage_under_a_presented_black_frame_is_dropped_until_unblank() {

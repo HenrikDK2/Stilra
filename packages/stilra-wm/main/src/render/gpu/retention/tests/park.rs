@@ -7,9 +7,9 @@ use crate::{
     commit::{apply::ApplyStateOps as _, scaled::downscale::ScaledDownscaleSurfaceOps as _},
     render::gpu::{Renderer, retention::snapshot::RetentionSnapshotStateOps as _},
     scale::surface::Placement,
-    session::idle::evaluate::IdleEvaluateState as _,
 };
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_idle::evaluate::IdleEvaluateState as _;
 
 const BUFFER: (i32, i32) = (2048, 1536);
 const TARGET: (i32, i32) = (1024, 768);

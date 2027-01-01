@@ -7,7 +7,7 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
+use wm_idle::evaluate::IdleEvaluateState as _;
 mod drm;
 #[cfg(feature = "unit-tests")]
 use drm::{complete_kms_staging, complete_vblank_callback};

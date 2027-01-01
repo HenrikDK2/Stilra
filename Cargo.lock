@@ -2831,6 +2831,7 @@ dependencies = [
  "wm-focus",
  "wm-gpu",
  "wm-gpu-model",
+ "wm-idle",
  "wm-input",
  "wm-journey",
  "wm-kms",
@@ -3385,6 +3386,28 @@ dependencies = [
  "wm-profile-report-api",
  "wm-surface-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-idle"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-proc",
+ "stilra-test",
+ "stilra-unit",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-links",
+ "wm-ops-base",
+ "wm-seat-model",
+ "wm-session-api",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]

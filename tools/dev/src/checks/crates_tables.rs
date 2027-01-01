@@ -122,6 +122,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-scene",
             "wm-window",
             "wm-links",
+            "wm-idle",
             "wm-profile-glue",
             "profile-base",
             "profile-symbols",

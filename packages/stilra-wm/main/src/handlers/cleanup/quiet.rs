@@ -56,7 +56,7 @@ mod tests {
         let object = client
             .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
             .unwrap();
-        state.session.idle.power_objects.push(object.clone());
+        state.session.idle.power_objects.push((object.clone(), 0));
         state.cleanup();
         assert_eq!(
             state.session.idle.power_objects.len(),
