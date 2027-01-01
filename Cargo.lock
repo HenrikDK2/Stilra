@@ -3522,8 +3522,10 @@ dependencies = [
  "wayland-server",
  "wm-core-api",
  "wm-desktop-model",
+ "wm-output",
  "wm-session-api",
  "wm-settings",
+ "wm-spawn",
 ]
 
 [[package]]

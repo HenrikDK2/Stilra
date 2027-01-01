@@ -13,19 +13,7 @@
 use super::{State, lock};
 use crate::trace::Event;
 use wayland_server::Resource;
-
-/// Progress of the locked scene towards the display.
-#[derive(Default)]
-pub(super) struct Presentation {
-    /// The first frame composed with the locked scene, per output that waits for it.
-    frames: Vec<(u32, u64)>,
-    /// Outputs that showed it.
-    seen: Vec<u32>,
-    /// A frame of the locked scene reached every output.
-    pub(super) shown: bool,
-    /// Owner waiting for `locked`.
-    waiting: Option<lock::ExtSessionLockV1>,
-}
+use wm_seat_model::session_lock::Presentation;
 
 impl State {
     /// Sends `locked` now if the locked scene is shown, else after it is.

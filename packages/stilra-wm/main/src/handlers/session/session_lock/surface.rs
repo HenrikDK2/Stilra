@@ -1,61 +1,7 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
-use super::{SessionLock, lock, lock_surface};
+use super::{LockSurface, lock, lock_surface};
 use crate::handlers::*;
-
-/// A surface's permanent role and the lock and output it was created for.
-pub(crate) struct LockSurface {
-    role: lock_surface::ExtSessionLockSurfaceV1,
-    owner: lock::ExtSessionLockV1,
-    /// Cleared permanently when the output is removed.
-    output: Option<u32>,
-    configured: Option<(i32, i32)>,
-}
-
-impl LockSurface {
-    pub(crate) fn is_alive(&self) -> bool {
-        self.role.is_alive()
-    }
-
-    pub(crate) fn output<'a>(
-        &self,
-        session: &SessionLock,
-        outputs: &'a [crate::state::Output],
-    ) -> Option<&'a crate::state::Output> {
-        if !self.role.is_alive() || !session.owns(&self.owner) {
-            return None;
-        }
-
-        let id = self.output?;
-        outputs.iter().find(|output| output.id == id)
-    }
-
-    pub(crate) fn arrange(
-        &mut self,
-        session: &SessionLock,
-        outputs: &[crate::state::Output],
-        serial: &mut u32,
-    ) -> Option<wm_core::layout::Rect> {
-        let Some(output) = self.output(session, outputs) else {
-            self.output = None;
-            return None;
-        };
-
-        self.configure(output.logical_size(), serial);
-
-        Some(output.canvas)
-    }
-
-    fn configure(&mut self, size: (i32, i32), serial: &mut u32) {
-        if self.configured == Some(size) {
-            return;
-        }
-
-        *serial = serial.wrapping_add(1);
-        self.role.configure(*serial, size.0 as u32, size.1 as u32);
-        self.configured = Some(size);
-    }
-}
 
 impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>> for State {
     fn request(

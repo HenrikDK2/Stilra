@@ -13,7 +13,7 @@ mod presented;
 mod recovery;
 mod surface;
 
-pub(crate) use surface::LockSurface;
+pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 use crate::handlers::*;
 use crate::trace::Event;
@@ -24,46 +24,6 @@ use wayland_protocols::ext::session_lock::v1::server::{
 
 /// Protocol version advertised.
 const VERSION: u32 = 1;
-
-/// Whether the session is locked, and which client holds the lock.
-#[derive(Default)]
-pub struct SessionLock {
-    /// Content is hidden and input restricted.
-    locked: bool,
-    /// Lock object of the live lock client; `None` after a crash.
-    owner: Option<lock::ExtSessionLockV1>,
-    recovery: Option<recovery::Recovery>,
-    /// Replacements started since the last mapped one (or unlock).
-    attempts: u8,
-    /// Mapped replacements in a row that died within seconds.
-    quick: u8,
-    started: Option<u64>,
-    presentation: presented::Presentation,
-    #[cfg(feature = "testing")]
-    pub(crate) fixture: Option<std::process::Command>,
-}
-
-impl SessionLock {
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn set_locked(&mut self, locked: bool) {
-        self.locked = locked;
-    }
-
-    /// Whether the session is locked, with or without a live lock client.
-    pub(crate) fn locked(&self) -> bool {
-        self.locked
-    }
-
-    /// Only private recovery takes over the watcher's child retry and
-    /// suspend delay. Public owners cannot vouch for a drawn lock screen.
-    pub(crate) fn watcher_managed(&self) -> bool {
-        self.locked && self.recovery.is_some()
-    }
-
-    fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
-        self.owner.as_ref() == Some(object)
-    }
-}
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ExtSessionLockManagerV1, _>(VERSION, Data(()));
