@@ -1,5 +1,6 @@
 //! Booting the compositor from command-line options up to a configured `State`.
 
+use crate::config::ConfigState as _;
 use crate::config::startup::StartupState as _;
 use crate::{
     output::hotplug::start_outputs,

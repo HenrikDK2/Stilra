@@ -7,6 +7,7 @@ use crate::render::planes::{Format, PlaneModel};
 use crate::render::views::ViewsState as _;
 use crate::scanout::fake_cursor::fake_cursor;
 use crate::scanout::fake_cursor::{fake_cursor_attached, move_fake_cursor_plane};
+use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::scanout::request::{Assignment, Prop};
 use crate::scanout::{FakeDevice, Key, KmsScanoutState, MAX_PLANES, Scanout, device};
 use std::os::fd::AsRawFd;

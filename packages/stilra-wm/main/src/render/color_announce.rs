@@ -1,4 +1,5 @@
 //! What each output shows, announced to color management clients.
+use crate::handlers::output::globals::OutputGlobalsState as _;
 use crate::state::State;
 use stilra_color::ColorDescription;
 use wayland_server::Resource;

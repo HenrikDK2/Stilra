@@ -1,6 +1,7 @@
 use super::PassHarness;
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::outline::RenderOutlineState as _;
 use crate::testing::Client;
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;

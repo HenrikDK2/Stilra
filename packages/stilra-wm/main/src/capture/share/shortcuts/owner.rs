@@ -3,6 +3,7 @@
 use super::{Combo, Delivery, State, WmShareV1};
 use crate::capture::policy::Origin;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
+use crate::handlers::input_lock::SeatInputLockState as _;
 use std::os::fd::{AsRawFd, OwnedFd};
 use wayland_server::{Resource, backend::ClientId};
 

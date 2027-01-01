@@ -18,6 +18,7 @@ use crate::render::frame_callbacks::FrameCallbacksState as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::render::white_ease::WhiteEaseState as _;
+use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::state::State;
 use crate::trace::{Event, TraceState as _};
 use stilra_sys::event::StallWatchdog;

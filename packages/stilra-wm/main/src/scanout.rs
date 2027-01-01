@@ -9,6 +9,7 @@
 use crate::render::planes::scene::PlanesSceneState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::fake_cursor::fake_cursor;
+use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::scanout::show::show;
 pub(crate) use wm_kms::scanout::{caps, device, request};
 pub(crate) mod composed;

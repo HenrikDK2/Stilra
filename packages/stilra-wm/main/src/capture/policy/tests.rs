@@ -1,4 +1,5 @@
 use super::{Grant, Origin, Verdict};
+use crate::config::ConfigState as _;
 use std::os::unix::net::UnixStream;
 use wm_core::config::{App, Direct, Screenshare};
 

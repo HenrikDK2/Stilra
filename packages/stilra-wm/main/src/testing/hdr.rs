@@ -10,6 +10,7 @@ use crate::backend::kms::hdr_auto;
 use crate::backend::kms::{self};
 use crate::backend::{self};
 use crate::config;
+use crate::config::ConfigState as _;
 use crate::ctl;
 use crate::gpu::emulated::FRAMES_CURSOR;
 use crate::input::layouts::LayoutState as _;

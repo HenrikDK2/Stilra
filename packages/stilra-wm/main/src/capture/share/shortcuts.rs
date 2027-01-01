@@ -5,6 +5,7 @@
 //! the focused client on press or release. Local bindings observe ordinary
 //! focused delivery only and never consume the key or button.
 
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::{state::State, trace::Event};
 
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;

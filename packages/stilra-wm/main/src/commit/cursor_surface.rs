@@ -7,6 +7,7 @@
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
 use crate::cursor_theme::Image;
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
 use crate::output::output_scale::OutputScaleState as _;
 use crate::render::planes::scene::PlanesSceneState as _;
 use crate::state::{State, Surface};

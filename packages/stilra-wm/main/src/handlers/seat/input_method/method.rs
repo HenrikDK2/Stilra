@@ -6,9 +6,15 @@ use crate::user_data::Data;
 use wm_capture::policy::access::can_use_method;
 use wm_shell_model::input_method::Method;
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait InputMethodMethodState: Sized {
     /// Release a stale registration before offering the slot to another client.
-    pub(crate) fn recheck_input_method(&mut self) {
+    fn recheck_input_method(&mut self);
+}
+
+impl InputMethodMethodState for State {
+    /// Release a stale registration before offering the slot to another client.
+    fn recheck_input_method(&mut self) {
         let Some(method) = self.ime.method.as_ref() else {
             return;
         };

@@ -178,7 +178,7 @@ pub(crate) mod surface;
 pub(crate) mod test_control;
 
 pub(crate) use desktop::panel;
-pub(crate) use seat::{input_lock, input_method, tablet};
+pub(crate) use seat::{cursor_shape, input_lock, input_method, pointer_gestures, tablet};
 pub(crate) use selection::data_control::OwnerData;
 pub(crate) use selection::data_device::ClipboardData;
 pub(crate) use selection::dnd_grab;

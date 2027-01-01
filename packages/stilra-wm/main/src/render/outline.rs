@@ -6,9 +6,15 @@ use crate::{
 };
 use wm_buffer::shm::Buffer;
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait RenderOutlineState: Sized {
     /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
-    pub(crate) fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
+    fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>);
+}
+
+impl RenderOutlineState for State {
+    /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
+    fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
         let corners = detect_corners(self, index, buffer);
         let surface = &mut self.surfaces[index];
         let changed = corners != surface.decoration.corners;

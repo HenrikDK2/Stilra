@@ -2,6 +2,7 @@
 //! held until Xwayland applies a focus change.
 
 use super::{Keys, Peer, RoutedKey};
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::key_delivery::KeyDeliveryState as _;
 
 pub(crate) trait XKeyState {

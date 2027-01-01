@@ -1,6 +1,7 @@
 //! A fullscreen window rules only the monitor it is on.
 use super::locked::connected;
 use super::*;
+use crate::config::ConfigState as _;
 use crate::output::hotplug::monitors_connected;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::window_management::arrange::ArrangeState as _;

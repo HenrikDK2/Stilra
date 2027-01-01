@@ -1,3 +1,5 @@
+use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
+use crate::scanout::refusal::ScanoutRefusalState as _;
 mod start;
 pub(crate) mod targets;
 use crate::profile::motion::ProfileMotionState as _;
@@ -157,15 +159,26 @@ impl Renderer {
     }
 }
 
-impl State {
-    pub fn gpu_busy(&self) -> bool {
+/// Behaviour of [`State`] for this module.
+pub trait GpuModState: Sized {
+    fn gpu_busy(&self) -> bool;
+
+    fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()>;
+
+    fn headless_compose(&mut self, poll: &Poll) -> Result<()>;
+
+    fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()>;
+}
+
+impl GpuModState for State {
+    fn gpu_busy(&self) -> bool {
         self.render
             .gpu
             .as_ref()
             .is_some_and(|gpu| gpu.core.pending.is_some())
     }
 
-    pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
+    fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self
             .render
             .gpu
@@ -224,11 +237,11 @@ impl State {
         Ok(())
     }
 
-    pub fn headless_compose(&mut self, poll: &Poll) -> Result<()> {
+    fn headless_compose(&mut self, poll: &Poll) -> Result<()> {
         self.headless_compose_inner(poll, true)
     }
 
-    pub(super) fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()> {
+    fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()> {
         self.note_headless_cursor();
 
         let Some(pending) = self

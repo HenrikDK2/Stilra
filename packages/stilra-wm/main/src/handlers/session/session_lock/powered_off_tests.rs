@@ -1,4 +1,5 @@
 //! A lock requested while the outputs are powered off needs no input to be confirmed.
+use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::handlers::session_lock::presented::display_unlit;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::session::idle::blank::IdleBlankState as _;

@@ -3,6 +3,7 @@ use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
 use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::hints::HintsSurfaceOps as _;
+use crate::handlers::session::system_bell::SessionSystemBellState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::direct::DirectState;
 use crate::render::fill::FillState as _;

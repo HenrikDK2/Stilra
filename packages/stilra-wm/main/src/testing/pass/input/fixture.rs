@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::ConfigState as _;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::testing::peer;
 use std::os::fd::AsFd;

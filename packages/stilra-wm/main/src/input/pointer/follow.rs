@@ -18,10 +18,17 @@ pub(crate) const FOCUS_DWELL_TOKEN: u64 = (1 << 57) + 21;
 /// Flushed immediately before any button press, scroll, or key press.
 const FOCUS_DWELL_NS: u64 = 28_000_000;
 
-impl Surface {
+/// Behaviour of [`Surface`] for this module.
+pub(crate) trait PointerFollowSurface: Sized {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
-    pub(crate) fn focusable_window(&self) -> Option<u32> {
+    fn focusable_window(&self) -> Option<u32>;
+}
+
+impl PointerFollowSurface for Surface {
+    /// Window id when this surface is a toplevel a hover may focus. Popups,
+    /// layer surfaces and X11 override-redirect windows are not.
+    fn focusable_window(&self) -> Option<u32> {
         let is_window =
             self.window.toplevel.is_some() || self.x.window.is_some() && !self.x.floating;
 

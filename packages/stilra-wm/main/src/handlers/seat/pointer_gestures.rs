@@ -31,8 +31,17 @@ fn owns(pointer: &WlPointer, surface: &wl_surface::WlSurface) -> bool {
     pointer.is_alive() && pointer.id().same_client_as(&surface.id())
 }
 
-impl State {
-    pub(crate) fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SeatPointerGesturesState: Sized {
+    fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);
+
+    fn cancel_device_swipe(&mut self, device: usize, time: u32);
+
+    fn cancel_workspace_swipe(&mut self);
+}
+
+impl SeatPointerGesturesState for State {
+    fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {
         self.serial = self.serial.wrapping_add(1);
         self.seat.handlers.gestures.prune_dead();
 
@@ -56,20 +65,48 @@ impl State {
         }
     }
 
-    pub(crate) fn cancel_device_swipe(&mut self, device: usize, time: u32) {
+    fn cancel_device_swipe(&mut self, device: usize, time: u32) {
         if self.seat.handlers.gestures.device == Some(device) {
             self.swipe_end(time, 0, true);
         }
     }
 
-    pub(crate) fn cancel_workspace_swipe(&mut self) {
+    fn cancel_workspace_swipe(&mut self) {
         if matches!(self.seat.handlers.gestures.route, Swipe::Local(..)) {
             self.seat.handlers.gestures.route = Swipe::Idle;
             self.seat.handlers.gestures.device = None;
             self.end_workspace_preview(PreviewEnd::Restore);
         }
     }
+}
 
+/// Private helpers of [`State`] for this module.
+trait SeatPointerGesturesLocalState: Sized {
+    fn swipe_update(&mut self, time: u32, raw_time: u64, dx: f64, dy: f64);
+
+    fn swipe_action(&self, fingers: u32, dx: f64, dy: f64) -> SwipeAction;
+
+    fn swipe_target(&self, delta: f64) -> Option<usize>;
+
+    fn swipe_end(&mut self, time: u32, raw_time: u64, cancelled: bool);
+
+    /// The surface an event of a client's gesture belongs to: the one under the pointer when
+    /// the gesture began. A gesture that a lock screen covers stays unfinished, as unseen.
+    fn gesture_surface(&mut self, step: Step) -> Option<wl_surface::WlSurface>;
+
+    /// Calls `send` with each swipe object of the client the gesture began on.
+    fn swipe_to_clients(
+        &mut self,
+        step: Step,
+        send: impl Fn(&swipe::ZwpPointerGestureSwipeV1, u32, &wl_surface::WlSurface),
+    );
+
+    fn pinch_event(&mut self, time: u32, event: Input);
+
+    fn hold_event(&mut self, time: u32, event: Input);
+}
+
+impl SeatPointerGesturesLocalState for State {
     fn swipe_update(&mut self, time: u32, raw_time: u64, dx: f64, dy: f64) {
         let route = std::mem::take(&mut self.seat.handlers.gestures.route);
 

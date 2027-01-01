@@ -1,5 +1,7 @@
 use crate::drag::DragState as _;
 use crate::drag::tile::DragTileState as _;
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::render::overview::OverviewState as _;

@@ -10,9 +10,11 @@
 
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
+use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::handlers::session_lock::presented::{announce_lock, reset_lock_presentation};
 use crate::handlers::session_lock::surface::attach_lock_surface;
 use crate::handlers::system_bell::clear_bell_flash;

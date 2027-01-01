@@ -44,18 +44,24 @@ pub(super) fn profile_refusal(scanout: &Scanout, current: u64) -> Refused {
     refusal
 }
 
-impl super::State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait ScanoutRefusalState: Sized {
     /// The built request detached a cursor that was offered to its plane.
-    pub(crate) fn scanout_cursor_refused(&self) -> bool {
+    fn scanout_cursor_refused(&self) -> bool;
+
+    fn repair_scanout_leases(&mut self, client: bool);
+}
+
+impl ScanoutRefusalState for super::State {
+    /// The built request detached a cursor that was offered to its plane.
+    fn scanout_cursor_refused(&self) -> bool {
         self.direct
             .scanout
             .as_ref()
             .is_some_and(|scanout| scanout.cursor_dropped)
     }
-}
 
-impl super::State {
-    pub(crate) fn repair_scanout_leases(&mut self, client: bool) {
+    fn repair_scanout_leases(&mut self, client: bool) {
         if self
             .direct
             .scanout

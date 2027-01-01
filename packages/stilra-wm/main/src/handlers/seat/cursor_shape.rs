@@ -11,9 +11,21 @@ use wayland_protocols::wp::cursor_shape::v1::server::{
 };
 use wm_input::cursor::DEFAULT;
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SeatCursorShapeState: Sized {
     /// Show `shape` and record it; the next frame draws the new image.
-    pub(crate) fn set_cursor_shape(&mut self, shape: u32) {
+    fn set_cursor_shape(&mut self, shape: u32);
+
+    /// The surface under the pointer is gone: show the default cursor until
+    /// the pointer enters another surface.
+    fn cursor_cleanup(&mut self);
+
+    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool;
+}
+
+impl SeatCursorShapeState for State {
+    /// Show `shape` and record it; the next frame draws the new image.
+    fn set_cursor_shape(&mut self, shape: u32) {
         if !self.pointer.cursor.set(shape) {
             return;
         }
@@ -32,7 +44,7 @@ impl State {
 
     /// The surface under the pointer is gone: show the default cursor until
     /// the pointer enters another surface.
-    pub(crate) fn cursor_cleanup(&mut self) {
+    fn cursor_cleanup(&mut self) {
         if self
             .pointer
             .hover
@@ -41,6 +53,48 @@ impl State {
             .is_some_and(|over| !over.is_alive())
         {
             self.set_cursor_shape(DEFAULT);
+        }
+    }
+
+    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
+        self.pointer
+            .hover
+            .over
+            .as_ref()
+            .is_some_and(|over| over.id().same_client_as(&pointer.id()))
+    }
+}
+
+/// Private helpers of [`State`] for this module.
+trait SeatCursorShapeLocalState: Sized {
+    fn request_shape(
+        &mut self,
+        object: &device::WpCursorShapeDeviceV1,
+        pointer: Option<&wl_pointer::WlPointer>,
+        shape: WEnum<device::Shape>,
+    );
+}
+
+impl SeatCursorShapeLocalState for State {
+    fn request_shape(
+        &mut self,
+        object: &device::WpCursorShapeDeviceV1,
+        pointer: Option<&wl_pointer::WlPointer>,
+        shape: WEnum<device::Shape>,
+    ) {
+        let value = u32::from(shape);
+        let newest = if object.version() >= 2 { 36 } else { 34 };
+
+        if !(1..=newest).contains(&value) {
+            object.post_error(device::Error::InvalidShape, "unknown cursor shape");
+            return;
+        }
+
+        // Only the client under the pointer picks the cursor.
+        if pointer.is_some_and(|pointer| self.pointer_focused(pointer)) {
+            self.trace
+                .push(Event::Protocol(ProtocolEvent::PointerCursor("shape")));
+            self.set_cursor_shape(value);
         }
     }
 }
@@ -86,35 +140,3 @@ requests!(
         }
     }
 );
-
-impl State {
-    fn request_shape(
-        &mut self,
-        object: &device::WpCursorShapeDeviceV1,
-        pointer: Option<&wl_pointer::WlPointer>,
-        shape: WEnum<device::Shape>,
-    ) {
-        let value = u32::from(shape);
-        let newest = if object.version() >= 2 { 36 } else { 34 };
-
-        if !(1..=newest).contains(&value) {
-            object.post_error(device::Error::InvalidShape, "unknown cursor shape");
-            return;
-        }
-
-        // Only the client under the pointer picks the cursor.
-        if pointer.is_some_and(|pointer| self.pointer_focused(pointer)) {
-            self.trace
-                .push(Event::Protocol(ProtocolEvent::PointerCursor("shape")));
-            self.set_cursor_shape(value);
-        }
-    }
-
-    pub(crate) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
-        self.pointer
-            .hover
-            .over
-            .as_ref()
-            .is_some_and(|over| over.id().same_client_as(&pointer.id()))
-    }
-}

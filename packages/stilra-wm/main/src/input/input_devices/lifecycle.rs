@@ -1,4 +1,6 @@
 //! Device removal and seat reset retire the source before its id can be reused.
+use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
+use crate::handlers::tablet::SeatTabletState as _;
 use crate::input::input_devices::apply::DeviceApplyStateParent as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::input_devices::touch::TouchStateParent as _;

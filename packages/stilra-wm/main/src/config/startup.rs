@@ -1,6 +1,8 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
+use crate::config::ConfigState as _;
+use crate::config::companions::ConfigCompanionsState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::layouts::LayoutState as _;
 use crate::{

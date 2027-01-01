@@ -6,6 +6,7 @@
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
 use crate::handlers::*;
+use crate::input::pointer::follow::PointerFollowSurface as _;
 use crate::input::pointer::hit::PointerHitState as _;
 use crate::state::access::AccessState as _;
 use crate::state::{Surface, SurfaceIndex, check_nesting};

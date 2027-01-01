@@ -144,16 +144,25 @@ fn defer_capture(object: &StilraTestControlV1) -> bool {
     })
 }
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait HandlersTestControlState: Sized {
     /// Whether any test-control client or clock acknowledgment is active.
-    pub(crate) fn has_test_control_pending(&self) -> bool {
+    fn has_test_control_pending(&self) -> bool;
+
+    /// Once per main-loop pass: tell authenticated clients when the window list changed.
+    fn flush_test_control(&mut self);
+}
+
+impl HandlersTestControlState for State {
+    /// Whether any test-control client or clock acknowledgment is active.
+    fn has_test_control_pending(&self) -> bool {
         control()
             .as_ref()
             .is_some_and(|control| !control.clients.is_empty() || !control.clock_acks.is_empty())
     }
 
     /// Once per main-loop pass: tell authenticated clients when the window list changed.
-    pub(crate) fn flush_test_control(&mut self) {
+    fn flush_test_control(&mut self) {
         let mut sent = false;
         let mut guard = control();
         let Some(control) = guard.as_mut() else {

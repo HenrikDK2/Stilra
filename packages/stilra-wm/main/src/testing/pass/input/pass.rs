@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::ConfigState as _;
 
 fn configure(fixture: &mut Fixture, target: usize) {
     let config = Config::parse("app target {\n global-keys = B\n}\n", Mods::SUPER).unwrap();

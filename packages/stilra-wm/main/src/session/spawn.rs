@@ -1,6 +1,7 @@
 //! Session programs: `wm_session::spawn` resolves, starts and reaps them; wm keeps
 //! the portal's client marker, the screenshot launch and the reap reporting.
 
+use crate::config::companions::ConfigCompanionsState as _;
 pub(crate) mod screenshot;
 
 pub(crate) use wm_session::spawn::*;

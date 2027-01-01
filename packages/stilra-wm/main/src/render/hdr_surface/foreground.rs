@@ -3,6 +3,7 @@
 //! even across several native images.
 use super::coverage::Coverage;
 use crate::commit::hints::HintsSurfaceOps as _;
+use crate::handlers::session::system_bell::SessionSystemBellState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::hdr_surface::shown::HdrShownState;
 use crate::state::{State, Surface};

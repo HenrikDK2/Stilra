@@ -1,6 +1,8 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 use crate::commit::color::ColorStateOps as _;
 use crate::commit::hints::HintsSurfaceOps as _;
+use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
+use crate::handlers::session::system_bell::SessionSystemBellState as _;
 use crate::render::direct_source::DirectSourceState;
 use crate::render::fill::FillState as _;
 use crate::render::gpu::options::GpuOptionsCrateState;

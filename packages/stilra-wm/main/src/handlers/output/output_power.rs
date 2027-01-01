@@ -1,6 +1,7 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
 use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::output::globals::OutputGlobalsState as _;
 use crate::handlers::*;
 use crate::session::idle::stages::IdleStagesState as _;
 use crate::user_data::Data;
@@ -73,6 +74,7 @@ pub(crate) fn forget_output_power(state: &mut State, id: u32) {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
     use crate::render::direct::DirectState;
     use crate::testing::{PassHarness, peer};
     use std::collections::BTreeMap;

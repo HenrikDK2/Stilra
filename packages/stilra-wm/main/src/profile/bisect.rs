@@ -1,4 +1,5 @@
 use crate::State;
+use crate::config::ConfigState as _;
 use std::{io, path::Path};
 use stilra_sys::event::{Poll, Timer};
 use wm_core::config::Config;

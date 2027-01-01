@@ -3,6 +3,7 @@ use super::toplevel_drag::AttachedSurface;
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::drag_icon::DragIconState as _;
 use crate::drag::DragState as _;
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::*;
 use crate::input::input_devices::touch::TouchState as _;

@@ -6,6 +6,7 @@ use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
 use crate::drag::DragState as _;
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::shell::activation::ActivationState as _;

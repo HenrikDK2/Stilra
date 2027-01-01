@@ -2,6 +2,7 @@
 //! fixture creates its resources and exercises the normal ownership transitions.
 use super::*;
 use crate::capture::policy::Origin;
+use crate::handlers::session::session_lock::recovery::SessionLockRecoveryState as _;
 use crate::render::direct::DirectState;
 use std::{
     io::{Read, Write},

@@ -2,6 +2,7 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
+use crate::handlers::session::session_lock::surface::SessionLockSurfaceState as _;
 use crate::handlers::session_lock::finish_unlock;
 use crate::window_management::arrange::ArrangeState as _;
 use std::io;
@@ -61,10 +62,17 @@ fn recovery_command(state: &mut State) -> io::Result<Command> {
     packaged()
 }
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SessionLockRecoveryState: Sized {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
-    pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
+    fn recover_lock(&mut self, display: &DisplayHandle);
+}
+
+impl SessionLockRecoveryState for State {
+    /// SIGCHLD and Wayland dispatch both run before this pass. The lock
+    /// client roundtrips its unlock before returning PAM success to the OS.
+    fn recover_lock(&mut self, display: &DisplayHandle) {
         if !self.session.lock.locked() || self.session.greeter {
             return;
         }

@@ -1,5 +1,6 @@
 //! A client's gesture stays with the surface it began on.
 
+use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
 use crate::testing::{PassHarness, peer};
 use std::collections::BTreeMap;
 use stilra_input::Event as Input;

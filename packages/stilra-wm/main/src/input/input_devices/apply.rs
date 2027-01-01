@@ -1,6 +1,8 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
+use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
+use crate::handlers::tablet::SeatTabletState as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::input_devices::touch::TouchStateParent as _;
 use crate::input::ownership::OwnershipState as _;

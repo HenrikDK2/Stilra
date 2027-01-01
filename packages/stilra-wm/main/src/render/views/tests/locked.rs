@@ -1,5 +1,6 @@
 //! A locked session on several monitors.
 use super::*;
+use crate::handlers::session::session_lock::presented::SessionLockPresentedState as _;
 use crate::handlers::session_lock::presented::display_unlit;
 use crate::output::hotplug::monitors_connected;
 use crate::output::output_size::display_replaced;

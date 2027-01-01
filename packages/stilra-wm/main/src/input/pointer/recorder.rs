@@ -3,6 +3,7 @@
 //! global listeners, or the Xwayland seat.
 
 use crate::capture::share::shortcuts::ShortcutOwners as _;
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventStateLocal as _;
 use crate::render::overview::input::OverviewInputState as _;
 use crate::state::State;

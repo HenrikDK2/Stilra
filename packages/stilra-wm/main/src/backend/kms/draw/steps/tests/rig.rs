@@ -9,6 +9,7 @@ use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::output::output_size::display_replaced;
 use crate::render::animation::login::report::LoginReportState as _;
+use crate::render::gpu::GpuModState as _;
 use crate::state::State;
 use crate::testing::{PassHarness, peer};
 use std::collections::BTreeMap;

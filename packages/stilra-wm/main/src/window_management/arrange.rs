@@ -1,6 +1,10 @@
 use super::*;
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
+use crate::handlers::input_lock::SeatInputLockState as _;
+use crate::handlers::input_method::popup::InputMethodPopupState as _;
+use crate::handlers::pointer_gestures::SeatPointerGesturesState as _;
+use crate::handlers::session::session_lock::surface::SessionLockSurfaceState as _;
 use crate::input::FocusStateApi as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::follow::PointerFollowState as _;

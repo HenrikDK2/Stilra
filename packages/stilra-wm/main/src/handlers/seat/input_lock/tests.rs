@@ -1,4 +1,5 @@
 //! Ordinary wire events and the existing constraint owner across geometry/focus changes.
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::PointerGrabState as _;

@@ -276,7 +276,12 @@ impl PointerHitStateLocal for State {
     }
 }
 
-impl Surface {
+/// Private helpers of [`Surface`] for this module.
+trait PointerHitLocalSurface: Sized {
+    fn accepts_input_at(&self, point: (f64, f64)) -> bool;
+}
+
+impl PointerHitLocalSurface for Surface {
     fn accepts_input_at(&self, point: (f64, f64)) -> bool {
         let Some(region) = &self.regions.input else {
             return true;

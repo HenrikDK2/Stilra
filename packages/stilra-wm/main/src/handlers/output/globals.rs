@@ -224,8 +224,13 @@ pub fn register_output(state: &mut State, display: &DisplayHandle, index: usize)
     state.outputs[index].global = Some(global);
 }
 
-impl State {
-    pub fn output_by_id(&self, id: u32) -> Option<&Output> {
+/// Behaviour of [`State`] for this module.
+pub trait OutputGlobalsState: Sized {
+    fn output_by_id(&self, id: u32) -> Option<&Output>;
+}
+
+impl OutputGlobalsState for State {
+    fn output_by_id(&self, id: u32) -> Option<&Output> {
         self.outputs.iter().find(|output| output.id == id)
     }
 }

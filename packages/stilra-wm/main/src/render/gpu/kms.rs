@@ -8,6 +8,7 @@ use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::ScanoutComposedState;
+use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::state::State;
 use std::os::fd::AsFd;
 use wm_kms::scanout::device::Device;

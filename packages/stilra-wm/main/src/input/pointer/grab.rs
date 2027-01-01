@@ -1,4 +1,6 @@
 //! Ordinary client pointer grabs and cancellation of their pending releases.
+use crate::handlers::cursor_shape::SeatCursorShapeState as _;
+use crate::handlers::input_lock::SeatInputLockState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::PointerEventStateLocal as _;

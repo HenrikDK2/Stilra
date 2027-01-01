@@ -1,4 +1,6 @@
-mod companions;
+use crate::config::companions::ConfigCompanionsState as _;
+use crate::handlers::input_method::method::InputMethodMethodState as _;
+pub(crate) mod companions;
 use crate::capture::indicator::ShareIndicator as _;
 use crate::capture::share::ShareConfig as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
@@ -116,9 +118,39 @@ pub fn apply_saved(
     Ok(())
 }
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub trait ConfigState: Sized {
     /// Tearing, focus and idle policy, at startup and on reload.
-    pub(crate) fn apply_policies(
+    fn apply_policies(
+        &mut self,
+        disable_tearing: bool,
+        click_to_focus: bool,
+        idle: wm_core::config::Idle,
+    );
+
+    /// Window appearance and animation settings, at startup and on reload.
+    fn apply_window_settings(
+        &mut self,
+        window: wm_core::config::Effects,
+        outline: wm_core::config::Outline,
+        animations: wm_core::config::Animations,
+    );
+
+    /// App rules and screen sharing settings, at startup and on reload.
+    fn apply_apps(
+        &mut self,
+        apps: Vec<wm_core::config::App>,
+        screenshare: wm_core::config::Screenshare,
+    );
+
+    fn reload(&mut self, config: wm_core::config::Config);
+
+    fn show_errors(&mut self, errors: &[String]) -> io::Result<()>;
+}
+
+impl ConfigState for State {
+    /// Tearing, focus and idle policy, at startup and on reload.
+    fn apply_policies(
         &mut self,
         disable_tearing: bool,
         click_to_focus: bool,
@@ -130,7 +162,7 @@ impl State {
     }
 
     /// Window appearance and animation settings, at startup and on reload.
-    pub(crate) fn apply_window_settings(
+    fn apply_window_settings(
         &mut self,
         window: wm_core::config::Effects,
         outline: wm_core::config::Outline,
@@ -142,7 +174,7 @@ impl State {
     }
 
     /// App rules and screen sharing settings, at startup and on reload.
-    pub(crate) fn apply_apps(
+    fn apply_apps(
         &mut self,
         apps: Vec<wm_core::config::App>,
         screenshare: wm_core::config::Screenshare,
@@ -157,7 +189,7 @@ impl State {
         self.capture.exclude.set_rules(screenshare.exclude);
     }
 
-    pub fn reload(&mut self, mut config: wm_core::config::Config) {
+    fn reload(&mut self, mut config: wm_core::config::Config) {
         for (&pressed, route) in self.seat.pressed.iter().zip(&mut self.seat.routes) {
             if pressed && *route == KeyRoute::Focus {
                 *route = KeyRoute::ReloadedFocus
@@ -253,7 +285,7 @@ impl State {
         self.arrange();
     }
 
-    pub fn show_errors(&mut self, errors: &[String]) -> io::Result<()> {
+    fn show_errors(&mut self, errors: &[String]) -> io::Result<()> {
         if self.overlays.notice.previous.take().is_some() {
             self.overlays.notice.timer.set(0)?;
         }

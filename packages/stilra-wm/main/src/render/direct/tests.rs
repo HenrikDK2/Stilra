@@ -1,6 +1,8 @@
 use super::*;
 use crate::output::output_size::display_replaced;
+use crate::render::gpu::GpuModState as _;
 use crate::scanout::KmsScanoutState;
+use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::state::access::AccessState as _;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};

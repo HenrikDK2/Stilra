@@ -5,12 +5,13 @@
 //! method is activated with its state; the input method's preedit and commit go back to
 //! that text field.
 
+use crate::handlers::input_method::popup::InputMethodPopupState as _;
 use crate::user_data::Data;
 mod grab;
 pub(crate) use grab::ImeGrab;
 use grab::ImeGrabBind as _;
-mod method;
-mod popup;
+pub(crate) mod method;
+pub(crate) mod popup;
 mod text_input;
 
 use crate::handlers::*;
@@ -29,9 +30,18 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, method_manager::ZwpInputMethodManagerV2, _>(1, Data(()));
 }
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SeatInputMethodState: Sized {
     /// Keyboard focus changed: text-input `enter` and `leave`.
-    pub(crate) fn ime_focus(&mut self) {
+    fn ime_focus(&mut self);
+
+    /// Send the final leave while the Wayland surface can still be named.
+    fn ime_surface_destroying(&mut self, surface: &wl_surface::WlSurface);
+}
+
+impl SeatInputMethodState for State {
+    /// Keyboard focus changed: text-input `enter` and `leave`.
+    fn ime_focus(&mut self) {
         let focused = self
             .focused
             .as_ref()
@@ -41,13 +51,22 @@ impl State {
     }
 
     /// Send the final leave while the Wayland surface can still be named.
-    pub(crate) fn ime_surface_destroying(&mut self, surface: &wl_surface::WlSurface) {
+    fn ime_surface_destroying(&mut self, surface: &wl_surface::WlSurface) {
         if self.focused.as_ref() == Some(surface) {
             self.ime.focus(None);
             self.position_input_popups();
         }
     }
+}
 
+/// Private helpers of [`State`] for this module.
+trait SeatInputMethodLocalState: Sized {
+    fn ime_text_input_commit(&mut self, object: &ti::ZwpTextInputV3);
+
+    fn ime_method_bound(&mut self);
+}
+
+impl SeatInputMethodLocalState for State {
     fn ime_text_input_commit(&mut self, object: &ti::ZwpTextInputV3) {
         self.ime.commit(object);
         self.position_input_popups();

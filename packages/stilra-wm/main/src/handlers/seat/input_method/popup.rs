@@ -33,8 +33,22 @@ fn place(cursor: Rect, size: (i32, i32), bounds: Rect) -> Rect {
     Rect::new(x, y, size.0, size.1)
 }
 
-impl State {
-    pub(super) fn ime_popup(
+/// Behaviour of [`State`] for this module.
+pub(crate) trait InputMethodPopupState: Sized {
+    fn ime_popup(
+        &mut self,
+        init: &mut DataInit<'_, Self>,
+        method: &method_object::ZwpInputMethodV2,
+        id: New<popup_object::ZwpInputPopupSurfaceV2>,
+        surface: wl_surface::WlSurface,
+    );
+
+    /// Places every popup by the active text field's cursor, or hides it.
+    fn position_input_popups(&mut self);
+}
+
+impl InputMethodPopupState for State {
+    fn ime_popup(
         &mut self,
         init: &mut DataInit<'_, Self>,
         method: &method_object::ZwpInputMethodV2,
@@ -63,7 +77,7 @@ impl State {
     }
 
     /// Places every popup by the active text field's cursor, or hides it.
-    pub(crate) fn position_input_popups(&mut self) {
+    fn position_input_popups(&mut self) {
         self.invalidate_hit_cache();
         let bounds = self.bounds();
         let cursor = self.ime.cursor().and_then(|(surface, rectangle)| {

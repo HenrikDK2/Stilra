@@ -101,14 +101,13 @@ fn announce(subscription: &mut Subscription, device: &Device) {
     }
 }
 
-impl State {
-    pub(crate) fn tablet_frame(
-        &mut self,
-        device: usize,
-        time: u32,
-        output: usize,
-        frame: TabletFrame,
-    ) {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SeatTabletState: Sized {
+    fn tablet_frame(&mut self, device: usize, time: u32, output: usize, frame: TabletFrame);
+}
+
+impl SeatTabletState for State {
+    fn tablet_frame(&mut self, device: usize, time: u32, output: usize, frame: TabletFrame) {
         let Some(rect) = self.outputs.get(output).map(|output| output.canvas) else {
             return;
         };

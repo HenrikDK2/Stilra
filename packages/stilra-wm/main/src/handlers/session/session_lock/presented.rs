@@ -42,16 +42,26 @@ pub(super) fn reset_lock_presentation(state: &mut State) {
     state.session.lock.presentation = Presentation::default();
 }
 
-impl State {
+/// Behaviour of [`State`] for this module.
+pub(crate) trait SessionLockPresentedState: Sized {
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.
-    pub(crate) fn lock_presented(&self) -> bool {
-        self.session.lock.locked() && self.session.lock.presentation.shown
-    }
+    fn lock_presented(&self) -> bool;
+
+    /// The frame about to be composed is `seq + 1`.
+    fn lock_composing(&mut self);
+
+    /// The display shows frame `sequence` on the outputs it was drawn for.
+    fn lock_frame_shown(&mut self, sequence: u64);
 }
 
-impl State {
+impl SessionLockPresentedState for State {
+    /// The compositor showed the locked scene: owner may unlock and `D` may follow.
+    fn lock_presented(&self) -> bool {
+        self.session.lock.locked() && self.session.lock.presentation.shown
+    }
+
     /// The frame about to be composed is `seq + 1`.
-    pub(crate) fn lock_composing(&mut self) {
+    fn lock_composing(&mut self) {
         if !self.session.lock.locked() || self.session.lock.presentation.shown {
             return;
         }
@@ -69,21 +79,9 @@ impl State {
             }
         }
     }
-}
 
-/// An output appeared or went away: its pixels need a later locked frame.
-pub(crate) fn lock_outputs_changed(state: &mut State) {
-    let presentation = &mut state.session.lock.presentation;
-
-    if !presentation.shown {
-        presentation.frames.clear();
-        presentation.seen.clear();
-    }
-}
-
-impl State {
     /// The display shows frame `sequence` on the outputs it was drawn for.
-    pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
+    fn lock_frame_shown(&mut self, sequence: u64) {
         self.black_frame_shown(sequence);
 
         if !self.session.lock.locked() || self.session.lock.presentation.shown {
@@ -112,6 +110,16 @@ impl State {
         }
 
         confirm_lock(self, sequence);
+    }
+}
+
+/// An output appeared or went away: its pixels need a later locked frame.
+pub(crate) fn lock_outputs_changed(state: &mut State) {
+    let presentation = &mut state.session.lock.presentation;
+
+    if !presentation.shown {
+        presentation.frames.clear();
+        presentation.seen.clear();
     }
 }
 

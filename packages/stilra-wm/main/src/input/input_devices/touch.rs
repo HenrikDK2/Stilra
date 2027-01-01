@@ -6,6 +6,7 @@ use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::follow::PointerFollowSurface as _;
 use crate::input::pointer::hit::PointerHitState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
