@@ -10,6 +10,7 @@ use crate::{
 };
 use wm_buffer::dmabuf::Image;
 
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::commit::lazy::LazySurfaceOps as _;
 use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;

@@ -9,7 +9,7 @@ use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
 
-mod snapshot;
+pub(crate) mod snapshot;
 #[cfg(feature = "unit-tests")]
 mod tests;
 

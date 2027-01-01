@@ -25,6 +25,7 @@ use stilra_sys_vulkan::vk::{
 };
 use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
 
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;

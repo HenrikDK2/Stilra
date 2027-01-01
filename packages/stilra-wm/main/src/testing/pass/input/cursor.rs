@@ -2,6 +2,7 @@
 //! session locks.
 use super::*;
 use crate::commit::cursor_surface::CursorPixels;
+use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::cursor_theme::Image;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager;
 use wm_input::cursor::Source;

@@ -2,6 +2,7 @@ use crate::state::InputRegionUpdate;
 use crate::user_data::Data;
 use wm_buffer::staged::Update;
 
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
 use crate::handlers::*;
 use wm_core::layout::Rect;
 global!(wl_compositor::WlCompositor);

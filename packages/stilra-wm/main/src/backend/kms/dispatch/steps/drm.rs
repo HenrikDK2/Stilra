@@ -2,6 +2,7 @@ use crate::backend::kms::{
     FlipMode, Head, Session, frame_trace, head::Company, plan::Result, timing, vblank::Vblank,
 };
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::{state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 

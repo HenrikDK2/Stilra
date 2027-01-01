@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::apply::ApplyStateOps as _;
 use crate::commit::dmabuf::half::DmabufHalfStateOps as _;
 use crate::gpu::dmabuf::pq_read;
 use crate::render::output_color;

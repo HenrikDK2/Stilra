@@ -1,3 +1,4 @@
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::{state::State, testing::scene::Scene};
 use stilra_sys::{event::Poll, eventfd::EventFd};
 use wm_core::layout::Rect;

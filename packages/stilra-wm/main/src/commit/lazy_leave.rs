@@ -177,6 +177,7 @@ impl LazyLeaveStateOps for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::commit::apply::ApplyStateOps as _;
     use crate::commit::lazy_leave::LazyLeaveStateOps as _;
     use crate::commit::shm::ShmStateOps as _;
     use wm_buffer::staged::Update;

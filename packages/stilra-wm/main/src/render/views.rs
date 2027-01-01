@@ -14,6 +14,7 @@ use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
 mod frame;
+use crate::render::gpu::propagation::PropagationStateOps as _;
 #[cfg(feature = "unit-tests")]
 pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]

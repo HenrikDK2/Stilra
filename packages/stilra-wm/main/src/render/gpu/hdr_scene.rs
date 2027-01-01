@@ -3,6 +3,7 @@
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::hdr_surface;
 use crate::render::output_color::SceneColor;
 use crate::state::{State, Surface};

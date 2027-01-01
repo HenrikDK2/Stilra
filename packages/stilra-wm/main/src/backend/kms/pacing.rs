@@ -1,4 +1,5 @@
 use super::{Head, Phase, frame_trace, timing};
+use crate::commit::hints::HintsStateOps as _;
 use crate::{commit::hints::ContentKind, state::State};
 use std::io;
 use stilra_sys::event::Timer;

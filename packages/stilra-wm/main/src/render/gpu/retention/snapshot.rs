@@ -147,9 +147,14 @@ impl Retention {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait RetentionSnapshotStateOps {
     /// Completion changes only hidden storage, never damage or frame scheduling.
-    pub(crate) fn collect_hidden_snapshot(&mut self) {
+    fn collect_hidden_snapshot(&mut self);
+}
+
+impl RetentionSnapshotStateOps for State {
+    fn collect_hidden_snapshot(&mut self) {
         let Some(mut gpu) = self.render.gpu.take() else {
             return;
         };

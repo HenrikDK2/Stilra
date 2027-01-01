@@ -35,14 +35,29 @@ fn undescribed(
 pub use wm_commit_model::content_hints::SurfaceColor;
 pub use wm_commit_model::content_hints::cache;
 
-impl State {
-    pub fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {
+/// `State` operations of this module.
+pub trait ColorStateOps {
+    fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription;
+}
+
+impl ColorStateOps for State {
+    #[inline]
+    fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {
         surface.current_color()
     }
 }
 
-impl Surface {
-    pub(crate) fn current_color(&self) -> &ColorDescription {
+/// `Surface` operations of this module.
+pub trait ColorSurfaceOps {
+    fn current_color(&self) -> &ColorDescription;
+
+    fn next_color(&self) -> ColorDescription;
+
+    fn apply_color(&mut self, trace: &mut Trace) -> bool;
+}
+
+impl ColorSurfaceOps for Surface {
+    fn current_color(&self) -> &ColorDescription {
         self.hints
             .color
             .as_ref()
@@ -50,7 +65,7 @@ impl Surface {
             .unwrap_or_else(|| undescribed(self.dma.current.as_ref()))
     }
 
-    pub(crate) fn next_color(&self) -> ColorDescription {
+    fn next_color(&self) -> ColorDescription {
         if self.x.client.is_some() {
             return *SDR;
         }
@@ -79,7 +94,7 @@ impl Surface {
         }
     }
 
-    pub fn apply_color(&mut self, trace: &mut Trace) -> bool {
+    fn apply_color(&mut self, trace: &mut Trace) -> bool {
         let Some(c) = &mut self.hints.color else {
             return false;
         };

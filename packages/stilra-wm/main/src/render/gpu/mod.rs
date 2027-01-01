@@ -3,7 +3,7 @@ mod banner;
 mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
-mod capture;
+pub(crate) mod capture;
 pub(crate) use capture::CAPTURE;
 mod color;
 mod compose;
@@ -30,8 +30,8 @@ mod offscreen;
 mod options;
 mod overview;
 pub(crate) mod pinned;
-mod propagation;
-mod retention;
+pub(crate) mod propagation;
+pub(crate) mod retention;
 mod scene;
 pub(crate) mod shm_holds;
 #[cfg(feature = "unit-tests")]
@@ -55,6 +55,7 @@ use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
 pub use wm_gpu::COMPLETE;
 
 /// The device of the open renderer, which the dma-buf copier shares.

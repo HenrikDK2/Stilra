@@ -29,10 +29,28 @@ fn transparent() -> Image {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait CursorSurfaceStateOps {
     /// `wl_pointer.set_cursor` from the client under the pointer. Recorded in
     /// the trace for tests.
-    pub(crate) fn pointer_set_cursor(
+    fn pointer_set_cursor(
+        &mut self,
+        pointer: &wl_pointer::WlPointer,
+        surface: Option<WlSurface>,
+        hotspot: (i32, i32),
+    );
+
+    /// Shows the requested cursor surface. A surface that has not committed
+    /// pixels yet changes nothing until it does.
+    fn apply_client_cursor(&mut self);
+
+    /// At a surface commit: keeps the pixels of a role-less surface and
+    /// refreshes the pointer when this is the cursor surface.
+    fn commit_cursor_surface(&mut self, index: usize);
+}
+
+impl CursorSurfaceStateOps for State {
+    fn pointer_set_cursor(
         &mut self,
         pointer: &wl_pointer::WlPointer,
         surface: Option<WlSurface>,
@@ -55,9 +73,7 @@ impl State {
         self.apply_client_cursor();
     }
 
-    /// Shows the requested cursor surface. A surface that has not committed
-    /// pixels yet changes nothing until it does.
-    pub(crate) fn apply_client_cursor(&mut self) {
+    fn apply_client_cursor(&mut self) {
         let Some(source) = self.pointer.cursor.source.clone() else {
             return;
         };
@@ -118,9 +134,7 @@ impl State {
         }
     }
 
-    /// At a surface commit: keeps the pixels of a role-less surface and
-    /// refreshes the pointer when this is the cursor surface.
-    pub(crate) fn commit_cursor_surface(&mut self, index: usize) {
+    fn commit_cursor_surface(&mut self, index: usize) {
         const MAX_CLIENT_CURSOR_BYTES: usize = 8 * 1024 * 1024;
 
         let surface = &mut self.surfaces[index];
@@ -160,7 +174,13 @@ impl State {
             self.apply_client_cursor();
         }
     }
+}
 
+trait CursorSurfaceStateLocal {
+    fn trim_client_cursor_cache(&mut self, keep_index: usize, limit: usize);
+}
+
+impl CursorSurfaceStateLocal for State {
     fn trim_client_cursor_cache(&mut self, keep_index: usize, limit: usize) {
         let keep_id = self.surfaces[keep_index].obj.id();
         let active = self
@@ -201,10 +221,15 @@ impl State {
     }
 }
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait CursorSurfaceSurfaceOps {
     /// A client may attach pixels before giving a surface its subsurface role.
     /// Restore the snapshot since the original buffer has already been released.
-    pub(crate) fn inherit_roleless_pixels(&mut self) {
+    fn inherit_roleless_pixels(&mut self);
+}
+
+impl CursorSurfaceSurfaceOps for Surface {
+    fn inherit_roleless_pixels(&mut self) {
         let Some(image) = self
             .image
             .cursor_pixels

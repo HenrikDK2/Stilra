@@ -3,6 +3,7 @@
 //! a driver was chosen: then they fail.
 
 use super::super::held_by_login;
+use crate::commit::timing::TimingStateOps as _;
 use crate::{
     backend::kms::pacing::Pace,
     state::State,

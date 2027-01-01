@@ -1,6 +1,7 @@
 //! An opaque app obscures the wallpaper. Its changing white capsule must
 //! update the blur while damage behind the opaque app stays hidden.
 use super::*;
+use crate::commit::damage::DamageStateOps as _;
 use wm_output::scale::Scale;
 
 const WINDOW: Rect = Rect {

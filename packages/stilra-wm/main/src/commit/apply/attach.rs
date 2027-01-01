@@ -7,9 +7,20 @@ use crate::state::Configure;
 use finish::FirstMap;
 use wm_buffer::SolidPixel;
 
-impl State {
+/// `State` operations of this module.
+pub(super) trait ApplyAttachStateOps {
     /// Attaches the pending buffer (import, unmap or first map); `false` when the commit is abandoned.
-    pub(super) fn attach_buffer(
+    fn attach_buffer(
+        &mut self,
+        index: usize,
+        pass: &mut Pass,
+        _: (Option<&DirectPresent>, bool),
+        bounds: Rect,
+    ) -> bool;
+}
+
+impl ApplyAttachStateOps for State {
+    fn attach_buffer(
         &mut self,
         index: usize,
         pass: &mut Pass,
@@ -81,8 +92,20 @@ impl State {
 
         true
     }
+}
 
+trait ApplyAttachStateLocal {
     /// A buffer is now attached to a surface with a role: geometry, preferred size, first map.
+    fn mapped_buffer(&mut self, index: usize, pass: &mut Pass, bounds: Rect);
+
+    /// Takes the client's preferred size once its first floating configure is acknowledged.
+    fn take_preferred_size(&mut self, index: usize, _: (i32, i32)) -> bool;
+
+    /// The first time a surface with a role gets a buffer.
+    fn first_map(&mut self, index: usize, pass: &mut Pass, bounds: Rect);
+}
+
+impl ApplyAttachStateLocal for State {
     fn mapped_buffer(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
         let s = &mut self.surfaces[index];
 
@@ -107,7 +130,6 @@ impl State {
         }
     }
 
-    /// Takes the client's preferred size once its first floating configure is acknowledged.
     fn take_preferred_size(&mut self, index: usize, (w, h): (i32, i32)) -> bool {
         let s = &mut self.surfaces[index];
         let mut changed = false;
@@ -146,7 +168,6 @@ impl State {
         changed
     }
 
-    /// The first time a surface with a role gets a buffer.
     fn first_map(&mut self, index: usize, pass: &mut Pass, bounds: Rect) {
         let s = &mut self.surfaces[index];
 

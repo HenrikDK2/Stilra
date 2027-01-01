@@ -26,8 +26,40 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
     );
 }
 
-impl State {
-    pub(super) fn gpu_capture_planes(&self) -> CapturePlanes {
+/// `State` operations of this module.
+pub(crate) trait CaptureStateOps {
+    fn gpu_capture_planes(&self) -> CapturePlanes;
+
+    fn gpu_capture_ready(&self) -> bool;
+
+    fn gpu_capture_fresh(&self) -> bool;
+
+    fn has_fresh_gpu_capture(&self) -> bool;
+
+    fn gpu_captured_hdr(&self) -> bool;
+
+    /// Vulkan composed the latest frame, not the CPU path beside it.
+    fn gpu_composed(&self) -> bool;
+
+    /// When the render fence of the last KMS frame signalled, once; for pacing.
+    /// Called when the flip lands: a fence nobody watches is read here.
+    fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64>;
+
+    /// When the client fences the last GPU frame waited on signalled, if any.
+    fn gpu_client_wait(&self) -> Option<u64>;
+
+    /// A render fence the loop waited for signalled: that of the monitors whose frame it is.
+    fn gpu_capture_wake(&mut self, poll: &Poll);
+
+    /// Whether the frame of another monitor still runs on the GPU, which takes one at a
+    /// time. The loop then wakes when it is done.
+    fn gpu_taken(&mut self, poll: &Poll) -> bool;
+
+    fn finish_gpu_capture(&mut self) -> Result<()>;
+}
+
+impl CaptureStateOps for State {
+    fn gpu_capture_planes(&self) -> CapturePlanes {
         if !self.capture.reads_frame() {
             CapturePlanes::Disabled
         } else if self.has_pq_pixels() {
@@ -37,14 +69,14 @@ impl State {
         }
     }
 
-    pub(crate) fn gpu_capture_ready(&self) -> bool {
+    fn gpu_capture_ready(&self) -> bool {
         self.render
             .gpu
             .as_ref()
             .is_none_or(|gpu| gpu.core.direct || !gpu.core.capture.pending())
     }
 
-    pub(crate) fn gpu_capture_fresh(&self) -> bool {
+    fn gpu_capture_fresh(&self) -> bool {
         self.views.entered_has_gpu()
             && self
                 .render
@@ -53,7 +85,7 @@ impl State {
                 .is_some_and(|gpu| gpu.capture_fresh(self.capture.epoch))
     }
 
-    pub(crate) fn has_fresh_gpu_capture(&self) -> bool {
+    fn has_fresh_gpu_capture(&self) -> bool {
         self.capture.active()
             && self
                 .render
@@ -62,18 +94,17 @@ impl State {
                 .is_some_and(|gpu| self.views.any_fresh_gpu_capture(gpu, self.capture.epoch))
     }
 
-    pub(crate) fn gpu_captured_hdr(&self) -> bool {
+    #[inline]
+    fn gpu_captured_hdr(&self) -> bool {
         self.gpu_composed() && self.render.output_color.is_some()
     }
 
-    /// Vulkan composed the latest frame, not the CPU path beside it.
-    pub(crate) fn gpu_composed(&self) -> bool {
+    #[inline]
+    fn gpu_composed(&self) -> bool {
         self.render.gpu.as_ref().is_some_and(|gpu| !gpu.core.direct)
     }
 
-    /// When the render fence of the last KMS frame signalled, once; for pacing.
-    /// Called when the flip lands: a fence nobody watches is read here.
-    pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
+    fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
         let sequence = self.clock.seq;
 
         match self.render.gpu.as_mut()?.core.signalled(poll, sequence) {
@@ -86,13 +117,12 @@ impl State {
         }
     }
 
-    /// When the client fences the last GPU frame waited on signalled, if any.
-    pub(crate) fn gpu_client_wait(&self) -> Option<u64> {
+    #[inline]
+    fn gpu_client_wait(&self) -> Option<u64> {
         self.render.gpu.as_ref()?.core.capture.client_wait_ns
     }
 
-    /// A render fence the loop waited for signalled: that of the monitors whose frame it is.
-    pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
+    fn gpu_capture_wake(&mut self, poll: &Poll) {
         if !self.views.several() {
             return self.finish_watched_frame(poll);
         }
@@ -108,9 +138,7 @@ impl State {
         }
     }
 
-    /// Whether the frame of another monitor still runs on the GPU, which takes one at a
-    /// time. The loop then wakes when it is done.
-    pub(crate) fn gpu_taken(&mut self, poll: &Poll) -> bool {
+    fn gpu_taken(&mut self, poll: &Poll) -> bool {
         if !self.views.several() {
             return false;
         }
@@ -134,30 +162,7 @@ impl State {
         taken
     }
 
-    fn finish_watched_frame(&mut self, poll: &Poll) {
-        let sequence = self.clock.seq;
-
-        if let Some(gpu) = &mut self.render.gpu
-            && let Err(error) = gpu.core.capture_signalled(sequence, poll)
-            && let Some(gpu) = self.render.gpu.take()
-        {
-            self.gpu_lost(gpu, error, poll);
-            return;
-        }
-
-        if self
-            .render
-            .gpu
-            .as_ref()
-            .is_some_and(|gpu| gpu.core.capture.holds_fence())
-            && let Err(error) = self.finish_gpu_capture()
-            && let Some(gpu) = self.render.gpu.take()
-        {
-            self.gpu_lost(gpu, error, poll);
-        }
-    }
-
-    pub(super) fn finish_gpu_capture(&mut self) -> Result<()> {
+    fn finish_gpu_capture(&mut self) -> Result<()> {
         let drawn = self.drawn_area();
         let Some(gpu) = &mut self.render.gpu else {
             return Ok(());
@@ -181,5 +186,34 @@ impl State {
             hdr_bytes: &mut self.capture.hdr_bytes,
             stream,
         })
+    }
+}
+
+trait CaptureStateLocal {
+    fn finish_watched_frame(&mut self, poll: &Poll);
+}
+
+impl CaptureStateLocal for State {
+    fn finish_watched_frame(&mut self, poll: &Poll) {
+        let sequence = self.clock.seq;
+
+        if let Some(gpu) = &mut self.render.gpu
+            && let Err(error) = gpu.core.capture_signalled(sequence, poll)
+            && let Some(gpu) = self.render.gpu.take()
+        {
+            self.gpu_lost(gpu, error, poll);
+            return;
+        }
+
+        if self
+            .render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.core.capture.holds_fence())
+            && let Err(error) = self.finish_gpu_capture()
+            && let Some(gpu) = self.render.gpu.take()
+        {
+            self.gpu_lost(gpu, error, poll);
+        }
     }
 }

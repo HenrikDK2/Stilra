@@ -7,8 +7,15 @@ use crate::commit::dmabuf::commit::DmabufCommitStateOps as _;
 use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
 pub(crate) use wm_commit_model::timing::{Scheduler, TOKEN};
 
-impl State {
-    pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
+/// `State` operations of this module.
+pub(crate) trait TimingStateOps {
+    fn timing_wake(&mut self) -> std::io::Result<()>;
+
+    fn schedule_commits(&mut self) -> std::io::Result<()>;
+}
+
+impl TimingStateOps for State {
+    fn timing_wake(&mut self) -> std::io::Result<()> {
         if !self.sync.scheduler.expired()? {
             return Ok(());
         }
@@ -16,7 +23,7 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn schedule_commits(&mut self) -> std::io::Result<()> {
+    fn schedule_commits(&mut self) -> std::io::Result<()> {
         let _schedule = stilra_trace::profile::span!("commit-schedule");
 
         if !self.sync.scheduler.queued {

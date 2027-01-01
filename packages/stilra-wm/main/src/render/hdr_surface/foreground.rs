@@ -24,6 +24,7 @@ pub(super) fn texture(surface: &Surface) -> bool {
         && surface.image.h <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
 }
 
+use crate::commit::hints::HintsSurfaceOps as _;
 pub(crate) use wm_view_model::hdr_policy::Foregrounds;
 
 pub(super) struct Stack {

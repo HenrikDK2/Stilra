@@ -1,4 +1,5 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::{
     render::Damage,
     state::{Output, State, Surface},

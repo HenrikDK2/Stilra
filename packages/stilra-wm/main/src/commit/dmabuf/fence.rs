@@ -28,6 +28,7 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;

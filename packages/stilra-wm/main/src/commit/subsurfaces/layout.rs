@@ -17,8 +17,13 @@ fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<u
     }
 }
 
-impl State {
-    pub(in super::super) fn apply_tree_layout(&mut self, tree: &Tree) {
+/// `State` operations of this module.
+pub(in super::super) trait SubsurfacesLayoutStateOps {
+    fn apply_tree_layout(&mut self, tree: &Tree);
+}
+
+impl SubsurfacesLayoutStateOps for State {
+    fn apply_tree_layout(&mut self, tree: &Tree) {
         if tree.layout.is_empty() {
             return self.position_children();
         }
@@ -60,7 +65,13 @@ impl State {
         }
         self.position_children();
     }
+}
 
+trait SubsurfacesLayoutStateLocal {
+    fn reorder_branches(&mut self, order: Vec<usize>);
+}
+
+impl SubsurfacesLayoutStateLocal for State {
     fn reorder_branches(&mut self, order: Vec<usize>) {
         let mut destination = vec![0; order.len()];
         for (target, original) in order.into_iter().enumerate() {

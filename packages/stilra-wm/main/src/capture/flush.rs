@@ -22,6 +22,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_server::Resource;
 
+use crate::render::gpu::capture::CaptureStateOps as _;
 use wm_core::layout::Rect;
 
 impl State {

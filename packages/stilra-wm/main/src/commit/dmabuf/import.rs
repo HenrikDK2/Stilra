@@ -5,6 +5,7 @@ use crate::{
     trace::Event,
 };
 
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
 use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::scaled::ScaledStateOps as _;

@@ -4,6 +4,7 @@ use wm_core::layout::Rect;
 mod occlusion;
 pub(crate) mod overdue;
 
+use crate::commit::hints::HintsSurfaceOps as _;
 pub(crate) use wm_surface_model::frame_callbacks::FrameCallbacks;
 
 /// A 64-bit multiplicative hash of the occlusion inputs.

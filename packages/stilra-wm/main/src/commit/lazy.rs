@@ -15,6 +15,7 @@ use wm_buffer::shm::{
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
 
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
 use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;

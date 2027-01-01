@@ -133,6 +133,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::commit::damage::DamageStateOps as _;
     use crate::render::overview::Session;
 
     /// Only a mapped window can be on a card: an animated pointer image is on none.

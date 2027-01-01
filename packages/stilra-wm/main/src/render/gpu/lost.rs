@@ -4,6 +4,7 @@
 use super::{Renderer, callbacks, options::Selection};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::commit::lazy::LazyStateOps as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::{state::State, trace::Event};
 use std::io::{Error, Result};
 use std::os::fd::AsFd;

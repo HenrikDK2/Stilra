@@ -6,6 +6,7 @@ use super::super::{
 };
 use super::{paint_dumb, reuse::Link};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;

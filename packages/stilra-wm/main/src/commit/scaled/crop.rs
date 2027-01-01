@@ -1,6 +1,7 @@
 //! A full-width viewport at 1:1 can show a range of the original rows.
 //! Keep even the invisible rows for partial imports and future crop changes.
 use super::{Rect, Swapped, fill_solid_rows};
+use crate::commit::color::ColorSurfaceOps as _;
 use crate::{scale::surface::Placement, state::Surface};
 use std::ops::Range;
 

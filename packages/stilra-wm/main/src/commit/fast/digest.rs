@@ -93,6 +93,7 @@ impl FastDigestStateOps for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::commit::apply::ApplyStateOps as _;
     use crate::commit::fast::FastStateOps as _;
 
     #[stilra_unit::test]

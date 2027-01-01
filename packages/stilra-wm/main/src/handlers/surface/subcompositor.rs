@@ -1,4 +1,7 @@
+use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::subsurfaces::Subsurface;
+use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
 use crate::handlers::*;
 use crate::render::Damage;
 use crate::state::{NestingError, check_nesting};

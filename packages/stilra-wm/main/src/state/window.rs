@@ -1,4 +1,5 @@
 use super::*;
+use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
 
 impl Surface {
     /// Configured border color for a focus state.

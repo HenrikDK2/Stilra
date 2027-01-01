@@ -13,6 +13,7 @@ use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wm_buffer::dmabuf::Image;
 
 use super::{super::scene::area, Sampling};
+use crate::commit::color::ColorSurfaceOps as _;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

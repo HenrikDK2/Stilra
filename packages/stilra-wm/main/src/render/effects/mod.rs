@@ -13,6 +13,7 @@ pub use wm_effects::{Geometry, GeometryMode, Grid, History, REGION_RADIUS, Regio
 /// The paint order of `State`'s surfaces.
 pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;
 
+use crate::commit::hints::HintsSurfaceOps as _;
 pub(crate) use wm_surface_model::look::Backdrop;
 
 impl Surface {

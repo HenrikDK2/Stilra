@@ -8,9 +8,19 @@ pub use wm_trace_model::RepresentationChange;
 
 pub(crate) use wm_commit_model::representation::PendingRepresentation;
 
-impl Surface {
+/// `Surface` operations of this module.
+pub trait RepresentationSurfaceOps {
     /// The next commit shows an RGB buffer (shm, or a dma-buf in a packed RGB format).
-    pub fn next_buffer_is_rgb(&self) -> bool {
+    fn next_buffer_is_rgb(&self) -> bool;
+
+    fn validate_representation(&self, has_rgb: bool) -> bool;
+
+    /// Applies the pending or cached representation; true when it changed.
+    fn apply_representation(&mut self, trace: &mut Trace) -> bool;
+}
+
+impl RepresentationSurfaceOps for Surface {
+    fn next_buffer_is_rgb(&self) -> bool {
         let yuv = |buffer: &wayland_server::protocol::wl_buffer::WlBuffer| {
             buffer
                 .data::<wm_buffer::dmabuf::Image>()
@@ -29,7 +39,7 @@ impl Surface {
         }
     }
 
-    pub fn validate_representation(&self, has_rgb: bool) -> bool {
+    fn validate_representation(&self, has_rgb: bool) -> bool {
         if has_rgb && let Some(state) = &self.hints.representation {
             let next = state.next();
 
@@ -47,8 +57,7 @@ impl Surface {
         true
     }
 
-    /// Applies the pending or cached representation; true when it changed.
-    pub fn apply_representation(&mut self, trace: &mut Trace) -> bool {
+    fn apply_representation(&mut self, trace: &mut Trace) -> bool {
         let Some(state) = &mut self.hints.representation else {
             return false;
         };

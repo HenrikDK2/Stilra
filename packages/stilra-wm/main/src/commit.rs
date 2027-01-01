@@ -6,10 +6,10 @@
 //! only), dma-bufs through `dmabuf` and `syncobj`, and `scaled` fits buffers that do not match the
 //! physical size.
 
-mod apply;
+pub(crate) mod apply;
 pub(crate) mod color;
 pub(crate) mod cursor_surface;
-mod damage;
+pub(crate) mod damage;
 pub(crate) mod dmabuf;
 pub(crate) mod fast;
 pub(crate) mod hints;
