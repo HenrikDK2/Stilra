@@ -30,31 +30,27 @@ pub(super) const CHROME_TEXTURE: u32 = u32::MAX - 4;
 const DESKTOP: u32 = 0;
 const FROST: u32 = 1;
 
-/// What the overview keeps between frames: while only the feedback of its cards changes, or
-/// how far it is open, the desktop below is the picture of the frame before.
-#[derive(Default)]
-pub(super) struct Overview {
-    /// Generation of the uploaded chrome.
-    chrome: u64,
-    kept: Option<Kept>,
-    previews: Option<PreviewLayout>,
-}
+pub(super) use wm_gpu_model::overview::{Kept, Overview, PreviewLayout};
 
-type PreviewLayout = [Option<(usize, Rect)>; wm_core::focus::WORKSPACES];
-
-/// The kept layers, which the canvas may have freed since.
-#[derive(Clone, Copy)]
-struct Kept {
-    bounds: Rect,
-    /// How far open the blur was made for.
-    amount: f32,
-    hdr_params: Option<[u32; 14]>,
-}
-
-impl Overview {
+/// The kept layers of `Overview`, driven from `State`.
+pub(super) trait OverviewLayers {
     /// Before the damage of a frame is final: decides whether it draws on kept layers, and
     /// widens the damage when it does not.
-    pub fn plan(&mut self, state: &mut State, canvas: &Canvas) {
+    fn plan(&mut self, state: &mut State, canvas: &Canvas);
+    fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()>;
+    /// The desktop and its blur, kept for the next frame unless a workspace fades out.
+    fn layers(
+        &mut self,
+        state: &State,
+        desktop: &Scene<'_>,
+        uploads: &mut Uploads<'_>,
+        backdrops: &Backdrops,
+        bounds: Rect,
+    ) -> Result<DesktopLayers>;
+}
+
+impl OverviewLayers for Overview {
+    fn plan(&mut self, state: &mut State, canvas: &Canvas) {
         let overview = &state.render.anim.overview;
         let usable = state.draws_overview()
             && !state.dirty.changes_scene()
@@ -75,18 +71,7 @@ impl Overview {
         state.place_overview(self.kept.is_some());
     }
 
-    /// Frees the layers this frame does not use for whatever else it draws.
-    pub fn release(&self, uploads: &mut Uploads<'_>) {
-        uploads.release_kept(|_| self.kept.is_some());
-    }
-
-    /// The frame that wrote the layers was not submitted.
-    pub fn forget(&mut self) {
-        self.kept = None;
-        self.previews = None;
-    }
-
-    pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
+    fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
         if !state.render.anim.overview.visible() || state.session.lock.locked() {
             return Ok(());
         }
@@ -107,9 +92,52 @@ impl Overview {
 
         Ok(())
     }
+    fn layers(
+        &mut self,
+        state: &State,
+        desktop: &Scene<'_>,
+        uploads: &mut Uploads<'_>,
+        backdrops: &Backdrops,
+        bounds: Rect,
+    ) -> Result<DesktopLayers> {
+        let amount = state.render.anim.overview.amount();
+        let spec = blur_spec(amount);
+        let kept = self.kept.take();
+
+        let image = match kept.and_then(|_| uploads.kept_layer(DESKTOP, area(bounds))) {
+            Some(image) => image,
+            None => paint_desktop(state, desktop, uploads, backdrops, bounds)?,
+        };
+        let frost = match kept
+            .filter(|kept| kept.amount == amount)
+            .and_then(|_| uploads.kept_blur(FROST, area(bounds), spec))
+        {
+            Some(frost) => frost,
+            None => {
+                uploads.release_kept(|id| id != FROST);
+                uploads.blur(&image, area(bounds), spec)?
+            }
+        };
+
+        if desktop.outgoing().is_none() && !state.capture.reads_frame() {
+            uploads.keep_layer(DESKTOP, &image);
+            uploads.keep_blur(FROST, &frost);
+            self.kept = Some(Kept {
+                bounds,
+                amount,
+                hdr_params: super::hdr_scene::params_key(state),
+            });
+        }
+
+        Ok(DesktopLayers {
+            bounds,
+            image,
+            frost,
+        })
+    }
 }
 
-struct DesktopLayers {
+pub(super) struct DesktopLayers {
     bounds: Rect,
     image: LayerImage,
     frost: Blurred,
@@ -191,53 +219,6 @@ pub(super) fn prepare(
     }
 
     Ok(result)
-}
-
-impl Overview {
-    /// The desktop and its blur, kept for the next frame unless a workspace fades out.
-    fn layers(
-        &mut self,
-        state: &State,
-        desktop: &Scene<'_>,
-        uploads: &mut Uploads<'_>,
-        backdrops: &Backdrops,
-        bounds: Rect,
-    ) -> Result<DesktopLayers> {
-        let amount = state.render.anim.overview.amount();
-        let spec = blur_spec(amount);
-        let kept = self.kept.take();
-
-        let image = match kept.and_then(|_| uploads.kept_layer(DESKTOP, area(bounds))) {
-            Some(image) => image,
-            None => paint_desktop(state, desktop, uploads, backdrops, bounds)?,
-        };
-        let frost = match kept
-            .filter(|kept| kept.amount == amount)
-            .and_then(|_| uploads.kept_blur(FROST, area(bounds), spec))
-        {
-            Some(frost) => frost,
-            None => {
-                uploads.release_kept(|id| id != FROST);
-                uploads.blur(&image, area(bounds), spec)?
-            }
-        };
-
-        if desktop.outgoing().is_none() && !state.capture.reads_frame() {
-            uploads.keep_layer(DESKTOP, &image);
-            uploads.keep_blur(FROST, &frost);
-            self.kept = Some(Kept {
-                bounds,
-                amount,
-                hdr_params: super::hdr_scene::params_key(state),
-            });
-        }
-
-        Ok(DesktopLayers {
-            bounds,
-            image,
-            frost,
-        })
-    }
 }
 
 impl Frame {

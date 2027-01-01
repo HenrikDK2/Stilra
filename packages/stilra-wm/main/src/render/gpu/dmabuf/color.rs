@@ -1,3 +1,4 @@
+use crate::render::gpu::dmabuf::ImportsPlacement as _;
 use crate::{
     commit::{color::ColorSurfaceOps as _, dmabuf::lease::DmabufLeaseStateOps as _},
     state::State,
@@ -9,15 +10,7 @@ use wm_core::layout::Rect;
 
 use super::samples_current;
 
-/// How the Vulkan renderer draws a dma-buf it samples in place.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Sampling {
-    /// Draw the buffer as is, scaled by an electrical RGB gain.
-    Gain(f32),
-    /// Draw an SDR shadow the GPU converts from the buffer each commit
-    /// (`super::shadow`), and the buffer itself in output space on HDR outputs.
-    Convert,
-}
+pub(crate) use wm_gpu_model::dmabuf::Sampling;
 
 /// `Gain` where `signal_gain` allows it; `Convert` for other packed RGB buffers:
 /// ten-bit buffers and those whose description needs a color transform.

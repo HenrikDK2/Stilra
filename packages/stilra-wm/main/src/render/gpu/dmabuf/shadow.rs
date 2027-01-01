@@ -30,17 +30,7 @@ pub(crate) struct Bind {
     pub(crate) white: f32,
 }
 
-/// What a shadow texture holds, besides the buffer contents.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Drawn {
-    /// The source description it was converted from.
-    source: ColorDescription,
-    /// Destination SDR reference white in cd/m², encoded as `f32::to_bits`.
-    white_bits: u32,
-    /// Transparent: a linear-light overlay paints over its SDR backdrop.
-    clear: bool,
-    alpha: bool,
-}
+pub(super) use wm_gpu_model::dmabuf::Drawn;
 
 /// Whether `mode` can draw `image` under `placement`.
 pub(super) fn places(mode: Sampling, image: &Image, placement: Placement) -> bool {

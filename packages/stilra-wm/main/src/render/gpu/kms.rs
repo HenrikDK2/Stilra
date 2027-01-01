@@ -1,5 +1,6 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
+use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsState;

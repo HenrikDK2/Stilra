@@ -4,6 +4,7 @@ use super::{
     super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds},
     State, Surface,
 };
+use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::hdr::NativeUpload as _;
 use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{

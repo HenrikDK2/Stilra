@@ -160,7 +160,10 @@ pub(super) const HEAD: &[Span] = &[
         "surface-import",
         "cpu",
         "surface-import",
-        &[("packages/stilra-wm/main/src/render/gpu/dmabuf.rs", "sample")],
+        &[(
+            "packages/stilra-wm/main/src/render/gpu/dmabuf/sample.rs",
+            "sample",
+        )],
     ),
     (
         "surface-cpu-conversion",

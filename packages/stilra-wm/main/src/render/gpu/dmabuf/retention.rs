@@ -15,15 +15,7 @@ const MAX_UNHELD_IMPORTS: usize = 8;
 /// Separate cap for failed-import (`None`) sentinels so they cannot evict GPU textures.
 const MAX_UNHELD_FAILED: usize = 64;
 
-#[derive(Default)]
-pub(super) struct State {
-    /// Destroyed protocol buffers still used by a current or deferred attachment.
-    pub(super) destroyed: Vec<WlBuffer>,
-    /// Monotonic compose-frame counter incremented once per `purge`.
-    tick: u64,
-    /// Last `(compose_tick, monotonic_ns)` each cached buffer was imported, reused, or held.
-    last_used: HashMap<WlBuffer, (u64, u64)>,
-}
+pub(super) use wm_gpu_model::dmabuf::Ages as State;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -144,29 +136,41 @@ fn next_expiry<T>(
         .min()
 }
 
-impl Imports {
-    pub(super) fn touch(&mut self, buffer: &WlBuffer, now: u64) {
+pub(in crate::render::gpu) trait ImportsRetention {
+    fn touch(&mut self, buffer: &WlBuffer, now: u64);
+    fn note_import(&mut self, buffer: &WlBuffer, now: u64);
+    /// Keep active client swapchain imports while bounding idle and off-workspace VRAM retention.
+    /// Submitted frames own a separate reference until device-confirmed completion.
+    fn purge(&mut self, state: &WmState, now: u64);
+    /// Evicts unheld/off-workspace imports past `IDLE_NS` while idle at 0 FPS and returns
+    /// the remaining wait until the next unheld import expires, if any.
+    fn purge_idle(&mut self, state: &WmState, now: u64) -> Option<u64>;
+    /// Earliest monotonic deadline when an unheld/off-workspace import can be evicted.
+    fn next_idle_deadline(&self, state: &WmState, now: u64) -> Option<u64>;
+    fn destroyed(&mut self, buffer: &WlBuffer);
+    /// Event cleanup visits only dead imports that could not be freed at destruction.
+    fn reap_destroyed(&mut self, surfaces: &[Surface]);
+}
+
+impl ImportsRetention for Imports {
+    fn touch(&mut self, buffer: &WlBuffer, now: u64) {
         self.retention
             .last_used
             .insert(buffer.clone(), (self.retention.tick, now));
     }
 
-    pub(super) fn note_import(&mut self, buffer: &WlBuffer, now: u64) {
+    fn note_import(&mut self, buffer: &WlBuffer, now: u64) {
         self.touch(buffer, now);
         if !buffer.is_alive() {
             self.destroyed(buffer);
         }
     }
 
-    /// Keep active client swapchain imports while bounding idle and off-workspace VRAM retention.
-    /// Submitted frames own a separate reference until device-confirmed completion.
-    pub(in crate::render::gpu) fn purge(&mut self, state: &WmState, now: u64) {
+    fn purge(&mut self, state: &WmState, now: u64) {
         purge_map(&mut self.buffers, &mut self.retention, state, now, true);
     }
 
-    /// Evicts unheld/off-workspace imports past `IDLE_NS` while idle at 0 FPS and returns
-    /// the remaining wait until the next unheld import expires, if any.
-    pub(in crate::render::gpu) fn purge_idle(&mut self, state: &WmState, now: u64) -> Option<u64> {
+    fn purge_idle(&mut self, state: &WmState, now: u64) -> Option<u64> {
         if self.buffers.is_empty() {
             return None;
         }
@@ -176,12 +180,7 @@ impl Imports {
             .map(|deadline| deadline.saturating_sub(now))
     }
 
-    /// Earliest monotonic deadline when an unheld/off-workspace import can be evicted.
-    pub(in crate::render::gpu) fn next_idle_deadline(
-        &self,
-        state: &WmState,
-        now: u64,
-    ) -> Option<u64> {
+    fn next_idle_deadline(&self, state: &WmState, now: u64) -> Option<u64> {
         if self.buffers.is_empty() {
             return None;
         }
@@ -189,13 +188,12 @@ impl Imports {
         next_expiry(&self.buffers, &self.retention, state, now)
     }
 
-    pub(super) fn destroyed(&mut self, buffer: &WlBuffer) {
+    fn destroyed(&mut self, buffer: &WlBuffer) {
         if self.buffers.contains_key(buffer) && !self.retention.destroyed.contains(buffer) {
             self.retention.destroyed.push(buffer.clone());
         }
     }
 
-    /// Event cleanup visits only dead imports that could not be freed at destruction.
     fn reap_destroyed(&mut self, surfaces: &[Surface]) {
         self.retention.destroyed.retain(|buffer| {
             if attached(surfaces, buffer) {

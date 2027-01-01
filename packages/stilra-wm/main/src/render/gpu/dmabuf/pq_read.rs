@@ -4,6 +4,7 @@
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, samples_current, shadow};
 use crate::render::gpu::dmabuf::GpuDmabufRenderer;
+use crate::render::gpu::dmabuf::{ImportsPlacement as _, ImportsStale as _};
 use crate::{
     commit::{
         color::ColorSurfaceOps as _,
@@ -11,11 +12,7 @@ use crate::{
     },
     state::{State, Surface},
 };
-use std::{
-    collections::{HashMap, HashSet},
-    io::Result,
-    sync::LazyLock,
-};
+use std::{io::Result, sync::LazyLock};
 use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -64,20 +61,6 @@ pub(crate) fn pixels_color(surface: &Surface) -> &ColorDescription {
     }
 }
 
-/// Surfaces whose next frame reads their buffer back, and the reads recorded.
-#[derive(Default)]
-pub(super) struct Reads {
-    wanted: HashSet<u32>,
-    recorded: HashMap<u32, (WlBuffer, f32)>,
-}
-
-impl Reads {
-    pub(super) fn forget(&mut self, id: u32) {
-        self.wanted.remove(&id);
-        self.recorded.remove(&id);
-    }
-}
-
 /// Whether `surface` shows a half-float buffer whose PQ readback anchors relative white.
 pub(crate) fn relative_half_float(surface: &Surface) -> bool {
     surface.x.client.is_none()
@@ -93,10 +76,19 @@ pub(crate) fn relative_half_float(surface: &Surface) -> bool {
         )
 }
 
-impl Imports {
+pub(in crate::render::gpu) trait ImportsReads {
     /// Records the PQ copy of `surface`, whose buffer this frame binds under
     /// its native texture, when a reader asked for it.
-    pub(super) fn record_read(
+    fn record_read(
+        &mut self,
+        uploads: &mut Uploads<'_>,
+        surface: &Surface,
+        white: f32,
+    ) -> Result<()>;
+}
+
+impl ImportsReads for Imports {
+    fn record_read(
         &mut self,
         uploads: &mut Uploads<'_>,
         surface: &Surface,

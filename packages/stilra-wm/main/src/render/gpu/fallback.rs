@@ -2,6 +2,7 @@
 //! composes every frame while the GPU backs off, and the retry hands over to the GPU.
 //! Surface pixels are read back on a healthy device or restored after a failure.
 use super::{Renderer, callbacks, lost::Recovery, options};
+use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::lazy::GpuLazyPeerRenderer;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::{
