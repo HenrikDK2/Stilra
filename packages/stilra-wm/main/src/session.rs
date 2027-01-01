@@ -1,7 +1,7 @@
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::session::spawn::SessionSpawnState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::pass::PassState as _;
+use crate::{
+    session::{idle::evaluate::IdleEvaluateState as _, spawn::SessionSpawnState as _},
+    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
+};
 pub(crate) mod autostart;
 pub(crate) mod idle;
 pub(crate) mod notice;

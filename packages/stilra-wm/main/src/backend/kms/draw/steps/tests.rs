@@ -3,28 +3,23 @@
 //!
 //! A `Head` needs a DRM card, so these call the gate `Head::frame_gate` calls.
 
-use crate::render::animation::login::AnimationLoginState as _;
-use crate::render::fill::FillState as _;
-use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use crate::render::{
+    animation::login::AnimationLoginState as _, fill::FillState as _,
+    frame_callbacks::overdue::FrameCallbacksOverdueState as _,
+};
 mod log;
 mod rig;
 
 use super::held_by_login;
-use crate::backend::kms::Pixels;
-use crate::backend::kms::pacing::Pace;
-use crate::handlers::session_lock::presented::display_unlit;
-use crate::output::hotplug::Connected;
-use crate::output::hotplug::monitors_connected;
-use crate::render::output_color;
-use crate::testing::scene::Scene;
-use rig::FRACTIONAL;
-use rig::PICTURE;
-use rig::Rig;
-use rig::SECOND;
-use rig::SIZE;
-use rig::filled;
-use stilra_sys::event::Poll;
-use stilra_sys::event::Timer;
+use crate::{
+    backend::kms::{Pixels, pacing::Pace},
+    handlers::session_lock::presented::display_unlit,
+    output::hotplug::{Connected, monitors_connected},
+    render::output_color,
+    testing::scene::Scene,
+};
+use rig::{FRACTIONAL, PICTURE, Rig, SECOND, SIZE, filled};
+use stilra_sys::event::{Poll, Timer};
 
 /// The greeter's last frame stays while its process ends, and no longer than the
 /// bound. Returns the plain frame and the login screen's.

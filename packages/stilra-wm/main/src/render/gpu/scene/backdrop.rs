@@ -1,11 +1,9 @@
 //! Reconstruct the scene below a filtered surface, including its sampling halo.
-use super::super::lazy;
 use super::{
-    Backdrops, Paint, Placement, Rect, Result, State, Surface, area, background, draw, effects,
-    visible,
+    super::lazy, Backdrops, Paint, Placement, Rect, Result, State, Surface, area, background, draw,
+    effects, visible,
 };
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::effects::EffectsSurface as _;
+use crate::{commit::hints::HintsSurfaceOps as _, render::effects::EffectsSurface as _};
 
 /// Every sample in the clipped layer will be covered by the wallpaper blit.
 fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {

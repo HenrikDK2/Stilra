@@ -1,7 +1,8 @@
-use crate::handlers::{State, wl_subsurface, wl_surface::WlSurface};
-use crate::state::MAX_NESTING_DEPTH;
-use std::cell::RefCell;
-use std::collections::HashMap;
+use crate::{
+    handlers::{State, wl_subsurface, wl_surface::WlSurface},
+    state::MAX_NESTING_DEPTH,
+};
+use std::{cell::RefCell, collections::HashMap};
 use wayland_server::{Resource, backend::ObjectId};
 use wm_core::layout::Rect;
 

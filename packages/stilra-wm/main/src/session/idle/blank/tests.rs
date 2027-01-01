@@ -1,11 +1,12 @@
 //! A blanked output composes its black frame once, then client damage under it is dropped.
 
-use crate::output::hotplug::apply_output_states;
-use crate::output::outputs::add_outputs;
-use crate::session::idle::blank::IdleBlankState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::session::idle::stages::IdleStagesState as _;
-use crate::testing::PassHarness;
+use crate::{
+    output::{hotplug::apply_output_states, outputs::add_outputs},
+    session::idle::{
+        blank::IdleBlankState as _, evaluate::IdleEvaluateState as _, stages::IdleStagesState as _,
+    },
+    testing::PassHarness,
+};
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

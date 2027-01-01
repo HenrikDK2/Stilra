@@ -1,7 +1,9 @@
 //! Night light: applies the schedule and the fade of [`Night`] to the outputs.
 
-use crate::render::night_light::fade::{advance_night, night_arm, set_night_kelvin};
-use crate::state::State;
+use crate::{
+    render::night_light::fade::{advance_night, night_arm, set_night_kelvin},
+    state::State,
+};
 use std::io;
 
 use stilra_color::NEUTRAL_KELVIN;

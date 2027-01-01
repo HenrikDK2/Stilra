@@ -1,41 +1,42 @@
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
-use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::{
+    commit::{
+        color::ColorSurfaceOps as _,
+        dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _,
+        shm_copy::ShmCopyStateOps as _,
+        syncobj::{SyncobjSurfaceOps as _, acquire::SyncobjAcquireStateOps as _},
+    },
+    render::views::frame::ViewsFrameState as _,
+};
 pub(crate) mod acquire;
 pub(crate) mod ready;
 
-use super::Image;
-use super::commit::enqueue_commit;
-use super::commit::snapshot_commit;
-use super::readback::Readback;
-use acquire::delayed_acquire;
-use acquire::fence_timeout;
-pub(crate) use acquire::gate_passed;
-use acquire::pending_acquire;
+use super::{
+    Image,
+    commit::{enqueue_commit, snapshot_commit},
+    readback::Readback,
+};
 #[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
-pub(crate) use acquire::wait_or;
+use acquire::{delayed_acquire, fence_timeout, pending_acquire};
+pub(crate) use acquire::{gate_passed, wait_or};
 
-use crate::commit::scaled::kept_size;
-use crate::commit::syncobj::Acquire;
-use crate::commit::syncobj::FenceWaiter;
-use crate::commit::syncobj::ShownAcquire;
-use crate::state::State;
+use crate::{
+    commit::{
+        scaled::kept_size,
+        syncobj::{Acquire, FenceWaiter, ShownAcquire},
+    },
+    state::State,
+};
 
-use std::io;
-use std::os::fd::AsFd;
-use std::os::fd::OwnedFd;
+use std::{
+    io,
+    os::fd::{AsFd, OwnedFd},
+};
 
 use wayland_server::Resource;
 
-use stilra_sys::event::Poll;
-use stilra_sys::event::Timer;
-use stilra_sys_dmabuf::dmabuf::Access;
-use stilra_sys_dmabuf::dmabuf::export_sync_file;
-use stilra_sys_dmabuf::dmabuf::sync_file_ready;
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 pub(crate) use wm_commit_model::readback::TOKEN;
 
 /// Fenced GPU commits one client may keep queued across its surfaces.

@@ -1,10 +1,11 @@
 use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::state::access::AccessState as _;
-use crate::{render::gpu::Renderer, scale::surface::Placement};
+use crate::{
+    commit::{apply::ApplyStateOps as _, scaled::downscale::ScaledDownscaleSurfaceOps as _},
+    render::gpu::{Renderer, retention::snapshot::RetentionSnapshotStateOps as _},
+    scale::surface::Placement,
+    session::idle::evaluate::IdleEvaluateState as _,
+    state::access::AccessState as _,
+};
 
 const BUFFER: (i32, i32) = (2048, 1536);
 const TARGET: (i32, i32) = (1024, 768);

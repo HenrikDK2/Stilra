@@ -1,15 +1,13 @@
 use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::dmabuf::half::DmabufHalfStateOps as _;
-use crate::gpu::dmabuf::pq_read;
-use crate::output::output_scale::reapply_hdr;
-use crate::output::outputs::add_outputs;
-use crate::render::color_control::set_reference_white;
-use crate::render::output_color;
+use crate::{
+    commit::{apply::ApplyStateOps as _, dmabuf::half::DmabufHalfStateOps as _},
+    gpu::dmabuf::pq_read,
+    output::{output_scale::reapply_hdr, outputs::add_outputs},
+    render::{color_control::set_reference_white, output_color},
+};
 use stilra_color::pq_encode;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm_buffer::dmabuf::Image;
-use wm_buffer::staged::Update;
+use wm_buffer::{dmabuf::Image, staged::Update};
 use wm_core::config::HdrMode;
 
 fn dmabuf_resource(

@@ -1,30 +1,28 @@
-use super::hdr_icc::HdrIcc;
-use super::output_icc::load_profile;
-use crate::capture::indicator::ShareIndicator as _;
-use crate::handlers::desktop::panel::color::PanelColorState as _;
-use crate::handlers::surface::color_management::ColorState as _;
-use crate::output::output_scale::mixed_hdr;
+use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 #[cfg(feature = "unit-tests")]
 use crate::render::color_control::set_reference_white;
-use crate::render::night_light::night_configure;
-use crate::render::night_light::night_temperature;
-use crate::render::views::ViewsState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::access::AccessState as _;
+use crate::{
+    capture::indicator::ShareIndicator as _,
+    handlers::{
+        desktop::panel::color::PanelColorState as _, surface::color_management::ColorState as _,
+    },
+    output::output_scale::mixed_hdr,
+    render::{
+        night_light::{night_configure, night_temperature},
+        views::{ViewsState as _, frame::ViewsFrameState as _},
+    },
+    state::access::AccessState as _,
+};
 
-use crate::state::State;
-use crate::trace::Event;
+use crate::{state::State, trace::Event};
 use wm_core::pixels::Pixels;
 
-pub(crate) use super::hdr_white::Monitor;
-pub(crate) use super::hdr_white::Settings;
-use super::hdr_white::description;
-pub(crate) use super::hdr_white::fixture_edid;
-pub(crate) use super::output_kernel::SceneColor;
-pub(crate) use super::output_kernel::gamut_text;
-use super::output_kernel::kernel;
-pub(super) use super::output_kernel::options;
-pub(super) use super::output_kernel::try_kernel;
+pub(super) use super::output_kernel::{options, try_kernel};
+use super::{hdr_white::description, output_kernel::kernel};
+pub(crate) use super::{
+    hdr_white::{Monitor, Settings, fixture_edid},
+    output_kernel::{SceneColor, gamut_text},
+};
 pub(crate) use wm_view_model::output_color::OutputColor;
 
 /// The config settings of a monitor that starts. The overrides end, unless they belong to

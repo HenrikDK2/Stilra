@@ -3,32 +3,30 @@
 //! A commit into an existing texture copies the client's damage straight into upload
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
-use super::Damage;
-use super::PixelStorage;
-use super::Rect;
-use super::State;
-use super::Surface;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm::ShmStateOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
-use crate::commit::shm_gpu::ShmGpuStateOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
-use crate::render::corner_key::corner_key_supported;
-use crate::render::corner_key::has_pixel_corners;
-use crate::render::direct::DirectPresent;
-use crate::state::arrange::configure::ArrangeConfigureState as _;
+use super::{Damage, PixelStorage, Rect, State, Surface};
+use crate::{
+    commit::{
+        color::ColorSurfaceOps as _,
+        lazy_leave::LazyLeaveStateOps as _,
+        scaled::{
+            downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _,
+            texture::ScaledTextureSurfaceOps as _,
+        },
+        shm::{ShmStateOps as _, ShmSurfaceOps as _},
+        shm_gpu::ShmGpuStateOps as _,
+        shm_restore::ShmRestoreStateOps as _,
+    },
+    render::{
+        corner_key::{corner_key_supported, has_pixel_corners},
+        direct::DirectPresent,
+    },
+    state::arrange::configure::ArrangeConfigureState as _,
+};
 use wayland_server::Resource;
-use wm_buffer::shm::Buffer;
-use wm_buffer::shm::copies::Prepared;
-use wm_buffer::shm::rows::PendingRows;
+use wm_buffer::shm::{Buffer, copies::Prepared, rows::PendingRows};
 
 mod staging;
-use staging::copy_inline_damage;
-use staging::take_damage;
+use staging::{copy_inline_damage, take_damage};
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;

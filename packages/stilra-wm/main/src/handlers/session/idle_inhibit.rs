@@ -1,8 +1,6 @@
 //! `zwp_idle_inhibit_manager_v1`: a surface keeps the session awake while it is visible.
 
-use crate::handlers::*;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
+use crate::{handlers::*, state::lifecycle::cleanup::LifecycleCleanupState as _, user_data::Data};
 use wayland_protocols::wp::idle_inhibit::zv1::server::{
     zwp_idle_inhibit_manager_v1 as manager, zwp_idle_inhibitor_v1 as inhibitor,
 };

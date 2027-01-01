@@ -1,6 +1,4 @@
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
+use crate::{handlers::*, state::access::AccessState as _, user_data::Data};
 use wayland_protocols::wp::tearing_control::v1::server::{
     wp_tearing_control_manager_v1 as manager, wp_tearing_control_v1 as control,
 };

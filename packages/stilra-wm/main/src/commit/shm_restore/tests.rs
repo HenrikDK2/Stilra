@@ -1,11 +1,18 @@
 use super::*;
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::state::Configure;
-use crate::user_data::Data;
-use std::{fs::File, os::unix::fs::FileExt, sync::Arc, sync::Weak as SyncWeak};
+use crate::{
+    commit::{
+        lazy::LazyStateOps as _,
+        lazy_leave::{LazyLeaveStateOps as _, LazyLeaveSurfaceOps as _},
+        scaled::gpu::ScaledGpuSurfaceOps as _,
+    },
+    state::Configure,
+    user_data::Data,
+};
+use std::{
+    fs::File,
+    os::unix::fs::FileExt,
+    sync::{Arc, Weak as SyncWeak},
+};
 use stilra_sys::memory::Mapping;
 use wm_buffer::{shm::Buffer, staged::Update};
 

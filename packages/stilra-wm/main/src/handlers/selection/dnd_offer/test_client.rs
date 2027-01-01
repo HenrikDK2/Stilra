@@ -1,8 +1,7 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::pass::PassState as _;
 use crate::{
     State,
+    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
     testing::{PassHarness, peer},
 };
 use wayland_client::{

@@ -8,15 +8,22 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
-use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::state::State;
-use crate::user_data::Data;
+use crate::{
+    handlers::shell::foreign_toplevel::requests::ForeignRequestState as _, state::State,
+    user_data::Data,
+};
 use ::wayland_server;
-use std::io::Write;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
-use wayland_server::protocol::wl_pointer::ButtonState;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use std::{
+    io::Write,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
+    protocol::wl_pointer::ButtonState,
+};
 
 use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};

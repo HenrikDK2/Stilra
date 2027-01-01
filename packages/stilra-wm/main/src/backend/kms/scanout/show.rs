@@ -1,17 +1,10 @@
 //! Client dma-buf plane import and fence staging for [`Scanout`].
-use super::Device;
-use super::Key;
-use super::KmsPlane;
-use super::Refused;
-use super::Scanout;
-use super::import;
-use super::key_index;
-use super::request::Shown;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
-use std::os::fd::AsFd;
-use std::os::fd::AsRawFd;
+use super::{Device, Key, KmsPlane, Refused, Scanout, import, key_index, request::Shown};
+use crate::{
+    commit::syncobj::SyncobjSurfaceOps as _, render::views::frame::ViewsFrameState as _,
+    state::State,
+};
+use std::os::fd::{AsFd, AsRawFd};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

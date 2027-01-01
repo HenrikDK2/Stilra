@@ -1,6 +1,5 @@
 use super::*;
-use crate::session::notice::SessionNoticeState as _;
-use crate::testing::PassHarness;
+use crate::{session::notice::SessionNoticeState as _, testing::PassHarness};
 use stilra_sys::event::Timer;
 
 /// One `epoll_wait` returns up to 64 tokens. Serving one of them can move or stop a timer

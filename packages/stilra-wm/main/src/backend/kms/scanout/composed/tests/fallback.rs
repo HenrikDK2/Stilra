@@ -1,8 +1,9 @@
 use super::*;
-use crate::output::output_scale::mixed_hdr;
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
-use crate::{backend::kms::Pixels, render::output_color};
+use crate::{
+    backend::kms::Pixels,
+    output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},
+    render::output_color,
+};
 use stilra_sys_vulkan::vk::Format as VkFormat;
 
 #[stilra_unit::test]

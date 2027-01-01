@@ -1,21 +1,20 @@
-use super::Rect;
-use super::fill_solid_rows;
-use super::post_placement_error;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::lazy::LazySurfaceOps as _;
-use crate::commit::scaled::crop::ScaledCropSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::viewport::Swapped;
-use crate::gpu::Renderer;
-use crate::render::corner_key::corner_key_supported;
-use crate::render::corner_key::has_pixel_corners;
-use crate::scale::resample::Source;
-use crate::scale::resample::resample;
-use crate::scale::surface::Placement;
-use crate::state::PixelStorage;
-use crate::state::State;
-use crate::state::Surface;
+use super::{Rect, fill_solid_rows, post_placement_error};
+use crate::{
+    commit::{
+        color::ColorSurfaceOps as _,
+        dmabuf::lease::DmabufLeaseStateOps as _,
+        lazy::LazySurfaceOps as _,
+        scaled::{crop::ScaledCropSurfaceOps as _, texture::ScaledTextureSurfaceOps as _},
+        viewport::Swapped,
+    },
+    gpu::Renderer,
+    render::corner_key::{corner_key_supported, has_pixel_corners},
+    scale::{
+        resample::{Source, resample},
+        surface::Placement,
+    },
+    state::{PixelStorage, State, Surface},
+};
 use wm_buffer::dmabuf::Image;
 
 use wayland_server::Resource;
@@ -249,10 +248,7 @@ mod tests {
     #[stilra_unit::test]
     fn hidden_uploaded_scaled_surface_drops_native_pixels_while_pending_damage_keeps_them() {
         use std::rc::Rc;
-        use stilra_sys_vulkan::vk::Area;
-        use stilra_sys_vulkan::vk::Canvas;
-        use stilra_sys_vulkan::vk::Device;
-        use stilra_sys_vulkan::vk::QuadPipelines;
+        use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 
         let Ok(device) = Device::open(0) else {
             eprintln!("skipped: no Vulkan device");

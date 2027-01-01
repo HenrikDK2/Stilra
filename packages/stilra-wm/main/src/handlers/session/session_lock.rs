@@ -8,33 +8,36 @@
 //! follows the first presented frame of the locked scene. Recovery runs on a
 //! supervised private connection.
 
-use crate::capture::jobs::CaptureJobsDone as _;
-use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
-use crate::handlers::selection::primary_selection::PrimaryControlState as _;
-use crate::handlers::session_lock::presented::announce_lock;
-use crate::handlers::session_lock::presented::reset_lock_presentation;
-use crate::handlers::session_lock::surface::attach_lock_surface;
-use crate::handlers::system_bell::clear_bell_flash;
-use crate::render::animation::hooks::AnimationHooksState as _;
-use crate::render::animation::session::AnimationSessionState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::user_data::Data;
+use crate::{
+    capture::{jobs::CaptureJobsDone as _, share::shortcuts::PortalShortcuts as _},
+    handlers::{
+        desktop::panel::capture::PanelCaptureState as _,
+        selection::{
+            data_device::DataDeviceState as _, dnd_grab::DndGrabState as _,
+            primary_selection::PrimaryControlState as _,
+        },
+        session_lock::{
+            presented::{announce_lock, reset_lock_presentation},
+            surface::attach_lock_surface,
+        },
+        system_bell::clear_bell_flash,
+    },
+    render::animation::{hooks::AnimationHooksState as _, session::AnimationSessionState as _},
+    session::idle::evaluate::IdleEvaluateState as _,
+    state::{access::AccessState as _, arrange::ArrangeState as _},
+    user_data::Data,
+};
 pub(crate) mod presented;
 pub(crate) mod recovery;
 pub(crate) mod surface;
 
 pub(crate) use wm_seat_model::session_lock::LockSurface;
 
-use crate::handlers::*;
-use crate::trace::Event;
-use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1 as manager;
-use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1 as lock_surface;
-use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1 as lock;
+use crate::{handlers::*, trace::Event};
+use wayland_protocols::ext::session_lock::v1::server::{
+    ext_session_lock_manager_v1 as manager, ext_session_lock_surface_v1 as lock_surface,
+    ext_session_lock_v1 as lock,
+};
 
 /// Protocol version advertised.
 const VERSION: u32 = 1;

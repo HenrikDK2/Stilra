@@ -1,6 +1,5 @@
 use super::*;
-use crate::state::lifecycle::LifecycleState as _;
-use crate::user_data::Data;
+use crate::{state::lifecycle::LifecycleState as _, user_data::Data};
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::protocol::wl_surface::WlSurface;
 

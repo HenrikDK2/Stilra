@@ -1,9 +1,10 @@
 //! Finger-driven workspace slides reuse the normal animated window path.
 
 use super::{Path, Track};
-use crate::render::Damage;
-use crate::state::State;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    render::Damage,
+    state::{State, window::WindowSurface as _},
+};
 use wm_core::layout::Rect;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

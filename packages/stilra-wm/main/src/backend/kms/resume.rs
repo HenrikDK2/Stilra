@@ -7,31 +7,32 @@
 //! ever later attempts, up to [`wait::REFUSED_NS`] apart, and so does a display that no session
 //! can be opened on at all.
 
-use super::Options;
-use super::Session;
-use super::Start as _;
-use super::devices::Devices;
-use super::draw::Drawn;
-use super::plan::ModeUnavailable;
-use super::plan::Result;
-use super::prepared::Prepared;
-use super::start::PreparedPlanes;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::handlers::surface::color_management::ColorState as _;
-use crate::output::output_size::display_replaced;
-use crate::render::color_control::keeping_colors;
-use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::render::views::ViewsState as _;
-use crate::session::idle::blank::IdleBlankState as _;
-use crate::state::State;
-use crate::state::access::AccessState as _;
-use crate::trace::Event;
-use std::cell::RefCell;
-use std::io;
-use std::os::fd::AsFd;
-use std::os::fd::OwnedFd;
-use stilra_sys::event::Poll;
-use stilra_sys::event::StallWatchdog;
+use super::{
+    Options, Session, Start as _,
+    devices::Devices,
+    draw::Drawn,
+    plan::{ModeUnavailable, Result},
+    prepared::Prepared,
+    start::PreparedPlanes,
+};
+use crate::{
+    commit::dmabuf::release::DmabufReleaseStateOps as _,
+    handlers::surface::color_management::ColorState as _,
+    output::output_size::display_replaced,
+    render::{
+        color_control::keeping_colors, frame_callbacks::overdue::FrameCallbacksOverdueState as _,
+        views::ViewsState as _,
+    },
+    session::idle::blank::IdleBlankState as _,
+    state::{State, access::AccessState as _},
+    trace::Event,
+};
+use std::{
+    cell::RefCell,
+    io,
+    os::fd::{AsFd, OwnedFd},
+};
+use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
 mod left;

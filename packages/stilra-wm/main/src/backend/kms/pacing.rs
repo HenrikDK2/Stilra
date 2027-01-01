@@ -1,8 +1,9 @@
 use super::{Head, Phase, frame_trace, timing};
-use crate::commit::hints::HintsStateOps as _;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::{commit::hints::ContentKind, state::State};
+use crate::{
+    commit::hints::{ContentKind, HintsStateOps as _},
+    render::{frame_callbacks::FrameCallbacksState as _, views::frame::ViewsFrameState as _},
+    state::State,
+};
 use std::io;
 use stilra_sys::event::Timer;
 use wm_kms::plan::vrr::Want;

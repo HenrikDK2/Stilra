@@ -1,7 +1,8 @@
 //! `zwp_pointer_gestures_v1`: swipe, pinch and hold from touchpads.
 
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::render::animation::workspace_swipe::AnimationWorkspaceSwipeState as _;
+use crate::render::animation::{
+    indicator::AnimationIndicatorState as _, workspace_swipe::AnimationWorkspaceSwipeState as _,
+};
 mod protocol;
 pub use protocol::register;
 

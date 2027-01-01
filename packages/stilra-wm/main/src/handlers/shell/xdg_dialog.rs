@@ -5,19 +5,21 @@
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
-use crate::handlers::*;
-use crate::state::Surface;
-use crate::state::SurfaceIndex;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::check_nesting;
-use crate::state::window::WindowSurface as _;
-use crate::user_data::Data;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use std::sync::atomic::Ordering::Relaxed;
-use wayland_protocols::xdg::dialog::v1::server::xdg_dialog_v1 as dialog;
-use wayland_protocols::xdg::dialog::v1::server::xdg_wm_dialog_v1 as manager;
+use crate::{
+    handlers::*,
+    state::{
+        Surface, SurfaceIndex, access::AccessState as _, arrange::ArrangeState as _, check_nesting,
+        window::WindowSurface as _,
+    },
+    user_data::Data,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::atomic::Ordering::Relaxed,
+};
+use wayland_protocols::xdg::dialog::v1::server::{
+    xdg_dialog_v1 as dialog, xdg_wm_dialog_v1 as manager,
+};
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::XdgWmDialogV1, _>(1, Data(()));

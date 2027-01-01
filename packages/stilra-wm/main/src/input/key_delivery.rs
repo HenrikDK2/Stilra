@@ -1,15 +1,14 @@
 //! Glue to `wm_input::route`: the surface view, the seat context, the Xwayland
 //! sink and key delivery to the focused client.
 
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::{
+    handlers::selection::dnd_grab::DndGrabState as _,
     state::{State, Surface},
     xwayland::FocusDelivery,
 };
 
 use super::{KeyDispatch, KeyEvent};
-use wm_input::keyboard::KeyLane;
-use wm_input::{InputContext, InputSink};
+use wm_input::{InputContext, InputSink, keyboard::KeyLane};
 
 /// Keys reach clients through the Xwayland focus handover first. A local wrapper:
 /// the trait and `FocusDelivery` both live in other crates.

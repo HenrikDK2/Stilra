@@ -1,9 +1,10 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
-use crate::capture::policy::access;
-use crate::handlers::input_method::ImeGrab as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
+use crate::{
+    capture::policy::access, handlers::input_method::ImeGrab as _,
+    render::animation::indicator::AnimationIndicatorState as _,
+    session::idle::evaluate::IdleEvaluateState as _,
+};
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
 pub(crate) use wm_seat_model::sources::{Refresh, Source};
 

@@ -1,7 +1,6 @@
 //! Release points across a flip and a failed flip, on fake timelines.
 use super::*;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::testing::scene::Scene;
+use crate::{commit::dmabuf::release::DmabufReleaseStateOps as _, testing::scene::Scene};
 use stilra_sys_display::drm::syncobj::fake::{Fake, Signal};
 
 /// A scene with one surface and a fake timeline; buffers take their points from it.

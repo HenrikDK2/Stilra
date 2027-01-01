@@ -1,18 +1,19 @@
 //! Outputs going away and coming back: `output NAME { enabled = no }` and monitors that
 //! are plugged and unplugged. Both run the same path.
 
-use crate::handlers::output::globals::register_output;
-use crate::handlers::output::output_power::forget_output_power;
-use crate::output::output_scale::set_output_scales;
-use crate::output::outputs::{add_outputs, trace_outputs};
 #[cfg(feature = "unit-tests")]
 use crate::output::relayout::change_outputs;
-use crate::output::relayout::start_on_primary;
-use crate::output::settings::{follow_monitor_settings, set_headless_modes};
-use crate::session::idle::stages::IdleStagesState as _;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::{Output, State};
+use crate::{
+    handlers::output::{globals::register_output, output_power::forget_output_power},
+    output::{
+        output_scale::set_output_scales,
+        outputs::{add_outputs, trace_outputs},
+        relayout::start_on_primary,
+        settings::{follow_monitor_settings, set_headless_modes},
+    },
+    session::idle::stages::IdleStagesState as _,
+    state::{Output, State, access::AccessState as _, arrange::ArrangeState as _},
+};
 use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 

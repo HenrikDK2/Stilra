@@ -1,22 +1,25 @@
-use crate::capture::WindowIntake as _;
-use crate::handlers::ShareSessions as _;
+use crate::{capture::WindowIntake as _, handlers::ShareSessions as _};
 mod capture;
 mod gpu_damage;
 mod half_float;
 
 use super::*;
-use crate::capture::{
-    Purpose, Stream,
-    hdr_stream::XR30,
-    ring::Ring,
-    source::{Resolved, ShareSource},
-    stream::XRGB8888,
+use crate::{
+    capture::{
+        Purpose, Stream,
+        hdr_stream::XR30,
+        ring::Ring,
+        source::{Resolved, ShareSource},
+        stream::XRGB8888,
+    },
+    commit::color::SurfaceColor,
+    render::{
+        color_control::set_reference_white,
+        hdr_surface::{self, Path},
+        output_color::{Settings, start_with_target},
+    },
+    state::{PixelStorage, State},
 };
-use crate::commit::color::SurfaceColor;
-use crate::render::color_control::set_reference_white;
-use crate::render::hdr_surface::{self, Path};
-use crate::render::output_color::{Settings, start_with_target};
-use crate::state::{PixelStorage, State};
 use std::sync::Arc;
 use stilra_color::{ColorDescription, Transfer};
 use stilra_protocols::server::share::wm_share_session_v1::WmShareSessionV1;

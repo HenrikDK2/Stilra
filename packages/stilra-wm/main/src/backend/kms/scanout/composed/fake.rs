@@ -1,6 +1,5 @@
 //! GPU frames of a headless `--kms-fake` run: the fake device commits and flips at once.
-use crate::backend::kms::scanout::fake_cursor::fake_cursor;
-use crate::state::State;
+use crate::{backend::kms::scanout::fake_cursor::fake_cursor, state::State};
 use std::os::fd::BorrowedFd;
 use stilra_sys_vulkan::vk::Canvas;
 

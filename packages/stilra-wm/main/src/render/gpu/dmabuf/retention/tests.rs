@@ -1,6 +1,5 @@
 use super::*;
-use crate::commit::dmabuf::fence::DmabufFenceStateOps as _;
-use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
+use crate::commit::dmabuf::fence::{DmabufFenceStateOps as _, DmabufFenceSurfaceOps as _};
 use wayland_server::Display;
 use wm_buffer::{shm::Buffer, staged::Update};
 

@@ -1,12 +1,11 @@
 //! X11 requests that change compositor windows: visibility, activation, unmap and destroy.
 
-use crate::drag::DragState as _;
-use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::layers::LayersState as _;
-use crate::state::window::WindowState as _;
-use stilra_x11::Event;
-use stilra_x11::wm::Atoms;
+use crate::{
+    drag::DragState as _,
+    handlers::shell::foreign_toplevel::requests::ForeignRequestState as _,
+    state::{arrange::ArrangeState as _, layers::LayersState as _, window::WindowState as _},
+};
+use stilra_x11::{Event, wm::Atoms};
 
 use crate::state::State;
 
@@ -146,10 +145,8 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::state::lifecycle::LifecycleState as _;
-    use crate::user_data::Data;
-    use std::os::unix::net::UnixStream;
-    use std::sync::Arc;
+    use crate::{state::lifecycle::LifecycleState as _, user_data::Data};
+    use std::{os::unix::net::UnixStream, sync::Arc};
     use wayland_server::protocol::wl_surface;
 
     fn make_state() -> (

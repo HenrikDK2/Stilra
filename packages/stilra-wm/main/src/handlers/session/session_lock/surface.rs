@@ -1,13 +1,15 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
-use super::lock;
-use super::lock_surface;
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::lifecycle::LifecycleState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::window::WindowSurface as _;
+use super::{lock, lock_surface};
+use crate::{
+    handlers::*,
+    state::{
+        access::AccessState as _,
+        arrange::ArrangeState as _,
+        lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},
+        window::WindowSurface as _,
+    },
+};
 
 pub(crate) use wm_seat_model::session_lock::LockSurface;
 

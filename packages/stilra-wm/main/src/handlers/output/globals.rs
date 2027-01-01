@@ -1,12 +1,15 @@
-use crate::handlers::panel::PanelOutputs;
-use crate::handlers::*;
-use crate::output::outputs::output_id;
-use crate::state::Output;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::surface_outputs::SurfaceOutputsState as _;
-use crate::user_data::Data;
-use wayland_protocols::xdg::xdg_output::zv1::server::zxdg_output_manager_v1 as xdg_output_manager;
-use wayland_protocols::xdg::xdg_output::zv1::server::zxdg_output_v1 as xdg_output;
+use crate::{
+    handlers::{panel::PanelOutputs, *},
+    output::outputs::output_id,
+    state::{
+        Output, lifecycle::cleanup::LifecycleCleanupState as _,
+        surface_outputs::SurfaceOutputsState as _,
+    },
+    user_data::Data,
+};
+use wayland_protocols::xdg::xdg_output::zv1::server::{
+    zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
+};
 
 /// Most `wl_output` or `zxdg_output_v1` objects one client may hold at once.
 pub(crate) const MAX_OUTPUTS_PER_CLIENT: usize = 64;

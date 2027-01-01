@@ -1,9 +1,11 @@
 //! The dumb buffer of a frame no plane scans out from Vulkan.
 use super::super::plan::{Plan, Result};
-use crate::backend::kms::buffer::BufferPaint;
-use crate::render::entry::EntryState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::{state::State, trace::Event};
+use crate::{
+    backend::kms::buffer::BufferPaint,
+    render::{entry::EntryState as _, views::frame::ViewsFrameState as _},
+    state::State,
+    trace::Event,
+};
 
 /// The driver has no memory for a buffer now. Nothing was composed.
 #[derive(Debug)]

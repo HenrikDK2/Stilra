@@ -7,22 +7,23 @@
 //! HDR output the light pass then converts the damaged frame into output
 //! light and draws "direct", "over" and "copy" surfaces from their native
 //! images over it, and the encode pass writes PQ codes.
-use super::coalesce;
-use super::scene::{area, visible};
-use crate::profile::surfaces;
-use crate::render::Damage;
-use crate::render::hdr_surface::Path;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
-use crate::state::{State, Surface};
-use std::collections::HashMap;
-use std::io::Result;
-use std::os::fd::OwnedFd;
+use super::{
+    coalesce,
+    scene::{area, visible},
+};
+use crate::{
+    profile::surfaces,
+    render::{Damage, hdr_surface::Path, views::frame::ViewsFrameState as _},
+    session::idle::veil::IdleVeilState as _,
+    state::{State, Surface},
+};
+use std::{collections::HashMap, io::Result, os::fd::OwnedFd};
 use stilra_color::Transform;
-use stilra_sys_vulkan::shaders::{Color, OPAQUE};
-use stilra_sys_vulkan::vk::{Format, Paint, Shown, Uploads};
-use wm_core::layout::Rect;
-use wm_core::sprite::sprite_rect;
+use stilra_sys_vulkan::{
+    shaders::{Color, OPAQUE},
+    vk::{Format, Paint, Shown, Uploads},
+};
+use wm_core::{layout::Rect, sprite::sprite_rect};
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;

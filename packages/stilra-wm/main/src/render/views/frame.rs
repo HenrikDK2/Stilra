@@ -1,13 +1,12 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
-use crate::output::outputs::output_at;
-use crate::render::Damage;
-use crate::render::gpu::capture::CaptureStateOps as _;
-use crate::render::presentation::PresentationSurface as _;
-use crate::render::views::ViewsState as _;
-use crate::state::Output;
-use crate::state::State;
-use crate::state::Surface;
-use crate::state::access::AccessState as _;
+use crate::{
+    output::outputs::output_at,
+    render::{
+        Damage, gpu::capture::CaptureStateOps as _, presentation::PresentationSurface as _,
+        views::ViewsState as _,
+    },
+    state::{Output, State, Surface, access::AccessState as _},
+};
 use wm_core::layout::Rect;
 
 /// The surfaces whose callbacks and feedback follow the frames of one monitor: those it

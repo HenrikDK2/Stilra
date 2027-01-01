@@ -1,6 +1,5 @@
 use super::{Clock, Wake, controls, note_pause, timing};
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::state::State;
+use crate::{render::frame_callbacks::FrameCallbacksState as _, state::State};
 use std::io;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use stilra_sys_display::drm::FlipEvent;

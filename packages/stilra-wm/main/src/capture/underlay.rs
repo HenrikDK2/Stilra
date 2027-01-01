@@ -8,9 +8,9 @@
 //! affected rectangle.
 
 use super::exclude::Scene;
-use crate::capture::ApplyExclusions as _;
-use crate::render::fill::FillState as _;
-use crate::state::access::AccessState as _;
+use crate::{
+    capture::ApplyExclusions as _, render::fill::FillState as _, state::access::AccessState as _,
+};
 
 use crate::state::State;
 pub(crate) use wm_capture_model::underlay::overlay;

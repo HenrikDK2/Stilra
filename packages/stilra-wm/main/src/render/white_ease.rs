@@ -1,15 +1,16 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
-use crate::render::brightness_white::BrightnessWhiteState;
-use crate::render::color_control::retune;
 #[cfg(feature = "unit-tests")]
 use crate::render::color_control::set_brightness;
 #[cfg(feature = "unit-tests")]
 use crate::render::color_control::set_reference_white;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
-pub(super) use wm_view_model::white_ease::EASE_NS;
-pub(super) use wm_view_model::white_ease::Ease;
+use crate::{
+    render::{
+        brightness_white::BrightnessWhiteState, color_control::retune, views::ViewsState as _,
+    },
+    state::State,
+};
+pub(super) use wm_view_model::white_ease::{EASE_NS, Ease};
 
 /// White ease behaviour of the compositor.
 pub(crate) trait WhiteEaseState {
@@ -78,8 +79,9 @@ impl WhiteEaseState for State {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn pending_brightness_starts_at_visible_white_and_yields_to_an_explicit_change() {
-    use super::output_color::Settings;
-    use super::output_color::{self};
+    use super::output_color::{
+        Settings, {self},
+    };
 
     let mut scene = crate::testing::scene::Scene::new(1);
     let state = &mut scene.state;

@@ -1,9 +1,8 @@
 //! The picture that follows a drag.
-use crate::handlers::State;
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
-use crate::handlers::wl_surface::WlSurface;
-use crate::state::access::AccessState as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    handlers::{State, surface::subcompositor::place::PlaceState as _, wl_surface::WlSurface},
+    state::{access::AccessState as _, window::WindowSurface as _},
+};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

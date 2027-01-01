@@ -1,17 +1,14 @@
-use super::PixelStorage;
-use super::Rect;
-use super::State;
-use super::Surface;
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
-use crate::render::direct::DirectPresent;
-use crate::state::access::AccessState as _;
+use super::{PixelStorage, Rect, State, Surface};
+use crate::{
+    commit::{
+        lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,
+        shm_restore::ShmRestoreSurfaceOps as _,
+    },
+    render::direct::DirectPresent,
+    state::access::AccessState as _,
+};
 use wayland_server::Resource;
-use wm_buffer::shm::Buffer;
-use wm_buffer::shm::DIFF_MIN_ROWS;
-use wm_buffer::shm::Image;
+use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
 
 /// Pools at least this large drop their compositor PTEs immediately after an
 /// infrequent CPU read or hash completes so large unsealed/fallback SHM surfaces

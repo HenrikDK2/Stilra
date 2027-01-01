@@ -1,9 +1,10 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
-use crate::capture::indicator::ShareIndicator as _;
-use crate::handlers::system_bell::configure_bell_flash;
-use crate::{args::Options, input::layouts::PreparedLayouts};
+use crate::{
+    args::Options, capture::indicator::ShareIndicator as _,
+    handlers::system_bell::configure_bell_flash, input::layouts::PreparedLayouts,
+};
 use std::path::{Path, PathBuf};
 use stilra_config::WatchedConfig;
 

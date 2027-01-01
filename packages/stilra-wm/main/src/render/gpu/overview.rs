@@ -1,6 +1,7 @@
-use crate::render::overview::OverviewState as _;
-use crate::render::overview::chrome::OverviewChromeState as _;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::render::{
+    overview::{OverviewState as _, chrome::OverviewChromeState as _},
+    views::frame::ViewsFrameState as _,
+};
 mod cards;
 
 use super::{

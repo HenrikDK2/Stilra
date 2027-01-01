@@ -1,14 +1,15 @@
 //! A compositor `State` with test clients on socket pairs, for tests that need real
 //! `wl_buffer` and `wl_surface` resources, and the `wl_buffer.release` events clients receive.
-use crate::state::lifecycle::LifecycleState as _;
-use crate::user_data::Data;
+use crate::{state::lifecycle::LifecycleState as _, user_data::Data};
 #[cfg(feature = "unit-tests")]
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 #[cfg(feature = "unit-tests")]
 use wayland_server::Resource;
-use wayland_server::protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface};
-use wayland_server::{Client, Display};
+use wayland_server::{
+    Client, Display,
+    protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
+};
 use wm_buffer::SolidPixel;
 
 pub(crate) struct Scene {

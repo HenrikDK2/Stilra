@@ -15,10 +15,8 @@ use wm_commit_model::warm::TRACKED_RESERVE;
 #[cfg(feature = "unit-tests")]
 use wm_commit_model::warm::WarmPools;
 
-use crate::commit::PixelStorage;
-use crate::state::State;
-pub(crate) use wm_commit_model::warm::PERIOD_NS;
-pub(crate) use wm_commit_model::warm::TOKEN;
+use crate::{commit::PixelStorage, state::State};
+pub(crate) use wm_commit_model::warm::{PERIOD_NS, TOKEN};
 
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
 

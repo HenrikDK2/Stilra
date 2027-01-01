@@ -6,9 +6,7 @@
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
 use super::direct::{DirectPresent, PresentPath, trace_import};
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{commit::dmabuf::lease::DmabufLeaseStateOps as _, state::State, trace::Event};
 
 impl State {
     pub(crate) fn restore_refused_scanout_leases(&mut self, client: bool) {

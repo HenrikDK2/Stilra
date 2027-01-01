@@ -1,8 +1,9 @@
 //! Shows Y'CbCr buffers under the color representation of their surface.
 use super::Image;
-use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::state::{State, Surface};
+use crate::{
+    commit::dmabuf::{half::DmabufHalfSurfaceOps as _, lease::DmabufLeaseStateOps as _},
+    state::{State, Surface},
+};
 use wayland_server::Resource;
 use wm_buffer::dmabuf::yuv::conversion::Key;
 use wm_core::layout::Rect;

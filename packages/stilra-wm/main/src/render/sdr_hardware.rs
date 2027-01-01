@@ -10,12 +10,11 @@
 //! untuned composed image either way.
 
 use super::sdr_output::SdrOutput;
-use crate::output::output_scale::mixed_hdr;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
+use crate::{
+    output::output_scale::mixed_hdr, render::views::frame::ViewsFrameState as _, state::State,
+};
 pub(crate) use wm_kms::sdr_lut::Caps;
-pub(crate) use wm_view_model::sdr_stage::Pending;
-pub(crate) use wm_view_model::sdr_stage::SdrHardware;
+pub(crate) use wm_view_model::sdr_stage::{Pending, SdrHardware};
 
 #[cfg(feature = "unit-tests")]
 mod tests;

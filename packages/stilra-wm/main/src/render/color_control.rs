@@ -4,15 +4,14 @@
 //! which clears it, so the config file is the source of truth after an edit.
 
 use super::output_color::apply;
-use crate::handlers::desktop::panel::color::PanelColorState as _;
-use crate::render::brightness_white::BrightnessWhiteState;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
-pub(crate) use wm_view_model::color_control::ColorControl;
-pub(crate) use wm_view_model::color_control::ColorReport;
-pub(crate) use wm_view_model::color_control::KELVIN_RANGE;
-pub(crate) use wm_view_model::color_control::MIN_BRIGHTNESS;
-pub(crate) use wm_view_model::color_control::NightOverride;
+use crate::{
+    handlers::desktop::panel::color::PanelColorState as _,
+    render::{brightness_white::BrightnessWhiteState, views::ViewsState as _},
+    state::State,
+};
+pub(crate) use wm_view_model::color_control::{
+    ColorControl, ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, NightOverride,
+};
 
 /// Temperature of a panel switch-on while the config has no night light.
 const DEFAULT_KELVIN: u16 = 3400;

@@ -1,17 +1,19 @@
-use crate::backend::kms::FlipMode;
-use crate::backend::kms::Head;
-use crate::backend::kms::cursor::ColorFacts;
-use crate::backend::kms::cursor::target_of;
-use crate::backend::kms::frame_trace;
-use crate::backend::kms::plan::Result;
-use crate::backend::kms::scanout::composed::gpu_shown_clean;
-use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
-use crate::backend::kms::timing;
-use crate::profile::motion::Refusal;
-use crate::profile::motion::{self};
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
-use crate::trace::TraceState as _;
+use crate::{
+    backend::kms::{
+        FlipMode, Head,
+        cursor::{ColorFacts, target_of},
+        frame_trace,
+        plan::Result,
+        scanout::{composed::gpu_shown_clean, fake_cursor::kms_cursor_rect},
+        timing,
+    },
+    profile::motion::{
+        Refusal, {self},
+    },
+    render::views::frame::ViewsFrameState as _,
+    state::State,
+    trace::TraceState as _,
+};
 use stilra_sys_display::drm;
 
 impl Head<'_> {

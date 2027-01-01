@@ -1,7 +1,7 @@
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::handlers::*;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
+use crate::{
+    commit::cursor_surface::CursorSurfaceStateOps as _, handlers::*,
+    state::lifecycle::cleanup::LifecycleCleanupState as _, user_data::Data,
+};
 global!(wl_seat::WlSeat, |_s, obj| {
     obj.capabilities(
         wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer | wl_seat::Capability::Touch,

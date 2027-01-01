@@ -1,12 +1,15 @@
 //! H30: per-client release point cap, subsurface null-buffer clear & replacement cleanup,
 //! and timeline handle cap / error rollback / destruction cleanup tests.
 
-use super::super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1};
-use super::*;
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
-use crate::testing::scene::Scene;
-use crate::user_data::Data;
+use super::{
+    super::{SurfaceSync, surface, timeline::WpLinuxDrmSyncobjTimelineV1},
+    *,
+};
+use crate::{
+    commit::syncobj::{SyncobjSurfaceOps as _, acquire::SyncobjAcquireStateOps as _},
+    testing::scene::Scene,
+    user_data::Data,
+};
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
 use wm_buffer::staged::Update;

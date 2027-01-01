@@ -1,9 +1,10 @@
 //! End an accepted Stilra greeter session on an anonymous neutral frame: a fresh
 //! copy of the greeter's own last presented picture when that is proven, else black.
 //! The caller immediately drops the session. All other exits restore normally.
-use crate::render::animation::login::report::LoginReportState as _;
-use crate::render::views::ViewsState as _;
-use crate::session::idle::veil::IdleVeilState as _;
+use crate::{
+    render::{animation::login::report::LoginReportState as _, views::ViewsState as _},
+    session::idle::veil::IdleVeilState as _,
+};
 mod neutral;
 #[cfg(feature = "unit-tests")]
 mod tests;

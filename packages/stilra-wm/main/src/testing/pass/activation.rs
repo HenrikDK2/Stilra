@@ -1,8 +1,9 @@
 use super::PassHarness;
-use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::testing::Client;
+use crate::{
+    handlers::shell::foreign_toplevel::requests::ForeignRequestState as _,
+    render::animation::indicator::AnimationIndicatorState as _, state::arrange::ArrangeState as _,
+    testing::Client,
+};
 use wm_core::layout::Rect;
 
 impl PassHarness {

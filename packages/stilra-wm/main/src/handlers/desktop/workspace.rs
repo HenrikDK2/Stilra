@@ -1,18 +1,15 @@
-use crate::handlers::*;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::user_data::Data;
-use wayland_protocols::ext::workspace::v1::server::ext_workspace_group_handle_v1 as group;
-use wayland_protocols::ext::workspace::v1::server::ext_workspace_handle_v1 as space;
-use wayland_protocols::ext::workspace::v1::server::ext_workspace_manager_v1 as manager;
+use crate::{
+    handlers::*, render::animation::indicator::AnimationIndicatorState as _, user_data::Data,
+};
+use wayland_protocols::ext::workspace::v1::server::{
+    ext_workspace_group_handle_v1 as group, ext_workspace_handle_v1 as space,
+    ext_workspace_manager_v1 as manager,
+};
 
 use wm_core::action::Action;
-use wm_shell_model::workspace::Activation;
-use wm_shell_model::workspace::Group;
-use wm_shell_model::workspace::Manager;
-use wm_shell_model::workspace::OutputGroup;
-use wm_shell_model::workspace::Space;
-use wm_shell_model::workspace::Subscription;
-use wm_shell_model::workspace::Workspace;
+use wm_shell_model::workspace::{
+    Activation, Group, Manager, OutputGroup, Space, Subscription, Workspace,
+};
 
 fn flags(state: &State, index: usize) -> space::State {
     if state.model.monitor_of_workspace(index).is_some() {

@@ -1,5 +1,4 @@
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
+use crate::{render::views::frame::ViewsFrameState as _, session::idle::veil::IdleVeilState as _};
 mod neutral;
 
 use wm_commit_model::direct::Pixel;
@@ -11,8 +10,10 @@ use crate::{render::direct::DirectPresent, state::State};
 use crate::render::sprite::{blend_xr30_row, expand_xr30};
 
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
-use wm_core::sprite::{blend_row, sprite_rect};
+use wm_core::{
+    layout::Rect,
+    sprite::{blend_row, sprite_rect},
+};
 
 /// Painting a [`Buffer`] from compositor state.
 pub(super) trait BufferPaint {

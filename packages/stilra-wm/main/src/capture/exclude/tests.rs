@@ -1,12 +1,10 @@
 //! Regression tests for C5b: Overview capture redaction and full-screen underlay suppression.
 
-use crate::render::fill::FillState as _;
-use crate::state::access::AccessState as _;
+use crate::{render::fill::FillState as _, state::access::AccessState as _};
 mod lifecycle;
 
 use super::{Exclusions, Scene};
-use crate::capture::ApplyExclusions as _;
-use crate::{render::Damage, state::State};
+use crate::{capture::ApplyExclusions as _, render::Damage, state::State};
 use wm_core::{
     config::{ExcludeMatch, ExcludeMode, ExcludeRule},
     layout::Rect,

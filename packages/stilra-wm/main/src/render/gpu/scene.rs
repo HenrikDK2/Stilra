@@ -1,16 +1,20 @@
-use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::render::tile_preview::TilePreviewState as _;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::render::{
+    animation::preview::AnimationPreviewState as _, tile_preview::TilePreviewState as _,
+    views::frame::ViewsFrameState as _,
+};
 mod backdrop;
 pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
 mod primitives;
-use super::effects::{self, Backdrops};
-use super::ghost;
-use crate::capture::ApplyExclusions as _;
-use crate::render::animated::Placement;
-use crate::render::tile_preview::paint_zone;
-use crate::state::{State, Surface};
+use super::{
+    effects::{self, Backdrops},
+    ghost,
+};
+use crate::{
+    capture::ApplyExclusions as _,
+    render::{animated::Placement, tile_preview::paint_zone},
+    state::{State, Surface},
+};
 pub(super) use primitives::{blit, border, solid};
 use primitives::{handle, premultiplied};
 use std::io::Result;

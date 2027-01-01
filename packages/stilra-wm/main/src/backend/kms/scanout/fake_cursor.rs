@@ -1,9 +1,4 @@
-use super::CursorImage;
-use super::Event;
-use super::Rect;
-use super::Slot;
-use super::State;
-use super::request;
+use super::{CursorImage, Event, Rect, Slot, State, request};
 use crate::render::views::frame::ViewsFrameState as _;
 
 /// The cursor sprite of fake-device frames.

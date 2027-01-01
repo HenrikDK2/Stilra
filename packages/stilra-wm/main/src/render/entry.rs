@@ -1,9 +1,9 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::diagnostics::frames::DiagnosticsFramesState as _;
-use crate::state::State;
-use crate::trace::TraceState as _;
+use crate::{
+    commit::dmabuf::release::DmabufReleaseStateOps as _,
+    diagnostics::frames::DiagnosticsFramesState as _, state::State, trace::TraceState as _,
+};
 
 /// Entry behaviour of the compositor.
 pub trait EntryState {

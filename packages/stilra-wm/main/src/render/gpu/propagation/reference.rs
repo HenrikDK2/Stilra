@@ -5,10 +5,13 @@
 use super::{
     BlurCaches, GeometryMode, Grid, History, Rect, Scene, State, expand, filtered, visible,
 };
-use crate::render::effects::EffectsSurface as _;
-use crate::render::effects::animated::EffectsAnimatedSurface as _;
-use crate::render::fill::FillState as _;
-use crate::state::access::AccessState as _;
+use crate::{
+    render::{
+        effects::{EffectsSurface as _, animated::EffectsAnimatedSurface as _},
+        fill::FillState as _,
+    },
+    state::access::AccessState as _,
+};
 
 #[derive(Default)]
 pub(super) struct Reference {

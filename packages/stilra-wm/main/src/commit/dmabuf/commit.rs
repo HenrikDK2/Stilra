@@ -1,9 +1,8 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
-use crate::commit::timing::Scheduler;
-use crate::state::InputRegionUpdate;
-use crate::state::State;
-use crate::state::Surface;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    commit::timing::Scheduler,
+    state::{InputRegionUpdate, State, Surface, window::WindowSurface as _},
+};
 
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
@@ -95,10 +94,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
         .deadline(&surface.frames.timing, surface.rect.is_some())
 }
 
-pub(super) use wm_commit_model::queue::AcquireFlags;
-pub(super) use wm_commit_model::queue::Color;
-pub(super) use wm_commit_model::queue::Commit;
-pub(super) use wm_commit_model::queue::CopyState;
+pub(super) use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
 
 pub(super) fn snapshot_commit(
     surface: &mut Surface,

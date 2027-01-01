@@ -1,13 +1,14 @@
-use super::State;
-use super::Surface;
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
-use crate::render::presentation::PresentationState as _;
-use crate::render::presentation::PresentationSurface as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::render::white_ease::WhiteEaseState as _;
-use crate::state::access::AccessState as _;
-use crate::state::window::WindowSurface as _;
+use super::{State, Surface};
+use crate::{
+    commit::hints::HintsSurfaceOps as _,
+    render::{
+        frame_callbacks::occlusion::FrameCallbacksOcclusionState as _,
+        presentation::{PresentationState as _, PresentationSurface as _},
+        views::frame::ViewsFrameState as _,
+        white_ease::WhiteEaseState as _,
+    },
+    state::{access::AccessState as _, window::WindowSurface as _},
+};
 use wm_core::layout::Rect;
 
 pub(crate) mod occlusion;

@@ -1,26 +1,29 @@
 use super::workspace::Announce;
-use crate::capture::share::ShareActions as _;
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::handlers::desktop::panel::color::PanelColorState as _;
-use crate::handlers::desktop::panel::hold::PanelHoldState as _;
-use crate::handlers::desktop::panel::keyboard::PanelKeyboardState as _;
-use crate::handlers::desktop::panel::primary::PanelPrimaryState as _;
-use crate::handlers::*;
-use crate::render::animation::peek::AnimationPeekState as _;
-use crate::render::color_control::set_brightness;
-use crate::render::color_control::set_night_light;
-use crate::state::arrange::ArrangeState as _;
-use crate::user_data::Data;
+use crate::{
+    capture::share::ShareActions as _,
+    handlers::{
+        desktop::panel::{
+            capture::PanelCaptureState as _, color::PanelColorState as _,
+            hold::PanelHoldState as _, keyboard::PanelKeyboardState as _,
+            primary::PanelPrimaryState as _,
+        },
+        *,
+    },
+    render::{
+        animation::peek::AnimationPeekState as _,
+        color_control::{set_brightness, set_night_light},
+    },
+    state::arrange::ArrangeState as _,
+    user_data::Data,
+};
 use ::wayland_server;
-use wm_core::action::Action;
-use wm_core::keymap::LOCK_COMMAND;
-use wm_core::keymap::POWER_COMMAND;
+use wm_core::{
+    action::Action,
+    keymap::{LOCK_COMMAND, POWER_COMMAND},
+};
 
 pub(crate) use stilra_protocols::server::panel::*;
-use wm_panel_v1::Mode;
-use wm_panel_v1::Origin;
-use wm_panel_v1::SessionAction;
-use wm_panel_v1::WmPanelV1;
+use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
 mod icons;
 
@@ -36,8 +39,7 @@ pub(crate) use icons::flush_panel_icons;
 use icons::send_panel_icons;
 pub(crate) use launch::launch_started;
 use peek::panel_peek;
-use sketch::refresh_sketch;
-use sketch::surface_indices;
+use sketch::{refresh_sketch, surface_indices};
 
 pub(crate) use wm_shell_model::panel::Panel;
 

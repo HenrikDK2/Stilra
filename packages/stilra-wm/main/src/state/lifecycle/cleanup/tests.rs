@@ -1,7 +1,8 @@
 use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::fast::FastStateOps as _;
-use crate::user_data::Data;
+use crate::{
+    commit::{apply::ApplyStateOps as _, fast::FastStateOps as _},
+    user_data::Data,
+};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;

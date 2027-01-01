@@ -1,20 +1,27 @@
 //! `wm_share_pool_v1`: slot ring allocation and arming.
 
-use super::protocol::wm_share_pool_v1::CaptureError;
-use super::protocol::wm_share_pool_v1::WmSharePoolV1;
-use super::protocol::wm_share_pool_v1::{self as pool};
-use super::protocol::wm_share_session_v1::WmShareSessionV1;
-use super::protocol::wm_share_session_v1::{self as session};
-use super::protocol::wm_share_v1::Memory;
-use super::session::PoolData;
+use super::{
+    protocol::{
+        wm_share_pool_v1::{
+            CaptureError, WmSharePoolV1, {self as pool},
+        },
+        wm_share_session_v1::{
+            WmShareSessionV1, {self as session},
+        },
+        wm_share_v1::Memory,
+    },
+    session::PoolData,
+};
 
-use crate::capture::hdr_stream::XR30;
-use crate::capture::jobs::Owner;
-use crate::capture::ring::ArmError;
-use crate::capture::ring::Ring;
-use crate::capture::ring::SLOT_RANGE;
-use crate::capture::stream::XRGB8888;
-use crate::handlers::*;
+use crate::{
+    capture::{
+        hdr_stream::XR30,
+        jobs::Owner,
+        ring::{ArmError, Ring, SLOT_RANGE},
+        stream::XRGB8888,
+    },
+    handlers::*,
+};
 
 use wayland_server::backend::ClientId;
 

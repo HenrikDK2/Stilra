@@ -1,9 +1,9 @@
 use super::*;
-use crate::drag::DragState as _;
-use crate::drag::float::DragFloatState as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::window::WindowState as _;
+use crate::{
+    drag::{DragState as _, float::DragFloatState as _},
+    render::animation::indicator::AnimationIndicatorState as _,
+    state::{arrange::ArrangeState as _, window::WindowState as _},
+};
 
 macro_rules! invalidate_on_destroy {
     ($interface:ty, $data:ty) => {

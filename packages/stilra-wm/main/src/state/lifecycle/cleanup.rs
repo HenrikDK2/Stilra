@@ -1,18 +1,20 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
-use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
-use crate::commit::shm_copy::ShmCopyStateOps as _;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
-use crate::diagnostics::mapping::MappingSurface as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
-use crate::handlers::selection::dnd::DndState as _;
-use crate::handlers::shell::activation::ActivationState as _;
-use crate::handlers::shell::xdg_foreign::ForeignLinkState as _;
-use crate::profile::storage::Change;
-use crate::render::presentation::PresentationSurface as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::lifecycle::quiet::LifecycleQuietState;
+use crate::{
+    commit::{
+        dmabuf::fence::DmabufFenceSurfaceOps as _, shm_copy::ShmCopyStateOps as _,
+        subsurfaces::cache::SubsurfacesCacheSurfaceOps as _,
+    },
+    diagnostics::mapping::MappingSurface as _,
+    handlers::{
+        selection::{data_device::DataDeviceState as _, dnd::DndState as _},
+        shell::{activation::ActivationState as _, xdg_foreign::ForeignLinkState as _},
+    },
+    profile::storage::Change,
+    render::presentation::PresentationSurface as _,
+    state::{arrange::ArrangeState as _, lifecycle::quiet::LifecycleQuietState},
+};
 use std::collections::HashMap;
 
 /// Free places the surface list keeps when it shrinks. A place takes 5 KiB.

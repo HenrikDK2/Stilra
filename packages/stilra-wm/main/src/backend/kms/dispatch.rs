@@ -1,6 +1,5 @@
 use super::{Session, plan::Result};
-use crate::render::views::ViewsState as _;
-use crate::state::State;
+use crate::{render::views::ViewsState as _, state::State};
 
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;

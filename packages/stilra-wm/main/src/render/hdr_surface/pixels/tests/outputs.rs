@@ -1,7 +1,8 @@
 use super::*;
-use crate::output::outputs::add_outputs;
-use crate::render::views::ViewsState as _;
-use crate::state::surface_outputs::SurfaceOutputsState as _;
+use crate::{
+    output::outputs::add_outputs, render::views::ViewsState as _,
+    state::surface_outputs::SurfaceOutputsState as _,
+};
 
 #[stilra_unit::test]
 fn mixed_hdr_shadow_white_follows_surface_output() {

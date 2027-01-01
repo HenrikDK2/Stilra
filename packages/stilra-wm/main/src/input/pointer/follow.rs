@@ -2,14 +2,12 @@
 //! window under the pointer. The hit test is the one `route_pointer` already
 //! ran for `wl_pointer.enter`; this module only decides what to do with it.
 
-use crate::output::output_scale::follow_cursor_scale;
-use crate::output::outputs::output_at;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::state::State;
-use crate::state::Surface;
-use crate::state::arrange::ArrangeState as _;
-use stilra_sys::event::Timer;
-use stilra_sys::time::monotonic_ns;
+use crate::{
+    output::{output_scale::follow_cursor_scale, outputs::output_at},
+    render::animation::indicator::AnimationIndicatorState as _,
+    state::{State, Surface, arrange::ArrangeState as _},
+};
+use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 /// Poll token of the hover-focus dwell timer.
@@ -189,8 +187,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::output::outputs::add_outputs;
-    use crate::state::arrange::ArrangeState as _;
+    use crate::{output::outputs::add_outputs, state::arrange::ArrangeState as _};
 
     use crate::output::output_size::sync_output_monitors;
 

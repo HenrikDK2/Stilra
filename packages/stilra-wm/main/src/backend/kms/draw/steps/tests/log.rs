@@ -2,9 +2,10 @@
 //! copies, with the calls its frames, its end and its handoff make.
 
 use super::rig::{Rig, SECOND};
-use crate::render::animation::login::AnimationLoginState as _;
-use crate::render::animation::login::report::LoginReportState as _;
-use crate::render::animation::session::AnimationSessionState as _;
+use crate::render::animation::{
+    login::{AnimationLoginState as _, report::LoginReportState as _},
+    session::AnimationSessionState as _,
+};
 
 const MS: u64 = 1_000_000;
 

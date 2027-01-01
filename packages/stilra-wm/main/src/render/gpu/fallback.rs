@@ -1,18 +1,18 @@
 //! Lavapipe stands in for a lost GPU: the renderer is rebuilt on it at once, so Vulkan
 //! composes every frame while the GPU backs off, and the retry hands over to the GPU.
 //! Surface pixels are read back on a healthy device or restored after a failure.
-use super::Renderer;
-use super::callbacks;
-use super::lost::Recovery;
-use super::options;
-use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::commit::lazy::LazyStateOps as _;
-use crate::render::animation::hooks::close::HooksCloseState as _;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
-use crate::state::access::AccessState as _;
-use crate::trace::Event;
+use super::{Renderer, callbacks, lost::Recovery, options};
+use crate::{
+    commit::{
+        dmabuf::{
+            lease::recovery::DmabufLeaseRecoveryStateOps as _, release::DmabufReleaseStateOps as _,
+        },
+        lazy::LazyStateOps as _,
+    },
+    render::{animation::hooks::close::HooksCloseState as _, views::ViewsState as _},
+    state::{State, access::AccessState as _},
+    trace::Event,
+};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 

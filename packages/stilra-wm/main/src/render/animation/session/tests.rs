@@ -1,8 +1,11 @@
 use super::*;
-use crate::render::animation::hooks::AnimationHooksState as _;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::user_data::Data;
+use crate::{
+    render::{
+        animation::hooks::AnimationHooksState as _, frame_callbacks::FrameCallbacksState as _,
+    },
+    state::arrange::ArrangeState as _,
+    user_data::Data,
+};
 
 fn state() -> State {
     let (harness, _client) = crate::testing::PassHarness::new(false);

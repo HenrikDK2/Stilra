@@ -7,9 +7,10 @@ use crate::user_data::Data;
 pub(crate) use wm_surface_model::icon::{IconDraft, ToplevelIcon};
 use wm_surface_model::icon::{MAX_CLIENT_ICON_BYTES, MAX_STORED_SIDE};
 
-use crate::handlers::*;
-use crate::trace::Event;
-use crate::trace::protocol::ProtocolEvent;
+use crate::{
+    handlers::*,
+    trace::{Event, protocol::ProtocolEvent},
+};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,

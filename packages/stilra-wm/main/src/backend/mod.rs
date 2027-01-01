@@ -1,13 +1,13 @@
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::render::animation::session::AnimationSessionState as _;
+use crate::{
+    commit::dmabuf::release::DmabufReleaseStateOps as _,
+    render::animation::session::AnimationSessionState as _,
+};
 pub mod headless;
 pub mod kms;
 
 use crate::State;
-use std::cell::RefCell;
-use std::io;
-use stilra_sys::event::Poll;
-use stilra_sys::event::StallWatchdog;
+use std::{cell::RefCell, io};
+use stilra_sys::event::{Poll, StallWatchdog};
 
 pub(crate) fn initial_frame(
     state: &mut State,

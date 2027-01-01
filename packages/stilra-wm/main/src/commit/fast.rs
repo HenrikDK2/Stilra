@@ -11,17 +11,18 @@
 //! path would take and panics when it leaves the observable state different from the
 //! fast path's result: callbacks moved, nothing else changed.
 
-use crate::commit::fast::digest::FastDigestStateOps as _;
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::surface_scale::SurfaceScaleState as _;
-use crate::state::surface_scale::SurfaceScaleSurface as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    commit::{fast::digest::FastDigestStateOps as _, subsurfaces::SubsurfacesStateOps as _},
+    state::{
+        lifecycle::cleanup::LifecycleCleanupState as _,
+        surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _},
+        window::WindowSurface as _,
+    },
+};
 pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
-use super::State;
-use super::Surface;
+use super::{State, Surface};
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
 

@@ -1,7 +1,6 @@
 //! Renderer selection lives in `wm_gpu::options`; the root shows its notice
 //! and trims staging on the renderer's timer.
-use crate::session::notice::SessionNoticeState as _;
-use crate::state::State;
+use crate::{session::notice::SessionNoticeState as _, state::State};
 use stilra_sys::event::Poll;
 pub use wm_gpu::options::*;
 

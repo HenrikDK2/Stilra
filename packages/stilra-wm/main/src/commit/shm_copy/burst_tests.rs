@@ -1,8 +1,10 @@
 use super::*;
 use crate::commit::shm::ShmSurfaceOps as _;
-use std::os::unix::fs::FileExt;
-use std::rc::Rc;
-use std::sync::{Mutex, OnceLock};
+use std::{
+    os::unix::fs::FileExt,
+    rc::Rc,
+    sync::{Mutex, OnceLock},
+};
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
 use wm_buffer::shm::{
     copies::{Done, Job, run},

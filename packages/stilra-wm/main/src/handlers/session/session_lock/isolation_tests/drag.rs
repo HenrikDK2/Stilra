@@ -1,15 +1,19 @@
 //! Regression tests for C1 (touch/pointer DnD, drag icon, and window drag lock isolation).
 
 use super::Rig;
-use crate::drag::DragState as _;
-use crate::handlers::dnd_grab::Grab;
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
-use crate::handlers::selection::dnd_grab::icon::DragIconState as _;
-use crate::state::arrange::ArrangeState as _;
-use wayland_client::protocol::wl_compositor::WlCompositor;
-use wayland_client::protocol::wl_data_device_manager::DndAction;
-use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
-use wayland_client::protocol::wl_seat::WlSeat;
+use crate::{
+    drag::DragState as _,
+    handlers::{
+        dnd_grab::Grab,
+        selection::dnd_grab::{DndGrabState as _, icon::DragIconState as _},
+    },
+    state::arrange::ArrangeState as _,
+};
+use wayland_client::protocol::{
+    wl_compositor::WlCompositor,
+    wl_data_device_manager::{DndAction, WlDataDeviceManager},
+    wl_seat::WlSeat,
+};
 use wayland_server::protocol::wl_pointer::ButtonState;
 use wm_core::layout::Rect;
 

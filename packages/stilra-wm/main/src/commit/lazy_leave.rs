@@ -1,19 +1,21 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
-use super::PixelStorage;
-use super::Rect;
-use super::State;
-use super::Surface;
-use crate::capture::WindowQueries as _;
-use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
-use crate::profile::storage::Read;
-use crate::profile::storage::{self};
-use crate::state::arrange::configure::ArrangeConfigureState as _;
+use super::{PixelStorage, Rect, State, Surface};
+use crate::{
+    capture::WindowQueries as _,
+    commit::{
+        scaled::{
+            downscale::{ScaledDownscaleStateOps as _, ScaledDownscaleSurfaceOps as _},
+            gpu::ScaledGpuSurfaceOps as _,
+            texture::ScaledTextureSurfaceOps as _,
+        },
+        shm_restore::{ShmRestoreStateOps as _, ShmRestoreSurfaceOps as _},
+    },
+    profile::storage::{
+        Read, {self},
+    },
+    state::arrange::configure::ArrangeConfigureState as _,
+};
 use wm_buffer::shm::Buffer;
 
 /// `Surface` operations of this module.
@@ -183,17 +185,16 @@ impl LazyLeaveStateOps for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::commit::apply::ApplyStateOps as _;
-    use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-    use crate::commit::shm::ShmStateOps as _;
+    use crate::commit::{
+        apply::ApplyStateOps as _, lazy_leave::LazyLeaveStateOps as _, shm::ShmStateOps as _,
+    };
     use wm_buffer::staged::Update;
 
     #[stilra_unit::test]
     fn failed_texture_readback_requires_full_pixels_at_the_next_commit() {
         use crate::profile::storage::Read;
         use std::os::unix::fs::FileExt;
-        use wayland_server::Resource;
-        use wayland_server::protocol::wl_buffer::WlBuffer;
+        use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
         use wm_buffer::shm::Buffer;
 
         let (display, mut state, _client) = crate::backend::kms::cursor_state();

@@ -14,20 +14,27 @@
 //! `org_kde_kwin_blur_manager.create`/`unset`) mark it in their handler with
 //! [`mark`]. The test below keeps both rules complete for new extensions.
 
-use crate::commit::dmabuf;
-use crate::handlers::shell::{positioner::Positioner, toplevel::toplevel_surface};
-use crate::state::State;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
+use crate::{
+    commit::dmabuf,
+    handlers::shell::{positioner::Positioner, toplevel::toplevel_surface},
+    state::{State, access::AccessState as _},
+    user_data::Data,
+};
 use stilra_scale::Region;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
-use wayland_protocols::ext::workspace::v1::server::ext_workspace_manager_v1 as ext_manager;
-use wayland_protocols::wp::drm_lease::v1::server::wp_drm_lease_device_v1::WpDrmLeaseDeviceV1;
-use wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_surface::{self, WlSurface};
-use wayland_server::protocol::{
-    wl_data_source::WlDataSource, wl_output::WlOutput, wl_pointer::WlPointer,
+use wayland_protocols::{
+    ext::workspace::v1::server::ext_workspace_manager_v1 as ext_manager,
+    wp::drm_lease::v1::server::wp_drm_lease_device_v1::WpDrmLeaseDeviceV1,
+    xdg::shell::server::xdg_toplevel::XdgToplevel,
+};
+use wayland_server::{
+    Resource,
+    protocol::{
+        wl_data_source::WlDataSource,
+        wl_output::WlOutput,
+        wl_pointer::WlPointer,
+        wl_surface::{self, WlSurface},
+    },
 };
 use wm_buffer::{SolidPixel, dmabuf::Account};
 

@@ -4,19 +4,20 @@
 //! When composition needs the surface again, the copier imports the buffer: the device
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
-use super::Image;
-use super::fence::gate_passed;
-use super::readback::Readback;
-use crate::capture::WindowIntake as _;
-use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
-use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::state::PixelStorage;
-use crate::state::State;
-use crate::trace::Event;
+use super::{Image, fence::gate_passed, readback::Readback};
+use crate::{
+    capture::WindowIntake as _,
+    commit::{
+        dmabuf::{
+            half::DmabufHalfSurfaceOps as _, lease::recovery::DmabufLeaseRecoveryStateOps as _,
+        },
+        scaled::ScaledStateOps as _,
+    },
+    state::{PixelStorage, State},
+    trace::Event,
+};
 
-use wayland_server::Resource;
-use wayland_server::protocol::wl_buffer::WlBuffer;
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 pub(crate) mod recovery;
 

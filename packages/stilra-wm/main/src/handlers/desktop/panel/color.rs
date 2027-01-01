@@ -1,7 +1,6 @@
 //! Brightness and night light state sent to panel clients (`wm_panel_v1` since 3).
 
-use super::State;
-use super::wm_panel_v1::WmPanelV1;
+use super::{State, wm_panel_v1::WmPanelV1};
 use crate::render::color_control::panel_color_report;
 use wayland_server::Resource;
 

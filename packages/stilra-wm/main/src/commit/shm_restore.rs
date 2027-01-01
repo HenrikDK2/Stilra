@@ -11,22 +11,20 @@
 //! Rows with a known hash must still match the commit; the client may have reused the
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
-use super::PixelStorage;
-use super::Rect;
-use super::State;
-use super::Surface;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
-use crate::state::arrange::configure::ArrangeConfigureSurface as _;
-use crate::state::layers::LayersSurface as _;
-use std::os::unix::fs::MetadataExt;
-use std::sync::Arc;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm_buffer::shm::Buffer;
-use wm_buffer::shm::rows;
+use super::{PixelStorage, Rect, State, Surface};
+use crate::{
+    commit::{
+        scaled::{
+            ScaledStateOps as _, rescale::ScaledRescaleStateOps as _,
+            texture::ScaledTextureSurfaceOps as _,
+        },
+        shm::ShmSurfaceOps as _,
+    },
+    state::{arrange::configure::ArrangeConfigureSurface as _, layers::LayersSurface as _},
+};
+use std::{os::unix::fs::MetadataExt, sync::Arc};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::shm::{Buffer, rows};
 
 /// Largest SHM pool kept across client buffer destruction for GPU-loss recovery.
 /// Larger pools (e.g. 4K browser windows) are dropped as soon as the client
@@ -34,8 +32,7 @@ use wm_buffer::shm::rows;
 /// GPU loss falls back to `request_repaint()` via `restore_missing_lazy_pixels`.
 const MAX_KEPT_POOL_BYTES: usize = 8 << 20;
 
-pub(crate) use wm_commit_model::shm_source::Attachment;
-pub(crate) use wm_commit_model::shm_source::Source;
+pub(crate) use wm_commit_model::shm_source::{Attachment, Source};
 
 /// `Surface` operations of this module.
 pub(crate) trait ShmRestoreSurfaceOps {

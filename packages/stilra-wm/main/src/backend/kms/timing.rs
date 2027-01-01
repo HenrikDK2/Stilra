@@ -1,15 +1,15 @@
-use crate::commit::syncobj::release::SyncobjReleaseStateOps as _;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::render::frame_callbacks::FrameCallbacksSurface as _;
-use crate::render::presentation::Frame;
-use crate::render::presentation::PresentationState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{
+    commit::syncobj::release::SyncobjReleaseStateOps as _,
+    render::{
+        frame_callbacks::{FrameCallbacksState as _, FrameCallbacksSurface as _},
+        presentation::{Frame, PresentationState as _},
+        views::frame::ViewsFrameState as _,
+    },
+    state::State,
+    trace::Event,
+};
 use stilra_sys_display::drm::FlipEvent;
-pub(super) use wm_kms::timing::Timing;
-pub(super) use wm_kms::timing::note_flip_event;
-pub(super) use wm_kms::timing::timestamp;
+pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
 
 pub(super) fn submit(state: &mut State, hidden: Option<Vec<u32>>) {
     submit_with(state, false, hidden);

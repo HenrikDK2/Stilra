@@ -1,17 +1,15 @@
 //! Display power on the fake clock: the steps of `backend/kms/power.rs` without a card.
 //! While off no flip or callback vblank is armed; a wake composes a full frame.
 
-use super::Clock;
-use super::Phase;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::blank::IdleBlankState as _;
+use super::{Clock, Phase};
+use crate::{
+    commit::dmabuf::release::DmabufReleaseStateOps as _,
+    render::views::frame::ViewsFrameState as _, session::idle::blank::IdleBlankState as _,
+};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-use crate::backend::kms::power::Step;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{backend::kms::power::Step, state::State, trace::Event};
 
 impl Clock {
     /// Whether no frame can come; the draw stops here.

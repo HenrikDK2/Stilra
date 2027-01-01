@@ -1,6 +1,5 @@
 use super::Renderer;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::state::Surface;
+use crate::{commit::scaled::gpu::ScaledGpuSurfaceOps as _, state::Surface};
 
 impl Renderer {
     pub fn damage(&mut self, surface: &Surface) {

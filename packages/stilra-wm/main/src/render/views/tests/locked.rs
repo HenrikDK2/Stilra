@@ -1,11 +1,11 @@
 //! A locked session on several monitors.
 use super::*;
-use crate::handlers::session_lock::presented::display_unlit;
-use crate::output::hotplug::monitors_connected;
-use crate::output::output_size::display_replaced;
-use crate::render::fill::FillState as _;
-use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::state::arrange::ArrangeState as _;
+use crate::{
+    handlers::session_lock::presented::display_unlit,
+    output::{hotplug::monitors_connected, output_size::display_replaced},
+    render::{fill::FillState as _, frame_callbacks::overdue::FrameCallbacksOverdueState as _},
+    state::arrange::ArrangeState as _,
+};
 
 /// Whether every pixel is the plain background.
 fn blank(state: &State, image: &[u8]) -> bool {

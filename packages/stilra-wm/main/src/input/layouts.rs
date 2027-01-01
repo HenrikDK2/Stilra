@@ -2,8 +2,7 @@
 //! `wm_input::layouts`.
 
 use super::State;
-use crate::handlers::desktop::panel::keyboard::PanelKeyboardState as _;
-use crate::trace::Event;
+use crate::{handlers::desktop::panel::keyboard::PanelKeyboardState as _, trace::Event};
 use std::io;
 use wm_core::keymap::ALT;
 pub(crate) use wm_input::layouts::*;

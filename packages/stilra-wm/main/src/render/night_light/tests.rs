@@ -1,10 +1,10 @@
 //! The night light at the compositor: a neutral tint and a running fade.
 
 use super::*;
-use crate::render::animation::advance::AnimationAdvanceState as _;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use wm_core::config::Config;
-use wm_core::keymap::Mods;
+use crate::render::{
+    animation::advance::AnimationAdvanceState as _, frame_callbacks::FrameCallbacksState as _,
+};
+use wm_core::{config::Config, keymap::Mods};
 
 fn evening(until: &str) -> NightLight {
     let source = format!(

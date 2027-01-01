@@ -69,8 +69,10 @@ impl super::State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::backend::kms::scanout::{Key, device, key_index};
-    use crate::render::planes::PlaneModel;
+    use crate::{
+        backend::kms::scanout::{Key, device, key_index},
+        render::planes::PlaneModel,
+    };
     use wm_core::layout::Rect;
 
     #[stilra_unit::test]

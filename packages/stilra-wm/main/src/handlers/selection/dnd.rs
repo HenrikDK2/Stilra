@@ -1,14 +1,15 @@
-use super::dnd_offer::DragOffer;
-use super::toplevel_drag::AttachedSurface;
-use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::drag::DragState as _;
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
-use crate::handlers::selection::dnd_grab::icon::DragIconState as _;
-use crate::handlers::*;
-use crate::output::outputs::drop_on_output;
-use crate::profile::surfaces::ProfileSurfacesState as _;
-use crate::state::access::AccessState as _;
-use crate::state::window::WindowSurface as _;
+use super::{dnd_offer::DragOffer, toplevel_drag::AttachedSurface};
+use crate::{
+    commit::cursor_surface::CursorSurfaceSurfaceOps as _,
+    drag::DragState as _,
+    handlers::{
+        selection::dnd_grab::{DndGrabState as _, icon::DragIconState as _},
+        *,
+    },
+    output::outputs::drop_on_output,
+    profile::surfaces::ProfileSurfacesState as _,
+    state::{access::AccessState as _, window::WindowSurface as _},
+};
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
@@ -16,9 +17,7 @@ use wl_data_device_manager::DndAction;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_seat_model::grab::Grab;
-use wm_shell_model::selection::DragDrop;
-use wm_shell_model::selection::Source;
-use wm_shell_model::selection::Target;
+use wm_shell_model::selection::{DragDrop, Source, Target};
 
 unbound!(std::sync::Mutex<Source>);
 

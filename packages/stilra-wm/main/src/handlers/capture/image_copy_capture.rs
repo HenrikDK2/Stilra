@@ -3,41 +3,32 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Cursor sessions report the
 //! pointer position; their capture sessions deliver the cursor sprite.
 
-use crate::capture::CaptureLifecycle as _;
-use crate::capture::Content;
-use crate::capture::CursorSession;
-use crate::capture::CursorSessions as _;
-use crate::capture::DirectWindowCapture as _;
-use crate::capture::Frame;
-use crate::capture::FrameData;
-use crate::capture::FrameObject;
-use crate::capture::MAX_SESSIONS;
-use crate::capture::OUTPUT_NAME;
-use crate::capture::Source;
-use crate::capture::StopReason;
-use crate::capture::consent::ConsentRequests as _;
-use crate::capture::consent::Held;
-use crate::capture::consent::Permission;
-use crate::capture::consent::Subject;
-use crate::capture::fail_frame;
-use crate::capture::policy::CapturePolicy as _;
-use crate::capture::policy::Verdict;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
+use crate::{
+    capture::{
+        CaptureLifecycle as _, Content, CursorSession, CursorSessions as _,
+        DirectWindowCapture as _, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
+        StopReason,
+        consent::{ConsentRequests as _, Held, Permission, Subject},
+        fail_frame,
+        policy::{CapturePolicy as _, Verdict},
+    },
+    state::access::AccessState as _,
+    user_data::Data,
+};
 
 use crate::handlers::*;
 
 use super::share::protocol::wm_share_v1::SourceKind;
 
 use std::sync::atomic::AtomicBool;
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1 as frame;
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1;
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_manager_v1::{
-    self as manager,
-};
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1;
-use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_session_v1::{
-    self as session,
+use wayland_protocols::ext::image_copy_capture::v1::server::{
+    ext_image_copy_capture_frame_v1 as frame,
+    ext_image_copy_capture_manager_v1::{
+        ExtImageCopyCaptureManagerV1, {self as manager},
+    },
+    ext_image_copy_capture_session_v1::{
+        ExtImageCopyCaptureSessionV1, {self as session},
+    },
 };
 
 mod cursor;

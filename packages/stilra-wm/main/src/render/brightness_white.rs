@@ -6,12 +6,10 @@
 //! Each request restarts the 300 ms ease from the current white, so a drag is continuous.
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
 //! signal is raised once. The stored white takes precedence over the EDID estimate.
-use super::white_ease::EASE_NS;
-use super::white_ease::Ease;
+use super::white_ease::{EASE_NS, Ease};
 use crate::render::color_control::retune;
 
-use crate::state::State;
-use crate::trace::Event;
+use crate::{state::State, trace::Event};
 use wm_view_model::color_control::range;
 
 /// Brightness white behaviour of the compositor.

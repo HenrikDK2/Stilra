@@ -1,14 +1,16 @@
 //! `wp_color_representation_v1`: stages a surface's representation (`commit/representation.rs`).
-use crate::commit::representation::PendingRepresentation;
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
+use crate::{
+    commit::representation::PendingRepresentation, handlers::*, state::access::AccessState as _,
+    user_data::Data,
+};
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
 };
 use wl_surface::WlSurface;
-use wm_buffer::representation::{AlphaMode, Coefficients, Range, SurfaceRepresentation};
-use wm_buffer::staged::Update;
+use wm_buffer::{
+    representation::{AlphaMode, Coefficients, Range, SurfaceRepresentation},
+    staged::Update,
+};
 
 const ALPHA_MODES: [AlphaMode; 2] = [AlphaMode::PremultipliedElectrical, AlphaMode::Straight];
 

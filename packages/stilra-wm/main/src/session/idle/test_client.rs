@@ -1,9 +1,8 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::pass::PassState as _;
 use crate::{
     State,
+    session::idle::evaluate::IdleEvaluateState as _,
+    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
     testing::{PassHarness, peer},
 };
 use std::{os::fd::AsFd, time::Duration};

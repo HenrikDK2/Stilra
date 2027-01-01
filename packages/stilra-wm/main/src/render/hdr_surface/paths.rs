@@ -1,29 +1,28 @@
 //! How each HDR image reaches the frame: as it is, over the scene, or as its SDR copy.
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::fill::FillState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
-use crate::state::access::AccessState as _;
+use crate::{
+    commit::hints::HintsSurfaceOps as _,
+    render::{fill::FillState as _, views::frame::ViewsFrameState as _},
+    session::idle::veil::IdleVeilState as _,
+    state::access::AccessState as _,
+};
 mod shadows;
 
-use super::Path;
-use super::foreground;
-use super::hdr_content;
-use crate::effects::Scene;
-use crate::output::output_scale::mixed_hdr;
-use crate::render::animated::Placement;
-use crate::render::animated::reuse_vec;
-use crate::render::hdr_surface::shown::hdr_output_copy;
-use crate::render::visibility;
-use crate::state::State;
-use crate::state::Surface;
-use crate::trace::Event;
-pub(crate) use shadows::ensure_shadow;
-use shadows::has_captured_hdr;
-use shadows::prepare_shadows;
+use super::{Path, foreground, hdr_content};
+use crate::{
+    effects::Scene,
+    output::output_scale::mixed_hdr,
+    render::{
+        animated::{Placement, reuse_vec},
+        hdr_surface::shown::hdr_output_copy,
+        visibility,
+    },
+    state::{State, Surface},
+    trace::Event,
+};
 #[cfg(feature = "unit-tests")]
 use shadows::prepare_shadows_with;
-pub(crate) use shadows::release_shadow;
+pub(crate) use shadows::{ensure_shadow, release_shadow};
+use shadows::{has_captured_hdr, prepare_shadows};
 use wm_core::layout::Rect;
 
 thread_local! {

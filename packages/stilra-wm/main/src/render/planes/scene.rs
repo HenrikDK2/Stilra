@@ -1,24 +1,23 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
-use super::Cursor;
-use super::Format;
-use super::Layer;
-use super::MAX_OVERLAYS;
-use super::Primary;
-use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::render::fill::FillState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
-use crate::state::State;
-use crate::state::Surface;
+use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
+#[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
-use crate::trace::Event;
+use crate::{
+    commit::{
+        dmabuf::{scanout::DmabufScanoutStateOps as _, yuv::DmabufYuvSurfaceOps as _},
+        hints::HintsSurfaceOps as _,
+    },
+    render::{
+        animation::preview::AnimationPreviewState as _, fill::FillState as _,
+        views::frame::ViewsFrameState as _,
+    },
+    session::idle::veil::IdleVeilState as _,
+    state::{State, Surface},
+    trace::Event,
+};
 
 use wayland_server::Resource;
-use wm_buffer::dmabuf::Image;
-use wm_buffer::representation::ChromaLocation;
+use wm_buffer::{dmabuf::Image, representation::ChromaLocation};
 use wm_core::layout::Rect;
 
 /// The pointer image every backend shows, as an AR24 plane buffer.
@@ -295,9 +294,7 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_position() {
-    use super::CursorPath;
-    use super::PlaneModel;
-    use super::Planner;
+    use super::{CursorPath, PlaneModel, Planner};
 
     let mut scene = crate::testing::scene::Scene::new(1);
     let video = scene.surface(0, 4);

@@ -1,6 +1,5 @@
 use super::*;
-use crate::render::color_control::set_reference_white;
-use crate::render::output_color;
+use crate::render::{color_control::set_reference_white, output_color};
 
 #[stilra_unit::test]
 fn prepare_shadows_notifies_external_gpu_when_state_gpu_is_none() {

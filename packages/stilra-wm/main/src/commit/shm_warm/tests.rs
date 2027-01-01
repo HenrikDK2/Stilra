@@ -1,7 +1,8 @@
 use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::shm::ShmStateOps as _;
-use crate::user_data::Data;
+use crate::{
+    commit::{apply::ApplyStateOps as _, shm::ShmStateOps as _},
+    user_data::Data,
+};
 use stilra_sys::memory::anonymous_file;
 
 fn resident_kib(map_len: usize) -> usize {

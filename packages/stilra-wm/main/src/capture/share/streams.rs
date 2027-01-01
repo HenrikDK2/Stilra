@@ -1,12 +1,10 @@
 //! Stream ends and ring delivery: what the capture worker and capture ops call,
 //! so that neither names the protocol handlers.
 
-use crate::capture::WindowIntake as _;
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::state::access::AccessState as _;
 use crate::{
-    capture::{CaptureEvent, StopReason, Stream, hdr_stream::XR30, ring::Ring},
-    state::State,
+    capture::{CaptureEvent, StopReason, Stream, WindowIntake as _, hdr_stream::XR30, ring::Ring},
+    handlers::desktop::panel::capture::PanelCaptureState as _,
+    state::{State, access::AccessState as _},
     trace::Event,
 };
 use std::os::fd::AsFd;

@@ -1,14 +1,16 @@
 //! GPU capture freshness predicate and capture epoch invalidation tests.
-use crate::backend::kms::Pixels;
-use crate::capture::CaptureLifecycle as _;
-use crate::capture::Content;
-use crate::capture::jobs::CaptureJobsDone as _;
-use crate::output::outputs::add_outputs;
-use crate::render::output_color::Settings;
-use crate::render::output_color::{self};
-use crate::render::views::ViewsState as _;
-use crate::render::views::monitor_composed;
-use crate::testing::scene::Scene;
+use crate::{
+    backend::kms::Pixels,
+    capture::{CaptureLifecycle as _, Content, jobs::CaptureJobsDone as _},
+    output::outputs::add_outputs,
+    render::{
+        output_color::{
+            Settings, {self},
+        },
+        views::{ViewsState as _, monitor_composed},
+    },
+    testing::scene::Scene,
+};
 
 #[stilra_unit::test]
 fn monitor_composed_allows_fresh_gpu_capture_while_next_frame_is_dirty() {

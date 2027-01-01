@@ -1,13 +1,15 @@
 //! The composed frame on the primary plane: a GPU target image waiting on its render
 //! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
-use super::CursorImage;
-use super::Device;
+use super::{CursorImage, Device};
 use crate::render::views::frame::ViewsFrameState as _;
 
-use crate::backend::kms::gpu_target::GpuTargets;
-use crate::backend::kms::gpu_target::{self};
-use crate::render::planes::Slot;
-use crate::state::State;
+use crate::{
+    backend::kms::gpu_target::{
+        GpuTargets, {self},
+    },
+    render::planes::Slot,
+    state::State,
+};
 
 use std::os::fd::BorrowedFd;
 use stilra_sys_vulkan::vk::Canvas;

@@ -1,10 +1,11 @@
 use super::*;
-use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
-use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
-use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
-use crate::commit::dmabuf::import::DmabufImportStateOps as _;
 use crate::{
-    commit::dmabuf::commit::{CopyState, enqueue_commit, snapshot_commit},
+    commit::dmabuf::{
+        commit::{CopyState, enqueue_commit, snapshot_commit},
+        fence::{DmabufFenceSurfaceOps as _, ready::DmabufFenceReadyStateOps as _},
+        half::DmabufHalfSurfaceOps as _,
+        import::DmabufImportStateOps as _,
+    },
     state::PixelStorage,
 };
 use std::{

@@ -1,7 +1,8 @@
-use crate::commit::fast::FastStateOps as _;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::testing::scene::Scene;
+use crate::{
+    commit::fast::FastStateOps as _,
+    state::{access::AccessState as _, arrange::ArrangeState as _},
+    testing::scene::Scene,
+};
 use wm_core::layout::Rect;
 
 /// Its tile covers the output, not the size it floats at: that must not look out of date,

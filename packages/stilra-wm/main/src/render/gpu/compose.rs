@@ -1,38 +1,35 @@
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
-use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
-use crate::diagnostics::frames::DiagnosticsFramesState as _;
-use crate::profile::motion::ProfileMotionState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
-use crate::render::overview::chrome::OverviewChromeState as _;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::{
+    commit::{
+        lazy::LazyStateOps as _,
+        scaled::snapshot::{ScaledSnapshotStateOps as _, ScaledSnapshotSurfaceOps as _},
+    },
+    diagnostics::frames::DiagnosticsFramesState as _,
+    profile::motion::ProfileMotionState as _,
+    render::{
+        gpu::capture::CaptureStateOps as _, overview::chrome::OverviewChromeState as _,
+        views::frame::ViewsFrameState as _,
+    },
+};
 mod downscale;
 mod surface;
 
-use super::Renderer;
-use super::color;
-use super::cursor;
-use super::effects;
-use super::ghost;
-use super::hdr;
-use super::hdr_scene;
-use super::lost;
-use super::overview;
-use super::profile_jobs::Job;
-use super::profile_jobs::{self};
-use super::profile_probe::Probe;
-use super::scene;
+use super::{
+    Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview,
+    profile_jobs::{
+        Job, {self},
+    },
+    profile_probe::Probe,
+    scene,
+};
 use crate::output::output_scale::mixed_hdr;
 
-use crate::diagnostics::Frames;
-use crate::diagnostics::VulkanStages;
-use crate::state::State;
-use crate::state::Surface;
-use std::io::Result;
-use std::os::fd::OwnedFd;
+use crate::{
+    diagnostics::{Frames, VulkanStages},
+    state::{State, Surface},
+};
+use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::HdrSceneParams;
-use stilra_sys_vulkan::vk::Uploads;
+use stilra_sys_vulkan::vk::{HdrSceneParams, Uploads};
 
 impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.

@@ -1,7 +1,8 @@
-use crate::handlers::shell::toplevel::ToplevelSurface as _;
-use crate::render::presentation::PresentationSurface as _;
-use crate::state::Configure;
-use crate::state::*;
+use crate::{
+    handlers::shell::toplevel::ToplevelSurface as _,
+    render::presentation::PresentationSurface as _,
+    state::{Configure, *},
+};
 
 /// `xdg_toplevel` version that has the `suspended` state.
 const SUSPENDED_SINCE: u32 = 6;

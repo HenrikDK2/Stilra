@@ -1,6 +1,8 @@
 use super::*;
-use crate::state::arrange::ArrangeState as _;
-use crate::testing::{PassHarness, peer};
+use crate::{
+    state::arrange::ArrangeState as _,
+    testing::{PassHarness, peer},
+};
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};

@@ -1,10 +1,15 @@
 use super::*;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
-use crate::commit::viewport::Swapped;
-use crate::scale::surface::Placement;
-use crate::state::{PixelStorage, Surface};
+use crate::{
+    commit::{
+        scaled::{
+            downscale::ScaledDownscaleSurfaceOps as _, texture::ScaledTextureSurfaceOps as _,
+        },
+        shm::ShmSurfaceOps as _,
+        viewport::Swapped,
+    },
+    scale::surface::Placement,
+    state::{PixelStorage, Surface},
+};
 use std::os::unix::fs::FileExt;
 use stilra_sys_vulkan::vk::Area;
 use wm_buffer::shm::{

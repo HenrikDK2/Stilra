@@ -1,8 +1,11 @@
-use crate::profile::motion::ProfileMotionState as _;
-use crate::render::entry::EntryState as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::trace::TraceState as _;
+use crate::{
+    profile::motion::ProfileMotionState as _,
+    render::{
+        entry::EntryState as _, gpu::capture::CaptureStateOps as _,
+        views::frame::ViewsFrameState as _,
+    },
+    trace::TraceState as _,
+};
 mod audit;
 mod banner;
 mod callbacks;
@@ -43,15 +46,11 @@ pub(crate) mod shm_holds;
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
-use wm_gpu::coalesce;
-use wm_gpu::profile_jobs;
-use wm_gpu::profile_probe;
-use wm_gpu::shm_import;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
+use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 
 pub use options::Selection;
 
@@ -59,8 +58,7 @@ pub use options::Selection;
 pub(crate) use options::LAVAPIPE_NOTICE;
 #[cfg(feature = "testing")]
 pub(crate) use options::lavapipe_noticed;
-use std::io::Result;
-use std::os::fd::AsFd;
+use std::{io::Result, os::fd::AsFd};
 use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 

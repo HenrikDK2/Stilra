@@ -14,12 +14,14 @@ mod popup;
 mod text_input;
 
 use crate::handlers::*;
-use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3 as ti_manager;
-use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_v3 as ti;
-use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_keyboard_grab_v2 as grab_object;
-use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2 as method_manager;
-use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_v2 as method_object;
-use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_popup_surface_v2 as popup_object;
+use wayland_protocols::wp::text_input::zv3::server::{
+    zwp_text_input_manager_v3 as ti_manager, zwp_text_input_v3 as ti,
+};
+use wayland_protocols_misc::zwp_input_method_v2::server::{
+    zwp_input_method_keyboard_grab_v2 as grab_object,
+    zwp_input_method_manager_v2 as method_manager, zwp_input_method_v2 as method_object,
+    zwp_input_popup_surface_v2 as popup_object,
+};
 pub(crate) use wm_shell_model::input_method::InputMethod;
 
 pub fn register(display: &DisplayHandle) {

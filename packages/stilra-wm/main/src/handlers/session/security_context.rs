@@ -5,14 +5,19 @@
 //! shell roles (layer shell) and wm's private protocols.
 //!
 //! The listener lives until its close fd hangs up, then it is dropped.
-use crate::capture::policy::{Origin, Sandbox};
-use crate::handlers::*;
-use crate::trace::Event;
-use crate::trace::protocol::ProtocolEvent;
-use crate::user_data::Data;
-use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::net::UnixListener;
-use std::sync::{Arc, Mutex};
+use crate::{
+    capture::policy::{Origin, Sandbox},
+    handlers::*,
+    trace::{Event, protocol::ProtocolEvent},
+    user_data::Data,
+};
+use std::{
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::net::UnixListener,
+    },
+    sync::{Arc, Mutex},
+};
 use wayland_protocols::wp::security_context::v1::server::{
     wp_security_context_manager_v1 as manager, wp_security_context_v1 as context,
 };

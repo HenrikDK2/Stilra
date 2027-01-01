@@ -5,20 +5,18 @@
 //! `set_parent_of` does what `xdg_toplevel.set_parent` does: the child floats
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
-use crate::handlers::shell::xdg_dialog::DialogState as _;
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::window::WindowSurface as _;
-use crate::user_data::Data;
+use crate::{
+    handlers::{shell::xdg_dialog::DialogState as _, *},
+    state::{access::AccessState as _, arrange::ArrangeState as _, window::WindowSurface as _},
+    user_data::Data,
+};
 use std::hash::BuildHasher;
-use wayland_protocols::xdg::foreign::zv2::server::zxdg_exported_v2 as exported;
-use wayland_protocols::xdg::foreign::zv2::server::zxdg_exporter_v2 as exporter;
-use wayland_protocols::xdg::foreign::zv2::server::zxdg_imported_v2 as imported;
-use wayland_protocols::xdg::foreign::zv2::server::zxdg_importer_v2 as importer;
+use wayland_protocols::xdg::foreign::zv2::server::{
+    zxdg_exported_v2 as exported, zxdg_exporter_v2 as exporter, zxdg_imported_v2 as imported,
+    zxdg_importer_v2 as importer,
+};
 
-use wm_surface_model::foreign::Export;
-use wm_surface_model::foreign::Import;
+use wm_surface_model::foreign::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, exporter::ZxdgExporterV2, _>(1, Data(()));

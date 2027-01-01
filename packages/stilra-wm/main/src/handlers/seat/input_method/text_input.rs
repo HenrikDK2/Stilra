@@ -1,8 +1,7 @@
 //! `zwp_text_input_manager_v3` requests; the double-buffered state lives in `wm-shell-model`.
 
 use super::*;
-use crate::state::window::WindowSurface as _;
-use crate::user_data::Data;
+use crate::{state::window::WindowSurface as _, user_data::Data};
 use wm_shell_model::input_method::TextInput;
 
 global!(ti_manager::ZwpTextInputManagerV3);

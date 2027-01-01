@@ -1,10 +1,12 @@
 //! Per-surface GPU blur cache metadata, staleness tracking, and live-set syncing.
 use super::{Backdrops, filtered};
-use crate::effects::{Backdrop, Scene};
-use crate::render::effects::animated::EffectsAnimatedSurface as _;
+#[cfg(feature = "unit-tests")]
 use crate::render::fill::FillState as _;
-use crate::render::gpu::scene::visible;
-use crate::state::{State, Surface};
+use crate::{
+    effects::{Backdrop, Scene},
+    render::{effects::animated::EffectsAnimatedSurface as _, gpu::scene::visible},
+    state::{State, Surface},
+};
 use std::collections::HashMap;
 use wm_core::layout::Rect;
 

@@ -1,24 +1,24 @@
 use super::positioner::Positioner;
-use crate::drag::DragState as _;
-use crate::drag::float::DragFloatState as _;
-use crate::handlers::shell::xdg_dialog::DialogState as _;
-use crate::handlers::*;
-use crate::render::effects::EffectsState as _;
-use crate::state::Configure;
-use crate::state::Surface;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::window::WindowState as _;
-use crate::state::window::WindowSurface as _;
-use crate::trace::Event;
-use crate::user_data::Data;
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::Relaxed;
+use crate::{
+    drag::{DragState as _, float::DragFloatState as _},
+    handlers::{shell::xdg_dialog::DialogState as _, *},
+    render::effects::EffectsState as _,
+    state::{
+        Configure, Surface,
+        access::AccessState as _,
+        arrange::ArrangeState as _,
+        lifecycle::cleanup::LifecycleCleanupState as _,
+        window::{WindowState as _, WindowSurface as _},
+    },
+    trace::Event,
+    user_data::Data,
+};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 
-use wm_core::focus::Desktop;
-use wm_core::layout::Rect;
+use wm_core::{focus::Desktop, layout::Rect};
 
 pub(in crate::handlers) struct Toplevel {
     pub(super) surface: wl_surface::WlSurface,

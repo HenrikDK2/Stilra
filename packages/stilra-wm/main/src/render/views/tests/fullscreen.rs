@@ -1,8 +1,9 @@
 //! A fullscreen window rules only the monitor it is on.
 use super::{locked::connected, *};
-use crate::output::hotplug::monitors_connected;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::arrange::ArrangeState as _;
+use crate::{
+    output::hotplug::monitors_connected, render::views::frame::ViewsFrameState as _,
+    state::arrange::ArrangeState as _,
+};
 
 #[stilra_unit::test]
 fn a_game_on_one_monitor_says_nothing_about_the_other() {

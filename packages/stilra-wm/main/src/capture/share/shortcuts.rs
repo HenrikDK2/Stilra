@@ -12,8 +12,7 @@ use wm_core::config::Combo;
 mod owner;
 pub(crate) use owner::ShortcutOwners;
 
-use wm_capture_model::share::shortcuts::owns;
-use wm_capture_model::shortcut_policy::Policy;
+use wm_capture_model::{share::shortcuts::owns, shortcut_policy::Policy};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Delivery {
@@ -185,9 +184,7 @@ impl PortalShortcuts for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::capture::share::Bind;
-    use crate::handlers::session_lock::session_changed;
-    use crate::user_data::Data;
+    use crate::{capture::share::Bind, handlers::session_lock::session_changed, user_data::Data};
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]

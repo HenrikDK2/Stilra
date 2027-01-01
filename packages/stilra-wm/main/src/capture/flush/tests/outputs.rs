@@ -1,19 +1,19 @@
 //! What happens to a capture of one output when another one, or its own, comes or goes.
 
-use super::LockedCapture;
-use super::SHOWN;
-use super::STALE;
-use crate::capture::FlushCaptures as _;
-use crate::capture::source::Resolved;
-use crate::capture::source::ShareSource;
-use crate::handlers::ShareSessions as _;
-use crate::output::hotplug::apply_output_states;
-use crate::output::output_scale::set_output_scales;
-use crate::output::output_size::frame_bytes;
-use crate::output::outputs::add_outputs;
-use crate::render::views::ViewsState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
+use super::{LockedCapture, SHOWN, STALE};
+use crate::{
+    capture::{
+        FlushCaptures as _,
+        source::{Resolved, ShareSource},
+    },
+    handlers::ShareSessions as _,
+    output::{
+        hotplug::apply_output_states, output_scale::set_output_scales, output_size::frame_bytes,
+        outputs::add_outputs,
+    },
+    render::views::{ViewsState as _, frame::ViewsFrameState as _},
+    state::State,
+};
 use wm_core::config::NamedOutput;
 
 /// Two outputs of one size, and a captured frame waiting on the second.

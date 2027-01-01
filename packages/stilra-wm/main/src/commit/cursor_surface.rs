@@ -6,23 +6,22 @@
 //! candidates are small and rare), so `set_cursor` may come before or after the
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
-use crate::cursor_theme::Image;
-use crate::render::planes::scene::PlanesSceneState as _;
-use crate::state::State;
-use crate::state::Surface;
-use crate::state::window::WindowSurface as _;
-use crate::trace::Event;
-use crate::trace::protocol::ProtocolEvent;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_pointer;
-use wayland_server::protocol::wl_surface::WlSurface;
+use crate::{
+    cursor_theme::Image,
+    render::planes::scene::PlanesSceneState as _,
+    state::{State, Surface, window::WindowSurface as _},
+    trace::{Event, protocol::ProtocolEvent},
+};
+use wayland_server::{
+    Resource,
+    protocol::{wl_pointer, wl_surface::WlSurface},
+};
 use wm_buffer::dmabuf;
 use wm_input::cursor::Source;
 
 mod pixels;
-pub(crate) use pixels::CursorPixels;
-pub(crate) use pixels::candidate;
 use pixels::read_cursor;
+pub(crate) use pixels::{CursorPixels, candidate};
 
 /// A fully transparent pixel: the cursor a client hides with a null surface.
 fn transparent() -> Image {

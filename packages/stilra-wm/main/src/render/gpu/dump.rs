@@ -1,7 +1,6 @@
 //! The composed frame read back from the GPU, for dumps and cases.
 use super::hdr;
-use crate::output::output_scale::mixed_hdr;
-use crate::state::State;
+use crate::{output::output_scale::mixed_hdr, state::State};
 use std::io::Result;
 
 impl State {

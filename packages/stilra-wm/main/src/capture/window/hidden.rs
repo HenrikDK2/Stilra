@@ -5,10 +5,11 @@
 //! (`docs/usage/display.md` `# Presentation feedback`).
 
 use super::tree;
-use crate::capture::FrameObject;
-use crate::render::presentation;
-use crate::render::presentation::PresentationSurface as _;
-use crate::state::State;
+use crate::{
+    capture::FrameObject,
+    render::{presentation, presentation::PresentationSurface as _},
+    state::State,
+};
 
 pub(in crate::capture) trait HiddenWindowCapture {
     /// Present hidden tree surfaces at stream rate: once per delivered frame,

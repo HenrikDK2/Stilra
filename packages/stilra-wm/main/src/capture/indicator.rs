@@ -1,20 +1,17 @@
 //! Display-only screen-share decoration. Capture sources always read the clean scene.
 
-use super::Capture;
-use super::source::Desktop;
-use super::source::ResolveSource;
-use super::source::Resolved;
-use super::stream::Purpose;
-use super::window;
-use crate::capture::ApplyExclusions as _;
-use crate::state::access::AccessState as _;
+use super::{
+    Capture,
+    source::{Desktop, ResolveSource, Resolved},
+    stream::Purpose,
+    window,
+};
+use crate::{capture::ApplyExclusions as _, state::access::AccessState as _};
 
-use crate::state::State;
-use crate::state::Surface;
+use crate::state::{State, Surface};
 
-use wm_capture_model::indicator::Pixels;
 pub(crate) use wm_capture_model::indicator::Strip;
-use wm_capture_model::indicator::append;
+use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
 
 impl State {

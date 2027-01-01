@@ -1,10 +1,9 @@
-use super::arm_callbacks;
-use super::dump;
-use crate::backend::kms::fake_clock;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::render::white_ease::WhiteEaseState as _;
-use crate::session::idle::blank::IdleBlankState as _;
-use crate::state::pass::PassState as _;
+use super::{arm_callbacks, dump};
+use crate::{
+    backend::kms::fake_clock, commit::dmabuf::lease::DmabufLeaseStateOps as _,
+    render::white_ease::WhiteEaseState as _, session::idle::blank::IdleBlankState as _,
+    state::pass::PassState as _,
+};
 use std::io;
 
 pub struct Events {

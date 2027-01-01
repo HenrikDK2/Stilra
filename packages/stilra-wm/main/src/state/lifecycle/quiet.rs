@@ -38,8 +38,7 @@ mod tests {
     use super::*;
     use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
-    use wm_seat_model::client::note_disconnect;
-    use wm_seat_model::quiet::QuietScan;
+    use wm_seat_model::{client::note_disconnect, quiet::QuietScan};
 
     #[stilra_unit::test]
     fn quiet_scan_follows_disconnects_and_the_safety_sweep() {

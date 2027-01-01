@@ -2,8 +2,10 @@
 
 use super::{Event, Resource, Surface, Trace};
 use wayland_protocols::wp::color_representation::v1::server::wp_color_representation_surface_v1 as repr;
-use wm_buffer::representation::{Coefficients, SurfaceRepresentation};
-use wm_buffer::staged::Update;
+use wm_buffer::{
+    representation::{Coefficients, SurfaceRepresentation},
+    staged::Update,
+};
 pub use wm_trace_model::RepresentationChange;
 
 pub(crate) use wm_commit_model::representation::PendingRepresentation;

@@ -1,7 +1,8 @@
 use super::*;
-use crate::commit::shm::ShmStateOps as _;
-use crate::commit::shm::ShmSurfaceOps as _;
-use crate::render::direct::DirectPresent;
+use crate::{
+    commit::shm::{ShmStateOps as _, ShmSurfaceOps as _},
+    render::direct::DirectPresent,
+};
 use std::{os::unix::fs::FileExt, rc::Rc};
 use stilra_sys::memory::Mapping;
 use wayland_server::protocol::wl_buffer::WlBuffer;

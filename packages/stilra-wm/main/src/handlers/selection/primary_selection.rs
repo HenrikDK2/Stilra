@@ -6,20 +6,14 @@
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
 use super::data_control::OwnerData;
-use crate::handlers::*;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
-use std::sync::Arc;
-use std::sync::Mutex;
-use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_device_manager_v1 as manager;
-use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_device_v1 as device;
-use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_offer_v1 as offer;
-use wayland_protocols::wp::primary_selection::zv1::server::zwp_primary_selection_source_v1 as source;
-use wm_shell_model::selection::ControlSource;
-use wm_shell_model::selection::Owner;
-use wm_shell_model::selection::Primary;
-pub use wm_shell_model::selection::PrimaryDevice;
-pub use wm_shell_model::selection::PrimarySource;
+use crate::{handlers::*, state::lifecycle::cleanup::LifecycleCleanupState as _, user_data::Data};
+use std::sync::{Arc, Mutex};
+use wayland_protocols::wp::primary_selection::zv1::server::{
+    zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
+    zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
+};
+use wm_shell_model::selection::{ControlSource, Owner, Primary};
+pub use wm_shell_model::selection::{PrimaryDevice, PrimarySource};
 
 type PrimaryOffer = offer::ZwpPrimarySelectionOfferV1;
 

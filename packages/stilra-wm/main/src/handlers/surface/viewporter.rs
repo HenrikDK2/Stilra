@@ -1,12 +1,12 @@
 //! `wp_viewporter` and `wp_fractional_scale_manager_v1`: their requests only record state
 //! (`commit/viewport.rs`).
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
-use wayland_protocols::wp::fractional_scale::v1::server::{
-    wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
+use crate::{handlers::*, state::access::AccessState as _, user_data::Data};
+use wayland_protocols::wp::{
+    fractional_scale::v1::server::{
+        wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
+    },
+    viewporter::server::{wp_viewport, wp_viewporter},
 };
-use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, wp_viewporter::WpViewporter, _>(1, Data(()));

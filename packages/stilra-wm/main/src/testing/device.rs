@@ -2,8 +2,10 @@
 //! from the case instead of `WM_TEST_DEVICE_LOST` (which needs a fixture host).
 
 use super::Fixture;
-use crate::gpu::lost::{self, Point};
-use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::{
+    gpu::lost::{self, Point},
+    render::gpu::capture::CaptureStateOps as _,
+};
 use std::path::PathBuf;
 
 impl Fixture {

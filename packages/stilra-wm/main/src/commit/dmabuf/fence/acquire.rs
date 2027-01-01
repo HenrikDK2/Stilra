@@ -1,8 +1,10 @@
 //! Acquire fences of deferred dma-buf commits.
 
 use super::*;
-use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    rc::{Rc, Weak},
+    sync::atomic::{AtomicBool, Ordering},
+};
 use stilra_sys::file_limit;
 
 /// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.

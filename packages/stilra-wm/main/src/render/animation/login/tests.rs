@@ -1,13 +1,15 @@
 //! The black reveal and the wait for the wallpaper. The frame by frame tests are
 //! beside the KMS gate, in `backend/kms/draw/steps/tests.rs`.
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
-use crate::render::animation::Settings;
-use crate::render::animation::login::AnimationLoginState as _;
-use crate::render::animation::login::report::LoginReportState as _;
-use crate::render::animation::session::AnimationSessionState as _;
-use crate::state::State;
-use crate::testing::PassHarness;
+use crate::{
+    output::{output_size::display_replaced, outputs::add_outputs},
+    render::animation::{
+        Settings,
+        login::{AnimationLoginState as _, report::LoginReportState as _},
+        session::AnimationSessionState as _,
+    },
+    state::State,
+    testing::PassHarness,
+};
 use wm_core::layout::Rect;
 
 fn state() -> State {

@@ -2,10 +2,11 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::state::State;
-use crate::state::Surface;
+use crate::{
+    commit::hints::HintsSurfaceOps as _,
+    render::animation::preview::AnimationPreviewState as _,
+    state::{State, Surface},
+};
 use wm_core::layout::Rect;
 
 /// Only images whose ordinary blit can be reproduced by COLOR.

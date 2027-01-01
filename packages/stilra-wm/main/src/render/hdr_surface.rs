@@ -1,8 +1,11 @@
-use crate::commit::color::ColorStateOps as _;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
+use crate::{
+    commit::{
+        color::{ColorStateOps as _, ColorSurfaceOps as _},
+        lazy_leave::LazyLeaveStateOps as _,
+        scaled::gpu::ScaledGpuSurfaceOps as _,
+    },
+    render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _,
+};
 use wm_view_model::coverage;
 mod foreground;
 pub(crate) use foreground::Foregrounds;
@@ -14,30 +17,20 @@ mod paths;
 mod pixels;
 pub(crate) mod shown;
 use super::image_rect;
-use crate::state::PixelStorage;
-use crate::state::State;
-use crate::state::Surface;
+use crate::state::{PixelStorage, State, Surface};
 
-pub(crate) use gpu::invalidate_shadows;
 use gpu::reread_stale_half_floats;
-pub(crate) use gpu::sampled_with as mark_gpu_sampled;
-use mirror::Shadow;
-use mirror::mirror;
-pub(crate) use paths::ensure_shadow;
-pub(crate) use paths::plan;
+pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
+use mirror::{Shadow, mirror};
 #[cfg(feature = "unit-tests")]
 pub(crate) use paths::plan_unified;
-pub(crate) use paths::release_shadow;
-pub(crate) use pixels::sdr_description;
-pub(crate) use pixels::shadow_white;
-use stilra_color::ColorDescription;
-use stilra_color::Transfer;
+pub(crate) use paths::{ensure_shadow, plan, release_shadow};
+pub(crate) use pixels::{sdr_description, shadow_white};
+use stilra_color::{ColorDescription, Transfer};
 use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
 
-pub(crate) use wm_commit_model::hdr_image::Image;
-pub(crate) use wm_commit_model::hdr_image::Path;
-pub(crate) use wm_commit_model::hdr_image::ReadWhite;
+pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};
 
 /// Wider-gamut, PQ, HLG or extended-range content: it takes the HDR light pass. SDR-range
 /// content (sRGB primaries, sRGB or gamma 2.2 transfer, nothing above SDR white) keeps its

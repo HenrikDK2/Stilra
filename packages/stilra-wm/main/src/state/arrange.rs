@@ -1,20 +1,24 @@
 use super::*;
-use crate::drag::float::DragFloatState as _;
-use crate::drag::tile::DragTileState as _;
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::handlers::shell::xdg_shell::popup::PopupState as _;
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::render::animation::peek::AnimationPeekState as _;
-use crate::render::damage::DamageSurface as _;
-use crate::render::effects::EffectsState as _;
-use crate::state::Configure;
-use crate::state::arrange::configure::ArrangeConfigureSurface as _;
-use crate::state::layers::LayersState as _;
-use crate::state::layers::LayersSurface as _;
-use crate::state::surface_outputs::SurfaceOutputsState as _;
-use crate::state::surface_scale::SurfaceScaleState as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    drag::{float::DragFloatState as _, tile::DragTileState as _},
+    handlers::{
+        desktop::panel::capture::PanelCaptureState as _, shell::xdg_shell::popup::PopupState as _,
+        surface::subcompositor::place::PlaceState as _,
+    },
+    render::{
+        animation::{indicator::AnimationIndicatorState as _, peek::AnimationPeekState as _},
+        damage::DamageSurface as _,
+        effects::EffectsState as _,
+    },
+    state::{
+        Configure,
+        arrange::configure::ArrangeConfigureSurface as _,
+        layers::{LayersState as _, LayersSurface as _},
+        surface_outputs::SurfaceOutputsState as _,
+        surface_scale::SurfaceScaleState as _,
+        window::WindowSurface as _,
+    },
+};
 
 /// Arrange behaviour of the compositor.
 pub trait ArrangeState {

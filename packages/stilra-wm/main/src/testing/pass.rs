@@ -1,25 +1,23 @@
 //! Headless Wayland state harness (without Vulkan) for testing and benchmarking
 //! per-wake `State` pass costs.
 
-use crate::State;
-use crate::handlers;
-use crate::output::hotplug::start_outputs;
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::spawn::PortalPeer;
+#[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::init::InitState as _;
-use crate::state::pass::PassState as _;
-use crate::state::time_scale::TimeScaleState as _;
-use crate::trace::Trace;
-use std::os::unix::net::UnixStream;
-use std::sync::Arc;
-use std::time::Duration;
+use crate::{
+    State, handlers,
+    output::hotplug::start_outputs,
+    render::frame_callbacks::FrameCallbacksState as _,
+    session::idle::evaluate::IdleEvaluateState as _,
+    spawn::PortalPeer,
+    state::{
+        arrange::ArrangeState as _, init::InitState as _, pass::PassState as _,
+        time_scale::TimeScaleState as _,
+    },
+    trace::Trace,
+};
+use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
 use wayland_server::Display;
-use wm_core::config::Config;
-use wm_core::keymap::Mods;
-use wm_core::layout::Rect;
+use wm_core::{config::Config, keymap::Mods, layout::Rect};
 
 #[cfg(feature = "unit-tests")]
 mod activation;

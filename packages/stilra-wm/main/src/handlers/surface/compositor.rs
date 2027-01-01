@@ -1,9 +1,12 @@
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::state::InputRegionUpdate;
-use crate::state::access::AccessState as _;
-use crate::state::lifecycle::LifecycleState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
+use crate::{
+    commit::subsurfaces::SubsurfacesStateOps as _,
+    state::{
+        InputRegionUpdate,
+        access::AccessState as _,
+        lifecycle::{LifecycleState as _, cleanup::LifecycleCleanupState as _},
+    },
+    user_data::Data,
+};
 use wm_buffer::staged::Update;
 
 use crate::handlers::*;

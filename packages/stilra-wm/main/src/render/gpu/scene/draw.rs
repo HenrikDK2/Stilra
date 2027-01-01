@@ -1,27 +1,21 @@
 //! Draw an individual placed image and record its actual scissor and pass.
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::state::layers::LayersSurface as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    commit::hints::HintsSurfaceOps as _,
+    state::{layers::LayersSurface as _, window::WindowSurface as _},
+};
 mod overlays;
 
-use super::super::lazy;
-use super::area;
-use super::blit;
-use super::border;
-use super::effects;
-use super::effects::Backdrops;
-use super::pixels;
-use super::premultiplied;
-use super::solid;
-use super::visible;
-use crate::render::animated::Placement;
-use crate::render::visibility;
-use crate::state::State;
-use crate::state::Surface;
+use super::{
+    super::lazy, area, blit, border, effects, effects::Backdrops, pixels, premultiplied, solid,
+    visible,
+};
+use crate::{
+    render::{animated::Placement, visibility},
+    state::{State, Surface},
+};
 use overlays::draw_padding;
 pub(super) use overlays::paint_overlays;
-use std::io::Error;
-use std::io::Result;
+use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
 use wm_gpu_model::panel;

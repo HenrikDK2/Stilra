@@ -1,24 +1,21 @@
 //! Pairs Xwayland surfaces with tracked X windows and places them: tiling, transients,
 //! urgency, frame extents, class rules. The X side configures what this reports.
 
-use crate::render::effects::EffectsState as _;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    render::effects::EffectsState as _,
+    state::{access::AccessState as _, arrange::ArrangeState as _, window::WindowSurface as _},
+};
 use std::collections::HashMap;
-use wayland_server::Resource;
-use wayland_server::backend::ClientId;
-use wm_xwayland::Managed;
-use wm_xwayland::Placement;
-use wm_xwayland::Reconcile;
-use wm_xwayland::Window;
+use wayland_server::{Resource, backend::ClientId};
+use wm_xwayland::{Managed, Placement, Reconcile, Window};
 
 mod floating;
 use floating::XFloatingState;
 
-use crate::scale::Scale;
-use crate::state::State;
-use crate::state::Surface;
+use crate::{
+    scale::Scale,
+    state::{State, Surface},
+};
 
 pub(crate) trait XReconcileState {
     fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement;

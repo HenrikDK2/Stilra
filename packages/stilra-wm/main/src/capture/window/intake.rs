@@ -1,9 +1,9 @@
 //! Commit damage intake for window sessions and the `Surface.captured` flags.
 
-use super::tree::root_of;
-use super::tree::{self};
-use crate::state::State;
-use crate::state::Surface;
+use super::tree::{
+    root_of, {self},
+};
+use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
 pub(crate) trait WindowIntake {
@@ -189,17 +189,15 @@ impl WindowQueries for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::capture::CaptureLifecycle as _;
-    use crate::capture::ComposeWindow as _;
-    use crate::capture::Content;
-    use crate::capture::Session;
-    use crate::capture::StopReason;
-    use crate::capture::WindowIntake as _;
-    use crate::capture::window::Window;
-    use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-    use crate::commit::viewport::Swapped;
-    use crate::scale::Scale;
-    use crate::state::PixelStorage;
+    use crate::{
+        capture::{
+            CaptureLifecycle as _, ComposeWindow as _, Content, Session, StopReason,
+            WindowIntake as _, window::Window,
+        },
+        commit::{scaled::gpu::ScaledGpuSurfaceOps as _, viewport::Swapped},
+        scale::Scale,
+        state::PixelStorage,
+    };
     use wm_core::layout::Rect;
 
     #[stilra_unit::test]

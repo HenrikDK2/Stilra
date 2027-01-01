@@ -1,8 +1,9 @@
 //! Idle state machine: input and inhibit changes, stage and notification deadlines, the timer.
 
-use crate::session::idle::stages::IdleStagesState as _;
-use crate::session::idle::supply::IdleSupplyState as _;
-use crate::state::access::AccessState as _;
+use crate::{
+    session::idle::{stages::IdleStagesState as _, supply::IdleSupplyState as _},
+    state::access::AccessState as _,
+};
 use std::io;
 
 use wayland_server::Resource;

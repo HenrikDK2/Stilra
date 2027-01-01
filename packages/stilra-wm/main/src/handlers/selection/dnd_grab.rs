@@ -1,13 +1,12 @@
-use crate::drag::DragState as _;
-use crate::handlers::State;
-use crate::handlers::selection::dnd::DndState as _;
-use crate::handlers::wl_surface::WlSurface;
+use crate::{
+    drag::DragState as _,
+    handlers::{State, selection::dnd::DndState as _, wl_surface::WlSurface},
+};
 use wayland_server::Resource;
 
 pub(crate) mod icon;
 
-pub(crate) use wm_seat_model::drag_press::Press;
-pub(crate) use wm_seat_model::grab::Grab;
+pub(crate) use wm_seat_model::{drag_press::Press, grab::Grab};
 
 pub(crate) trait DndGrabState {
     /// Seat reset and session lock cancel interactions before synthesizing their final releases.

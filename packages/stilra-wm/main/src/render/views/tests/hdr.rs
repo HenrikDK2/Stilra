@@ -2,15 +2,12 @@
 mod calibration;
 mod interaction;
 use super::*;
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
-use crate::render::color_control::{
-    panel_color_report, set_brightness, set_night_light, set_reference_white,
-};
 use crate::{
     backend::kms::Pixels,
     commit::color::SurfaceColor,
+    output::{output_size::display_replaced, outputs::add_outputs},
     render::{
+        color_control::{panel_color_report, set_brightness, set_night_light, set_reference_white},
         hdr_surface,
         output_color::{start_sdr, start_with_target},
     },

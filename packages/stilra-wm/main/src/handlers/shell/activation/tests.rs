@@ -3,11 +3,12 @@ use super::*;
 
 mod security_tests {
     use super::*;
-    use crate::drag::DragState as _;
-    use crate::handlers::dnd_grab::Grab;
-    use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
-    use crate::state::arrange::ArrangeState as _;
-    use crate::testing::{PassHarness, peer};
+    use crate::{
+        drag::DragState as _,
+        handlers::{dnd_grab::Grab, shell::foreign_toplevel::ForeignToplevelState as _},
+        state::arrange::ArrangeState as _,
+        testing::{PassHarness, peer},
+    };
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;
     use wayland_client::{

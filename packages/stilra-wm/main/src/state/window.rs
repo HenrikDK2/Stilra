@@ -1,10 +1,10 @@
 use super::*;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
-use crate::drag::DragState as _;
-use crate::drag::float::DragFloatState as _;
-use crate::handlers::shell::toplevel::ToplevelSurface as _;
-use crate::handlers::shell::xdg_dialog::DialogSurface as _;
-use crate::state::arrange::ArrangeState as _;
+use crate::{
+    commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _,
+    drag::{DragState as _, float::DragFloatState as _},
+    handlers::shell::{toplevel::ToplevelSurface as _, xdg_dialog::DialogSurface as _},
+    state::arrange::ArrangeState as _,
+};
 
 /// Window behaviour of the surface.
 pub trait WindowSurface {

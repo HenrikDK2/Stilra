@@ -3,13 +3,18 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, samples_current, shadow};
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::half::DmabufHalfStateOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
-use crate::state::{State, Surface};
-use std::collections::{HashMap, HashSet};
-use std::io::Result;
-use std::sync::LazyLock;
+use crate::{
+    commit::{
+        color::ColorSurfaceOps as _,
+        dmabuf::{half::DmabufHalfStateOps as _, yuv::DmabufYuvSurfaceOps as _},
+    },
+    state::{State, Surface},
+};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Result,
+    sync::LazyLock,
+};
 use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};

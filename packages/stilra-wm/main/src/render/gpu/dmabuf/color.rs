@@ -1,6 +1,7 @@
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::state::State;
+use crate::{
+    commit::{color::ColorSurfaceOps as _, dmabuf::lease::DmabufLeaseStateOps as _},
+    state::State,
+};
 use stilra_color::ColorDescription;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;

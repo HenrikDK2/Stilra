@@ -1,6 +1,8 @@
 use super::PROFILE_LOADS;
-use crate::render::color_control::set_reference_white;
-use crate::render::output_color::{self, Settings};
+use crate::render::{
+    color_control::set_reference_white,
+    output_color::{self, Settings},
+};
 use wm_core::pixels::Pixels;
 
 fn settings() -> Settings {

@@ -1,5 +1,4 @@
-use crate::commit::shm::ShmStateOps as _;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::commit::{shm::ShmStateOps as _, shm_restore::ShmRestoreStateOps as _};
 mod gauges;
 mod stats;
 mod surfaces;

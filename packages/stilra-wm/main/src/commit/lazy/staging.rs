@@ -1,7 +1,9 @@
 //! Which rects of a texture-only commit get staged, and the inline copy of their rows.
 use super::{COMMIT_LIMIT, Damage, Rect};
-use wm_buffer::shm::Buffer;
-use wm_buffer::shm::copies::{Prepared, clipped_rects};
+use wm_buffer::shm::{
+    Buffer,
+    copies::{Prepared, clipped_rects},
+};
 
 /// Take the prepared vector when possible. Only an exact match within the
 /// staging limit lets the commit use the worker's rows or hashes.

@@ -1,7 +1,5 @@
 //! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit/timing.rs`).
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::user_data::Data;
+use crate::{handlers::*, state::access::AccessState as _, user_data::Data};
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
         wp_commit_timer_v1 as timer, wp_commit_timing_manager_v1 as timing,

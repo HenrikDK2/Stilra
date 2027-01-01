@@ -1,6 +1,9 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
-use crate::backend::kms::{Buffer, cursor::CursorPlane};
-use crate::{render::planes::Slot, state::State};
+use crate::{
+    backend::kms::{Buffer, cursor::CursorPlane},
+    render::planes::Slot,
+    state::State,
+};
 use std::io;
 use stilra_sys_display::drm;
 use wm_scanout_model::retirement::{hold, hold_owned, modeset, owned_modeset};

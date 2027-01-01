@@ -4,15 +4,16 @@
 mod capture;
 
 use super::*;
-use crate::capture::{Stream, ring::Ring, source::ShareSource, stream::XRGB8888};
-use crate::commit::color::SurfaceColor;
-use crate::output::output_scale::reapply_hdr;
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
-use crate::render::hdr_surface::{self, Path};
-use crate::render::output_color::SceneColor;
-use crate::render::output_color::{self, Settings, start_with_target};
-use crate::state::{PixelStorage, State};
+use crate::{
+    capture::{Stream, ring::Ring, source::ShareSource, stream::XRGB8888},
+    commit::color::SurfaceColor,
+    output::{output_scale::reapply_hdr, output_size::display_replaced, outputs::add_outputs},
+    render::{
+        hdr_surface::{self, Path},
+        output_color::{self, SceneColor, Settings, start_with_target},
+    },
+    state::{PixelStorage, State},
+};
 use std::sync::Arc;
 use stilra_color::{ColorDescription, Primaries, Transfer, pq_encode};
 use stilra_protocols::server::share::wm_share_session_v1::WmShareSessionV1;
@@ -21,9 +22,11 @@ use wayland_server::{
     Display, Resource,
     backend::{ClientId, Handle, ObjectData, ObjectId, protocol::Message},
 };
-use wm_core::config::{ColorTuning, HdrMode};
-use wm_core::layout::Rect;
-use wm_core::pixels::Pixels;
+use wm_core::{
+    config::{ColorTuning, HdrMode},
+    layout::Rect,
+    pixels::Pixels,
+};
 
 struct DummySession;
 

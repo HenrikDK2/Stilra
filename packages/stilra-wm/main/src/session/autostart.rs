@@ -1,16 +1,14 @@
-use crate::capture::share::ShareActions as _;
-use crate::handlers::shell::activation::ActivationState as _;
-use crate::session::notice::SessionNoticeState as _;
-use crate::state::State;
-use crate::trace::Event;
-use std::collections::BTreeSet;
-use std::io;
-use std::os::fd::AsFd;
-use std::os::unix::net::UnixStream;
-use std::time::Duration;
-use std::time::Instant;
-use stilra_sys::event::Poll;
-use stilra_sys::event::Timer;
+use crate::{
+    capture::share::ShareActions as _, handlers::shell::activation::ActivationState as _,
+    session::notice::SessionNoticeState as _, state::State, trace::Event,
+};
+use std::{
+    collections::BTreeSet,
+    io,
+    os::{fd::AsFd, unix::net::UnixStream},
+    time::{Duration, Instant},
+};
+use stilra_sys::event::{Poll, Timer};
 
 pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);

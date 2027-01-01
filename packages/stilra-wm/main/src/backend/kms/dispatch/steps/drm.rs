@@ -1,17 +1,13 @@
-use crate::backend::kms::FlipMode;
-use crate::backend::kms::Head;
-use crate::backend::kms::Session;
-use crate::backend::kms::frame_trace;
-use crate::backend::kms::head::Company;
-use crate::backend::kms::plan::Result;
-use crate::backend::kms::scanout::retirement::scanout_modeset;
-use crate::backend::kms::timing;
-use crate::backend::kms::vblank::Vblank;
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{
+    backend::kms::{
+        FlipMode, Head, Session, frame_trace, head::Company, plan::Result,
+        scanout::retirement::scanout_modeset, timing, vblank::Vblank,
+    },
+    commit::dmabuf::release::DmabufReleaseStateOps as _,
+    render::{gpu::capture::CaptureStateOps as _, views::ViewsState as _},
+    state::State,
+    trace::Event,
+};
 use stilra_sys_display::drm::FlipEvent;
 
 impl Session<'_> {

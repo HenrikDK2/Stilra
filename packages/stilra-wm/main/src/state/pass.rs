@@ -1,17 +1,21 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
-use crate::handlers::desktop::panel::PanelRequestState as _;
-use crate::handlers::desktop::panel::hold::PanelHoldState as _;
-use crate::handlers::desktop::workspace::WorkspaceState as _;
-use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
-use crate::render::animation::advance::AnimationAdvanceState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::session::spawn::screenshot::SpawnScreenshotState as _;
-use crate::state::arrange::configure::ArrangeConfigureState as _;
-use crate::state::lifecycle::LifecycleState as _;
-use wayland_server::Display;
-use wayland_server::DisplayHandle;
+use crate::{
+    handlers::{
+        desktop::{
+            panel::{PanelRequestState as _, hold::PanelHoldState as _},
+            workspace::WorkspaceState as _,
+        },
+        shell::foreign_toplevel::ForeignToplevelState as _,
+    },
+    render::animation::advance::AnimationAdvanceState as _,
+    session::{
+        idle::evaluate::IdleEvaluateState as _, spawn::screenshot::SpawnScreenshotState as _,
+    },
+    state::{arrange::configure::ArrangeConfigureState as _, lifecycle::LifecycleState as _},
+};
+use wayland_server::{Display, DisplayHandle};
 
 /// Pass behaviour of the compositor.
 pub(crate) trait PassState: Sized {

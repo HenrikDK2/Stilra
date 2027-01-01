@@ -1,7 +1,8 @@
 use super::Image;
-use crate::commit::dmabuf::import::DmabufImportSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::state::{PixelStorage, Surface};
+use crate::{
+    commit::dmabuf::{import::DmabufImportSurfaceOps as _, lease::DmabufLeaseStateOps as _},
+    state::{PixelStorage, Surface},
+};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 

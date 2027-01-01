@@ -1,9 +1,10 @@
 use super::State;
-use crate::capture::WindowIntake as _;
-use crate::commit::damage::DamageStateOps as _;
-use crate::render::pad::PadState as _;
-use crate::render::presentation::PresentationSurface as _;
-use crate::xwayland::XSurface;
+use crate::{
+    capture::WindowIntake as _,
+    commit::damage::DamageStateOps as _,
+    render::{pad::PadState as _, presentation::PresentationSurface as _},
+    xwayland::XSurface,
+};
 
 /// An X11 dialog can need launch feedback even when the desktop model
 /// does not place it. Override-redirect windows bypass that feedback.

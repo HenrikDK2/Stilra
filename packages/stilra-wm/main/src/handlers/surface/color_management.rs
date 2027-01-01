@@ -1,19 +1,17 @@
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
+use crate::{
+    handlers::*,
+    state::{access::AccessState as _, lifecycle::cleanup::LifecycleCleanupState as _},
+    user_data::Data,
+};
 use std::sync::Mutex;
-use wayland_protocols::wp::color_management::v1::server::wp_color_management_output_v1 as output;
-use wayland_protocols::wp::color_management::v1::server::wp_color_management_surface_feedback_v1 as feedback;
-use wayland_protocols::wp::color_management::v1::server::wp_color_management_surface_v1 as managed;
-use wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1 as manager;
-use wayland_protocols::wp::color_management::v1::server::wp_image_description_creator_params_v1 as params;
-use wayland_protocols::wp::color_management::v1::server::wp_image_description_info_v1 as info;
-use wayland_protocols::wp::color_management::v1::server::wp_image_description_v1 as image;
+use wayland_protocols::wp::color_management::v1::server::{
+    wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
+    wp_color_management_surface_v1 as managed, wp_color_manager_v1 as manager,
+    wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
+    wp_image_description_v1 as image,
+};
 
-use stilra_color::ColorDescription;
-use stilra_color::Primaries;
-use stilra_color::Transfer;
+use stilra_color::{ColorDescription, Primaries, Transfer};
 use wl_surface::WlSurface;
 mod creator;
 mod description;
@@ -24,8 +22,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpColorManagerV1, _>(1, Data(()));
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
-    use manager::Feature::*;
-    use manager::RenderIntent;
+    use manager::{Feature::*, RenderIntent};
     obj.supported_intent(RenderIntent::Perceptual);
 
     for f in [Parametric, SetLuminances, SetMasteringDisplayPrimaries] {

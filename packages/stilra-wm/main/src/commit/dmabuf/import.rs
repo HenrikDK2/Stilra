@@ -1,21 +1,18 @@
 use super::Image;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::render::direct::DirectPresent;
-use crate::state::State;
-use crate::state::Surface;
-use crate::state::access::AccessState as _;
-use crate::trace::Event;
+use crate::{
+    commit::{
+        color::ColorSurfaceOps as _,
+        dmabuf::{half::DmabufHalfSurfaceOps as _, yuv::DmabufYuvSurfaceOps as _},
+        scaled::ScaledStateOps as _,
+    },
+    render::direct::DirectPresent,
+    state::{State, Surface, access::AccessState as _},
+    trace::Event,
+};
 
-use std::io;
-use std::os::fd::AsFd;
-use stilra_sys_dmabuf::dmabuf::Access;
-use stilra_sys_dmabuf::dmabuf::sync_end;
-use stilra_sys_dmabuf::dmabuf::sync_start;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_buffer::WlBuffer;
+use std::{io, os::fd::AsFd};
+use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::host_copy::Retained;
 use wm_core::layout::Rect;
 

@@ -7,8 +7,7 @@
 //! partly over it: its visible pieces are masked or frosted instead of copied.
 //! Any change damages old and new rectangles, so every buffer catches up.
 
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::{render::Damage, state::Surface};
+use crate::{commit::hints::HintsSurfaceOps as _, render::Damage, state::Surface};
 #[cfg(feature = "unit-tests")]
 mod anim_tests;
 #[cfg(feature = "unit-tests")]

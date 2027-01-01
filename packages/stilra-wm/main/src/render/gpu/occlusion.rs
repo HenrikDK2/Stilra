@@ -1,9 +1,11 @@
 //! Front-to-back visibility of one damage rectangle: which part of each
 //! surface can still show, and which part nothing opaque covers.
 use super::{effects, lazy};
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::{animated::Placement, visibility};
-use crate::state::{State, Surface};
+use crate::{
+    commit::hints::HintsSurfaceOps as _,
+    render::{animated::Placement, visibility},
+    state::{State, Surface},
+};
 use std::ops::Range;
 use wm_core::layout::Rect;
 

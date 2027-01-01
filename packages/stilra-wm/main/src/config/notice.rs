@@ -1,10 +1,11 @@
 //! Shortcut launches and the short-lived banner telling the user a program was not found.
 
-use crate::capture::share::ShareActions as _;
-use crate::handlers::panel::launch_started;
-use crate::handlers::shell::activation::ActivationState as _;
-use crate::session::notice::SessionNoticeState as _;
-use crate::state::State;
+use crate::{
+    capture::share::ShareActions as _,
+    handlers::{panel::launch_started, shell::activation::ActivationState as _},
+    session::notice::SessionNoticeState as _,
+    state::State,
+};
 use std::io;
 
 impl State {

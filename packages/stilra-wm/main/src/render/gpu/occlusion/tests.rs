@@ -1,11 +1,13 @@
 use crate::render::fill::FillState as _;
 mod subsurface;
 
-use super::super::{
-    effects::{self, Backdrops},
-    scene,
+use super::{
+    super::{
+        effects::{self, Backdrops},
+        scene,
+    },
+    Visible, cover, pixels,
 };
-use super::{Visible, cover, pixels};
 use crate::{animation::Visual, render::animated::Placement};
 use wm_core::layout::Rect;
 

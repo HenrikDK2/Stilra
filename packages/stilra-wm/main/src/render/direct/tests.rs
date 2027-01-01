@@ -1,6 +1,5 @@
 use super::*;
-use crate::output::output_size::display_replaced;
-use crate::state::access::AccessState as _;
+use crate::{output::output_size::display_replaced, state::access::AccessState as _};
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
 use wm_buffer::staged::Update;
@@ -104,8 +103,10 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
 
 #[stilra_unit::test]
 fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
-    use crate::backend::kms::Pixels;
-    use crate::render::{hdr_white::Settings, output_color};
+    use crate::{
+        backend::kms::Pixels,
+        render::{hdr_white::Settings, output_color},
+    };
     use stilra_color::{Luminance, MasteringDisplay, Primaries};
 
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -196,8 +197,10 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
 
 #[stilra_unit::test]
 fn only_opaque_fullscreen_output_codes_skip_night_light() {
-    use crate::backend::kms::Pixels;
-    use crate::render::{hdr_white::Settings, output_color};
+    use crate::{
+        backend::kms::Pixels,
+        render::{hdr_white::Settings, output_color},
+    };
 
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let settings = Settings {
@@ -244,8 +247,10 @@ fn only_opaque_fullscreen_output_codes_skip_night_light() {
 
 #[stilra_unit::test]
 fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
-    use crate::backend::kms::scanout::{FakeDevice, Scanout};
-    use crate::render::planes::{PlaneModel, Planner};
+    use crate::{
+        backend::kms::scanout::{FakeDevice, Scanout},
+        render::planes::{PlaneModel, Planner},
+    };
     use wm_buffer::dmabuf::Image;
 
     let (display, mut state, _client) = crate::backend::kms::cursor_state();

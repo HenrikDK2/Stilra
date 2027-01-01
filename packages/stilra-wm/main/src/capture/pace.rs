@@ -8,43 +8,42 @@
 //! The write runs on the capture worker (`jobs.rs`); `ready` follows on
 //! the main thread when it finishes. A stream has at most one write running.
 
-use crate::capture::HdrCapture as _;
-use crate::capture::HiddenWindowCapture as _;
-use crate::capture::ShareStreams as _;
-use crate::capture::hdr_stream::HdrStreams as _;
-use crate::render::fill::FillState as _;
+use crate::{
+    capture::{
+        HdrCapture as _, HiddenWindowCapture as _, ShareStreams as _, hdr_stream::HdrStreams as _,
+    },
+    render::fill::FillState as _,
+};
 mod copy;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::StopReason;
-use super::cursor::Placed;
-use super::cursor::{self};
-use super::exclude::Exclusions;
-use super::hdr_stream::XR30;
-use super::source::Desktop;
-use super::source::Resolved;
-use super::stream::Stream;
-use super::stream_cursor::Mode;
-use super::window;
-use crate::capture::ApplyExclusions as _;
-use crate::capture::ComposeWindow as _;
-use crate::capture::ResolveSource as _;
+use super::{
+    StopReason,
+    cursor::{
+        Placed, {self},
+    },
+    exclude::Exclusions,
+    hdr_stream::XR30,
+    source::{Desktop, Resolved},
+    stream::Stream,
+    stream_cursor::Mode,
+    window,
+};
+use crate::capture::{ApplyExclusions as _, ComposeWindow as _, ResolveSource as _};
 use wm_capture_model::Failed;
 
-use crate::state::State;
-use crate::state::Surface;
-use crate::trace::Event;
+use crate::{
+    state::{State, Surface},
+    trace::Event,
+};
 
-use copy::Delivery;
-use copy::deliver;
 pub(super) use copy::finish;
-use copy::slot_pointer;
+use copy::{Delivery, deliver, slot_pointer};
 
 use stilra_sys::memory::PixelLease;
-use wm_core::config::ExcludeMode;
-use wm_core::layout::Rect;
+use wm_core::{config::ExcludeMode, layout::Rect};
 use wm_input::cursor::Cursor;
 
 const BYTES_PER_PIXEL: usize = 4;

@@ -1,9 +1,7 @@
 //! Requests of a surface's `wp_linux_drm_syncobj_surface_v1`: stage acquire and
 //! release points for the next commit.
 use super::{Timeline, surface, timeline};
-use crate::commit::syncobj::client_point;
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
+use crate::{commit::syncobj::client_point, handlers::*, state::access::AccessState as _};
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
 

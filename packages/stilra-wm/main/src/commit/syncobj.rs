@@ -7,8 +7,10 @@
 
 use super::{State, Surface, dmabuf::fence::gate_passed};
 use crate::user_data::Data;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::Arc;
+use std::{
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
+    sync::Arc,
+};
 use stilra_sys_display::drm::syncobj::Timeline;
 use stilra_sys_dmabuf::dmabuf::{Access, import_sync_file};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{

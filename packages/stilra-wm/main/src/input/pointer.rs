@@ -1,13 +1,12 @@
-use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::capture::share::shortcuts::ShortcutOwners as _;
-use crate::drag::DragState as _;
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
-use crate::handlers::shell::xdg_shell::popup::PopupState as _;
-use crate::render::overview::input::OverviewInputState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::state::layers::LayersState as _;
-use crate::xwayland::buttons::XButtonState as _;
-use crate::xwayland::keys::XKeyState as _;
+use crate::{
+    capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _},
+    drag::DragState as _,
+    handlers::{selection::dnd_grab::DndGrabState as _, shell::xdg_shell::popup::PopupState as _},
+    render::overview::input::OverviewInputState as _,
+    session::idle::evaluate::IdleEvaluateState as _,
+    state::layers::LayersState as _,
+    xwayland::{buttons::XButtonState as _, keys::XKeyState as _},
+};
 mod coalesce;
 pub(crate) use coalesce::TOKEN as MOTION;
 mod follow;
@@ -20,12 +19,12 @@ mod space;
 mod state;
 pub(crate) use state::PointerState;
 
-use crate::handlers::input_lock::Motion;
-use crate::state::State;
-use crate::state::Surface;
+use crate::{
+    handlers::input_lock::Motion,
+    state::{State, Surface},
+};
 use stilra_trace::profile::Span;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_pointer as server_pointer;
+use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
     /// A layer surface mapped. An exclusive one breaks window move/resize grabs

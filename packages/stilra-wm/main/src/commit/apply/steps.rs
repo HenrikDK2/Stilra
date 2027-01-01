@@ -1,21 +1,24 @@
 use super::*;
-use crate::commit::apply::finish::ApplyFinishStateOps as _;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::commit::fast::FastStateOps as _;
-use crate::commit::representation::RepresentationSurfaceOps as _;
-use crate::handlers::selection::dnd_grab::icon::DragIconState as _;
-use crate::handlers::shell::toplevel::ToplevelSurface as _;
-use crate::render::animation::hooks::AnimationHooksState as _;
-use crate::render::animation::session::AnimationSessionState as _;
-use crate::render::effects::EffectsState as _;
-use crate::render::effects::EffectsSurface as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::surface_scale::SurfaceScaleSurface as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    commit::{
+        apply::finish::ApplyFinishStateOps as _, color::ColorSurfaceOps as _,
+        cursor_surface::CursorSurfaceStateOps as _, fast::FastStateOps as _,
+        representation::RepresentationSurfaceOps as _,
+    },
+    handlers::{
+        selection::dnd_grab::icon::DragIconState as _, shell::toplevel::ToplevelSurface as _,
+    },
+    render::{
+        animation::{hooks::AnimationHooksState as _, session::AnimationSessionState as _},
+        effects::{EffectsState as _, EffectsSurface as _},
+    },
+    state::{
+        arrange::ArrangeState as _, surface_scale::SurfaceScaleSurface as _,
+        window::WindowSurface as _,
+    },
+};
 
-use crate::render::direct::DirectPresent;
-use crate::state::Configure;
+use crate::{render::direct::DirectPresent, state::Configure};
 
 /// What the commit's staged state changed, for the later steps.
 pub(crate) struct Staged {

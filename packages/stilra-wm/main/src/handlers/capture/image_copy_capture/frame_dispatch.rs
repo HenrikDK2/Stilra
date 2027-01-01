@@ -1,8 +1,9 @@
 //! `ext_image_copy_capture_frame_v1` request handling and buffer-local damage mapping.
 
-use crate::capture::{FrameData, Session, fail_frame};
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::handlers::*;
+use crate::{
+    capture::{FrameData, Session, fail_frame},
+    handlers::{desktop::panel::capture::PanelCaptureState as _, *},
+};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::{
     self as frame, ExtImageCopyCaptureFrameV1,
 };

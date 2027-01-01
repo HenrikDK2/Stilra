@@ -1,12 +1,11 @@
 //! Popup placement, grab containment, nesting limits, and dismissal.
-use crate::handlers::*;
-use crate::state::Configure;
-use crate::state::NestingError;
-use crate::state::Surface;
-use crate::state::SurfaceIndex;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::check_nesting;
+use crate::{
+    handlers::*,
+    state::{
+        Configure, NestingError, Surface, SurfaceIndex, access::AccessState as _,
+        arrange::ArrangeState as _, check_nesting,
+    },
+};
 use wm_core::layout::Rect;
 
 pub(crate) trait PopupState {

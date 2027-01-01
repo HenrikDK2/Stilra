@@ -1,12 +1,9 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
-use crate::handlers::*;
-use crate::output::outputs::output_at;
-use crate::session::notice::SessionNoticeState as _;
-use crate::state::access::AccessState as _;
-use crate::trace::Event;
-use crate::user_data::Data;
-use stilra_sys::event::Timer;
-use stilra_sys::time::monotonic_ns;
+use crate::{
+    handlers::*, output::outputs::output_at, session::notice::SessionNoticeState as _,
+    state::access::AccessState as _, trace::Event, user_data::Data,
+};
+use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
 use wm_core::layout::Rect;
 
@@ -155,19 +152,20 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::capture::policy::Origin;
-    use crate::capture::policy::Sandbox;
-    use crate::testing::PassHarness;
-    use crate::testing::peer;
-    use std::collections::BTreeMap;
-    use std::os::unix::net::UnixStream;
-    use std::sync::Arc;
+    use crate::{
+        capture::policy::{Origin, Sandbox},
+        testing::{PassHarness, peer},
+    };
+    use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
     use stilra_wlclient::noop_core;
-    use wayland_client::protocol::wl_compositor::WlCompositor;
-    use wayland_client::protocol::wl_surface::WlSurface;
-    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
-    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
-    use wayland_protocols::xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1;
+    use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
+    use wayland_protocols::{
+        ext::session_lock::v1::client::{
+            ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
+            ext_session_lock_v1::ExtSessionLockV1 as Lock,
+        },
+        xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1,
+    };
 
     #[derive(Default)]
     struct Probe {

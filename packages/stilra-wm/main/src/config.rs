@@ -1,33 +1,26 @@
-use crate::capture::indicator::ShareIndicator as _;
-use crate::capture::share::ShareConfig as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::render::views::ViewsState as _;
-use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::session::notice::SessionNoticeState as _;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    capture::{indicator::ShareIndicator as _, share::ShareConfig as _},
+    handlers::selection::data_device::DataDeviceState as _,
+    render::{animation::indicator::AnimationIndicatorState as _, views::ViewsState as _},
+    session::{idle::evaluate::IdleEvaluateState as _, notice::SessionNoticeState as _},
+    state::{arrange::ArrangeState as _, window::WindowSurface as _},
+};
 pub(crate) mod notice;
-use crate::handlers::system_bell::configure_bell_flash;
-use crate::input::KeyRoute;
-use crate::output::output_scale::set_named_hdr;
-use crate::output::settings::reload_outputs;
-use crate::state::State;
-use std::io;
-use std::path::Path;
+use crate::{
+    handlers::system_bell::configure_bell_flash,
+    input::KeyRoute,
+    output::{output_scale::set_named_hdr, settings::reload_outputs},
+    state::State,
+};
+use std::{io, path::Path};
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
-pub(crate) use wm_view_model::overlay;
-pub(crate) use wm_view_model::style;
+pub(crate) use wm_view_model::{overlay, style};
 
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::Loaded;
-pub(crate) use source::RELOAD_TOKEN;
-pub(crate) use source::Reload;
-pub(crate) use source::check;
-pub(crate) use source::read_config;
+pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
 pub struct KmsReload<'a, 'b> {
     pub parts: Option<crate::backend::kms::hdr_switch::Parts<'a, 'b>>,

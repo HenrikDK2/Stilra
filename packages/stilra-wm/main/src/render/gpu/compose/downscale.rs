@@ -1,10 +1,11 @@
 //! Uploads of downscaled surfaces: buffer-size damage resampled into a
 //! physical-size texture by the GPU (`commit::scaled::Downscale`, `vk::Downscale`).
 
-use super::super::{coalesce, lazy, pinned, scene};
-use super::surface::Parts;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::state::Surface;
+use super::{
+    super::{coalesce, lazy, pinned, scene},
+    surface::Parts,
+};
+use crate::{commit::scaled::gpu::ScaledGpuSurfaceOps as _, state::Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};
 use wm_core::layout::Rect;

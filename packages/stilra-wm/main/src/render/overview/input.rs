@@ -1,8 +1,8 @@
-use crate::drag::DragState as _;
-use crate::drag::tile::DragTileState as _;
-use crate::render::overview::OverviewState as _;
-use crate::state::access::AccessState as _;
-use crate::state::arrange::ArrangeState as _;
+use crate::{
+    drag::{DragState as _, tile::DragTileState as _},
+    render::overview::OverviewState as _,
+    state::{access::AccessState as _, arrange::ArrangeState as _},
+};
 mod api;
 pub(crate) use api::OverviewInputState;
 

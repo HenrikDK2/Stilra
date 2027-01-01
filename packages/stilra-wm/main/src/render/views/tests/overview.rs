@@ -1,8 +1,8 @@
 //! The workspace overview covers one monitor; the others go on as they are.
 use super::*;
-use crate::render::overview::OverviewState as _;
-use crate::render::overview::OverviewTestsState as _;
-use crate::render::overview::input::OverviewInputState as _;
+use crate::render::overview::{
+    OverviewState as _, OverviewTestsState as _, input::OverviewInputState as _,
+};
 use stilra_sys_vulkan::vk::sim_counters;
 
 /// Large enough for the cards.

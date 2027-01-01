@@ -1,10 +1,11 @@
 //! Callback eligibility uses real Wayland resources without a renderer.
 
 use super::*;
-use crate::output::outputs::add_outputs;
-use crate::render::overview::input::OverviewInputState as _;
-use crate::state::arrange::configure::ArrangeConfigureState as _;
-use crate::state::output_bit;
+use crate::{
+    output::outputs::add_outputs,
+    render::overview::input::OverviewInputState as _,
+    state::{arrange::configure::ArrangeConfigureState as _, output_bit},
+};
 use wm_core::layout::Rect;
 
 use super::test_client::{Event, Wire};

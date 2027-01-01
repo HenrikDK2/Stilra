@@ -1,12 +1,9 @@
-use super::Cards;
-use super::Rect;
-use crate::render::overview::OverviewState as _;
-use crate::render::overview::input::OverviewInputState as _;
-use crate::state::State;
-use stilra_ui_core::Painter;
-use stilra_ui_core::Shapes;
-use stilra_ui_core::Text;
-use stilra_ui_core::Theme;
+use super::{Cards, Rect};
+use crate::{
+    render::overview::{OverviewState as _, input::OverviewInputState as _},
+    state::State,
+};
+use stilra_ui_core::{Painter, Shapes, Text, Theme};
 use wm_core::focus::WORKSPACES;
 
 #[derive(Default)]
@@ -147,8 +144,7 @@ impl OverviewChromeState for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::commit::damage::DamageStateOps as _;
-    use crate::render::overview::Session;
+    use crate::{commit::damage::DamageStateOps as _, render::overview::Session};
 
     /// Only a mapped window can be on a card: an animated pointer image is on none.
     #[stilra_unit::test]

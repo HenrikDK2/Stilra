@@ -1,12 +1,15 @@
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::drag::DragState as _;
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
-use crate::render::animation::hooks::close::HooksCloseState as _;
-use crate::state::access::AccessState as _;
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::surface_scale::SurfaceScaleState as _;
-use crate::state::surface_scale::SurfaceScaleSurface as _;
-use crate::state::window::WindowSurface as _;
+use crate::{
+    commit::lazy_leave::LazyLeaveStateOps as _,
+    drag::DragState as _,
+    handlers::surface::subcompositor::place::PlaceState as _,
+    render::animation::hooks::close::HooksCloseState as _,
+    state::{
+        access::AccessState as _,
+        lifecycle::cleanup::LifecycleCleanupState as _,
+        surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _},
+        window::WindowSurface as _,
+    },
+};
 pub(crate) mod cleanup;
 pub(crate) mod quiet;
 

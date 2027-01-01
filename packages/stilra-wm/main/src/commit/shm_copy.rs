@@ -11,25 +11,21 @@
 //! shows it without its pixels. Only commits with no timing constraint and no subsurface tree
 //! supersede or are superseded: anything else could hold the newer commit back.
 
-use super::Rect;
-use super::State;
-use crate::commit::lazy::LazyStateOps as _;
-use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
-use crate::commit::shm_gpu::ShmGpuStateOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::window::WindowSurface as _;
-use crate::trace::Event;
+use super::{Rect, State};
+use crate::{
+    commit::{
+        lazy::LazyStateOps as _, shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _,
+        shm_gpu::ShmGpuStateOps as _,
+    },
+    render::views::frame::ViewsFrameState as _,
+    state::window::WindowSurface as _,
+    trace::Event,
+};
 use wayland_server::Resource;
-use wm_buffer::shm::Buffer;
-use wm_buffer::shm::copies::RowCopy;
-use wm_buffer::shm::copies::THRESHOLD;
-use wm_buffer::shm::copies::Ticket;
-use wm_buffer::shm::copies::Waiting;
-use wm_buffer::shm::copies::Wake;
-use wm_buffer::shm::copies::Way;
-use wm_buffer::shm::copies::clipped;
-use wm_buffer::shm::copies::enabled;
-use wm_buffer::shm::copies::large_damage;
+use wm_buffer::shm::{
+    Buffer,
+    copies::{RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped, enabled, large_damage},
+};
 
 pub(crate) mod pixel_copy;
 

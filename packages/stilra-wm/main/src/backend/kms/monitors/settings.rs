@@ -1,19 +1,21 @@
 //! Follows what the user sets for a monitor while it runs: its mode, and on or off.
 use super::light::same_mode;
-use crate::render::views::ViewsState as _;
-use crate::session::notice::SessionNoticeState as _;
 use crate::{
     backend::kms::{
         Head, Options, Plan, Session, devices::Devices, plan, prepared::Prepared,
         start::PreparedPlanes,
     },
+    render::views::ViewsState as _,
+    session::notice::SessionNoticeState as _,
     state::State,
 };
 use std::cell::RefCell;
 use stilra_sys_display::drm::Mode;
 use wm_core::config;
-use wm_kms::heads::routes::Route;
-use wm_kms::plan::{Wanted, configured};
+use wm_kms::{
+    heads::routes::Route,
+    plan::{Wanted, configured},
+};
 
 impl Session<'_> {
     /// Brings the lit monitors in line with the outputs the desktop has and their settings.

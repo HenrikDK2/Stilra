@@ -1,7 +1,8 @@
 use super::*;
-use crate::output::output_scale::{mixed_hdr, reapply_hdr};
-use crate::render::night_light::night_temperature;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::{
+    output::output_scale::{mixed_hdr, reapply_hdr},
+    render::{night_light::night_temperature, views::frame::ViewsFrameState as _},
+};
 use std::{fs::File, io::Write, os::fd::AsRawFd};
 
 /// A sampled relative-intent display profile with a nonlinear device response.

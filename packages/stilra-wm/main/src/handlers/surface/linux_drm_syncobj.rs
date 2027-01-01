@@ -1,6 +1,5 @@
 //! `wp_linux_drm_syncobj_manager_v1`: stages timeline points on surfaces (`commit/syncobj.rs`).
-use crate::handlers::*;
-use crate::state::access::AccessState as _;
+use crate::{handlers::*, state::access::AccessState as _};
 use std::os::fd::AsFd;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{

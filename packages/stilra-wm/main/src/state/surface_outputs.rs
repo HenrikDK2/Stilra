@@ -3,8 +3,7 @@
 
 use super::{Output, State};
 use crate::output::outputs::output_id;
-use wayland_server::Resource;
-use wayland_server::protocol::wl_output;
+use wayland_server::{Resource, protocol::wl_output};
 use wm_core::layout::Rect;
 
 /// Bit of output `id` in `Surface::entered`.

@@ -1,8 +1,9 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
-use crate::handlers::ModalBlocks;
-use crate::handlers::shell::xdg_dialog::DialogState as _;
-use crate::state::{State, Surface};
+use crate::{
+    handlers::{ModalBlocks, shell::xdg_dialog::DialogState as _},
+    state::{State, Surface},
+};
 use wm_core::layout::Rect;
 
 /// Layer and place in the window stack: orders surfaces from the bottom to the top.

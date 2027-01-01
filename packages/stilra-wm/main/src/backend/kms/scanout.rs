@@ -6,13 +6,11 @@
 //! (plane, format, modifier) is never planned again and the frame falls back to
 //! composition. Headless runs use the same code with [`FakeDevice`] (`--kms-fake`) and
 //! trace every request that would be committed.
-use crate::backend::kms::scanout::fake_cursor::fake_cursor;
-use crate::backend::kms::scanout::show::show;
-use crate::render::planes::scene::PlanesSceneState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-pub(crate) use wm_kms::scanout::caps;
-pub(crate) use wm_kms::scanout::device;
-pub(crate) use wm_kms::scanout::request;
+use crate::{
+    backend::kms::scanout::{fake_cursor::fake_cursor, show::show},
+    render::{planes::scene::PlanesSceneState as _, views::frame::ViewsFrameState as _},
+};
+pub(crate) use wm_kms::scanout::{caps, device, request};
 pub(crate) mod composed;
 pub(super) mod dumb_idle;
 mod import;
@@ -22,31 +20,24 @@ pub(super) mod session;
 mod show;
 pub(in crate::backend::kms) use session::apply;
 use wm_kms::scanout::retry;
-pub(crate) use wm_scanout_model::retirement::Retirement;
-pub(crate) use wm_scanout_model::scanout::Key;
-pub(crate) use wm_scanout_model::scanout::MAX_PLANES;
-pub(crate) use wm_scanout_model::scanout::Scanout;
-pub(crate) use wm_scanout_model::scanout::key_index;
-pub(crate) use wm_scanout_model::scanout::kms_like;
+pub(crate) use wm_scanout_model::{
+    retirement::Retirement,
+    scanout::{Key, MAX_PLANES, Scanout, key_index, kms_like},
+};
 
 pub(crate) mod fake_cursor;
 
-use crate::render::planes::CursorPath;
-use crate::render::planes::Format;
-use crate::render::planes::MAX_OVERLAYS;
-use crate::render::planes::Primary;
-use crate::render::planes::Slot;
-use crate::state::State;
-use crate::trace::Event;
+use crate::{
+    render::planes::{CursorPath, Format, MAX_OVERLAYS, Primary, Slot},
+    state::State,
+    trace::Event,
+};
 
 use caps::KmsPlane;
-pub(crate) use device::CardDevice;
-pub(crate) use device::Device;
 #[cfg(feature = "unit-tests")]
 pub(crate) use device::FakeDevice;
-pub(crate) use device::FbSource;
-use request::CursorImage;
-use request::Shown;
+pub(crate) use device::{CardDevice, Device, FbSource};
+use request::{CursorImage, Shown};
 use wm_core::layout::Rect;
 
 /// A plane the plan could not use: blamed slot, optional client surface, and format.

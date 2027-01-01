@@ -1,9 +1,10 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
-use crate::capture::HdrCapture as _;
-use crate::render::views::ViewsState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
+use crate::{
+    capture::HdrCapture as _,
+    render::views::{ViewsState as _, frame::ViewsFrameState as _},
+    state::State,
+};
 use std::io::Result;
 use stilra_sys::event::Poll;
 use stilra_sys_vulkan::vk::CapturePlanes;

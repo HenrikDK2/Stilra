@@ -1,8 +1,9 @@
 //! Holds the picture across a login. The greeter's compositor keeps the login
 //! screen's last frame while the greeter ends. Outputs that still show it after a
 //! display handoff skip the black reveal and briefly wait for the wallpaper.
-use crate::render::animation::login::report::LoginReportState as _;
-use crate::render::effects::EffectsSurface as _;
+use crate::render::{
+    animation::login::report::LoginReportState as _, effects::EffectsSurface as _,
+};
 pub(crate) mod report;
 
 use crate::state::State;

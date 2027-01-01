@@ -1,26 +1,23 @@
-use crate::capture::consent::ConsentRequests as _;
-use crate::capture::policy::List;
-use crate::handlers::panel::flush_panel_icons;
-use crate::handlers::*;
-use crate::state::Surface;
-use crate::user_data::Data;
-use std::collections::BTreeMap;
-use std::collections::HashSet;
-use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_handle_v1 as ext_handle;
-use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1 as ext_list;
+use crate::{
+    capture::{consent::ConsentRequests as _, policy::List},
+    handlers::{panel::flush_panel_icons, *},
+    state::Surface,
+    user_data::Data,
+};
+use std::collections::{BTreeMap, HashSet};
+use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
+    ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
+};
 
-use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr_handle;
-use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1 as wlr_list;
+use wayland_protocols_wlr::foreign_toplevel::v1::server::{
+    zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
+};
 
 mod events;
 use events::update_entry;
-use wm_shell_model::foreign_toplevel::Entry;
-use wm_shell_model::foreign_toplevel::ExtHandle;
-use wm_shell_model::foreign_toplevel::Handle;
-use wm_shell_model::foreign_toplevel::Key;
-use wm_shell_model::foreign_toplevel::Manager;
-use wm_shell_model::foreign_toplevel::Subscription;
-use wm_shell_model::foreign_toplevel::WlrHandle;
+use wm_shell_model::foreign_toplevel::{
+    Entry, ExtHandle, Handle, Key, Manager, Subscription, WlrHandle,
+};
 
 fn announce(manager: &Manager, display: &DisplayHandle, key: Key) -> Option<Handle> {
     match manager {

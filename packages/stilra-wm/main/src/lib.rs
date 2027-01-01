@@ -26,15 +26,10 @@ mod user_data;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
-use input::cursor_theme;
-use input::input_devices;
+use input::{cursor_theme, input_devices};
 use output::scale;
-use render::animation;
-use render::effects;
-use render::gpu;
-use session::autostart;
-use session::socket;
-use session::spawn;
+use render::{animation, effects, gpu};
+use session::{autostart, socket, spawn};
 use state::State;
 
 /// The built-in configuration, as `stilra config default` prints it.

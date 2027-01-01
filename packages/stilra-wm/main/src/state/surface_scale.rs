@@ -2,13 +2,11 @@
 //! overlaps most; subsurfaces and popups follow their root. A change
 //! resamples the shown image, resends the preferred scale and reconfigures.
 
-use super::State;
-use super::Surface;
-use super::SurfaceIndex;
-use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
-use crate::output::outputs;
-use crate::scale::Scale;
-use crate::trace::Event;
+use super::{State, Surface, SurfaceIndex};
+use crate::{
+    commit::scaled::rescale::ScaledRescaleStateOps as _, output::outputs, scale::Scale,
+    trace::Event,
+};
 use wayland_server::Resource;
 use wm_core::floating::Limits;
 

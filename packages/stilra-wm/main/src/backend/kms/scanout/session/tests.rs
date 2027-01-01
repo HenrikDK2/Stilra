@@ -1,22 +1,18 @@
 //! Regression tests for C6: stale scanout requests and closed fences across modesets.
 
-use super::apply_with;
-use super::reset_for_modeset;
-use crate::backend::kms::scanout::FakeDevice;
-use crate::backend::kms::scanout::Key;
-use crate::backend::kms::scanout::MAX_PLANES;
-use crate::backend::kms::scanout::Scanout;
-use crate::backend::kms::scanout::device;
-use crate::backend::kms::scanout::fake_cursor;
-use crate::backend::kms::scanout::fake_cursor::fake_cursor_attached;
-use crate::backend::kms::scanout::fake_cursor::move_fake_cursor_plane;
-use crate::backend::kms::scanout::request::Assignment;
-use crate::backend::kms::scanout::request::Prop;
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
-use crate::render::planes::Format;
-use crate::render::planes::PlaneModel;
-use crate::render::views::ViewsState as _;
+use super::{apply_with, reset_for_modeset};
+use crate::{
+    backend::kms::scanout::{
+        FakeDevice, Key, MAX_PLANES, Scanout, device, fake_cursor,
+        fake_cursor::{fake_cursor_attached, move_fake_cursor_plane},
+        request::{Assignment, Prop},
+    },
+    output::{output_size::display_replaced, outputs::add_outputs},
+    render::{
+        planes::{Format, PlaneModel},
+        views::ViewsState as _,
+    },
+};
 use std::os::fd::AsRawFd;
 use wm_core::layout::Rect;
 
@@ -143,8 +139,7 @@ fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
 
 #[stilra_unit::test]
 fn a_cursor_refused_on_the_second_monitor_uses_local_coordinates_and_detaches() {
-    use crate::backend::kms::scanout::Device;
-    use crate::backend::kms::scanout::FbSource;
+    use crate::backend::kms::scanout::{Device, FbSource};
     use std::io;
     use stilra_sys_vulkan::vk::ScanoutImage;
 

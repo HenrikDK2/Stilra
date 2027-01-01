@@ -1,19 +1,17 @@
-use crate::backend::kms::Pixels;
-use crate::capture::CaptureLifecycle as _;
-use crate::capture::Content;
-use crate::capture::FlushCaptures as _;
-use crate::capture::HdrCapture as _;
-use crate::capture::Session;
-use crate::capture::StopReason;
-use crate::capture::jobs::Finished;
-use crate::capture::jobs::Owner;
-use crate::capture::window::Window;
-use crate::output::output_size::frame_bytes;
-use crate::render::output_color::Settings;
-use crate::render::output_color::{self};
-use crate::state::State;
-use std::sync::mpsc;
-use std::time::Duration;
+use crate::{
+    backend::kms::Pixels,
+    capture::{
+        CaptureLifecycle as _, Content, FlushCaptures as _, HdrCapture as _, Session, StopReason,
+        jobs::{Finished, Owner},
+        window::Window,
+    },
+    output::output_size::frame_bytes,
+    render::output_color::{
+        Settings, {self},
+    },
+    state::State,
+};
+use std::{sync::mpsc, time::Duration};
 use wm_core::layout::Rect;
 
 /// A marker after all current work proves how many release jobs were submitted.

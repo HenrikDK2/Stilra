@@ -8,18 +8,19 @@
 //! placed or 10-bit image) is the texture read into a temporary image once
 //! (`State::detect_corners`).
 
-use super::Rect;
-use super::outline::Corners;
-use super::outline::corner_probe_area;
-use super::outline::corners_from_surface;
-use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
-use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
-use crate::output::scale::surface::Placement;
-use crate::scale::resample::Source;
-use crate::state::PixelStorage;
-use crate::state::State;
-use crate::state::Surface;
+use super::{
+    Rect,
+    outline::{Corners, corner_probe_area, corners_from_surface},
+};
+use crate::{
+    commit::scaled::{
+        downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _,
+        texture::ScaledTextureSurfaceOps as _,
+    },
+    output::scale::surface::Placement,
+    scale::resample::Source,
+    state::{PixelStorage, State, Surface},
+};
 use stilra_sys::memory::Mapping;
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_surface_model::look::CornerKey;

@@ -1,14 +1,18 @@
 //! Readiness and application of deferred surface commits.
 
-use super::super::commit::CopyState;
-use super::super::commit::swap_commit;
-use super::*;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
-use crate::commit::subsurfaces::layout::SubsurfacesLayoutStateOps as _;
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
+use super::{
+    super::commit::{CopyState, swap_commit},
+    *,
+};
+use crate::{
+    commit::{
+        apply::ApplyStateOps as _,
+        cursor_surface::CursorSurfaceSurfaceOps as _,
+        dmabuf::lease::{DmabufLeaseStateOps as _, recovery::DmabufLeaseRecoveryStateOps as _},
+        subsurfaces::layout::SubsurfacesLayoutStateOps as _,
+    },
+    handlers::surface::subcompositor::place::PlaceState as _,
+};
 
 /// `State` operations of this module.
 pub(crate) trait DmabufFenceReadyStateOps {

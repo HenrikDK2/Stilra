@@ -3,23 +3,15 @@
 //! own decoders turn into events (`State::device_records`, as KMS does for routed devices).
 
 use super::Input;
-use crate::State;
-use crate::input_devices::Spec;
-use crate::output::outputs::output_at;
-use stilra_input::Raw;
-use stilra_input::codes::ABS_MT_POSITION_X;
-use stilra_input::codes::ABS_MT_POSITION_Y;
-use stilra_input::codes::ABS_MT_SLOT;
-use stilra_input::codes::ABS_MT_TRACKING_ID;
-use stilra_input::codes::ABS_X;
-use stilra_input::codes::ABS_Y;
-use stilra_input::codes::EV_ABS;
-use stilra_input::codes::EV_KEY;
-use stilra_input::codes::EV_REL;
-use stilra_input::codes::EV_SYN;
-use stilra_input::codes::REL_WHEEL;
-use stilra_input::codes::SYN_REPORT;
-use stilra_input::touchscreen::Range;
+use crate::{State, input_devices::Spec, output::outputs::output_at};
+use stilra_input::{
+    Raw,
+    codes::{
+        ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_X, ABS_Y,
+        EV_ABS, EV_KEY, EV_REL, EV_SYN, REL_WHEEL, SYN_REPORT,
+    },
+    touchscreen::Range,
+};
 
 pub(super) struct Devices {
     keyboard: usize,

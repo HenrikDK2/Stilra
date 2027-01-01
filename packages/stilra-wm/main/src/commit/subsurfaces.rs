@@ -1,20 +1,20 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
-use super::Resource;
-use super::State;
-use super::Surface;
-use super::WlSurface;
-use crate::commit::apply::ApplyStateOps as _;
-use crate::commit::dmabuf::fence::DmabufFenceStateOps as _;
-use crate::commit::fast::FastStateOps as _;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
-use crate::commit::subsurfaces::layout::SubsurfacesLayoutStateOps as _;
-use crate::diagnostics::mapping::MappingState as _;
-use crate::handlers::surface::subcompositor::place::PlaceState as _;
-use crate::state::access::AccessState as _;
-use std::cell::Cell;
-use std::collections::HashMap;
-use std::rc::Rc;
+use super::{Resource, State, Surface, WlSurface};
+use crate::{
+    commit::{
+        apply::ApplyStateOps as _,
+        dmabuf::fence::DmabufFenceStateOps as _,
+        fast::FastStateOps as _,
+        subsurfaces::{
+            cache::SubsurfacesCacheStateOps as _, layout::SubsurfacesLayoutStateOps as _,
+        },
+    },
+    diagnostics::mapping::MappingState as _,
+    handlers::surface::subcompositor::place::PlaceState as _,
+    state::access::AccessState as _,
+};
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;
 use wm_commit_model::queue::Layout;
 pub(crate) use wm_commit_model::queue::Tree;

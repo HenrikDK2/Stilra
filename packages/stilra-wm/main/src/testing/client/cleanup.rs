@@ -1,9 +1,11 @@
 //! Liveness checks at the end of real Wayland dispatch batches.
 use super::{Client, WindowId};
-use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
-use crate::state::pass::PassState as _;
-use crate::user_data::Data;
-use crate::{State, testing::PassHarness};
+use crate::{
+    State,
+    state::{lifecycle::cleanup::LifecycleCleanupState as _, pass::PassState as _},
+    testing::PassHarness,
+    user_data::Data,
+};
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::{Display, Resource, protocol::wl_output::WlOutput};
 

@@ -1,12 +1,14 @@
 use super::*;
-use crate::backend::kms::{
-    Pixels,
-    scanout::{FakeDevice, Scanout, device},
-};
-use crate::output::output_size::display_replaced;
-use crate::render::{
-    output_color::{self, Settings},
-    planes::{PlaneModel, Planner},
+use crate::{
+    backend::kms::{
+        Pixels,
+        scanout::{FakeDevice, Scanout, device},
+    },
+    output::output_size::display_replaced,
+    render::{
+        output_color::{self, Settings},
+        planes::{PlaneModel, Planner},
+    },
 };
 use wm_buffer::dmabuf::Image;
 

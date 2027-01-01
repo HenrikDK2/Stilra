@@ -1,7 +1,7 @@
-use crate::state::State;
-use crate::state::arrange::ArrangeState as _;
-use crate::state::surface_scale::SurfaceScaleSurface as _;
-use crate::trace::Event;
+use crate::{
+    state::{State, arrange::ArrangeState as _, surface_scale::SurfaceScaleSurface as _},
+    trace::Event,
+};
 use wm_core::{floating::keep_corner, layout::Rect};
 
 /// Drag float behaviour of the compositor.

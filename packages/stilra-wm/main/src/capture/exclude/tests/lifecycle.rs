@@ -1,10 +1,9 @@
 //! Regression tests for closing-ghost exclusion and in-flight capture session masking.
 
 use super::{add_toplevel, rule, update};
-use crate::render::animation::hooks::close::HooksCloseState as _;
 use crate::{
     capture::{Content, Session, damage::FrameDamage, session::InFlight},
-    render::Damage,
+    render::{Damage, animation::hooks::close::HooksCloseState as _},
 };
 use wm_core::{config::ExcludeMode, layout::Rect};
 
