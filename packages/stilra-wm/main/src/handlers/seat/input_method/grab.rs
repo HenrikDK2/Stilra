@@ -23,6 +23,7 @@ pub(crate) trait ImeGrab {
 
     fn ime_grab_repeat(&self);
 
+    /// Sends a key to the grab. Returns whether it consumed the event.
     fn ime_grab_key(&mut self, time: u32, key: u32, down: bool, before: [u32; 4]) -> bool;
 
     /// Modifier state changed: the grab needs it to interpret keys.
