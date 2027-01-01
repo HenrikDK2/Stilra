@@ -17,12 +17,9 @@ mod tests;
 /// As many links as the kernel follows in one path.
 const MAX_LINKS: usize = 40;
 
-/// A symlink or missing name, or an existing component on the way to a watched directory.
-#[derive(PartialEq)]
-enum Link {
-    Name(PathBuf, OsString),
-    Component(PathBuf, OsString),
-}
+/// A parent and a name in it: a symlink, a missing name, or an existing component on the
+/// way to a watched directory.
+type Link = (PathBuf, OsString);
 
 // One inotify descriptor can serve multiple names under the same parent.
 type Names = HashMap<WatchId, HashSet<OsString>>;
@@ -31,10 +28,8 @@ pub(super) struct Directories {
     paths: Vec<PathBuf>,
     /// Changes to the entries of the reached directories.
     pub(super) entries: Rc<DirectoryWatch>,
-    /// Changes to the links themselves, and to names that do not exist yet.
+    /// Changes to the names on the way there. One instance: the kernel limits them per user.
     pub(super) links: Rc<DirectoryWatch>,
-    pub(super) ancestors: Rc<DirectoryWatch>,
-    ancestor_ids: Names,
     entry_ids: HashSet<WatchId>,
     link_ids: Names,
     reached: Vec<(PathBuf, Option<WatchId>)>,
@@ -46,8 +41,6 @@ impl Directories {
             paths: paths.to_vec(),
             entries: Rc::new(DirectoryWatch::new(&[])?),
             links: Rc::new(DirectoryWatch::nodes(&[])?),
-            ancestors: Rc::new(DirectoryWatch::nodes(&[])?),
-            ancestor_ids: Names::new(),
             entry_ids: HashSet::new(),
             link_ids: Names::new(),
             reached: Vec::new(),
@@ -73,24 +66,20 @@ impl Directories {
         Ok(changed)
     }
 
-    /// Drain both sets of names. True when a path reaches another directory.
+    /// Drains `links`. True when a path reaches another directory.
     pub(super) fn links_changed(&mut self) -> io::Result<bool> {
         let mut changed = false;
-        for (watch, names) in [
-            (&self.links, &self.link_ids),
-            (&self.ancestors, &self.ancestor_ids),
-        ] {
-            watch.drain(|event| {
-                changed |= event.overflow()
-                    || event
-                        .watch
-                        .and_then(|id| names.get(&id))
-                        .is_some_and(|watched| {
-                            event.directory_changed()
-                                || event.name.is_some_and(|name| watched.contains(name))
-                        });
-            })?;
-        }
+        self.links.drain(|event| {
+            changed |= event.overflow()
+                || event
+                    .watch
+                    .and_then(|id| self.link_ids.get(&id))
+                    .is_some_and(|watched| {
+                        event.directory_changed()
+                            || event.name.is_some_and(|name| watched.contains(name))
+                    });
+        })?;
+
         if !changed {
             return Ok(false);
         }
@@ -138,15 +127,11 @@ impl Directories {
             .map(|directory| (directory.clone(), watch_directory(&self.entries, directory)))
             .collect();
         let entry_ids: HashSet<WatchId> = self.reached.iter().filter_map(|(_, id)| *id).collect();
-        let mut ancestor_ids = Names::new();
         let mut link_ids = Names::new();
-        for link in links {
-            let (watch, ids, parent, name) = match link {
-                Link::Component(parent, name) => (&self.ancestors, &mut ancestor_ids, parent, name),
-                Link::Name(parent, name) => (&self.links, &mut link_ids, parent, name),
-            };
-            if let Some(id) = watch_directory(watch, parent) {
-                ids.entry(id).or_default().insert(name.clone());
+
+        for (parent, name) in links {
+            if let Some(id) = watch_directory(&self.links, parent) {
+                link_ids.entry(id).or_default().insert(name.clone());
             }
         }
 
@@ -154,18 +139,12 @@ impl Directories {
             retire(&self.entries, *old);
         }
 
-        for (watch, previous, current) in [
-            (&self.links, &self.link_ids, &link_ids),
-            (&self.ancestors, &self.ancestor_ids, &ancestor_ids),
-        ] {
-            for old in previous.keys() {
-                if !current.contains_key(old) {
-                    retire(watch, *old);
-                }
+        for old in self.link_ids.keys() {
+            if !link_ids.contains_key(old) {
+                retire(&self.links, *old);
             }
         }
 
-        self.ancestor_ids = ancestor_ids;
         self.entry_ids = entry_ids;
         self.link_ids = link_ids;
     }
@@ -190,7 +169,7 @@ fn resolve(path: &Path, links: &mut Vec<Link>) -> Option<PathBuf> {
         match next.symlink_metadata() {
             Ok(metadata) if metadata.is_symlink() => {
                 let target = next.read_link().ok()?;
-                links.push(Link::Name(at.clone(), name));
+                links.push((at.clone(), name));
                 followed += 1;
 
                 if followed > MAX_LINKS {
@@ -206,12 +185,12 @@ fn resolve(path: &Path, links: &mut Vec<Link>) -> Option<PathBuf> {
             Ok(_) => {
                 // Watch the name even for the final directory. An open
                 // handle can delay its self-deletion event past recreation.
-                links.push(Link::Component(at, name));
+                links.push((at, name));
                 at = next;
             }
             Err(error) => {
                 if error.kind() == io::ErrorKind::NotFound {
-                    links.push(Link::Name(at, name));
+                    links.push((at, name));
                 }
 
                 return None;

@@ -194,7 +194,7 @@ fn an_update_seen_with_old_targets_keeps_the_record_and_the_next_rename() {
         text.contains(&format!("Exec=\"{}\"", path.display())) && text.contains(&record)
     };
     let old = [(key.clone(), original.clone())];
-    let new = [(key, aside.clone())];
+    let new = [(key.clone(), aside.clone())];
     let mut files = PinFiles::default();
 
     files.check(&old);
@@ -204,8 +204,11 @@ fn an_update_seen_with_old_targets_keeps_the_record_and_the_next_rename() {
     file(&original, b"#!/bin/sh\nexit 0\n", 0o755);
     // The targets still name the old path: the apps were not read again yet.
     files.check(&old);
-    files.check(&new);
+    // A click follows the update and remembers nothing afterwards: its one write is all.
+    let clicked = Applications::installed().find(&key).unwrap().open();
+    assert!(clicked.is_ok());
     assert!(runs(&original), "one write moves the path and the record");
+    files.check(&new);
     files.check(&old);
     fs::rename(&original, &renamed).unwrap();
     files.check(&old);
