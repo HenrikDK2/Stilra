@@ -5,7 +5,7 @@
 //! the focused client on press or release. Local bindings observe ordinary
 //! focused delivery only and never consume the key or button.
 
-use wm_links::contracts::SeatInputLockState as _;
+use crate::contracts::SeatInputLockState;
 use wm_state::State;
 use wm_trace_model::Event;
 

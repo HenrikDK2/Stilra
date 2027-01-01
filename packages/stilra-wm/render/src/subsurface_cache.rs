@@ -1,10 +1,9 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
+use crate::presentation::PresentationSurface as _;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_buffer, wl_surface::WlSurface};
-use wm_commit::representation::RepresentationSurfaceOps as _;
-use wm_commit::viewport::ViewportSurfaceOps as _;
+use wm_commit::{representation::RepresentationSurfaceOps as _, viewport::ViewportSurfaceOps as _};
 use wm_commit_shm::settled::SettledState;
-use wm_render::presentation::PresentationSurface as _;
 use wm_state::{State, Surface};
 use wm_window::syncobj::SyncobjSurfaceOps as _;
 
@@ -47,7 +46,7 @@ impl SubsurfacesCacheStateOps for State {
 
             sub.input_region.cache(&mut s.regions.pending_input);
 
-            wm_commit::color::cache(&mut s.hints.color);
+            wm_commit_model::content_hints::cache(&mut s.hints.color);
 
             if let Some(r) = &mut s.hints.representation {
                 r.cache();

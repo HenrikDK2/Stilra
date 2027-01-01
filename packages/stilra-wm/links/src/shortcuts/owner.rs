@@ -1,11 +1,11 @@
 //! Verify the portal's D-Bus process descriptor once, then retain only the Wayland connection identity.
 //! Window titles, app IDs and X11's _NET_WM_PID are all chosen by clients.
-use super::PortalShortcuts as _;
 use super::{Combo, Delivery, State, WmShareV1};
+use crate::contracts::SeatInputLockState;
+use crate::shortcuts::PortalShortcuts as _;
 use std::os::fd::{AsRawFd, OwnedFd};
 use wayland_server::{Resource, backend::ClientId};
 use wm_capture::policy::Origin;
-use wm_links::contracts::SeatInputLockState as _;
 
 pub trait ShortcutOwners {
     fn focused_shortcut_key(&mut self, time: u32, combo: Combo);
@@ -55,6 +55,7 @@ impl ShortcutOwners for State {
         if pid == 0 {
             return None;
         }
+
         let start = wm_ops_base::profile::surfaces::owner_start_ticks(pid)?;
         let mut clients = self.surfaces.iter().filter_map(|surface| {
             if !surface.mapped || surface.window.toplevel.is_none() {

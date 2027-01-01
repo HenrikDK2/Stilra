@@ -22,7 +22,7 @@ impl DamageStateOps for State {
         if self.render.effects_enabled || s.visual.is_some() {
             wm_state::picture::project_damage(s, |rect| self.dirty.add(rect));
         } else {
-            wm_render::visibility::project(
+            crate::visibility::project(
                 &mut self.dirty,
                 &self.surfaces,
                 index,

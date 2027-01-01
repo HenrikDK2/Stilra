@@ -1,16 +1,23 @@
-//! Portal GlobalShortcuts live in `wm_commit_intake::shortcuts`.
-pub(crate) use wm_commit_intake::shortcuts::{PortalShortcuts, Scope, ShortcutOwners};
+//! Lives in `wm_links`; its tests need the whole compositor.
+
+pub(crate) use wm_links::shortcuts::{PortalShortcuts, Scope};
+
+pub(crate) use wm_links::shortcuts::ShortcutOwners;
+
+#[cfg(feature = "unit-tests")]
+use crate::state::State;
+#[cfg(feature = "unit-tests")]
+use stilra_protocols::server::share::wm_share_v1::WmShareV1;
+#[cfg(feature = "unit-tests")]
+use wm_core::config::Combo;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::state::State;
+    use super::*;
     use crate::{
         capture::share::Bind, handlers::session::session_lock::session_changed, user_data::Data,
     };
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
-    use stilra_protocols::server::share::wm_share_v1::WmShareV1;
-    use wm_commit_intake::shortcuts::{PortalShortcuts as _, Scope};
-    use wm_core::config::Combo;
 
     #[stilra_unit::test]
     fn held_global_shortcut_is_released_when_locked_without_timestamp_leak() {

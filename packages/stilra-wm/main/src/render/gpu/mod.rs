@@ -9,8 +9,8 @@ pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
 pub(crate) use capture::CAPTURE;
-pub(crate) use wm_gpu_paint::capture;
 use wm_gpu_paint::color;
+pub(crate) use wm_render::gpu_capture as capture;
 mod compose;
 mod cursor;
 use wm_gpu_paint::display;

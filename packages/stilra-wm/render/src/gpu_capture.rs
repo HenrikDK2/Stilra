@@ -1,13 +1,13 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
-use crate::hdr::HdrCapture as _;
+use crate::capture_hdr::HdrCapture as _;
+use crate::views::{ViewsState as _, frame::ViewsFrameState as _};
 use std::io::Result;
 use stilra_sys::event::Poll;
 use stilra_sys_vulkan_canvas::CapturePlanes;
 use wm_core_api::pixels::Pixels;
 pub use wm_gpu::capture::CAPTURE;
 use wm_gpu::capture::CaptureTargets;
-use wm_render::views::{ViewsState as _, frame::ViewsFrameState as _};
 use wm_state::GpuRenderer as Renderer;
 use wm_state::State;
 
@@ -154,11 +154,8 @@ impl CaptureStateOps for State {
         });
 
         // The device can be a moment behind the fence it signalled.
-        if !taken
-            && let Some(gpu) = &self.render.gpu
-            && let Err(error) = gpu.core.canvas.completed()
-        {
-            stilra_log::warn!("app", "capture fence wait: {error}");
+        if !taken && let Some(gpu) = &self.render.gpu {
+            let _ = gpu.core.canvas.completed();
         }
 
         taken
