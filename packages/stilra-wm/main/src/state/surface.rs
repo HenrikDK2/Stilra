@@ -9,7 +9,8 @@ mod traits;
 pub(crate) use image::{InputRegionUpdate, StagedCommit, SurfaceImage, SurfaceRegions};
 pub(crate) use look::{ContentHints, Decoration, FocusIndicator, Material};
 pub(crate) use roles::{
-    Configures, ContentArea, DragIcon, LayerRole, PopupRoles, StackOrder, WindowRole, XwaylandRole,
+    Configure, Configures, ContentArea, DragIcon, LayerRole, PopupRoles, StackOrder, WindowRole,
+    XwaylandRole,
 };
 pub(crate) use wm_commit_model::frames::{SurfaceFrames, SurfaceTrace};
 

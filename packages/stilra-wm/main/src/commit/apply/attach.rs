@@ -1,6 +1,7 @@
 use super::steps::Pass;
 use super::*;
 use crate::render::direct::DirectPresent;
+use crate::state::Configure;
 use finish::FirstMap;
 use wm_buffer::SolidPixel;
 
@@ -112,7 +113,7 @@ impl State {
         // A commit can arrive before we flush the first floating configure.
         // Take the preferred size only after sending and acknowledging it.
         if s.window.prefer_size
-            && matches!(s.configures.sent, Some((0, 0, _, _)))
+            && matches!(s.configures.sent, Some(Configure { w: 0, h: 0, .. }))
             && s.window.resize_serial.is_none()
             && self.model.floating(s.id)
         {

@@ -8,45 +8,11 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::server::{
     zwp_keyboard_shortcuts_inhibitor_v1 as inhibitor,
 };
 
-pub(super) struct Inhibitor {
-    object: inhibitor::ZwpKeyboardShortcutsInhibitorV1,
-    surface: wl_surface::WlSurface,
-    /// `active` was sent: the surface has keyboard focus.
-    active: bool,
-}
-
 pub(super) fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwpKeyboardShortcutsInhibitManagerV1, _>(1, Data(()));
 }
 
-impl InputLock {
-    /// Sends `active` to the focused surface's inhibitor and `inactive` to the one losing focus.
-    pub(super) fn focus(&mut self, focused: Option<&wl_surface::WlSurface>) {
-        self.inhibitors.retain(|i| i.object.is_alive());
-
-        for entry in &mut self.inhibitors {
-            let focus = Some(&entry.surface) == focused;
-
-            if focus == entry.active {
-                continue;
-            }
-
-            if focus {
-                entry.object.active();
-            } else {
-                entry.object.inactive();
-            }
-
-            entry.active = focus;
-        }
-    }
-
-    pub(super) fn inhibited(&self) -> bool {
-        self.inhibitors
-            .iter()
-            .any(|i| i.active && i.object.is_alive())
-    }
-}
+use wm_seat_model::input_lock::Inhibitor;
 
 global!(manager::ZwpKeyboardShortcutsInhibitManagerV1);
 

@@ -92,7 +92,7 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     // Simulate a partial buffer update with unchanged placement.
     surface.restore_row_crop();
     let mut parked = surface.scaling.other.take().unwrap();
-    parked.swap_image(surface);
+    parked.swap_image(&mut surface.image);
     surface.scaling.other = Some(parked);
     surface.image.pixels[640] = 77;
     original[640] = 77;

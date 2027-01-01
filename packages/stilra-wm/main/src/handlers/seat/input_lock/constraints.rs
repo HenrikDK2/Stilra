@@ -9,105 +9,10 @@ use wayland_protocols::wp::pointer_constraints::zv1::server::{
     zwp_pointer_constraints_v1 as constraints,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Locked,
-    Confined,
-}
-
-enum Object {
-    Locked(locked::ZwpLockedPointerV1),
-    Confined(confined::ZwpConfinedPointerV1),
-}
-
-impl Object {
-    fn is_alive(&self) -> bool {
-        match self {
-            Self::Locked(object) => object.is_alive(),
-            Self::Confined(object) => object.is_alive(),
-        }
-    }
-
-    fn id(&self) -> wayland_server::backend::ObjectId {
-        match self {
-            Self::Locked(object) => object.id(),
-            Self::Confined(object) => object.id(),
-        }
-    }
-
-    fn kind(&self) -> Kind {
-        match self {
-            Self::Locked(_) => Kind::Locked,
-            Self::Confined(_) => Kind::Confined,
-        }
-    }
-
-    /// Sends `locked`/`confined` when `active`, else `unlocked`/`unconfined`.
-    fn announce(&self, active: bool) {
-        match (self, active) {
-            (Self::Locked(object), true) => object.locked(),
-            (Self::Locked(object), false) => object.unlocked(),
-            (Self::Confined(object), true) => object.confined(),
-            (Self::Confined(object), false) => object.unconfined(),
-        }
-    }
-}
-
-pub(super) struct Constraint {
-    object: Object,
-    surface: wl_surface::WlSurface,
-    /// A oneshot constraint never activates again once deactivated.
-    oneshot: bool,
-    active: bool,
-    spent: bool,
-}
+use wm_seat_model::input_lock::Object;
 
 pub(super) fn register(display: &DisplayHandle) {
     display.create_global::<State, constraints::ZwpPointerConstraintsV1, _>(1, Data(()));
-}
-
-impl InputLock {
-    /// Activates the constraint of the surface under the pointer and deactivates the rest.
-    pub(super) fn sync_constraints(&mut self, over: Option<&wl_surface::WlSurface>) {
-        self.constraints
-            .retain(|c| c.object.is_alive() && c.surface.is_alive());
-
-        for constraint in &mut self.constraints {
-            let wanted = !constraint.spent && Some(&constraint.surface) == over;
-
-            if wanted == constraint.active {
-                continue;
-            }
-
-            constraint.object.announce(wanted);
-            constraint.active = wanted;
-
-            if !wanted && constraint.oneshot {
-                constraint.spent = true;
-            }
-        }
-    }
-
-    pub(super) fn active_constraint(&self) -> Option<Kind> {
-        self.constraints
-            .iter()
-            .find(|c| c.active)
-            .map(|c| c.object.kind())
-    }
-
-    fn add_constraint(&mut self, object: Object, surface: wl_surface::WlSurface, oneshot: bool) {
-        self.constraints.push(Constraint {
-            object,
-            surface,
-            oneshot,
-            active: false,
-            spent: false,
-        });
-    }
-
-    fn remove_constraint(&mut self, id: &wayland_server::backend::ObjectId) {
-        self.constraints.retain(|c| &c.object.id() != id);
-    }
 }
 
 global!(constraints::ZwpPointerConstraintsV1);

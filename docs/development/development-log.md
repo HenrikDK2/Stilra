@@ -2,17 +2,17 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions. Quiet unset-zone UTC.
 
 WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`.
 
 [Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan cache/prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
-[ZeroTier](../usage/panel.md#zerotier) collapses IDs; [Frost](../usage/display.md#appearance) keeps 7% background and panel/dock blur.
+[ZeroTier](../usage/panel.md#zerotier) collapses IDs; [Frost](../usage/display.md#appearance): 7% background, panel/dock blur.
 
 Files R1: [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/files.md#navigation-and-devices), [icons](../usage/files.md#previews), [terminal](../usage/files.md#opening-files), [SMB](../usage/files.md#network-shares), [sharing](../usage/samba.md); Menu restores **Compress** (272px min).
 
-[Archive passwords](../contracts/files.md#archive-availability), [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos) supplies libglvnd. `stilra_announce` filters untrusted names; [read-only folders](../contracts/files.md) survive copies.
+[Archive passwords](../contracts/files.md#archive-availability), [guest ZIP tests](launchers.md#native-caches-and-worktrees). [NixOS](../usage/nix.md#nixos): libglvnd. `stilra_announce` filters untrusted names; [read-only folders](../contracts/files.md) survive copies.
 
 Files R4 [sharing](../usage/samba.md): pinned devices, admin approval, share-only accounts, `stilra-files-remove` `statx`-verified Polkit deletes; SMB dialog/picker/sidebar.
 
@@ -36,9 +36,9 @@ Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidde
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events). [HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
-Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench` uses `stilra-fixtures`.
+Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench`: `stilra-fixtures`.
 
-Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate/capture-state splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
+Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [WM-model/crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 
 
 ## CI performance
@@ -47,8 +47,8 @@ Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-
 
 Nix 2.31.2 ABBA: 17.0→6.4s CPU, 159→250MiB RSS, 87 guarded; 5,938 batched: 6,822→15 cmds, 60.05→0.55s.
 
-Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux` feeds latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
+Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux`: latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
-KMS `--dry-run` needs VT; CI lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
+KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
 Perf R1–4: WM 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, warm blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.

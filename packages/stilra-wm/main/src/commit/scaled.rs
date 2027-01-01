@@ -2,7 +2,6 @@
 
 mod crop;
 mod downscale;
-pub(crate) use downscale::Downscale;
 pub(crate) use wm_commit_model::sampling;
 use wm_commit_model::{placement_error::post_placement_error, sampling::MAX_SIDE};
 mod gpu;
@@ -15,36 +14,6 @@ use crate::commit::viewport::Swapped;
 use crate::scale::resample::{Source, resample};
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;
-
-impl Swapped {
-    fn swap_image(&mut self, surface: &mut super::Surface) {
-        std::mem::swap(&mut self.pixels, &mut surface.image.pixels);
-        std::mem::swap(&mut self.width, &mut surface.image.w);
-        std::mem::swap(&mut self.height, &mut surface.image.h);
-    }
-
-    /// Only unchanged geometry allows incremental damage. A resize can reuse
-    /// the mapping, but every target pixel must be written, even at equal area.
-    fn target(previous: Option<Box<Self>>, width: i32, height: i32) -> (Box<Self>, bool) {
-        let bytes = width as usize * height as usize * 4;
-        let Some(mut image) = previous else {
-            return (
-                Box::new(Self {
-                    pixels: PixelStorage::new(bytes),
-                    width,
-                    height,
-                }),
-                true,
-            );
-        };
-        let full = (image.width, image.height) != (width, height) || image.pixels.len() != bytes;
-        if full {
-            image.pixels.resize_for_full_overwrite(bytes);
-            (image.width, image.height) = (width, height);
-        }
-        (image, full)
-    }
-}
 
 impl State {
     /// Size of the pending buffer, if the commit attaches one.
@@ -134,7 +103,7 @@ impl State {
         let native = surface.scaling.gpu_pixels.take().is_some();
 
         if let Some(mut parked) = surface.scaling.other.take() {
-            parked.swap_image(surface);
+            parked.swap_image(&mut surface.image);
             surface.image.solid_rows.clear();
             surface.image.solid_rows.resize(
                 if surface.image.alpha {
@@ -291,7 +260,7 @@ impl State {
             });
         }
 
-        target.swap_image(surface);
+        target.swap_image(&mut surface.image);
         surface.scaling.other = Some(target);
         surface.image.solid_rows.clear();
         surface.image.solid_rows.resize(
