@@ -12,8 +12,7 @@ use std::{
 use stilra_sys::{event::Poll, file_limit::exhausted, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
 
-mod nodes;
-pub(super) use nodes::{Changes, Node, watch_nodes};
+pub(super) use wm_input::nodes::{Changes, Node, watch_nodes};
 
 pub(super) const TOKEN: u64 = 1 << 55;
 const DIRECTORY: &str = "/dev/input";

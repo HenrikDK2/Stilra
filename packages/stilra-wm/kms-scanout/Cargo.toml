@@ -12,8 +12,13 @@ stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-vulkan-api = { workspace = true }
 wm-core-api = { workspace = true }
+wm-kms-heads = { workspace = true }
 # Plane YCbCr encoding and range use the color-representation protocol enums.
 wayland-protocols = { version = "0.32", features = ["server", "staging"] }
 
 [lib]
 doctest = false
+
+[features]
+# The recording KMS device, for unit tests above this crate.
+unit-tests = []

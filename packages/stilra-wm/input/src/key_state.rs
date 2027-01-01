@@ -3,15 +3,15 @@
 use stilra_input::codes::{BTN_LEFT, BTN_TASK, EV_KEY, EV_SYN, SYN_DROPPED, SYN_REPORT};
 use stilra_sys_display::evdev::{InputEvent, KEY_COUNT, keyboard_code};
 
-pub(super) type Held = [u32; KEY_COUNT];
+pub type Held = [u32; KEY_COUNT];
 
-pub(super) struct KeyState {
+pub struct KeyState {
     pressed: [bool; KEY_COUNT],
     dropped: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(super) enum Record {
+pub enum Record {
     Ignore,
     Resync,
     Dispatch,
@@ -20,7 +20,7 @@ pub(super) enum Record {
 const MODIFIER_CODES: [usize; 8] = [29, 97, 56, 100, 42, 54, 125, 126];
 
 impl KeyState {
-    #[cfg(feature = "unit-tests")]
+    #[cfg(test)]
     pub fn new(keys: &[u8; KEY_COUNT / 8], held: &mut Held) -> Self {
         Self::from_device(keys, held).0
     }
@@ -50,12 +50,14 @@ impl KeyState {
         )
     }
 
+    #[inline]
     pub fn dropped(&self) -> bool {
         self.dropped
     }
 
     /// Ignore the partial frame after a kernel overflow, then release every
     /// held key and routed button at the next report.
+    #[inline]
     pub fn record(&mut self, event: &InputEvent) -> Record {
         match (event.kind, event.code) {
             (EV_SYN, SYN_DROPPED) => {
@@ -71,6 +73,7 @@ impl KeyState {
         }
     }
 
+    #[inline]
     pub fn transition(&mut self, event: &InputEvent, held: &mut Held) -> bool {
         if event.kind != EV_KEY
             || !matches!(event.value, 0 | 1)
@@ -109,7 +112,7 @@ impl KeyState {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -122,7 +125,7 @@ mod tests {
         }
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn extended_keys_resync_without_releasing_another_keyboards_key() {
         let mut held = [0; KEY_COUNT];
         let mut one = KeyState::new(&[0; KEY_COUNT / 8], &mut held);
@@ -146,7 +149,7 @@ mod tests {
         assert!(held.iter().all(|count| *count == 0));
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn out_of_range_controller_and_repeat_records_do_not_enter_the_seat() {
         let mut held = [0; KEY_COUNT];
         let mut keys = KeyState::new(&[0; KEY_COUNT / 8], &mut held);
@@ -158,7 +161,7 @@ mod tests {
         assert!(keys.release(&mut held).next().is_none());
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn from_device_reports_newly_held_modifiers_once() {
         let mut held = [0; KEY_COUNT];
         let mut bitmap = [0u8; KEY_COUNT / 8];

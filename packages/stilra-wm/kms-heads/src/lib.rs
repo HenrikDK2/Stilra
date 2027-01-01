@@ -7,3 +7,4 @@
 pub mod heads;
 pub mod mode;
 pub mod persist;
+pub mod rest;

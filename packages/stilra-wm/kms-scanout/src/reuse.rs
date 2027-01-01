@@ -2,21 +2,22 @@
 //! replacement) keeps a link that already runs the planned mode. The kernel judges the
 //! request without ALLOW_MODESET; only its refusal takes the full modeset path. Never
 //! retain blob IDs borrowed from the active scanout in a later modeset request.
-use super::frame_trace;
-use super::plan::Plan;
-use crate::backend::kms::blobs::Blobs;
 use std::io;
 use stilra_sys_display::drm::{
     AtomicRequest, Properties, {self},
 };
 
-#[cfg(feature = "unit-tests")]
-pub(in crate::backend::kms) mod fake;
-#[cfg(feature = "unit-tests")]
+/// The kernel's answer while the last change of the display is still applied.
+pub const EBUSY: i32 = 16;
+
+/// A recording KMS device.
+#[cfg(any(test, feature = "unit-tests"))]
+pub mod fake;
+#[cfg(test)]
 mod tests;
 
 /// The KMS calls the first commit needs, so a recording device can stand in for a card.
-pub(in crate::backend::kms) trait Device {
+pub trait Device {
     type Request: Clone;
     fn request(&self) -> Self::Request;
     fn properties(&self, object: u32, kind: u32) -> io::Result<Properties>;
@@ -51,7 +52,7 @@ impl Device for drm::Card {
 
 /// The planned route and the blobs this session created for it.
 #[derive(Clone, Copy)]
-pub(in crate::backend::kms) struct Route {
+pub struct Route {
     pub crtc: u32,
     pub connector: u32,
     pub mode: u32,
@@ -60,7 +61,7 @@ pub(in crate::backend::kms) struct Route {
 
 /// What came of a commit on the live link.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::backend::kms) enum Link {
+pub enum Link {
     /// The frame is on its way.
     Kept,
     /// The driver still works on the last change of the display; ask again.
@@ -68,38 +69,9 @@ pub(in crate::backend::kms) enum Link {
     NeedsModeset,
 }
 
-/// `queue` is `NONBLOCK` beside other monitors, which must not wait for this one.
-pub(super) fn present(
-    plan: &Plan,
-    blobs: &Blobs,
-    request: &AtomicRequest,
-    (sequence, queue): (u64, u32),
-) -> Link {
-    let route = Route {
-        crtc: plan.crtc,
-        connector: plan.connector,
-        mode: blobs.mode(),
-        hdr: blobs.hdr(),
-    };
-    let link = keep(
-        &plan.card,
-        route,
-        request,
-        (sequence, queue),
-        |test, commit| frame_trace::atomic(sequence, test, commit),
-    );
-
-    if link != Link::Busy {
-        let modeset = link == Link::NeedsModeset;
-        stilra_log::info!("kms", modeset = modeset, "first display commit");
-    }
-
-    link
-}
-
 /// Commits `request` on the live link without a modeset, or reports that it needs one.
 /// `commit` is its sequence number and whether it is queued.
-pub(in crate::backend::kms) fn keep<D: Device>(
+pub fn keep<D: Device>(
     device: &D,
     route: Route,
     request: &D::Request,
@@ -126,7 +98,7 @@ fn submit(
 
     match commit(drm::PAGE_FLIP_EVENT | queue, sequence) {
         Ok(()) => Link::Kept,
-        Err(error) if queue != 0 && error.raw_os_error() == Some(frame_trace::EBUSY) => Link::Busy,
+        Err(error) if queue != 0 && error.raw_os_error() == Some(EBUSY) => Link::Busy,
         Err(_) => Link::NeedsModeset,
     }
 }

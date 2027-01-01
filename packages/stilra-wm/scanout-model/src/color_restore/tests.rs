@@ -1,6 +1,6 @@
-use super::super::plan::hdr::Request;
 use super::*;
 use stilra_sys_display::drm::{self, Property};
+use wm_kms_plan::plan::hdr::Request;
 
 fn color(request: Request, bpc: u64) -> ConnectorPlan {
     let property = |id, value, values: &[u64], enums: &[(u64, &str)]| Property {
@@ -27,13 +27,13 @@ fn color(request: Request, bpc: u64) -> ConnectorPlan {
         request,
         Some(&mut caps),
         &props,
-        &[drm::XR30, super::super::plan::FORMAT],
+        &[drm::XR30, wm_kms_plan::plan::FORMAT],
         &Default::default(),
         100,
     )
 }
 
-#[stilra_unit::test]
+#[test]
 fn committed_hdr_still_restores_after_sdr_is_prepared_or_refused() {
     let hdr = color(Request::On, 8);
     assert!(hdr.hdr.is_some());
@@ -58,37 +58,37 @@ fn committed_hdr_still_restores_after_sdr_is_prepared_or_refused() {
                 calls += 1;
                 Ok(())
             })
-            .unwrap();
+            .expect("the restore succeeds");
         assert_eq!(
             calls, 1,
             "the old hardware HDR still needs its inherited originals"
         );
         restore
             .restore(|| panic!("a successful restore clears the obligation"))
-            .unwrap();
+            .expect("the restore succeeds");
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn uncommitted_or_successfully_restored_sdr_needs_no_color_restore() {
     let hdr = color(Request::On, 8);
     let sdr = color(Request::Off, 8);
     let mut restore = ColorRestore::default();
     restore
         .restore(|| panic!("a fresh session has changed nothing"))
-        .unwrap();
+        .expect("the restore succeeds");
     restore.committed(&hdr, &Err(io::Error::other("initial modeset rejected")));
     restore
         .restore(|| panic!("a rejected first modeset has changed nothing"))
-        .unwrap();
+        .expect("the restore succeeds");
     restore.committed(&hdr, &Ok(()));
     restore.committed(&sdr, &Ok(()));
     restore
         .restore(|| panic!("the SDR commit already restored the originals"))
-        .unwrap();
+        .expect("the restore succeeds");
 }
 
-#[stilra_unit::test]
+#[test]
 fn changed_sdr_and_failed_restoration_keep_the_original_values_owned() {
     let sdr = color(Request::Off, 12);
     assert!(sdr.hdr.is_none());
@@ -105,11 +105,11 @@ fn changed_sdr_and_failed_restoration_keep_the_original_values_owned() {
             calls += 1;
             Ok(())
         })
-        .unwrap();
+        .expect("the restore succeeds");
     assert_eq!(calls, 1);
 }
 
-#[stilra_unit::test]
+#[test]
 fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
     let hdr = color(Request::On, 8);
     let sdr = color(Request::Off, 8);
@@ -121,7 +121,7 @@ fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
         restore.committed(&hdr, &Err(io::Error::other("metadata write rejected")));
         restore
             .restore(|| panic!("a refused metadata write changed nothing"))
-            .unwrap();
+            .expect("the restore succeeds");
         // Metadata may commit before either the first or a replacement modeset.
         restore.committed(&hdr, &Ok(()));
         restore.committed(&hdr, &Err(io::Error::other("next metadata write rejected")));
@@ -131,7 +131,7 @@ fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
                 calls += 1;
                 Ok(())
             })
-            .unwrap();
+            .expect("the restore succeeds");
         assert_eq!(
             calls, 1,
             "successful metadata still needs its inherited originals"
@@ -139,7 +139,7 @@ fn metadata_written_before_a_modeset_preserves_the_restore_obligation() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn an_inherited_link_is_restored_even_if_the_first_commit_fails() {
     let mut restore = ColorRestore::inherited();
     restore.committed(&color(Request::Off, 8), &Err(io::Error::other("refused")));
@@ -150,7 +150,7 @@ fn an_inherited_link_is_restored_even_if_the_first_commit_fails() {
                 calls += 1;
                 Ok(())
             })
-            .unwrap();
+            .expect("the restore succeeds");
     }
     assert_eq!(calls, 1);
 }

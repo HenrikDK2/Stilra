@@ -6,6 +6,7 @@
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod buffer;
+pub mod color_restore;
 pub mod composed;
 pub mod cursor;
 pub mod damage_clips;

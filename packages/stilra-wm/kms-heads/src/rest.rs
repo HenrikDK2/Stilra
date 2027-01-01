@@ -9,7 +9,7 @@ const DOUBLINGS: u32 = 5;
 /// Grows the pause while something fails again soon after the last one. That a try started
 /// well says nothing: a driver can pass the test and refuse the first picture.
 #[derive(Default)]
-pub(in crate::backend::kms) struct Pauses {
+pub struct Pauses {
     failures: u32,
     /// No try before this time.
     next: u64,
@@ -21,7 +21,7 @@ impl Pauses {
     }
 
     /// It failed, the next try comes later. Returns whether it had worked for a while.
-    pub(super) fn failed(&mut self, now: u64) -> bool {
+    pub fn failed(&mut self, now: u64) -> bool {
         let worked = self.failures == 0 || now > self.next.saturating_add(self.length());
 
         if worked {
@@ -34,7 +34,7 @@ impl Pauses {
     }
 
     /// The end of the pause, if one lasts.
-    pub(super) fn until(&self, now: u64) -> Option<u64> {
+    pub fn until(&self, now: u64) -> Option<u64> {
         (now < self.next).then_some(self.next)
     }
 }
@@ -48,11 +48,11 @@ struct Rest {
 
 /// Monitors that failed although the driver had accepted them.
 #[derive(Default)]
-pub(super) struct Rests(Vec<Rest>);
+pub struct Rests(Vec<Rest>);
 
 impl Rests {
     /// Returns whether to tell the user, who hears about it once.
-    pub(super) fn failed(&mut self, name: &str, reason: &str, now: u64) -> bool {
+    pub fn failed(&mut self, name: &str, reason: &str, now: u64) -> bool {
         let index = self.0.iter().position(|rest| rest.name == name);
         let index = index.unwrap_or_else(|| {
             self.0.push(Rest {
@@ -68,24 +68,24 @@ impl Rests {
     }
 
     /// Why the monitor on `name` rests now, and until when.
-    pub(super) fn resting(&self, name: &str, now: u64) -> Option<(&str, u64)> {
+    pub fn resting(&self, name: &str, now: u64) -> Option<(&str, u64)> {
         let rest = self.0.iter().find(|rest| rest.name == name)?;
         Some((&rest.reason, rest.pauses.until(now)?))
     }
 
     /// Whether the monitor on `name` failed since it was plugged in. Others go before it.
-    pub(super) fn failed_before(&self, name: &str) -> bool {
+    pub fn failed_before(&self, name: &str) -> bool {
         self.0.iter().any(|rest| rest.name == name)
     }
 
     /// One that was unplugged starts over.
-    pub(super) fn keep(&mut self, connected: impl Fn(&str) -> bool) {
+    pub fn keep(&mut self, connected: impl Fn(&str) -> bool) {
         self.0.retain(|rest| connected(&rest.name));
     }
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn what_keeps_failing_soon_after_a_try_is_tried_ever_less_often() {
     let mut pauses = Pauses::default();
     let mut now = 1_000 * PAUSE_NS;
@@ -107,8 +107,8 @@ fn what_keeps_failing_soon_after_a_try_is_tried_ever_less_often() {
     assert_eq!(pauses.until(next_day + 1), Some(next_day + PAUSE_NS));
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn a_monitor_rests_alone_and_is_told_about_once() {
     let mut rests = Rests::default();
     assert!(rests.failed("DP-1", "frame 7 refused", 0));

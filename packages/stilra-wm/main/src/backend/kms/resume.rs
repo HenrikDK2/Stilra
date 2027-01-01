@@ -30,9 +30,9 @@ use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
 
 mod left;
-mod wait;
+
 pub(super) use left::Left;
-pub(super) use wait::Wait;
+pub(super) use wm_kms_timing::wait::Wait;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

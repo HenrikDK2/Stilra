@@ -1,6 +1,5 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::super::blobs::Blobs;
 use super::super::cursor::CursorPlane;
 use super::super::head::Company;
 use super::super::plan::{Plan, Result};
@@ -8,7 +7,6 @@ use super::super::power::BUSY_NS;
 use super::super::restore::ColorRestore;
 use super::super::{Head, Phase, frame_trace, pacing, timing};
 use super::paint_dumb;
-use super::reuse::Link;
 use crate::backend::kms::buffer::BufferPaint;
 use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
@@ -24,6 +22,7 @@ use crate::state::State;
 use crate::trace::{Event, TraceState as _};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
+use wm_kms_scanout::reuse::Link;
 
 /// Whether the login keeps the last picture on the plane: the greeter's own
 /// while the greeter ends, or its copy until the wallpaper maps, briefly. `pace`
@@ -289,28 +288,6 @@ impl Head<'_> {
 
         Ok((gpu, vulkan, software))
     }
-}
-
-/// Presents the preserved link when the plan allows it. Asked only for a `modeset`.
-pub(super) fn reuse_link(
-    (watchdog, company, modeset): (&StallWatchdog, Company, bool),
-    (plan, blobs): (&Plan, &Blobs),
-    req: &drm::AtomicRequest,
-    state: &mut State,
-    seq: u64,
-) -> Link {
-    if !modeset {
-        return Link::NeedsModeset;
-    }
-
-    watchdog.restart();
-    let link = super::reuse::present(plan, blobs, req, (seq, company.queue()));
-    watchdog.restart();
-    state.trace.push(Event::Number(
-        "kms-link-reused",
-        u64::from(link == Link::Kept),
-    ));
-    link
 }
 
 /// Commits one atomic request (unless the live link took it) and reports the result to

@@ -33,4 +33,5 @@ wayland-server = "0.31"
 doctest = false
 
 [dev-dependencies]
+stilra-display = { workspace = true }
 stilra-sys = { workspace = true, features = ["test-switches"] }

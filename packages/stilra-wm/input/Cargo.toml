@@ -23,3 +23,6 @@ input-trace = ["wm-core-api/input-trace"]
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-test = { workspace = true }

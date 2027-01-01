@@ -6,3 +6,4 @@
 
 pub mod gpu_model;
 pub mod timing;
+pub mod wait;

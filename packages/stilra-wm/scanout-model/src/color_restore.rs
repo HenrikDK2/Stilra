@@ -1,16 +1,16 @@
 //! Output restoration follows successful signalling writes, not a pending target.
-use super::plan::hdr::ConnectorPlan;
 use std::io;
+use wm_kms_plan::plan::hdr::ConnectorPlan;
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod output_tests;
 
 /// Keep the two attempts independent. The caller treats VRR as best effort and
 /// returns the color result, which already governs cooperative pause failure.
-pub(super) fn output(
+pub fn output(
     enabled: &mut bool,
     disable: impl FnOnce() -> io::Result<()>,
     color: impl FnOnce() -> io::Result<()>,
@@ -28,16 +28,16 @@ pub(super) fn output(
 }
 
 #[derive(Default)]
-pub(super) struct ColorRestore {
+pub struct ColorRestore {
     required: bool,
 }
 
 impl ColorRestore {
-    pub(super) fn inherited() -> Self {
+    pub fn inherited() -> Self {
         Self { required: true }
     }
 
-    pub(super) fn committed(&mut self, color: &ConnectorPlan, result: &io::Result<()>) {
+    pub fn committed(&mut self, color: &ConnectorPlan, result: &io::Result<()>) {
         if result.is_ok() {
             self.required = color.hdr.is_some()
                 || color
@@ -47,7 +47,7 @@ impl ColorRestore {
         }
     }
 
-    pub(super) fn restore(&mut self, restore: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    pub fn restore(&mut self, restore: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
         if self.required {
             restore()?;
             self.required = false;

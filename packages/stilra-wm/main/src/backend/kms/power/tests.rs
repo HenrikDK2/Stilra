@@ -1,12 +1,12 @@
 //! Display power steps, and the commits they make on a fake KMS device.
 
 use super::{Power, Step, sleep};
-use crate::backend::kms::draw::reuse::{
+use stilra_sys_display::drm;
+use wm_kms_scanout::reuse::{
     Device, Link, Route,
     fake::{self, CONNECTOR, CRTC, Driver, Fake, PLANE},
     keep,
 };
-use stilra_sys_display::drm;
 
 const PQ: [u8; 4] = [0, 0, 2, 0];
 const BT2020: (u64, u64) = (9, 10);

@@ -7,7 +7,6 @@
 //! that finds the connector disconnected stays dark and retries on the next DRM uevent
 //! or after [`RETRY_NS`].
 
-use super::draw::reuse::Device;
 use super::frame_trace::EBUSY;
 use super::head::Company;
 use super::plan::Result;
@@ -19,6 +18,7 @@ use crate::trace::Event;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
+use wm_kms_scanout::reuse::Device;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

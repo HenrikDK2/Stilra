@@ -6,7 +6,7 @@ use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_trace::profile;
 
-pub(crate) const EBUSY: i32 = 16;
+pub(crate) use wm_kms_scanout::reuse::EBUSY;
 
 pub(crate) fn direct(state: &State, primary_fb: Option<u32>) {
     profile::observe(false, || {

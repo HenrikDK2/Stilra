@@ -1,9 +1,9 @@
 //! Turning CRTCs off without waiting for the driver, which may still show the last frame.
 use std::io;
 use stilra_sys_display::drm;
-use wm_kms::heads::off;
+use wm_kms_heads::heads::off;
 
-use crate::backend::kms::frame_trace::EBUSY;
+use crate::reuse::EBUSY;
 
 /// Between two attempts while the driver is busy.
 const AGAIN_NS: u64 = 20_000_000;
@@ -24,10 +24,10 @@ struct Stop {
 }
 
 #[derive(Default)]
-pub(super) struct Stops(Vec<Stop>);
+pub struct Stops(Vec<Stop>);
 
 impl Stops {
-    pub(super) fn add(&mut self, crtcs: Vec<u32>, name: &str, now: u64) {
+    pub fn add(&mut self, crtcs: Vec<u32>, name: &str, now: u64) {
         self.0.push(Stop {
             crtcs,
             name: name.to_owned(),
@@ -38,24 +38,19 @@ impl Stops {
     }
 
     /// When to call [`Self::step`] next.
-    pub(super) fn next(&self) -> Option<u64> {
+    pub fn next(&self) -> Option<u64> {
         self.0.iter().map(|stop| stop.at).min()
     }
 
     /// Whether `crtc` may still show something.
-    pub(super) fn waits_for(&self, crtc: u32) -> bool {
+    pub fn waits_for(&self, crtc: u32) -> bool {
         // perf-ok: small fixed list (a card has at most 32 CRTCs).
         self.0.iter().any(|stop| stop.crtcs.contains(&crtc))
     }
 
     /// Turns off what is due, but none that is `used` again. Returns whether one went off.
     /// While the monitors are not `settled` the driver can be busy with another one.
-    pub(super) fn step(
-        &mut self,
-        card: &drm::Card,
-        used: &[u32],
-        (now, settled): (u64, bool),
-    ) -> bool {
+    pub fn step(&mut self, card: &drm::Card, used: &[u32], (now, settled): (u64, bool)) -> bool {
         self.run(used, (now, settled), |crtcs| {
             off::commit(card, crtcs, drm::NONBLOCK | drm::ALLOW_MODESET)
         })
@@ -109,5 +104,5 @@ impl Stops {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;

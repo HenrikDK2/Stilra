@@ -24,11 +24,11 @@ mod lid;
 mod light;
 mod link;
 mod look;
-mod rest;
+use wm_kms_heads::rest;
 mod settings;
-mod stop;
+use wm_kms_scanout::stop;
 
-pub(super) use rest::Pauses;
+pub(super) use wm_kms_heads::rest::Pauses;
 
 /// Wakeup of the probe that ended.
 const PROBE: u64 = (1 << 55) + 8;

@@ -5,7 +5,7 @@ use std::{
     io,
 };
 
-#[stilra_unit::test]
+#[test]
 fn failed_vrr_retains_enabled_and_always_attempts_color() {
     for color_fails in [false, true] {
         let mut enabled = true;
@@ -26,11 +26,17 @@ fn failed_vrr_retains_enabled_and_always_attempts_color() {
             },
         );
         assert_eq!(*order.borrow(), ["vrr", "color"]);
-        assert_eq!(vrr.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        assert_eq!(
+            vrr.expect_err("the step fails").kind(),
+            io::ErrorKind::WouldBlock
+        );
         if color_fails {
-            assert_eq!(color.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(
+                color.expect_err("the step fails").kind(),
+                io::ErrorKind::PermissionDenied
+            );
         } else {
-            color.unwrap();
+            color.expect("the restore succeeds");
         }
         assert!(
             enabled,
@@ -39,7 +45,7 @@ fn failed_vrr_retains_enabled_and_always_attempts_color() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn subsequent_restoration_retries_each_failed_operation_and_clears_once() {
     let mut enabled = true;
     let mut color = ColorRestore { required: true };
@@ -73,8 +79,8 @@ fn subsequent_restoration_retries_each_failed_operation_and_clears_once() {
             })
         },
     );
-    vrr.unwrap();
-    retried_color.unwrap();
+    vrr.expect("the restore succeeds");
+    retried_color.expect("the restore succeeds");
     assert_eq!(
         vrr_calls.get(),
         2,
@@ -87,11 +93,11 @@ fn subsequent_restoration_retries_each_failed_operation_and_clears_once() {
         || panic!("a successful VRR restore must not be repeated"),
         || color.restore(|| panic!("a successful color restore must not be repeated")),
     );
-    vrr.unwrap();
-    finished_color.unwrap();
+    vrr.expect("the restore succeeds");
+    finished_color.expect("the restore succeeds");
 }
 
-#[stilra_unit::test]
+#[test]
 fn color_retry_does_not_repeat_a_successful_vrr_disable() {
     let mut enabled = true;
     let mut color = ColorRestore { required: true };
@@ -100,7 +106,7 @@ fn color_retry_does_not_repeat_a_successful_vrr_disable() {
         || Ok(()),
         || color.restore(|| Err(io::Error::other("color refused"))),
     );
-    vrr.unwrap();
+    vrr.expect("the restore succeeds");
     assert!(failed_color.is_err());
     assert!(!enabled);
     let (vrr, retried_color) = output(
@@ -108,11 +114,11 @@ fn color_retry_does_not_repeat_a_successful_vrr_disable() {
         || panic!("VRR has already been disabled"),
         || color.restore(|| Ok(())),
     );
-    vrr.unwrap();
-    retried_color.unwrap();
+    vrr.expect("the restore succeeds");
+    retried_color.expect("the restore succeeds");
 }
 
-#[stilra_unit::test]
+#[test]
 fn disabled_vrr_still_allows_color_restoration() {
     let mut enabled = false;
     let mut color = ColorRestore { required: true };
@@ -127,8 +133,8 @@ fn disabled_vrr_still_allows_color_restoration() {
             })
         },
     );
-    vrr.unwrap();
-    color.unwrap();
+    vrr.expect("the restore succeeds");
+    color.expect("the restore succeeds");
     assert_eq!(calls.get(), 1);
     assert!(!enabled);
 }

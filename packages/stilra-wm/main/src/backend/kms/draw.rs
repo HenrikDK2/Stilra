@@ -5,20 +5,19 @@ use crate::render::views::frame::ViewsFrameState as _;
 use probe::{HdrProbe, Repaint, hdr_test_only, software_cursor};
 mod cursor;
 mod dumb;
-pub(super) mod reuse;
+mod link;
 mod steps;
 
 use super::damage_clips::Clips;
 use dumb::paint_dumb;
-use reuse::Link;
-use steps::{commit_atomic, detach_cursor_plane, reuse_link};
+use link::reuse_link;
+use steps::{commit_atomic, detach_cursor_plane};
 use wm_core::layout::Rect;
+use wm_kms_scanout::reuse::Link;
 
 use super::cursor::{CursorPlane, target_of};
 use super::head::Company;
-use super::plan::{
-    Plan, Result, {self},
-};
+use super::plan::{Plan, Result};
 use super::power::Power;
 use super::{Buffer, Head, frame_trace};
 use crate::render::direct::PresentPath;

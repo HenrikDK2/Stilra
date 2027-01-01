@@ -1,6 +1,6 @@
 use super::{RETRY_NS, Wait};
 
-#[stilra_unit::test]
+#[test]
 fn a_session_without_an_output_looks_for_one_every_second_and_on_a_uevent() {
     let mut wait = Wait::default();
     assert!(!wait.active());
@@ -21,7 +21,7 @@ fn a_session_without_an_output_looks_for_one_every_second_and_on_a_uevent() {
     assert!(!wait.due(|| 7), "a failed search waits again");
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_refused_first_frame_is_forgiven_until_the_display_shows_one() {
     let mut wait = Wait::default();
     assert_eq!(wait.forgive(Err("startup"), || 0), Err("startup"));
@@ -43,7 +43,7 @@ fn a_refused_first_frame_is_forgiven_until_the_display_shows_one() {
 }
 
 /// A driver that never takes the frame must not cost a modeset and a warning every second.
-#[stilra_unit::test]
+#[test]
 fn a_display_that_keeps_refusing_is_tried_ever_later_and_reported_once() {
     let mut wait = Wait::default();
     let (mut attempts, mut warnings) = (Vec::new(), 0);
@@ -75,7 +75,7 @@ fn a_display_that_keeps_refusing_is_tried_ever_later_and_reported_once() {
 }
 
 /// A still screen without a keyboard has no other wakeup than this timer.
-#[stilra_unit::test]
+#[test]
 fn every_wait_sets_the_timer_to_the_next_look() {
     let mut wait = Wait::default();
     assert_eq!(wait.rearm(), None, "nothing to wait for");

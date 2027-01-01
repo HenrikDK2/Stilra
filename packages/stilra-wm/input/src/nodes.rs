@@ -12,11 +12,7 @@ use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 
 /// Clients opening and closing existing nodes (Steam polls controllers) wake nothing:
 /// the watch reports nodes appearing, going away or changing access only.
-pub(in crate::backend::kms) fn watch_nodes(
-    poll: &Poll,
-    directory: &Path,
-    token: u64,
-) -> io::Result<DirectoryWatch> {
+pub fn watch_nodes(poll: &Poll, directory: &Path, token: u64) -> io::Result<DirectoryWatch> {
     let watch = DirectoryWatch::nodes(&[directory.to_path_buf()])?;
     poll.watch(watch.as_fd(), token)?;
 
@@ -25,7 +21,7 @@ pub(in crate::backend::kms) fn watch_nodes(
 
 /// Evdev node paths named by one drained batch of directory events.
 #[derive(Debug, Default, PartialEq)]
-pub(in crate::backend::kms) struct Changes {
+pub struct Changes {
     /// Events were lost or the directory itself changed: check everything.
     pub everything: bool,
     /// Nodes that went away or were replaced; an open device there may be stale.
@@ -72,7 +68,7 @@ impl Changes {
 
 /// File identity detects replacement even when udev reuses the event number.
 #[derive(PartialEq, Eq)]
-pub(in crate::backend::kms) struct Node {
+pub struct Node {
     filesystem: u64,
     inode: u64,
 }
@@ -91,3 +87,6 @@ impl Node {
         fs::metadata(path).map(Self::from).ok().as_ref() != Some(self)
     }
 }
+
+#[cfg(test)]
+mod tests;

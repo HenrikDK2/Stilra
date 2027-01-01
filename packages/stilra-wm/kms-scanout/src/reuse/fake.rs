@@ -70,7 +70,11 @@ fn name(id: u32) -> &'static str {
 }
 
 pub fn id(key: &str) -> u32 {
-    LAYOUT.iter().find(|entry| entry.2 == key).unwrap().1
+    LAYOUT
+        .iter()
+        .find(|entry| entry.2 == key)
+        .expect("a property of the fake device")
+        .1
 }
 
 impl Fake {
@@ -100,7 +104,11 @@ impl Fake {
             (drm::HDR_OUTPUT_METADATA, metadata.into()),
             ("FB_ID", 7),
         ] {
-            let object = LAYOUT.iter().find(|e| e.2 == key).unwrap().0;
+            let object = LAYOUT
+                .iter()
+                .find(|e| e.2 == key)
+                .expect("a property of the fake device")
+                .0;
             fake.values.borrow_mut().insert((object, id(key)), value);
         }
         fake
@@ -114,7 +122,11 @@ impl Fake {
     }
 
     pub fn value(&self, key: &str) -> u64 {
-        let object = LAYOUT.iter().find(|e| e.2 == key).unwrap().0;
+        let object = LAYOUT
+            .iter()
+            .find(|e| e.2 == key)
+            .expect("a property of the fake device")
+            .0;
         self.values.borrow()[&(object, id(key))]
     }
 

@@ -10,7 +10,7 @@ fn answer(busy: bool) -> io::Result<()> {
     Ok(())
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_crtc_is_off_once_the_driver_would_take_the_next_request() {
     let mut stops = Stops::default();
     stops.add(vec![7], "DP-1", 100);
@@ -33,7 +33,7 @@ fn a_crtc_is_off_once_the_driver_would_take_the_next_request() {
     assert_eq!(stops.next(), None);
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_crtc_that_is_used_again_stays_on() {
     let mut stops = Stops::default();
     stops.add(vec![7, 8], "DP-1", 200);
@@ -47,7 +47,7 @@ fn a_crtc_that_is_used_again_stays_on() {
     assert_eq!(stops.next(), None);
 }
 
-#[stilra_unit::test]
+#[test]
 fn only_a_driver_with_nothing_else_to_do_runs_out_of_time() {
     let mut stops = Stops::default();
     stops.add(vec![9], "DP-2", 0);
