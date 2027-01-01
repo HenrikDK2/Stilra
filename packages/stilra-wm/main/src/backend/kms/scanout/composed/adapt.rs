@@ -3,27 +3,18 @@
 use super::Composed;
 use crate::backend::kms::gpu_target;
 use crate::backend::kms::scanout::Device;
-use stilra_sys_vulkan::vk::{self, Canvas};
+use stilra_sys_vulkan::vk::Canvas;
+use wm_scanout_model::composed::scanout_format;
 
-pub(super) fn scanout_format(fourcc: [u8; 4], hdr: bool) -> vk::Format {
-    if hdr {
-        vk::Format::XR30
-    } else if fourcc == *b"XR24" {
-        vk::Format::XR24
-    } else {
-        vk::Format::AR24
-    }
-}
-
-impl Composed {
+/// Deepening the chain of a [`Composed`].
+pub(in crate::backend::kms) trait ComposedGrow {
     /// Every image is busy: allocates and imports one more, up to `SWAPCHAIN`. A failure
     /// keeps the chain as is (the frame falls back to the dumb buffer).
-    pub(super) fn grow(
-        &mut self,
-        device: &mut (impl Device + ?Sized),
-        canvas: &mut Canvas,
-        hdr: bool,
-    ) {
+    fn grow(&mut self, device: &mut (impl Device + ?Sized), canvas: &mut Canvas, hdr: bool);
+}
+
+impl ComposedGrow for Composed {
+    fn grow(&mut self, device: &mut (impl Device + ?Sized), canvas: &mut Canvas, hdr: bool) {
         let Some(targets) = self.targets.as_mut() else {
             return;
         };
@@ -53,20 +44,5 @@ impl Composed {
         } else {
             wm_profile_report::gauges::scanout::grew();
         }
-    }
-
-    /// Picks a slot after any idle image has been retired from both chains.
-    pub(super) fn acquire(
-        &mut self,
-        adaptive: bool,
-        shrink: impl FnOnce(usize) -> bool,
-    ) -> Option<usize> {
-        let targets = self.targets.as_mut()?;
-        let candidate = targets.acquire()?;
-        if adaptive && let Some(fb) = targets.settle(shrink) {
-            self.retired.push(fb);
-            return targets.acquire();
-        }
-        Some(candidate)
     }
 }

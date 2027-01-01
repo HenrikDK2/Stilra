@@ -56,11 +56,11 @@ impl State {
 
     pub(crate) fn has_fresh_gpu_capture(&self) -> bool {
         self.capture.active()
-            && self
-                .render
-                .gpu
-                .as_ref()
-                .is_some_and(|gpu| self.views.any_fresh_gpu_capture(gpu, self.capture.epoch))
+            && self.render.gpu.as_ref().is_some_and(|gpu| {
+                let epoch = self.capture.epoch;
+                self.views
+                    .any_fresh_gpu_capture(gpu.capture_fresh(epoch), epoch)
+            })
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {

@@ -16,7 +16,7 @@ Files R1: [previews](../usage/apps.md#image-viewer), [breadcrumbs](../usage/file
 
 Files R4 [sharing](../usage/samba.md): pinned devices, admin approval, share-only accounts, `stilra-files-remove` `statx`-verified Polkit deletes; SMB dialog/picker/sidebar.
 
-Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focus-indicator) dwell; [greeter handoff](../usage/display-handoff.md) (no passphrase boots, already-HDR); [startup](startup.md).
+Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focus-indicator) dwell; [greeter handoff](../usage/display-handoff.md) (passphraseless boots, already-HDR); [startup](startup.md).
 
 [Rendering](render-measurements.md), [test cache](testing.md#result-cache). Trims: surfaces, caches, `shm_copy` downscaled hash-only, `tune_heap`, reclaim, 1s SHM eviction, `row_scratch`, `sim_counters`, `Placement`, GPU timestamps, `MaskKey` FxHash, switch-walk, DMA-BUF eviction, `writable()`, `may_async_flip` pacing, async issue-report/fixture settle.
 
@@ -38,7 +38,7 @@ Profile stages share retention; dump worker reads smaps; captures [spill](profil
 
 Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench`: `stilra-fixtures`.
 
-Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [WM-model/capture-state/crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
+Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [WM-model/capture-state/crate splits](architecture.md), [`wm-spawn`](../../packages/stilra-wm/spawn/src/lib.rs). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 
 
 ## CI performance

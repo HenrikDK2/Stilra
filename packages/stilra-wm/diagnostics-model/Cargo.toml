@@ -1,0 +1,21 @@
+[package]
+name = "wm-diagnostics-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Forwarded from `stilra-wm`; adds no dependency here.
+testing = []
+unit-tests = ["testing"]
+
+[dependencies]
+stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-trace.workspace = true
+wm-view-model.workspace = true
+
+[lib]
+doctest = false

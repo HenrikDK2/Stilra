@@ -1,10 +1,19 @@
+//! The programs a session runs: resolving, starting, respawning and reaping the terminal,
+//! launcher, `spawn` bindings, bell, layout indicators, companions, polkit agent,
+//! `wm-portal` and screenshot tool, with their environment and activation tokens.
+//! `wm-session` re-exports this crate as `spawn`.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+
 mod activation;
 mod companion;
 mod polkit;
 mod portal;
 mod screenshot;
 mod sibling;
-use activation::pass_token;
+pub use activation::StartedProgram;
+use activation::{pass_token, start_tokened};
 use companion::Companion;
 pub use portal::TOKEN as PORTAL_TOKEN;
 use sibling::sibling_path;
@@ -13,7 +22,8 @@ use std::{
     path::PathBuf,
 };
 
-use stilra_desktop::{Children, ExecutableSearch, Launch, executable, is_executable};
+use stilra_desktop_entries::{Children, Launch};
+use stilra_desktop_launch::{ExecutableSearch, executable, is_executable};
 use stilra_sys::event::Signals;
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
@@ -27,23 +37,6 @@ pub const SESSION_ENV: [(&str, &str); 5] = [
 
 /// Shortest time between two `bell` command starts, so a client cannot fork-bomb the session.
 const BELL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
-
-pub struct StartedProgram {
-    pub pid: u32,
-    pub app_id: String,
-    pub token: Option<String>,
-}
-
-fn start_tokened(
-    children: &mut Children,
-    token: &mut Option<String>,
-    launch: &mut Launch,
-) -> std::io::Result<StartedProgram> {
-    let token = pass_token(token, launch);
-    let pid = children.spawn(launch)?;
-    let app_id = launch.id().into();
-    Ok(StartedProgram { pid, app_id, token })
-}
 
 /// Kills and reaps `child`; a failure may leave a zombie, so it is logged.
 fn kill_and_reap(mut child: std::process::Child) {

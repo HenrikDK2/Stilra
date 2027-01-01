@@ -1,4 +1,4 @@
-use crate::backend::kms::cursor::{ColorFacts, Target};
+use crate::backend::kms::cursor::{ColorFacts, target_of};
 use crate::backend::kms::{FlipMode, Head, frame_trace, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
@@ -75,7 +75,7 @@ impl Head<'_> {
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
     /// swapchain acquire or render fence. `false` leaves the frame to the full path.
     pub(super) fn commit_cursor(&mut self, state: &mut State) -> Result<bool> {
-        let target = Target::of(&self.pointer, self.plan.crtc, false, state);
+        let target = target_of(&self.pointer, self.plan.crtc, false, state);
         let Some(plane) = &mut self.pointer.plane else {
             return Ok(false);
         };

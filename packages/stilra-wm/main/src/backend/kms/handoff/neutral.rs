@@ -1,20 +1,14 @@
 //! The neutral frame's pixels: a bounded, row-by-row copy of the shown dumb
 //! buffer into a fresh allocation, or black on any doubt.
-use super::super::plan::{FORMAT, Result};
+use super::{
+    super::plan::{FORMAT, Result},
+    Image,
+};
 use stilra_sys_display::drm::XR30;
 
 /// Above this the copy stops and the handoff falls back to black.
 pub(super) const BUDGET_NS: u64 = 20_000_000;
 const CHECK_ROWS: usize = 64;
-
-/// The pixels the plane shows, in the source buffer's own layout.
-pub(in crate::backend::kms) struct Image<'a> {
-    pub format: u32,
-    pub width: usize,
-    pub height: usize,
-    pub pitch: usize,
-    pub bytes: &'a [u8],
-}
 
 /// Writes a fresh mapping of the given pitch; `false` leaves it unusable.
 pub(super) type Fill<'a> = &'a mut dyn FnMut(&mut [u8], usize) -> bool;
