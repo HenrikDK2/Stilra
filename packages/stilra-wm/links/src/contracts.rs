@@ -1,13 +1,13 @@
 //! Behaviour of `State` that `commit`, `render`, `capture` and `window_management` call. The
 //! trait is declared here, below them; the module named on each trait implements it.
 
-use crate::state::Output;
-use crate::state::State;
-use crate::trace::Event;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_pointer;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_ops_base::idle::blank::IdleBlankState as _;
+use wm_output::outputs::Output;
+use wm_state::State;
+use wm_trace_model::Event;
 
 /// Shortcut inhibition and constraint upkeep; implemented in `state/input_lock`.
 pub trait SeatInputLockState: Sized {
@@ -151,7 +151,7 @@ impl SessionLockPresentedState for State {
 
             !landed
         });
-        let hidden = |output: &crate::state::Output| {
+        let hidden = |output: &wm_output::outputs::Output| {
             // perf-ok: small fixed list (one entry per output).
             self.session.lock.presentation.seen.contains(&output.id)
                 || self.output_may_sleep(output.id)
@@ -166,7 +166,7 @@ impl SessionLockPresentedState for State {
 }
 
 /// Marks the locked scene shown and answers the waiting owner.
-pub(crate) fn confirm_lock(state: &mut State, sequence: u64) {
+pub fn confirm_lock(state: &mut State, sequence: u64) {
     let presentation = &mut state.session.lock.presentation;
     presentation.shown = true;
     state
@@ -203,7 +203,7 @@ pub trait SeatPointerGesturesState {
 
 /// What `input` and `panel_capture` ask of `window_management` (arrange), through
 /// `State::arranger`.
-pub(crate) trait ArrangeRequestState {
+pub trait ArrangeRequestState {
     /// A full arrange.
     fn request_arrange(&mut self);
 
@@ -225,7 +225,7 @@ impl ArrangeRequestState for State {
 
 /// The end of `xdg_foreign` parenting, asked by surface cleanup and `handlers`
 /// (shell/xdg_foreign); implemented in `state/foreign_links`.
-pub(crate) trait ForeignLinkState {
+pub trait ForeignLinkState {
     /// Invalidate dead handles before cleanup removes their surfaces.
     fn cleanup_foreign_links(&mut self);
 

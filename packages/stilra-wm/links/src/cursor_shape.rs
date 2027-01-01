@@ -1,12 +1,12 @@
 //! The cursor image clients and the compositor pick.
 
-use crate::state::State;
-use crate::state::contracts::SeatCursorShapeState;
-use crate::trace::{Event, protocol::ProtocolEvent};
+use crate::contracts::SeatCursorShapeState;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_pointer;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_input::cursor::DEFAULT;
+use wm_state::State;
+use wm_trace_model::{Event, protocol::ProtocolEvent};
 
 impl SeatCursorShapeState for State {
     /// Show `shape` and record it; the next frame draws the new image.
