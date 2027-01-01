@@ -252,6 +252,7 @@ wm-state = { path = "packages/stilra-wm/state" }
 wm-ops-base = { path = "packages/stilra-wm/ops-base" }
 wm-anim = { path = "packages/stilra-wm/anim" }
 wm-commit-dmabuf = { path = "packages/stilra-wm/commit-dmabuf" }
+wm-commit = { path = "packages/stilra-wm/commit" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
 profile-stacks = { path = "packages/stilra-wm/profile-stacks" }
@@ -398,6 +399,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-commit-dmabuf]
+opt-level = 1
+
+[profile.dev.package.wm-commit]
 opt-level = 1
 
 [profile.dev.package.wm-spawn]

@@ -7,16 +7,16 @@
 //! physical size.
 
 pub(crate) mod apply;
-pub(crate) mod color;
+pub(crate) use wm_commit::color;
 pub(crate) mod cursor_surface;
 pub(crate) mod damage;
 pub(crate) mod dmabuf;
 pub(crate) mod drag_icon;
 pub(crate) mod fast;
-pub(crate) mod hints;
+pub(crate) use wm_commit::hints;
 pub(crate) mod lazy;
 pub(crate) mod lazy_leave;
-pub(crate) mod representation;
+pub(crate) use wm_commit::representation;
 pub(crate) mod scaled;
 pub(crate) mod shm;
 pub(crate) mod shm_copy;
@@ -27,12 +27,12 @@ pub(crate) mod subsurfaces;
 pub(crate) mod sync;
 pub(crate) mod syncobj;
 pub(crate) mod timing;
-pub(crate) mod viewport;
+pub(crate) use wm_commit::viewport;
 
 use crate::{
     render::Damage,
     state::{PixelStorage, State, Surface},
-    trace::{Event, Trace},
+    trace::Event,
 };
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;

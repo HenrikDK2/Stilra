@@ -1,14 +1,15 @@
 //! `wp_color_management_v1` state of a surface: the description its buffers are in.
 
-use super::{Event, State, Surface, Trace};
 use std::sync::LazyLock;
 use stilra_color::{ColorDescription, Primaries};
 use wayland_protocols::wp::color_management::v1::server::wp_color_manager_v1::Primaries as P;
 use wm_buffer::staged::Update;
+use wm_state::{State, Surface};
 pub use wm_trace_model::ColorChange;
+use wm_trace_model::{Event, Trace};
 
 /// The named primaries offered to clients.
-pub(crate) const PRIMARIES: &[(P, Primaries)] = &[
+pub const PRIMARIES: &[(P, Primaries)] = &[
     (P::Srgb, Primaries::Srgb),
     (P::Bt2020, Primaries::Bt2020),
     (P::DisplayP3, Primaries::DisplayP3),

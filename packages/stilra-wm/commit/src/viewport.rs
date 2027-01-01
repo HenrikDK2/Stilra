@@ -1,13 +1,14 @@
 //! What `wp_viewporter` and `wp_fractional_scale_v1` ask of a surface: source crop, destination
-//! size and preferred scale. `crate::scale::surface` turns it into a placement.
+//! size and preferred scale. `wm_output::scale::surface` turns it into a placement.
 
-use super::{Resource, Surface};
-use crate::scale::surface::WHOLE_BUFFER;
+use wayland_server::Resource;
+use wm_output::scale::surface::WHOLE_BUFFER;
+use wm_state::Surface;
 
 pub use wm_commit_model::viewport::Swapped;
 
 /// `Surface` operations of this module.
-pub(crate) trait ViewportSurfaceOps {
+pub trait ViewportSurfaceOps {
     /// Resolve viewport damage against the buffer and geometry of this commit.
     fn commit_viewport_damage(&mut self);
 }
@@ -61,7 +62,8 @@ impl ViewportSurfaceOps for Surface {
             } else {
                 3
             };
-            crate::profile::surfaces::viewport_fallback(self.id, reason, before);
+
+            wm_ops_base::profile::surfaces::viewport_fallback(self.id, reason, before);
         } else if !changed || self.damage.is_empty() {
             return;
         }

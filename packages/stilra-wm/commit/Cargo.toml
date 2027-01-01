@@ -1,0 +1,24 @@
+[package]
+name = "wm-commit"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color.workspace = true
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-server = "0.31"
+wm-buffer.workspace = true
+wm-commit-model.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+
+[features]
+unit-tests = ["wm-commit-model/unit-tests", "wm-state/unit-tests"]
+
+[lib]
+doctest = false

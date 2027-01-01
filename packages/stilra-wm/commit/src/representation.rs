@@ -1,14 +1,16 @@
 //! `wp_color_representation_v1` state of a surface: alpha mode, YUV coefficients and range.
 
-use super::{Event, Resource, Surface, Trace};
 use wayland_protocols::wp::color_representation::v1::server::wp_color_representation_surface_v1 as repr;
+use wayland_server::Resource;
 use wm_buffer::{
     representation::{Coefficients, SurfaceRepresentation},
     staged::Update,
 };
+use wm_state::Surface;
 pub use wm_trace_model::RepresentationChange;
+use wm_trace_model::{Event, Trace};
 
-pub(crate) use wm_commit_model::representation::PendingRepresentation;
+pub use wm_commit_model::representation::PendingRepresentation;
 
 /// `Surface` operations of this module.
 pub trait RepresentationSurfaceOps {

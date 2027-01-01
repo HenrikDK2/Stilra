@@ -1,12 +1,12 @@
 //! What a client says about its content: kind, tearing and transparency. Each hint follows the
 //! commit boundaries of the surface's buffer.
-use crate::state::{State, Surface};
+use wm_state::{State, Surface};
 
 pub use wm_commit_model::hints::OPAQUE;
 pub use wm_trace_model::ContentKind;
 
 /// `State` operations of this module.
-pub(crate) trait HintsStateOps {
+pub trait HintsStateOps {
     /// Kind of content the surface with this window id declared.
     fn content_kind(&self, id: u32) -> ContentKind;
 
@@ -34,7 +34,7 @@ impl HintsStateOps for State {
 }
 
 /// `Surface` operations of this module.
-pub(crate) trait HintsSurfaceOps {
+pub trait HintsSurfaceOps {
     fn full_opacity(&self) -> bool;
 }
 
