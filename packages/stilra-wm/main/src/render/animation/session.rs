@@ -4,7 +4,7 @@
 mod presentation;
 
 use super::{Animations, Clock, Motion, Settings};
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use presentation::Start;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -96,10 +96,30 @@ impl Animations {
     }
 }
 
-impl State {
+/// Animation session behaviour of the compositor.
+pub(crate) trait AnimationSessionState {
     /// The greeter is a separate compositor. Never fade its sign-in UI.
     /// Outputs still showing the greeter's own picture skip the black fade.
-    pub(crate) fn reveal_login(&mut self) {
+    fn reveal_login(&mut self);
+    /// Fade a panel surface in smoothly when it first maps on an output.
+    fn fade_panel_on_map(&mut self, id: u32);
+    /// Called only on an authorized unlock. Keep custom wallpaper scrims
+    /// and include any remaining blank fill on a quick reversal.
+    fn reveal_desktop(&mut self);
+    fn start_panel_fade(&mut self, ids: &[u32], motion: (Motion, Motion), ms: u64);
+    fn reveal_outputs(
+        &mut self,
+        color: Rgba,
+        motion: (Motion, Motion),
+        ms: u64,
+        skip: &HashSet<u32>,
+    );
+    fn advance_session(&mut self, now: u64);
+    fn advance_panel_fades(&mut self, now: u64);
+}
+
+impl AnimationSessionState for State {
+    fn reveal_login(&mut self) {
         if !self.session.greeter && !self.session.lock.locked() {
             self.login_revealed(stilra_sys::time::monotonic_ns());
             let content = self.login_content();
@@ -115,8 +135,7 @@ impl State {
         }
     }
 
-    /// Fade a panel surface in smoothly when it first maps on an output.
-    pub(crate) fn fade_panel_on_map(&mut self, id: u32) {
+    fn fade_panel_on_map(&mut self, id: u32) {
         self.login_layer_mapped(id, stilra_sys::time::monotonic_ns());
         if self.session.greeter || self.session.lock.locked() {
             return;
@@ -132,9 +151,7 @@ impl State {
         self.start_panel_fade(&[id], motion, LOGIN_MS);
     }
 
-    /// Called only on an authorized unlock. Keep custom wallpaper scrims
-    /// and include any remaining blank fill on a quick reversal.
-    pub(crate) fn reveal_desktop(&mut self) {
+    fn reveal_desktop(&mut self) {
         let mut from = self.style.theme.lock_scrim;
         if from == stilra_color::Theme::default().lock_scrim {
             from.alpha = 184;
@@ -220,7 +237,7 @@ impl State {
         }
     }
 
-    pub(super) fn advance_session(&mut self, now: u64) {
+    fn advance_session(&mut self, now: u64) {
         self.render.anim.session.retain_mut(|run| {
             let visible = match run.target {
                 Target::LockSurface(id) => self

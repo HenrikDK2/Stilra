@@ -1,7 +1,7 @@
 //! Keyboard and pointer state for the compositor's workspace overview.
 
-mod chrome;
-mod input;
+pub(crate) mod chrome;
+pub(crate) mod input;
 mod scene;
 
 pub(crate) use scene::Scene;
@@ -62,7 +62,7 @@ struct Session {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Cards {
+pub(crate) struct Cards {
     grid: WorkspaceGrid,
     workspaces: [usize; WORKSPACES],
     count: usize,
@@ -179,10 +179,16 @@ impl Overview {
     }
 }
 
+/// Overview behaviour of the compositor.
 #[cfg(feature = "unit-tests")]
-impl State {
+pub(crate) trait OverviewTestsState {
     /// The pointer enters or leaves the first card at the time of the last step.
-    pub(crate) fn hover_first_card(&mut self, over: bool) {
+    fn hover_first_card(&mut self, over: bool);
+}
+
+#[cfg(feature = "unit-tests")]
+impl OverviewTestsState for State {
+    fn hover_first_card(&mut self, over: bool) {
         let duration = self.render.anim.overview_duration(135);
         let overview = &mut self.render.anim.overview;
         let card = overview.cards.unwrap().workspaces[0];
@@ -191,21 +197,30 @@ impl State {
     }
 }
 
-impl State {
+/// Overview behaviour of the compositor.
+pub(crate) trait OverviewState {
     /// The monitor the overview is on; the others show none of it.
-    pub(super) fn overview_area(&self) -> Rect {
+    fn overview_area(&self) -> Rect;
+    /// Something the overview shows changed: a window under the blur or on a card.
+    fn damage_overview(&mut self);
+    /// The overview itself changed. `whole`: more than the feedback of its cards.
+    fn refresh_overview(&mut self, whole: bool);
+    fn occupied_workspaces(&self) -> impl Iterator<Item = usize> + '_;
+}
+
+impl OverviewState for State {
+    fn overview_area(&self) -> Rect {
         let shown = self.render.anim.overview.output;
         let output = shown.and_then(|index| self.outputs.get(index));
 
         output.map_or_else(|| self.bounds(), |output| output.canvas)
     }
 
-    /// Something the overview shows changed: a window under the blur or on a card.
-    pub(crate) fn damage_overview(&mut self) {
+    #[inline]
+    fn damage_overview(&mut self) {
         self.dirty.add(self.overview_area());
     }
 
-    /// The overview itself changed. `whole`: more than the feedback of its cards.
     fn refresh_overview(&mut self, whole: bool) {
         let feedback = self.render.anim.overview.feedback_area();
         let area = feedback
@@ -215,6 +230,7 @@ impl State {
         self.dirty.add_over(area);
     }
 
+    #[inline]
     fn occupied_workspaces(&self) -> impl Iterator<Item = usize> + '_ {
         (0..WORKSPACES).filter(|&workspace| self.model.workspace_windows(workspace).len() != 0)
     }

@@ -3,11 +3,11 @@
 mod frame;
 
 use super::wake;
-use crate::xwayland::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
     socket, spawn, xwayland,
 };
+use crate::{prelude::*, xwayland::XwmState};
 
 use std::{cell::RefCell, path::Path, sync::mpsc::Sender};
 use stilra_sys::event::{Poll, StallWatchdog};

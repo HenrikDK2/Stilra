@@ -1,5 +1,5 @@
-use crate::handlers::*;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use wayland_protocols::ext::workspace::v1::server::{
     ext_workspace_group_handle_v1 as group, ext_workspace_handle_v1 as space,
     ext_workspace_manager_v1 as manager,

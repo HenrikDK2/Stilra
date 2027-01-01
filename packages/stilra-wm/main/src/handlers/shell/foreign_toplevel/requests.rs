@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 
 macro_rules! invalidate_on_destroy {
     ($interface:ty, $data:ty) => {

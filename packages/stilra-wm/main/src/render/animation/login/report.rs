@@ -58,26 +58,45 @@ fn is_wallpaper(surface: &Surface, canvas: Rect) -> bool {
             .is_some_and(|rect| !rect.clip(canvas).is_empty())
 }
 
-impl State {
+/// Login report behaviour of the compositor.
+pub(crate) trait LoginReportState {
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn login_notes(&self) -> &[Note] {
+    fn login_notes(&self) -> &[Note];
+    fn login_note(&mut self, note: Note);
+    /// The desktop reveals itself: its login starts here.
+    fn login_revealed(&mut self, now: u64);
+    /// A layer surface of the desktop got its first buffer.
+    fn login_layer_mapped(&mut self, id: u32, now: u64);
+    /// A composed frame of `output` was committed.
+    fn login_frame_composed(&mut self, output: u32, now: u64);
+    fn greeter_composed(&mut self, output: u32, now: u64);
+    fn desktop_composed(&mut self, output: u32, now: u64);
+    /// The greeter's compositor ends with a sign-in.
+    fn login_session_ends(&mut self, now: u64);
+    /// The display handoff copied the last frame of `output`; the greeter had
+    /// disconnected at `disconnected`, if it had.
+    fn login_handoff(&mut self, output: u32, disconnected: Option<u64>);
+}
+
+impl LoginReportState for State {
+    #[cfg(feature = "unit-tests")]
+    #[inline]
+    fn login_notes(&self) -> &[Note] {
         &self.render.anim.login.report.notes
     }
 
-    pub(super) fn login_note(&mut self, note: Note) {
+    fn login_note(&mut self, note: Note) {
         note.log();
         #[cfg(feature = "unit-tests")]
         self.render.anim.login.report.notes.push(note);
     }
 
-    /// The desktop reveals itself: its login starts here.
-    pub(crate) fn login_revealed(&mut self, now: u64) {
+    fn login_revealed(&mut self, now: u64) {
         let report = &mut self.render.anim.login.report;
         report.started.get_or_insert(now);
     }
 
-    /// A layer surface of the desktop got its first buffer.
-    pub(crate) fn login_layer_mapped(&mut self, id: u32, now: u64) {
+    fn login_layer_mapped(&mut self, id: u32, now: u64) {
         let report = &self.render.anim.login.report;
         let over = report
             .started
@@ -98,8 +117,7 @@ impl State {
         }
     }
 
-    /// A composed frame of `output` was committed.
-    pub(crate) fn login_frame_composed(&mut self, output: u32, now: u64) {
+    fn login_frame_composed(&mut self, output: u32, now: u64) {
         if self.session.greeter {
             self.greeter_composed(output, now);
         } else {
@@ -221,8 +239,7 @@ impl State {
         }
     }
 
-    /// The greeter's compositor ends with a sign-in.
-    pub(crate) fn login_session_ends(&mut self, now: u64) {
+    fn login_session_ends(&mut self, now: u64) {
         let screen = &mut self.render.anim.login.screen;
 
         if let Screen::Leaving { since, .. } = *screen {
@@ -231,9 +248,7 @@ impl State {
         }
     }
 
-    /// The display handoff copied the last frame of `output`; the greeter had
-    /// disconnected at `disconnected`, if it had.
-    pub(crate) fn login_handoff(&mut self, output: u32, disconnected: Option<u64>) {
+    fn login_handoff(&mut self, output: u32, disconnected: Option<u64>) {
         let composed = &self.render.anim.login.report.composed;
         let Some(frame) = composed.iter().find(|frame| frame.output == output) else {
             return;

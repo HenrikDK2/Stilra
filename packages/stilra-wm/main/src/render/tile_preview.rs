@@ -21,8 +21,14 @@ impl Colors {
     }
 }
 
-impl crate::state::State {
-    pub(crate) fn tile_preview_colors(&self) -> Colors {
+/// Tile preview behaviour of the compositor.
+pub(crate) trait TilePreviewState {
+    fn tile_preview_colors(&self) -> Colors;
+}
+
+impl TilePreviewState for crate::state::State {
+    #[inline]
+    fn tile_preview_colors(&self) -> Colors {
         Colors::of(&self.style.theme)
     }
 }

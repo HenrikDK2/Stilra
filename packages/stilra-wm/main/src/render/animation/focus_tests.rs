@@ -1,5 +1,5 @@
 use super::{FIRST_STEP_NS, Settings};
-use crate::{state::State, testing::PassHarness};
+use crate::{prelude::*, state::State, testing::PassHarness};
 use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};
 
 fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {

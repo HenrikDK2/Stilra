@@ -41,8 +41,14 @@ impl Preview {
     }
 }
 
-impl State {
-    pub(crate) fn preview_workspace(&mut self, target: usize, delta: f64) {
+/// Animation workspace swipe behaviour of the compositor.
+pub(crate) trait AnimationWorkspaceSwipeState {
+    fn preview_workspace(&mut self, target: usize, delta: f64);
+    fn end_workspace_preview(&mut self, end: PreviewEnd);
+}
+
+impl AnimationWorkspaceSwipeState for State {
+    fn preview_workspace(&mut self, target: usize, delta: f64) {
         let monitor = self.model.focused_monitor();
         let elsewhere = self.model.opens_on(target) != monitor;
 
@@ -130,7 +136,7 @@ impl State {
         }
     }
 
-    pub(crate) fn end_workspace_preview(&mut self, end: PreviewEnd) {
+    fn end_workspace_preview(&mut self, end: PreviewEnd) {
         let Some(clip) = self.render.anim.swipe.clip.take() else {
             return;
         };

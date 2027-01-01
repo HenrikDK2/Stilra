@@ -5,10 +5,20 @@ use crate::capture::ApplyExclusions as _;
 /// Maximum lazy texture size read back synchronously on the main thread for close animations.
 const MAX_SYNC_CLOSE_READBACK_BYTES: usize = 256 * 1024;
 
-impl State {
+/// Hooks close behaviour of the compositor.
+pub(crate) trait HooksCloseState {
     /// Keeps a closing window's last buffer for the close animation. Call
     /// before the surface drops its pixels.
-    pub(crate) fn animate_close(&mut self, index: usize) {
+    fn animate_close(&mut self, index: usize);
+    /// Moves the texture of a texture-only window to its closing snapshot. An earlier
+    /// snapshot of the same window still animating keeps its own image instead.
+    fn keep_closing_texture(&mut self, index: usize, snapshot: u32) -> bool;
+    /// The renderer that holds these snapshots goes away.
+    fn drop_textured_ghosts(&mut self);
+}
+
+impl HooksCloseState for State {
+    fn animate_close(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let id = surface.id;
 
@@ -125,8 +135,6 @@ impl State {
         self.trace.push(Event::Animation("close", id, true));
     }
 
-    /// Moves the texture of a texture-only window to its closing snapshot. An earlier
-    /// snapshot of the same window still animating keeps its own image instead.
     fn keep_closing_texture(&mut self, index: usize, snapshot: u32) -> bool {
         let surface = &self.surfaces[index];
         let id = surface.id;
@@ -146,8 +154,8 @@ impl State {
             .is_some_and(|gpu| gpu.keep_closing_texture(id, snapshot))
     }
 
-    /// The renderer that holds these snapshots goes away.
-    pub(crate) fn drop_textured_ghosts(&mut self) {
+    #[inline]
+    fn drop_textured_ghosts(&mut self) {
         self.render.anim.ghosts.retain(|ghost| !ghost.textured);
     }
 }

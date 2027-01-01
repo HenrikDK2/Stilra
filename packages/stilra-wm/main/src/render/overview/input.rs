@@ -1,3 +1,6 @@
+mod api;
+pub(crate) use api::OverviewInputState;
+
 use super::{Cards, Fade, Session};
 use crate::{prelude::*, state::State};
 use stilra_input::keys::{KEY_ESC, KEY_TAB, KEY_W};
@@ -10,8 +13,8 @@ const LEFT: u32 = 272;
 const MODIFIER_KEYS: [u32; 8] = [42, 54, 29, 97, 56, 100, 125, 126];
 const POINTING_HAND: u32 = 4;
 
-impl State {
-    pub(crate) fn overview_key(&mut self, key: u32, down: bool) -> bool {
+impl OverviewInputState for State {
+    fn overview_key(&mut self, key: u32, down: bool) -> bool {
         if self.session.lock.locked() {
             return false;
         }
@@ -42,8 +45,7 @@ impl State {
         false
     }
 
-    /// Switches to the selection once a modifier held at opening is released.
-    pub(crate) fn overview_modifiers(&mut self, before: u32, after: u32) {
+    fn overview_modifiers(&mut self, before: u32, after: u32) {
         let Some(hold) = self
             .render
             .anim
@@ -60,7 +62,7 @@ impl State {
         }
     }
 
-    pub(crate) fn cycle_overview(&mut self) {
+    fn cycle_overview(&mut self) {
         if self.selection.drag_drop.is_some() || self.drag.is_some() && !self.holding_window_move()
         {
             return;
@@ -147,7 +149,7 @@ impl State {
         self.dirty.add(self.bounds());
     }
 
-    pub(crate) fn finish_overview(&mut self, cancel: bool) {
+    fn finish_overview(&mut self, cancel: bool) {
         let Some(session) = self.render.anim.overview.session.take() else {
             return;
         };
@@ -172,7 +174,7 @@ impl State {
         }
     }
 
-    pub(crate) fn overview_resume_pointer(&mut self) {
+    fn overview_resume_pointer(&mut self) {
         let overview = &mut self.render.anim.overview;
 
         if self.drag.is_none()
@@ -198,7 +200,7 @@ impl State {
             .target(target, now, duration);
     }
 
-    pub(crate) fn advance_overview(&mut self, now: u64) {
+    fn advance_overview(&mut self, now: u64) {
         let overview = &mut self.render.anim.overview;
 
         if !overview.visible() && !overview.animating() {
@@ -238,7 +240,7 @@ impl State {
         })
     }
 
-    pub(super) fn sync_overview_cards(&mut self) {
+    fn sync_overview_cards(&mut self) {
         if self.render.anim.overview.session.is_none() {
             return;
         }
@@ -277,7 +279,7 @@ impl State {
         }
     }
 
-    pub(crate) fn overview_pointer(&mut self) -> bool {
+    fn overview_pointer(&mut self) -> bool {
         let overview = &self.render.anim.overview;
 
         if self.session.lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
@@ -317,7 +319,7 @@ impl State {
         }
     }
 
-    pub(crate) fn overview_button(&mut self, button: u32, down: bool) -> bool {
+    fn overview_button(&mut self, button: u32, down: bool) -> bool {
         self.sync_overview_cards();
         let mask = 1u16.checked_shl(button.wrapping_sub(LEFT)).unwrap_or(0);
         let duration = self.render.anim.overview_duration(90);

@@ -1,4 +1,4 @@
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_core::action::Action;
 use wm_profile_report::frames::gauges;
 

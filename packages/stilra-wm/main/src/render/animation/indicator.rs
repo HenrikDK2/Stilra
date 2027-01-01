@@ -116,10 +116,37 @@ pub(crate) struct Indicator {
     pub(super) strength: f32,
 }
 
-impl State {
+/// Animation indicator behaviour of the compositor.
+pub(crate) trait AnimationIndicatorState {
     /// Called by arrange with the focus it settled on. Returns whether the
     /// indicator's visibility changed, so surfaces must retarget.
-    pub(crate) fn indicator_arranged(&mut self, focused: Option<u32>) -> bool {
+    fn indicator_arranged(&mut self, focused: Option<u32>) -> bool;
+    /// Reflects machine state: arms the hold timer lazily and reports a
+    /// visibility change.
+    fn indicator_sync(&mut self) -> bool;
+    /// The hold timer fired.
+    fn expire_indicator(&mut self);
+    /// Tracks the WM modifier from the depressed modifier mask.
+    fn indicator_modifiers(&mut self, depressed: u32);
+    /// Applies configuration at startup and on reload.
+    fn configure_indicator(&mut self, config: FocusIndicator);
+    /// Records the arranged focus and returns what surfaces draw: whether the
+    /// indicator is visible and whether its style is the top-center handle.
+    fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool);
+    /// Whether the indicator marks the focused window.
+    fn indicator_visible(&self) -> bool;
+    /// Focuses `id` as a pointer-driven change; it shows the indicator like a key.
+    fn pointer_focus(&mut self, id: u32);
+    /// Clears the cause once the action that set it finished.
+    fn focus_by_other(&mut self);
+    /// Marks the next focus change as pointer-driven (panel click, swipe).
+    fn focus_by_pointer(&mut self);
+    /// Marks the next focus change as keyboard-driven.
+    fn focus_by_keyboard(&mut self);
+}
+
+impl AnimationIndicatorState for State {
+    fn indicator_arranged(&mut self, focused: Option<u32>) -> bool {
         let areas = self
             .model
             .workspace_on(self.model.focused_monitor())
@@ -140,8 +167,6 @@ impl State {
         self.indicator_sync()
     }
 
-    /// Reflects machine state: arms the hold timer lazily and reports a
-    /// visibility change.
     fn indicator_sync(&mut self) -> bool {
         let indicator = &mut self.render.anim.indicator;
 
@@ -174,8 +199,7 @@ impl State {
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
 
-    /// The hold timer fired.
-    pub(crate) fn expire_indicator(&mut self) {
+    fn expire_indicator(&mut self) {
         if let Some(timer) = &mut self.render.anim.indicator.timer {
             let _ = timer.consume();
         }
@@ -188,8 +212,7 @@ impl State {
         }
     }
 
-    /// Tracks the WM modifier from the depressed modifier mask.
-    pub(crate) fn indicator_modifiers(&mut self, depressed: u32) {
+    fn indicator_modifiers(&mut self, depressed: u32) {
         // Virtual keyboards report the mask; real ones only press the key.
         let keys = match self.seat.binding_mod {
             1 => [42, 54],
@@ -212,8 +235,7 @@ impl State {
         }
     }
 
-    /// Applies configuration at startup and on reload.
-    pub(crate) fn configure_indicator(&mut self, config: FocusIndicator) {
+    fn configure_indicator(&mut self, config: FocusIndicator) {
         let style_changed = self.render.anim.indicator.machine.config.style != config.style;
         self.render.anim.indicator.machine.configure(config);
 
@@ -227,9 +249,7 @@ impl State {
         }
     }
 
-    /// Records the arranged focus and returns what surfaces draw: whether the
-    /// indicator is visible and whether its style is the top-center handle.
-    pub(crate) fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {
+    fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {
         self.indicator_arranged(focused);
         let style = self.render.anim.indicator.machine.config.style;
         let handle = style == IndicatorStyle::Handle;
@@ -237,29 +257,28 @@ impl State {
         (self.indicator_visible(), handle)
     }
 
-    /// Whether the indicator marks the focused window.
-    pub(crate) fn indicator_visible(&self) -> bool {
+    #[inline]
+    fn indicator_visible(&self) -> bool {
         self.render.anim.indicator.applied
     }
 
-    /// Focuses `id` as a pointer-driven change; it shows the indicator like a key.
-    pub(crate) fn pointer_focus(&mut self, id: u32) {
+    fn pointer_focus(&mut self, id: u32) {
         self.render.anim.indicator.machine.cause = Cause::Pointer;
         self.model.focus(id);
     }
 
-    /// Clears the cause once the action that set it finished.
-    pub(crate) fn focus_by_other(&mut self) {
+    #[inline]
+    fn focus_by_other(&mut self) {
         self.render.anim.indicator.machine.cause = Cause::Other;
     }
 
-    /// Marks the next focus change as pointer-driven (panel click, swipe).
-    pub(crate) fn focus_by_pointer(&mut self) {
+    #[inline]
+    fn focus_by_pointer(&mut self) {
         self.render.anim.indicator.machine.cause = Cause::Pointer;
     }
 
-    /// Marks the next focus change as keyboard-driven.
-    pub(crate) fn focus_by_keyboard(&mut self) {
+    #[inline]
+    fn focus_by_keyboard(&mut self) {
         self.render.anim.indicator.machine.cause = Cause::Keyboard;
     }
 }

@@ -4,6 +4,7 @@
 //! which clears it, so the config file is the source of truth after an edit.
 
 use super::output_color::apply;
+use crate::render::brightness_white::BrightnessWhiteState;
 use crate::state::State;
 pub(crate) use wm_view_model::color_control::{
     ColorControl, ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, MonitorColor, NightOverride,

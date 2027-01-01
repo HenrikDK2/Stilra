@@ -1,5 +1,6 @@
 //! The product event loop: boot from command-line options, then serve until exit.
 
+use crate::prelude::*;
 use crate::{State, args, autostart, backend, config, ctl, diagnostics, profile, session};
 use wayland_server::Display;
 

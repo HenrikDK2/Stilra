@@ -10,6 +10,7 @@ use super::held_by_login;
 use crate::{
     backend::kms::{Pixels, pacing::Pace},
     output::hotplug::Connected,
+    prelude::*,
     render::output_color,
     testing::scene::Scene,
 };

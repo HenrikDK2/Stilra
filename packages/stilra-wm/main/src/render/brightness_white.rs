@@ -11,9 +11,16 @@ use super::white_ease::{EASE_NS, Ease};
 use crate::{state::State, trace::Event};
 use wm_view_model::color_control::range;
 
-impl State {
+/// Brightness white behaviour of the compositor.
+pub(super) trait BrightnessWhiteState {
     /// Panel request on an HDR output; `false` when the output is SDR.
-    pub(super) fn hdr_brightness(&mut self, percent: u8) -> bool {
+    fn hdr_brightness(&mut self, percent: u8) -> bool;
+    /// The brightness ease ended at `white` nits: keep it, store it, signal MaxFALL once.
+    fn settle_brightness(&mut self, percent: u8, white: u16);
+}
+
+impl BrightnessWhiteState for State {
+    fn hdr_brightness(&mut self, percent: u8) -> bool {
         if self.render.output_color.is_none() {
             return false;
         }
@@ -41,8 +48,7 @@ impl State {
         true
     }
 
-    /// The brightness ease ended at `white` nits: keep it, store it, signal MaxFALL once.
-    pub(super) fn settle_brightness(&mut self, percent: u8, white: u16) {
+    fn settle_brightness(&mut self, percent: u8, white: u16) {
         if let Some(base) = self.render.color_control.base_mut() {
             base.monitor.state.white = Some(white);
             base.monitor.state.brightness = Some(percent);

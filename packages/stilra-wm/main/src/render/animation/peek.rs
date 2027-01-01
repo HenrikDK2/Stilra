@@ -89,8 +89,23 @@ fn drawn(surface: &Surface) -> Option<(Rect, Rect)> {
         .or(surface.rect.map(|rect| (rect, rect)))
 }
 
-impl State {
+/// Animation peek behaviour of the compositor.
+pub(crate) trait AnimationPeekState {
     /// A mapped, visible, non-fullscreen toplevel on a shown workspace.
+    fn peekable(&self, id: u32) -> Option<Rect>;
+    /// Windows above `id` in the real stacking order that overlap `rect`.
+    fn peek_covers(&self, id: u32, rect: Rect) -> Vec<u32>;
+    /// Peeks the toplevel `id` (`None` ends the peek). Windows that cannot or need
+    /// not peek (fullscreen, minimized, another workspace, nothing above) end it.
+    fn peek_window(&mut self, id: Option<u32>);
+    /// Drops owners whose window can no longer peek (workspace switch, fullscreen, unmap).
+    fn peek_validate(&mut self);
+    fn advance_peek(&mut self, now: u64);
+    /// Writes the owners' levels into surface opacity and lift; damages what changed.
+    fn apply_peek(&mut self, advanced_tracks: bool);
+}
+
+impl AnimationPeekState for State {
     fn peekable(&self, id: u32) -> Option<Rect> {
         let surface = self.surfaces.iter().find(|s| s.id == id)?;
         let window = (surface.window.toplevel.is_some() || surface.x.window.is_some())
@@ -105,7 +120,6 @@ impl State {
         .flatten()
     }
 
-    /// Windows above `id` in the real stacking order that overlap `rect`.
     fn peek_covers(&self, id: u32, rect: Rect) -> Vec<u32> {
         let mut order: Vec<&Surface> = self
             .surfaces
@@ -134,9 +148,7 @@ impl State {
             .collect()
     }
 
-    /// Peeks the toplevel `id` (`None` ends the peek). Windows that cannot or need
-    /// not peek (fullscreen, minimized, another workspace, nothing above) end it.
-    pub(crate) fn peek_window(&mut self, id: Option<u32>) {
+    fn peek_window(&mut self, id: Option<u32>) {
         let wanted = id.and_then(|id| {
             let rect = self.peekable(id)?;
             let covers = self.peek_covers(id, rect);
@@ -191,8 +203,7 @@ impl State {
         self.apply_peek(false);
     }
 
-    /// Drops owners whose window can no longer peek (workspace switch, fullscreen, unmap).
-    pub(crate) fn peek_validate(&mut self) {
+    fn peek_validate(&mut self) {
         if !self.render.anim.peek.shown() {
             return;
         }
@@ -209,7 +220,7 @@ impl State {
         self.apply_peek(false);
     }
 
-    pub(super) fn advance_peek(&mut self, now: u64) {
+    fn advance_peek(&mut self, now: u64) {
         for owner in &mut self.render.anim.peek.owners {
             if let Some(clock) = owner.clock {
                 let (t, done) = clock.progress(now);
@@ -225,7 +236,6 @@ impl State {
         self.apply_peek(true);
     }
 
-    /// Writes the owners' levels into surface opacity and lift; damages what changed.
     fn apply_peek(&mut self, advanced_tracks: bool) {
         let finished =
             |owner: &Owner| owner.level <= 0.0 && owner.to <= 0.0 && owner.clock.is_none();

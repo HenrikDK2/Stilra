@@ -122,8 +122,17 @@ fn shrink(rect: Rect) -> Rect {
     zoom(rect, ZOOM)
 }
 
-impl State {
-    pub(crate) fn tile_preview_zone(&self) -> Option<Zone> {
+/// Animation preview behaviour of the compositor.
+pub(crate) trait AnimationPreviewState {
+    fn tile_preview_zone(&self) -> Option<Zone>;
+    fn tile_preview_bounds(&self) -> Option<Rect>;
+    fn show_tile_preview(&mut self, target: Option<TileDrop>);
+    /// Advances the zone to frame time `now`, damaging what moved.
+    fn advance_preview(&mut self, now: u64);
+}
+
+impl AnimationPreviewState for State {
+    fn tile_preview_zone(&self) -> Option<Zone> {
         if self.session.lock.locked() {
             return None;
         }
@@ -131,11 +140,12 @@ impl State {
         self.render.anim.preview.shown.filter(|zone| zone.alpha > 0)
     }
 
-    pub(crate) fn tile_preview_bounds(&self) -> Option<Rect> {
+    #[inline]
+    fn tile_preview_bounds(&self) -> Option<Rect> {
         self.tile_preview_zone().map(|zone| zone.rect)
     }
 
-    pub(crate) fn show_tile_preview(&mut self, target: Option<TileDrop>) {
+    fn show_tile_preview(&mut self, target: Option<TileDrop>) {
         let next = target.map(|target| target.rect);
 
         if self.render.anim.preview.goal == next {
@@ -167,8 +177,7 @@ impl State {
         }
     }
 
-    /// Advances the zone to frame time `now`, damaging what moved.
-    pub(super) fn advance_preview(&mut self, now: u64) {
+    fn advance_preview(&mut self, now: u64) {
         for rect in self.render.anim.preview.step(now).into_iter().flatten() {
             self.dirty.add(rect);
         }

@@ -16,7 +16,7 @@ pub(crate) mod output;
 mod prelude;
 mod privilege;
 pub(crate) mod profile;
-mod render;
+pub(crate) mod render;
 mod run;
 pub(crate) mod session;
 pub(crate) mod state;

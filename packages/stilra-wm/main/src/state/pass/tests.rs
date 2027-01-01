@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

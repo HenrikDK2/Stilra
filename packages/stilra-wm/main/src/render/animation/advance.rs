@@ -17,9 +17,19 @@ fn drawn(surface: &Surface) -> Option<(Rect, Rect)> {
         .or(surface.rect.map(|rect| (rect, rect)))
 }
 
-impl State {
+/// Animation advance behaviour of the compositor.
+pub(crate) trait AnimationAdvanceState {
     /// Whether any per-frame animation currently needs to advance.
-    pub(crate) fn any_animation_active(&self) -> bool {
+    fn any_animation_active(&self) -> bool;
+    /// Advances all animations to `now`. Called once before each draw.
+    fn animate(&mut self, now: u64);
+    fn advance_tracks(&mut self, now: u64);
+    fn advance_ghosts(&mut self, now: u64);
+    fn advance_fades(&mut self, now: u64);
+}
+
+impl AnimationAdvanceState for State {
+    fn any_animation_active(&self) -> bool {
         self.white_ease_active()
             || self.session.idle.veil.fading()
             || self.render.anim.overview.visible()
@@ -27,8 +37,7 @@ impl State {
             || self.render.anim.active()
     }
 
-    /// Advances all animations to `now`. Called once before each draw.
-    pub(crate) fn animate(&mut self, now: u64) {
+    fn animate(&mut self, now: u64) {
         self.advance_white_ease(now);
         self.advance_idle(now);
         self.advance_overview(now);

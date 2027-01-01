@@ -1,21 +1,32 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
+use crate::render::brightness_white::BrightnessWhiteState;
 use crate::state::State;
 pub(super) use wm_view_model::white_ease::{EASE_NS, Ease, WhiteEase};
 
-impl State {
+/// White ease behaviour of the compositor.
+pub(crate) trait WhiteEaseState {
     /// A white ease needs the frame clock.
-    pub(crate) fn white_ease_active(&self) -> bool {
+    fn white_ease_active(&self) -> bool;
+    /// MaxFALL white to commit once, after the ease ended.
+    fn take_max_fall_signal(&mut self) -> Option<u16>;
+    /// Per frame at the frame time `now`: runs the ease of every monitor.
+    fn advance_white_ease(&mut self, now: u64);
+    fn advance_ease(&mut self, now: u64);
+}
+
+impl WhiteEaseState for State {
+    #[inline]
+    fn white_ease_active(&self) -> bool {
         self.render.color_control.monitor.eased.active() || self.views.easing()
     }
 
-    /// MaxFALL white to commit once, after the ease ended.
-    pub(crate) fn take_max_fall_signal(&mut self) -> Option<u16> {
+    #[inline]
+    fn take_max_fall_signal(&mut self) -> Option<u16> {
         self.render.color_control.monitor.eased.signal.take()
     }
 
-    /// Per frame at the frame time `now`: runs the ease of every monitor.
-    pub(crate) fn advance_white_ease(&mut self, now: u64) {
+    fn advance_white_ease(&mut self, now: u64) {
         if self.white_ease_active() {
             self.every_view(|state| state.advance_ease(now));
         }

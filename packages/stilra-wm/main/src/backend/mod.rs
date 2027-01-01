@@ -1,7 +1,7 @@
 pub mod headless;
 pub mod kms;
 
-use crate::State;
+use crate::{State, prelude::*};
 use std::{cell::RefCell, io};
 use stilra_sys::event::{Poll, StallWatchdog};
 
