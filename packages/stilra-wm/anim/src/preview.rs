@@ -1,12 +1,13 @@
 //! Behaviour of the tiling drop zone; its records live in `wm_state`.
 
-use crate::state::State;
-use wm_core::{focus::TileDrop, layout::Rect};
+use wm_core_api::layout::Rect;
+use wm_desktop_model::focus::TileDrop;
+use wm_state::State;
 use wm_state::anim::preview::DEFAULT_RADIUS;
-pub(crate) use wm_state::anim::preview::Zone;
+pub use wm_state::anim::preview::Zone;
 
 /// Animation preview behaviour of the compositor.
-pub(crate) trait AnimationPreviewState {
+pub trait AnimationPreviewState {
     fn tile_preview_zone(&self) -> Option<Zone>;
     fn tile_preview_bounds(&self) -> Option<Rect>;
     fn show_tile_preview(&mut self, target: Option<TileDrop>);

@@ -250,6 +250,7 @@ wm-seat-model = { path = "packages/stilra-wm/seat-model" }
 wm-shell-model = { path = "packages/stilra-wm/shell-model" }
 wm-state = { path = "packages/stilra-wm/state" }
 wm-ops-base = { path = "packages/stilra-wm/ops-base" }
+wm-anim = { path = "packages/stilra-wm/anim" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
 profile-stacks = { path = "packages/stilra-wm/profile-stacks" }
@@ -390,6 +391,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-ops-base]
+opt-level = 1
+
+[profile.dev.package.wm-anim]
 opt-level = 1
 
 [profile.dev.package.wm-spawn]

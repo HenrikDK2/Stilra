@@ -77,6 +77,7 @@ wm-diagnostics-model = { workspace = true }
 wm-shell-model.workspace = true
 wm-state.workspace = true
 wm-ops-base.workspace = true
+wm-anim.workspace = true
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }

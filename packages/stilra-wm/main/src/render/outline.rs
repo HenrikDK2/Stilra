@@ -97,4 +97,4 @@ pub(super) fn corners_from_surface(surface: &Surface) -> Corners {
             .map_or(0, |pixel| pixel[3])
     })
 }
-pub(crate) use wm_state::{Outline, extents};
+pub(crate) use wm_state::Outline;

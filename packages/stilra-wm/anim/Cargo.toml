@@ -1,0 +1,20 @@
+[package]
+name = "wm-anim"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color.workspace = true
+stilra-config.workspace = true
+stilra-sys.workspace = true
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+wm-view-model.workspace = true
+
+[lib]
+doctest = false

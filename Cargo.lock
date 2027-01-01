@@ -2816,6 +2816,7 @@ dependencies = [
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-anim",
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
@@ -3074,6 +3075,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link",
+]
+
+[[package]]
+name = "wm-anim"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-config",
+ "stilra-sys",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]

@@ -15,7 +15,7 @@ pub(crate) mod indicator;
 pub(crate) mod login;
 use wm_view_model::animation_path as path;
 pub(crate) mod peek;
-pub(crate) mod preview;
+pub(crate) use wm_anim::preview;
 pub(crate) mod session;
 pub(crate) mod workspace_swipe;
 pub(crate) use preview::Zone;

@@ -1,17 +1,17 @@
-use super::outline::extents;
-use crate::animation::Zone;
-use wm_core::layout::Rect;
+use crate::preview::Zone;
+use wm_core_api::layout::Rect;
+use wm_state::extents;
 
 /// Straight RGBA fill and 1 px rim of the drop zone.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Colors {
+pub struct Colors {
     pub fill: [u8; 4],
     pub edge: [u8; 4],
 }
 
 impl Colors {
     /// The `tile-preview` token as the fill, the `border` token as the rim.
-    pub(crate) fn of(theme: &stilra_config::Theme) -> Self {
+    pub fn of(theme: &stilra_config::Theme) -> Self {
         let straight = |c: stilra_color::Rgba| [c.red, c.green, c.blue, c.alpha];
 
         Self {
@@ -22,11 +22,11 @@ impl Colors {
 }
 
 /// Tile preview behaviour of the compositor.
-pub(crate) trait TilePreviewState {
+pub trait TilePreviewState {
     fn tile_preview_colors(&self) -> Colors;
 }
 
-impl TilePreviewState for crate::state::State {
+impl TilePreviewState for wm_state::State {
     #[inline]
     fn tile_preview_colors(&self) -> Colors {
         Colors::of(&self.style.theme)
@@ -35,7 +35,7 @@ impl TilePreviewState for crate::state::State {
 
 /// Hands `paint` the non-overlapping pieces of the rounded zone inside `clip`
 /// with their straight RGBA color, the zone opacity applied.
-pub(crate) fn paint_zone<E>(
+pub fn paint_zone<E>(
     zone: Zone,
     colors: Colors,
     clip: Rect,
