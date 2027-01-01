@@ -14,7 +14,7 @@ pub(crate) mod direct_source;
 mod entry;
 pub(crate) mod frame_callbacks;
 use wm_view_model::hdr_icc;
-mod hdr_white;
+use wm_view_model::hdr_white;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;

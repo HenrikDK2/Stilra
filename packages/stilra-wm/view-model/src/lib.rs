@@ -6,6 +6,7 @@
 pub mod animation_path;
 pub mod coverage;
 pub mod hdr_icc;
+pub mod hdr_white;
 pub mod night_light;
 pub mod overlay;
 pub mod parallel;

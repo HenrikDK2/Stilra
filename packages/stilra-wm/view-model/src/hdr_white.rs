@@ -1,11 +1,12 @@
 //! Output settings and the SDR white they resolve to on an HDR output.
+//! No `State`.
 use stilra_color::{ColorDescription, Primaries, Transfer};
 use stilra_display::{EdidIdentity, MonitorId, MonitorState, WhiteInputs, WhiteSource};
-use wm_core::config::{ColorTuning, SdrGamut};
+use wm_settings::config::{ColorTuning, SdrGamut};
 
 /// Output settings from the config and the display.
 #[derive(Clone)]
-pub(crate) struct Settings {
+pub struct Settings {
     /// Configured `reference-white`; `None` is `auto`.
     pub white: Option<u16>,
     /// EDID desired maximum frame-average luminance, the `auto` white source.
@@ -20,7 +21,7 @@ pub(crate) struct Settings {
 
 /// Identity and remembered state of the monitor behind the output.
 #[derive(Clone, Default)]
-pub(crate) struct Monitor {
+pub struct Monitor {
     pub id: Option<MonitorId>,
     pub state: MonitorState,
     /// SDR white range of the monitor: table, DisplayID, EDID, default.
@@ -31,9 +32,9 @@ pub(crate) struct Monitor {
 
 impl Monitor {
     /// The monitor on `connector` with EDID `caps`, and its state file.
-    pub(crate) fn load(edid: Option<&EdidIdentity>, connector: &str) -> Self {
+    pub fn load(edid: Option<&EdidIdentity>, connector: &str) -> Self {
         let id = MonitorId::new(edid, connector);
-        let state = crate::ctl::persist::load(&id);
+        let state = wm_kms_heads::persist::load(&id);
 
         Self {
             id: Some(id),
@@ -43,7 +44,7 @@ impl Monitor {
     }
 
     /// The headless fixture monitor on `connector`.
-    pub(crate) fn fixture(connector: &str) -> Self {
+    pub fn fixture(connector: &str) -> Self {
         let caps = fixture_caps();
         let mut monitor = Self::load(caps.as_ref().map(EdidIdentity::of).as_ref(), connector);
         monitor.range = caps.as_ref().map(stilra_display::Range::of);
@@ -52,7 +53,7 @@ impl Monitor {
     }
 
     /// The same monitor with the SDR white range its plan found.
-    pub(crate) fn with_range(mut self, range: stilra_display::Range) -> Self {
+    pub fn with_range(mut self, range: stilra_display::Range) -> Self {
         self.range = Some(range);
 
         self
@@ -60,7 +61,7 @@ impl Monitor {
 
     /// The monitor after a config reload: the fixture on `fixture_output`, else the one
     /// the running `base` settings already know, with its state file read again.
-    pub(crate) fn reloaded(fixture_output: Option<&str>, base: Option<&Settings>) -> Self {
+    pub fn reloaded(fixture_output: Option<&str>, base: Option<&Settings>) -> Self {
         match (fixture_output, base) {
             (Some(connector), _) => Self::fixture(connector),
             (None, Some(base)) => base.monitor.refresh(),
@@ -69,11 +70,11 @@ impl Monitor {
     }
 
     /// The same monitor with its state file read again.
-    pub(crate) fn refresh(&self) -> Self {
+    pub fn refresh(&self) -> Self {
         let state = self
             .id
             .as_ref()
-            .map(crate::ctl::persist::load)
+            .map(wm_kms_heads::persist::load)
             .unwrap_or_default();
 
         Self {
@@ -106,7 +107,7 @@ fn fixture_caps() -> Option<stilra_display::Capabilities> {
 
 /// Panel chromaticity and frame-average of `$XDG_CONFIG_HOME/stilra/fixture.edid`:
 /// stands in for a display on the headless backend, read by journeys.
-pub(crate) fn fixture_edid() -> (Option<stilra_display::Primaries>, Option<f64>) {
+pub fn fixture_edid() -> (Option<stilra_display::Primaries>, Option<f64>) {
     match fixture_caps() {
         Some(caps) => (
             caps.primaries.map(|field| field.value),
@@ -117,12 +118,12 @@ pub(crate) fn fixture_edid() -> (Option<stilra_display::Primaries>, Option<f64>)
 }
 
 /// Why SDR content is not mapped onto the panel gamut.
-pub(crate) type GamutFallback = &'static str;
+pub type GamutFallback = &'static str;
 
 impl Settings {
     /// Panel gamut for SDR content, or why the colorimetric sRGB path is in force.
     /// An ICC profile describes the real panel and takes precedence.
-    pub(crate) fn native_gamut(&self) -> Result<[[f32; 2]; 4], GamutFallback> {
+    pub fn native_gamut(&self) -> Result<[[f32; 2]; 4], GamutFallback> {
         if self.tuning.gamut == SdrGamut::Srgb {
             return Err("config");
         }
@@ -138,8 +139,8 @@ impl Settings {
 
     /// Settings of a reloaded `config`: the fixture display and monitor on
     /// `fixture_output`, else the monitor the running `base` already knows.
-    pub(crate) fn reloaded(
-        config: &wm_core::config::Config,
+    pub fn reloaded(
+        config: &wm_settings::config::Config,
         fixture_output: Option<&str>,
         base: Option<&Settings>,
     ) -> Self {
@@ -161,7 +162,7 @@ impl Settings {
     }
 
     /// The same settings for `monitor`: its state fills what the config leaves open.
-    pub(crate) fn with_monitor(mut self, mut monitor: Monitor) -> Self {
+    pub fn with_monitor(mut self, mut monitor: Monitor) -> Self {
         self.tuning = monitor.tune(self.tuning);
         self.monitor = monitor;
 
@@ -170,14 +171,14 @@ impl Settings {
 
     /// SDR white before the brightness percentage: config, remembered state,
     /// EDID estimate, then the display library's 200-nit fallback.
-    pub(crate) fn resolved_white(&self) -> (u16, WhiteSource) {
+    pub fn resolved_white(&self) -> (u16, WhiteSource) {
         let (nits, source) = stilra_display::resolve_white(&self.white_inputs());
 
         (nits.round().clamp(1., f64::from(u16::MAX)) as u16, source)
     }
 
     /// Every candidate for the SDR white, strongest first.
-    pub(crate) fn white_inputs(&self) -> WhiteInputs {
+    pub fn white_inputs(&self) -> WhiteInputs {
         WhiteInputs {
             configured: self.white.map(f64::from),
             state: self.monitor.state.white.map(f64::from),
@@ -193,7 +194,7 @@ fn effective_white(settings: &Settings) -> u16 {
     (nits / 100).max(1) as u16
 }
 
-pub(super) fn description(settings: &Settings) -> ColorDescription {
+pub fn description(settings: &Settings) -> ColorDescription {
     let Settings { peak, min, .. } = settings;
     let peak = peak
         .map(|p| p as f32)

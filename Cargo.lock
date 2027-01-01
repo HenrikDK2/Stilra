@@ -3595,11 +3595,13 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-config",
+ "stilra-display",
  "stilra-log",
  "stilra-sys",
  "stilra-time",
  "stilra-ui-core",
  "wm-core-api",
+ "wm-kms-heads",
  "wm-settings",
 ]
 
