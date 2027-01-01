@@ -4,6 +4,7 @@ use crate::{
     state::{access::AccessState as _, arrange::ArrangeState as _},
 };
 mod api;
+mod cards;
 pub(crate) use api::OverviewInputState;
 
 use super::{Cards, Fade, Session};
@@ -246,42 +247,7 @@ impl OverviewInputState for State {
     }
 
     fn sync_overview_cards(&mut self) {
-        if self.render.anim.overview.session.is_none() {
-            return;
-        }
-
-        let monitor = self.model.focused_monitor();
-        let cards = self.overview_cards(monitor);
-        let overview = &mut self.render.anim.overview;
-
-        if overview.cards == cards && overview.output == Some(monitor) {
-            return;
-        }
-
-        let moved = overview.output != Some(monitor);
-        overview.cards = cards;
-        overview.output = Some(monitor);
-
-        // The monitor it left shows the desktop again.
-        if moved {
-            self.dirty.add(self.bounds());
-        } else {
-            self.refresh_overview(true);
-        }
-
-        // A held click belongs to the layout that received the press.
-        self.overview_hit(None);
-        let pointer = &mut self.render.anim.overview.pointer;
-
-        if let Some(id) = pointer.pressed() {
-            pointer.forget(id);
-        }
-
-        if cards.is_none() {
-            self.finish_overview(false);
-        } else {
-            self.overview_pointer();
-        }
+        cards::sync(self);
     }
 
     fn overview_pointer(&mut self) -> bool {

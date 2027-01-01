@@ -1,3 +1,4 @@
+mod start;
 use crate::{
     profile::motion::ProfileMotionState as _,
     render::{
@@ -6,6 +7,8 @@ use crate::{
     },
     trace::TraceState as _,
 };
+pub use start::initial_frame;
+pub(crate) use start::watch_or_restore;
 mod audit;
 mod banner;
 mod callbacks;
@@ -349,26 +352,4 @@ impl State {
 
         self.finish_emulated_frame(poll)
     }
-}
-
-pub(super) fn watch_or_restore<T>(
-    slot: &mut Option<T>,
-    gpu: T,
-    watch: impl FnOnce() -> Result<()>,
-) -> Result<T> {
-    match watch() {
-        Ok(()) => Ok(gpu),
-        Err(err) => {
-            *slot = Some(gpu);
-            Err(err)
-        }
-    }
-}
-
-pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
-    state
-        .render
-        .copier
-        .prepare(crate::gpu::device(&state.render.gpu));
-    state.headless_compose(poll)
 }

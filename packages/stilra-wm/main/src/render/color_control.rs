@@ -5,7 +5,7 @@
 
 use super::output_color::apply;
 use crate::{
-    handlers::desktop::panel::color::PanelColorState as _,
+    render::panel_color::PanelColorState as _,
     render::{brightness_white::BrightnessWhiteState, views::ViewsState as _},
     state::State,
 };

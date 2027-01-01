@@ -1,7 +1,10 @@
 pub(crate) mod animation;
+pub(crate) mod color_announce;
 pub(crate) mod effects;
 pub(crate) mod gpu;
 pub(crate) mod hdr_surface;
+pub(crate) mod panel_color;
+pub(crate) mod popup_place;
 pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;

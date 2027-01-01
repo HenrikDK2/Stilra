@@ -1,5 +1,6 @@
 use crate::{
     handlers::*,
+    render::color_announce::ColorState as _,
     state::{access::AccessState as _, lifecycle::cleanup::LifecycleCleanupState as _},
     user_data::Data,
 };
@@ -90,8 +91,8 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-/// An image description the compositor sends for `color` under the identity `id`.
-fn described(color: ColorDescription, id: u32) -> Image {
+/// The image description a client receives for an output.
+fn image((color, id): (ColorDescription, u32)) -> Image {
     Image {
         color,
         id,
@@ -99,92 +100,12 @@ fn described(color: ColorDescription, id: u32) -> Image {
     }
 }
 
-pub(crate) trait ColorState {
-    fn set_output_color(&mut self, description: ColorDescription);
-
-    fn announce_output_color(&mut self);
-}
-
-impl ColorState for State {
-    fn set_output_color(&mut self, description: ColorDescription) {
-        // Each monitor has its own; the views know them.
-        if self.views.several() {
-            return self.announce_output_color();
-        }
-
-        let c = &mut self.displays.color;
-
-        if c.description == description {
-            return;
-        }
-
-        c.description = description;
-        c.identity = c.next_id();
-        self.announce_output_color();
-    }
-
-    fn announce_output_color(&mut self) {
-        self.displays.color.cleanup();
-
-        for output in &self.displays.color.outputs {
-            output.image_description_changed();
-        }
-
-        for out in &self.displays.wl {
-            if out.is_alive() && out.version() >= 2 {
-                out.done();
-            }
-        }
-
-        for index in 0..self.displays.color.feedback.len() {
-            let object = &self.displays.color.feedback[index].1;
-            let preferred = self
-                .surfaces
-                .iter()
-                .find(|surface| surface.obj == *object)
-                .and_then(|surface| surface.output);
-            let image = self.output_description(preferred).id;
-            self.displays.color.feedback[index]
-                .0
-                .preferred_changed(image);
-        }
-    }
-}
-
-trait ColorStateLocal {
-    fn sdr_description(&self, id: Option<u32>) -> bool;
-
-    fn output_description(&mut self, id: Option<u32>) -> Image;
-}
-
-impl ColorStateLocal for State {
-    fn sdr_description(&self, id: Option<u32>) -> bool {
-        self.hdr.per_output.is_some()
-            && self.render.output_color.is_some()
-            && id
-                .and_then(|id| self.output_by_id(id))
-                .is_some_and(|output| !output.hdr)
-    }
-
-    fn output_description(&mut self, id: Option<u32>) -> Image {
-        let several = self.views.color_of(id, self.render.output_color.as_deref());
-        let sdr = several.is_none() && self.sdr_description(id);
-        let c = &mut self.displays.color;
-
-        match several {
-            Some(color) => described(color, c.id_of(color)),
-            None if sdr => described(ColorDescription::default(), c.sdr_id()),
-            None => described(c.description, c.current_id()),
-        }
-    }
-}
 tracked_requests!(
     output::WpColorManagementOutputV1,
     Data<u32>,
     |s, _obj, req, id, init| {
         if let output::Request::GetImageDescription { image_description } = req {
-            s.output_description(Some(id.0))
-                .ready(image_description, init);
+            image(s.output_identity(Some(id.0))).ready(image_description, init);
         }
     }
 );
@@ -201,7 +122,7 @@ tracked_requests!(
                         .iter()
                         .find(|surface| surface.obj == wl.0)
                         .and_then(|surface| surface.output);
-                    s.output_description(output).ready(image_description, init);
+                    image(s.output_identity(output)).ready(image_description, init);
                 } else {
                     obj.post_error(feedback::Error::Inert, "surface destroyed");
                 }

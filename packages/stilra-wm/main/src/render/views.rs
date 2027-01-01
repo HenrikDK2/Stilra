@@ -6,7 +6,7 @@
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
 use super::Damage;
 use crate::{
-    handlers::surface::color_management::ColorState as _,
+    render::color_announce::ColorState as _,
     state::{State, access::AccessState as _},
 };
 use std::io;

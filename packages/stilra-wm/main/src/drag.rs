@@ -1,20 +1,19 @@
-use crate::{
-    drag::{float::DragFloatState as _, tile::DragTileState as _},
-    handlers::shell::xdg_shell::popup::PopupState as _,
-    output::outputs::{drop_on_output, output_at},
-    profile::surfaces::ProfileSurfacesState as _,
-    render::animation::{
-        indicator::AnimationIndicatorState as _, preview::AnimationPreviewState as _,
-    },
-    state::{
-        State, Surface,
-        arrange::{ArrangeState as _, configure::ArrangeConfigureSurface as _},
-        place::PlaceState as _,
-        surface_outputs::SurfaceOutputsState as _,
-        surface_scale::SurfaceScaleState as _,
-        window::WindowSurface as _,
-    },
-};
+use crate::drag::float::DragFloatState as _;
+use crate::drag::tile::DragTileState as _;
+use crate::output::outputs::drop_on_output;
+use crate::output::outputs::output_at;
+use crate::profile::surfaces::ProfileSurfacesState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::animation::preview::AnimationPreviewState as _;
+use crate::render::popup_place::PopupPlaceState as _;
+use crate::state::State;
+use crate::state::Surface;
+use crate::state::arrange::ArrangeState as _;
+use crate::state::arrange::configure::ArrangeConfigureSurface as _;
+use crate::state::place::PlaceState as _;
+use crate::state::surface_outputs::SurfaceOutputsState as _;
+use crate::state::surface_scale::SurfaceScaleState as _;
+use crate::state::window::WindowSurface as _;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
 

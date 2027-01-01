@@ -17,8 +17,8 @@ use super::{
 };
 use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
-    handlers::surface::color_management::ColorState as _,
     output::output_size::display_replaced,
+    render::color_announce::ColorState as _,
     render::{
         color_control::keeping_colors, frame_callbacks::overdue::FrameCallbacksOverdueState as _,
         views::ViewsState as _,

@@ -1,11 +1,11 @@
 use super::workspace::Announce;
+use crate::render::panel_color::PanelColorState as _;
 use crate::{
     capture::share::ShareActions as _,
     handlers::{
         desktop::panel::{
-            capture::PanelCaptureState as _, color::PanelColorState as _,
-            hold::PanelHoldState as _, keyboard::PanelKeyboardState as _,
-            primary::PanelPrimaryState as _,
+            capture::PanelCaptureState as _, hold::PanelHoldState as _,
+            keyboard::PanelKeyboardState as _, primary::PanelPrimaryState as _,
         },
         *,
     },
@@ -28,7 +28,6 @@ use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 mod icons;
 
 pub(crate) mod capture;
-pub(crate) mod color;
 pub(crate) mod hold;
 pub(crate) mod keyboard;
 mod launch;
