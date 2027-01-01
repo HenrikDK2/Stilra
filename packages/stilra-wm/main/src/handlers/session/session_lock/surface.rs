@@ -5,7 +5,6 @@ use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
 use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::window::WindowSurface as _;
 
 pub(crate) use wm_seat_model::session_lock::LockSurface;
 

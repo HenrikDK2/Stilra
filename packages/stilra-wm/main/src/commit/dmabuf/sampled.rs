@@ -3,7 +3,6 @@
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::gpu::Renderer;
 use crate::state::{State, Surface};
-use crate::window_management::window::WindowSurface as _;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::Image;

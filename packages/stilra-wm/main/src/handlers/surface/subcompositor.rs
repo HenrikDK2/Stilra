@@ -7,7 +7,6 @@ use crate::handlers::*;
 use crate::render::Damage;
 use crate::state::{NestingError, check_nesting};
 use crate::user_data::Data;
-use crate::window_management::window::WindowSurface as _;
 use wl_surface::WlSurface;
 
 #[cfg(feature = "unit-tests")]

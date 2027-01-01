@@ -11,7 +11,6 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
-use crate::window_management::window::WindowSurface as _;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;

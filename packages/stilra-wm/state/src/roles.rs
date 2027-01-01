@@ -64,11 +64,6 @@ impl Surface {
             && self.layer_shell.namespace == wm_settings::config::NOTIFICATIONS_LAYER
     }
 
-    #[inline]
-    pub fn is_wallpaper(&self) -> bool {
-        self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
-    }
-
     pub fn arranged_layer_rect(&self) -> Rect {
         let layout = self.layer_shell.layout.to_physical(self.scale);
         let mut rect = layout.rect(self.layer_shell.bounds);

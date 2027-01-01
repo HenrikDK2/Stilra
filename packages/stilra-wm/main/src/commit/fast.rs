@@ -14,7 +14,6 @@
 use crate::commit::fast::digest::FastDigestStateOps as _;
 use crate::commit::fast::settled::SettledState as _;
 use crate::window_management::surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _};
-use crate::window_management::window::WindowSurface as _;
 pub(crate) mod digest;
 pub(crate) mod settled;
 #[cfg(feature = "unit-tests")]

@@ -4,7 +4,6 @@ use crate::input::pointer::hit::PointerHitState as _;
 use crate::state::place::PlaceState as _;
 use crate::state::{State, Surface};
 use crate::window_management::lifecycle::LifecycleState as _;
-use crate::window_management::window::WindowSurface as _;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 
 pub(crate) trait RoleState {

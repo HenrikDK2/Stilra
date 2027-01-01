@@ -1,7 +1,6 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
 use crate::commit::timing::Scheduler;
 use crate::state::{InputRegionUpdate, State, Surface};
-use crate::window_management::window::WindowSurface as _;
 
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
