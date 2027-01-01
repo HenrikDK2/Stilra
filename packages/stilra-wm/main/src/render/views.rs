@@ -34,7 +34,7 @@ pub(crate) trait ViewsState: Sized {
     /// Follows a change of the output layout: every monitor repaints its area.
     fn place_views(&mut self);
     /// Hands the damage of the desktop to the monitors that show it.
-    fn deal_damage(&mut self);
+    fn deal_damage(&mut self, spread: impl FnOnce(&mut Self));
     /// Runs `act` with the parts of the monitor of `output`. Without views, or when that
     /// monitor's turn it is already, that changes nothing.
     fn in_view<T>(&mut self, output: u32, act: impl FnOnce(&mut Self) -> T) -> T;
@@ -135,14 +135,14 @@ impl ViewsState for State {
         }
     }
 
-    fn deal_damage(&mut self) {
+    fn deal_damage(&mut self, spread: impl FnOnce(&mut Self)) {
         debug_assert!(self.views.entered.is_none());
 
         if self.dirty.is_empty() {
             return;
         }
 
-        crate::render::gpu::propagation::PropagationStateOps::spread_damage(self);
+        spread(self);
 
         for view in &mut self.views.list {
             view.dirty.add_all(&self.dirty, view.area);

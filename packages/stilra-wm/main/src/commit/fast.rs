@@ -20,21 +20,9 @@ pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
 use super::{State, Surface};
-use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
 
 /// Whether `WM_TEST_VERIFY_COMMIT` asks for both paths on every callback-only commit.
-#[inline]
-pub(crate) fn verify() -> bool {
-    static VERIFY: OnceLock<bool> = OnceLock::new();
-
-    if !stilra_sys::test_switch::ENABLED {
-        return false;
-    }
-
-    *VERIFY.get_or_init(|| stilra_sys::test_var!("WM_TEST_VERIFY_COMMIT").is_some_and(|v| v == "1"))
-}
-
 /// `State` operations of this module.
 pub(crate) trait FastStateOps {
     /// Whether committing surface `index` would apply nothing but its frame callbacks.

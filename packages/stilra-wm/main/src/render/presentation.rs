@@ -1,6 +1,5 @@
 //! Presentation feedback, from the commit that asked to the frame that showed it.
 
-use crate::render::direct::DirectState;
 use crate::{
     render::views::frame::ViewsFrameState as _,
     state::{State, Surface},
@@ -298,7 +297,7 @@ pub trait PresentationState {
 
 impl PresentationState for State {
     fn submit_feedback(&mut self) {
-        let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+        let direct = self.present_path() == wm_trace_model::PresentPath::Direct;
 
         let scope = self.frame_scope();
         let cursor = self.pointer.cursor.surface();

@@ -3,7 +3,6 @@
 //! on the GPU (`Uploads::dmabuf`).
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 mod color;

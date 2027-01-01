@@ -1,9 +1,9 @@
 //! Monitors drawn one at a time show the pixels one frame of the whole desktop has.
 use super::*;
-use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
     output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},
     render::color_control::{keeping_colors, set_brightness, set_night_light, set_reference_white},
+    render::gpu::{dumb::GpuDumbState, propagation::PropagationStateOps as _},
     state::Surface,
     testing::scene::Scene,
 };
@@ -100,7 +100,7 @@ fn draw_with(state: &mut State, pointer: bool) -> Vec<Vec<u8>> {
             .collect();
     }
 
-    state.deal_damage();
+    state.deal_damage(State::spread_damage);
     outputs
         .iter()
         .map(|(id, _)| {
@@ -119,7 +119,7 @@ fn draw_with(state: &mut State, pointer: bool) -> Vec<Vec<u8>> {
 
 /// Ids of the monitors that still have something to draw.
 fn waiting(state: &mut State) -> Vec<u32> {
-    state.deal_damage();
+    state.deal_damage(State::spread_damage);
     let outputs = state.views.outputs().into_iter();
 
     outputs
@@ -204,7 +204,7 @@ fn damage_goes_to_the_monitors_that_show_it() {
     let clean = |state: &mut State, id| state.in_view(id, |state| state.dirty.is_empty());
     state.dirty.clear();
     state.dirty.add(Rect::new(10, 10, 5, 5));
-    state.deal_damage();
+    state.deal_damage(State::spread_damage);
     assert!(!clean(state, ids[0]));
     assert!(clean(state, ids[1]));
 
@@ -215,7 +215,7 @@ fn damage_goes_to_the_monitors_that_show_it() {
         assert_eq!(state.dirty.iter().count(), 1);
     });
     assert!(clean(state, ids[1]));
-    state.deal_damage();
+    state.deal_damage(State::spread_damage);
     let found = state.in_view(ids[1], |state| state.dirty.iter().collect::<Vec<_>>());
     assert_eq!(found, [Rect::new(edge, 0, 5, 10)]);
 }
@@ -351,7 +351,7 @@ fn the_first_monitor_draws_its_part_while_another_one_is_coming() {
     let first = state.outputs[0].id;
     state.split_views(&[first]);
     let expected = draw(&mut whole.state);
-    state.deal_damage();
+    state.deal_damage(State::spread_damage);
     let shown = |state: &mut State| {
         let image = state.draw_view(first, |state| {
             state.gpu_compose_dumb(false).unwrap();

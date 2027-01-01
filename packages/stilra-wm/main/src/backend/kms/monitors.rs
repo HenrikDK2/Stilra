@@ -8,6 +8,7 @@ use super::devices::Devices;
 use super::draw::Drawn;
 use super::plan::Result;
 use super::{Head, Options, Session};
+use crate::render::gpu::propagation::PropagationStateOps as _;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::cell::RefCell;
@@ -298,7 +299,7 @@ impl<'a> Session<'a> {
         let rounds = self.others.len() + 1;
 
         for _ in 0..rounds {
-            state.deal_damage();
+            state.deal_damage(State::spread_damage);
             let mut failed = Vec::new();
 
             for head in self.heads_mut() {

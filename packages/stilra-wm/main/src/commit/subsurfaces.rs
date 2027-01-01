@@ -98,7 +98,7 @@ impl SubsurfacesStateOps for State {
 
         if !callbacks_only {
             self.commit_staged(obj);
-        } else if crate::commit::fast::verify() {
+        } else if crate::render::frame_callbacks::verify_fast_path() {
             self.verify_callbacks_only(obj, |state| state.commit_staged(obj));
         } else {
             self.commit_callbacks(index);

@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     output::{output_size::display_replaced, outputs::add_outputs},
-    render::{gpu::capture::CaptureStateOps as _, views::frame::ViewsFrameState as _},
+    render::views::frame::ViewsFrameState as _,
 };
 
 #[stilra_unit::test]

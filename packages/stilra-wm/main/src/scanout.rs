@@ -6,6 +6,7 @@
 //! (plane, format, modifier) is never planned again and the frame falls back to
 //! composition. Headless runs use the same code with [`FakeDevice`] (`--kms-fake`) and
 //! trace every request that would be committed.
+use crate::render::direct::DirectState;
 use crate::render::planes::scene::PlanesSceneState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::fake_cursor::fake_cursor;
@@ -93,7 +94,7 @@ impl KmsScanoutState for State {
 
                     // The next frame composes the refused surface; its lease is imported then.
                     self.dirty.add(self.drawn_area());
-                    self.plan_planes();
+                    self.plan_planes(Self::color_reaches_output);
                     None
                 }
             }

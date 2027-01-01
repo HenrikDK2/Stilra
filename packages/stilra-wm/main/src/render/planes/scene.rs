@@ -1,17 +1,19 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
+mod api;
+pub(crate) use api::PlanesSceneState;
+
 use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
 use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::render::direct::DirectState;
+#[cfg(feature = "unit-tests")]
+use crate::render::direct::DirectState as _;
 use crate::render::fill::FillState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::veil::IdleVeilState as _;
 #[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
-use crate::state::contracts::SessionSystemBellState as _;
-use crate::state::{State, Surface};
+use crate::state::{State, Surface, contracts::SessionSystemBellState as _};
 use crate::trace::Event;
 
 use wayland_server::Resource;
@@ -68,19 +70,6 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoC
     }
 }
 
-/// Planes scene behaviour of the compositor.
-pub(crate) trait PlanesSceneState {
-    fn plane_cursor(&self) -> Cursor;
-    fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer;
-    /// Replans the output's planes from the current scene; traces each new plan.
-    fn plan_planes(&mut self);
-    /// A new cursor image can move the cursor between its plane and composition:
-    /// damage one pixel so the next frame replans (a no-op without the planner).
-    fn cursor_image_changed(&mut self);
-    /// False when the plane planner runs and keeps surface `id` off the primary plane.
-    fn primary_allows(&self, id: u32) -> bool;
-}
-
 impl PlanesSceneState for State {
     fn plane_cursor(&self) -> Cursor {
         let image = self.pointer.cursor.image();
@@ -92,7 +81,12 @@ impl PlanesSceneState for State {
         }
     }
 
-    fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer {
+    fn plane_layer(
+        &self,
+        surface: &Surface,
+        bounds: Rect,
+        reaches: impl Fn(&Self, &Surface) -> bool,
+    ) -> Layer {
         let image = super::super::image_rect(surface);
         let rect = image.clip(bounds);
         let (format, convert, dmabuf, yuv) = buffer_format(surface);
@@ -105,7 +99,7 @@ impl PlanesSceneState for State {
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
             && (yuv.is_some() || surface.image.ten_bit == output_ten_bit)
-            && self.color_reaches_output(surface);
+            && reaches(self, surface);
 
         Layer {
             yuv,
@@ -127,7 +121,7 @@ impl PlanesSceneState for State {
         }
     }
 
-    fn plan_planes(&mut self) {
+    fn plan_planes(&mut self, reaches: impl Fn(&Self, &Surface) -> bool) {
         let Some(mut planner) = self.direct.planes.take() else {
             return;
         };
@@ -178,7 +172,7 @@ impl PlanesSceneState for State {
                     continue;
                 }
 
-                let mut layer = self.plane_layer(surface, bounds);
+                let mut layer = self.plane_layer(surface, bounds, &reaches);
 
                 // Effects and animations paint outside the image; borders and rounded
                 // corners alter the tile and cannot be bypassed by an overlay plane.
@@ -269,7 +263,11 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
     assert!(
         !scene
             .state
-            .plane_layer(&scene.state.surfaces[idx], bounds)
+            .plane_layer(
+                &scene.state.surfaces[idx],
+                bounds,
+                State::color_reaches_output
+            )
             .plain
     );
 
@@ -285,7 +283,11 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
     assert!(
         !scene
             .state
-            .plane_layer(&scene.state.surfaces[idx], bounds)
+            .plane_layer(
+                &scene.state.surfaces[idx],
+                bounds,
+                State::color_reaches_output
+            )
             .plain
     );
 }
@@ -316,7 +318,7 @@ fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_positi
     ] {
         let model: PlaneModel = spec.parse().unwrap();
         state.direct.planes = Some(Planner::new(model));
-        state.plan_planes();
+        state.plan_planes(State::color_reaches_output);
         let plan = state.direct.planes.as_ref().unwrap().current().unwrap();
         assert_eq!(plan.cursor, path);
         assert_eq!(plan.overlays.into_iter().flatten().count(), overlays);
@@ -333,7 +335,7 @@ fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_positi
 
     state.dirty.clear();
     state.dirty.add(trigger);
-    state.plan_planes();
+    state.plan_planes(State::color_reaches_output);
     let plan = state.direct.planes.as_ref().unwrap().current().unwrap();
     assert!(plan.overlays.into_iter().all(|overlay| overlay.is_none()));
     assert!(state.dirty.iter().any(|damage| damage.clip(rect) == rect));

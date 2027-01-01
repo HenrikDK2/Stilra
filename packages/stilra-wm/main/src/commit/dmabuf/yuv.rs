@@ -5,18 +5,10 @@ use crate::{
     state::{State, Surface},
 };
 use wayland_server::Resource;
-use wm_buffer::dmabuf::yuv::conversion::Key;
 use wm_core::layout::Rect;
 
 /// `Surface` operations of this module.
 pub(crate) trait DmabufYuvSurfaceOps {
-    /// The conversion of the Y'CbCr buffer `image` under the representation the last
-    /// commit applied; `None` for packed RGB.
-    fn current_key(&self, image: &Image) -> Option<Key>;
-
-    /// Like `current_key`, under the representation the next commit applies.
-    fn next_key(&self, image: &Image) -> Option<Key>;
-
     /// Decodes the damaged rows of the Y'CbCr buffer `image` into the surface's pixels
     /// (`w` per row), from its mappings or from `copied`, the copier's host copy. A new
     /// representation damages the whole surface. False when client memory is unreadable.
@@ -24,20 +16,6 @@ pub(crate) trait DmabufYuvSurfaceOps {
 }
 
 impl DmabufYuvSurfaceOps for Surface {
-    #[inline]
-    fn current_key(&self, image: &Image) -> Option<Key> {
-        let representation = self.hints.representation.as_ref();
-
-        image.key(representation.map(|state| state.current()))
-    }
-
-    #[inline]
-    fn next_key(&self, image: &Image) -> Option<Key> {
-        let representation = self.hints.representation.as_ref();
-
-        image.key(representation.map(|state| state.next()))
-    }
-
     fn import_yuv(&mut self, image: &Image, (w, h): (i32, i32), copied: Option<&[u8]>) -> bool {
         let Some(key) = self.current_key(image) else {
             return false;

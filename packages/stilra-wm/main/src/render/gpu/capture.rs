@@ -1,7 +1,6 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
 use crate::render::gpu::lost::GpuLostPeerState;
-use crate::render::gpu::view::GpuViewRenderer;
 use crate::{
     capture::HdrCapture as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
@@ -36,10 +35,6 @@ pub(super) fn record(readback: &mut wm_gpu::capture::Readback, state: &mut State
 pub(crate) trait CaptureStateOps {
     fn gpu_capture_planes(&self) -> CapturePlanes;
 
-    fn gpu_capture_ready(&self) -> bool;
-
-    fn gpu_capture_fresh(&self) -> bool;
-
     fn has_fresh_gpu_capture(&self) -> bool;
 
     fn gpu_captured_hdr(&self) -> bool;
@@ -73,22 +68,6 @@ impl CaptureStateOps for State {
         } else {
             CapturePlanes::Scene
         }
-    }
-
-    fn gpu_capture_ready(&self) -> bool {
-        self.render
-            .gpu
-            .as_ref()
-            .is_none_or(|gpu| gpu.core.direct || !gpu.core.capture.pending())
-    }
-
-    fn gpu_capture_fresh(&self) -> bool {
-        self.views.entered_has_gpu()
-            && self
-                .render
-                .gpu
-                .as_ref()
-                .is_some_and(|gpu| gpu.capture_fresh(self.capture.epoch))
     }
 
     fn has_fresh_gpu_capture(&self) -> bool {
