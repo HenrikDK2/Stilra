@@ -3288,6 +3288,7 @@ dependencies = [
  "wm-effects",
  "wm-gpu",
  "wm-input",
+ "wm-output",
  "wm-profile-report-api",
  "wm-surface-model",
  "wm-view-model",

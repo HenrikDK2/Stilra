@@ -6,6 +6,8 @@ use crate::diagnostics::frames::DiagnosticsFramesState as _;
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::render::gpu::retention::RetentionFrame as _;
+use crate::render::gpu::retention::snapshot::RetentionSnapshot as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsNearState;
 use crate::render::overview::chrome::OverviewChromeState as _;
 use crate::render::views::frame::ViewsFrameState as _;

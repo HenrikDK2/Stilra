@@ -14,16 +14,24 @@ pub(crate) mod snapshot;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-#[derive(Default)]
-pub(super) struct Retention {
-    /// Mapped surface id and whether its ordinary texture must survive.
-    mapped: Vec<(u32, bool)>,
-    parked: Option<u32>,
-    snapshots: snapshot::Snapshots,
+pub(super) use wm_gpu_model::retention::Retention;
+
+/// What each frame keeps, decided from `State`.
+pub(super) trait RetentionFrame {
+    /// Records this frame's membership; returns the surface to park, if any.
+    fn prepare(
+        &mut self,
+        state: &State,
+        canvas: &Canvas,
+        holds: &super::shm_holds::Holds,
+    ) -> Option<usize>;
+    /// Texture residency also covers frame resources that have no surface.
+    /// Borrow the prepared membership and scene for this retain call only.
+    fn for_frame<'a>(&'a self, state: &'a State) -> impl Fn(u32) -> bool + 'a;
 }
 
-impl Retention {
-    pub(super) fn prepare(
+impl RetentionFrame for Retention {
+    fn prepare(
         &mut self,
         state: &State,
         canvas: &Canvas,
@@ -66,16 +74,7 @@ impl Retention {
         candidate
     }
 
-    pub(super) fn preserve(&mut self, id: u32) {
-        self.parked = None;
-        if let Ok(index) = self.mapped.binary_search_by_key(&id, |&(key, _)| key) {
-            self.mapped[index].1 = true;
-        }
-    }
-
-    /// Texture residency also covers frame resources that have no surface.
-    /// Borrow the prepared membership and scene for this retain call only.
-    pub(super) fn for_frame<'a>(&'a self, state: &'a State) -> impl Fn(u32) -> bool + 'a {
+    fn for_frame<'a>(&'a self, state: &'a State) -> impl Fn(u32) -> bool + 'a {
         let tuned = state.render.sdr_output.is_some();
         let pq_grid = color::hdr_cube(state).is_some();
         let overview_visible = state.render.anim.overview.visible();
@@ -89,14 +88,6 @@ impl Retention {
                 || (id == cursor::TEXTURE && state.pointer.cursor.pass.is_some())
                 || (id == banner::TEXTURE && banner::shown(state).is_some())
         }
-    }
-
-    /// Damage and native path history survive even if the texture does not.
-    pub(super) fn texture(&self, id: u32) -> Option<bool> {
-        self.mapped
-            .binary_search_by_key(&id, |&(key, _)| key)
-            .ok()
-            .map(|index| self.mapped[index].1)
     }
 }
 

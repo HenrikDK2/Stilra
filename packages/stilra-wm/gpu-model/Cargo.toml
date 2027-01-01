@@ -23,6 +23,7 @@ wm-core-api.workspace = true
 wm-effects.workspace = true
 wm-gpu = { workspace = true }
 wm-input.workspace = true
+wm-output.workspace = true
 wm-profile-report-api.workspace = true
 wm-surface-model.workspace = true
 wm-view-model.workspace = true

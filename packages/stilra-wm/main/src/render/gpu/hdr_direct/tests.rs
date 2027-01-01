@@ -1,5 +1,6 @@
 use super::*;
 use crate::render::gpu::hdr::NativeUpload as _;
+use crate::render::gpu::retention::RetentionFrame as _;
 use crate::render::overview::input::OverviewInputState as _;
 
 #[stilra_unit::test]

@@ -6,10 +6,7 @@ use crate::{
         scaled::{downscale::ScaledDownscaleStateOps as _, gpu::ScaledGpuSurfaceOps as _},
     },
     profile::storage,
-    scale::{
-        resample::{Source, resample},
-        surface::Placement,
-    },
+    scale::resample::{Source, resample},
     state::PixelStorage,
 };
 use std::{
@@ -22,46 +19,16 @@ use std::{
 };
 use stilra_sys_dmabuf::pool::Background;
 
-struct Snapshot {
-    id: u32,
-    generation: (u64, u64),
-    placement: Placement,
-    pixels: PixelStorage,
+use wm_gpu_model::retention::Snapshot;
+
+/// The parked surface's compaction, driven from `State`.
+pub(in crate::render::gpu) trait RetentionSnapshot {
+    fn start_snapshot(&mut self, state: &State, index: usize) -> io::Result<()>;
+    fn finished_snapshot(&mut self, state: &State) -> Option<(usize, PixelStorage)>;
 }
 
-/// A dedicated queue with at most one lease. Cancellation precedes the
-/// worker join on renderer loss, even if the source remains mapped.
-#[derive(Default)]
-pub(super) struct Snapshots {
-    cancel: Option<Arc<AtomicBool>>,
-    worker: Option<Background<Option<Snapshot>>>,
-    done: Vec<Option<Snapshot>>,
-}
-
-impl Snapshots {
-    pub(super) fn busy(&self) -> bool {
-        self.cancel.is_some()
-    }
-
-    pub(super) fn cancel(&self) {
-        if let Some(flag) = &self.cancel {
-            flag.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
-impl Drop for Snapshots {
-    fn drop(&mut self) {
-        self.cancel();
-    }
-}
-
-impl Retention {
-    pub(in crate::render::gpu) fn start_snapshot(
-        &mut self,
-        state: &State,
-        index: usize,
-    ) -> io::Result<()> {
+impl RetentionSnapshot for Retention {
+    fn start_snapshot(&mut self, state: &State, index: usize) -> io::Result<()> {
         let surface = &state.surfaces[index];
         let (Some(image), Some(placement)) =
             (surface.native_scaled_image(), surface.scaling.placement)
@@ -126,7 +93,7 @@ impl Retention {
         Ok(())
     }
 
-    pub(super) fn finished_snapshot(&mut self, state: &State) -> Option<(usize, PixelStorage)> {
+    fn finished_snapshot(&mut self, state: &State) -> Option<(usize, PixelStorage)> {
         let queue = &mut self.snapshots;
         if !queue.busy() {
             return None;

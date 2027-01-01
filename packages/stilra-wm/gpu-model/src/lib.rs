@@ -11,5 +11,6 @@ pub mod luts;
 pub mod native;
 pub mod panel;
 pub mod propagation;
+pub mod retention;
 pub mod sim;
 pub mod sprite;
