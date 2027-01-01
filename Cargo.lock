@@ -3602,6 +3602,7 @@ dependencies = [
  "stilra-ui-core",
  "wm-core-api",
  "wm-kms-heads",
+ "wm-kms-plan",
  "wm-settings",
 ]
 

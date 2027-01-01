@@ -42,7 +42,7 @@ fn refusal_bypasses_the_previously_active_tables_before_using_software() {
 
     assert_eq!(calls, [true, false]);
     assert!(staged.tables.is_none());
-    assert!(!state.render.sdr_hardware.active());
+    assert!(!state.render.sdr_hardware.active);
     assert!(state.render.sdr_output.is_some());
 }
 
@@ -96,7 +96,7 @@ fn a_failed_bypass_defers_the_update_until_a_frame_can_use_one_conversion() {
     };
     let failed = apply_for_frame(&mut state, update, true, |pending| set(pending, false));
     assert!(matches!(failed, Err(reason) if reason == "bypass not staged"));
-    assert!(state.render.sdr_hardware.active());
+    assert!(state.render.sdr_hardware.active);
 
     let update = sdr_hardware::take_pending(&mut state).unwrap();
     assert!(
@@ -107,6 +107,6 @@ fn a_failed_bypass_defers_the_update_until_a_frame_can_use_one_conversion() {
         .unwrap()
         .unwrap();
     assert!(bypass.tables.is_none());
-    assert!(!state.render.sdr_hardware.active());
+    assert!(!state.render.sdr_hardware.active);
     assert!(state.render.sdr_output.is_some());
 }

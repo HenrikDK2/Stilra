@@ -6,78 +6,11 @@
 //! acts only together with an ICC profile of a wider display.
 
 use crate::state::State;
-use std::rc::Rc;
-use std::sync::Arc;
-use stilra_color::{IccGrid, IccProfile, IccSdr, Transform};
 use wm_kms::sdr::read_profile;
 pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
+pub(crate) use wm_view_model::sdr_stage::SdrOutput;
 
 use wm_core::config::ColorTuning;
-
-pub(crate) struct SdrOutput {
-    tuning: ColorTuning,
-    profile: Option<IccProfile>,
-    /// Night light color temperature in kelvin; `None` is neutral.
-    temperature: Option<f32>,
-    pub(crate) transform: Transform,
-    /// Device code of each converted code, per channel (ICC tone response).
-    pub(crate) lut: Rc<[u8; 1024]>,
-    icc: Option<Arc<IccGrid>>,
-}
-
-impl SdrOutput {
-    fn new(tuning: ColorTuning, temperature: Option<f32>, profile: Option<IccProfile>) -> Self {
-        let transform = transform(&tuning, temperature, &profile);
-        let correction = profile
-            .as_ref()
-            .filter(|p| !p.has_lut())
-            .and_then(IccProfile::gamma22_correction);
-        let lut = Rc::new(std::array::from_fn(|byte| {
-            let code = byte / 4;
-
-            match byte % 4 {
-                3 => 255,
-                channel => correction
-                    .as_ref()
-                    .map_or(code as u8, |table| table[2 - channel][code]),
-            }
-        }));
-
-        let icc = profile
-            .as_ref()
-            .and_then(|p| IccSdr::new(p, &transform))
-            .map(|icc| icc.grid().clone());
-
-        Self {
-            transform,
-            lut,
-            icc,
-            tuning,
-            profile,
-            temperature,
-        }
-    }
-
-    pub(crate) fn icc_grid(&self) -> Option<&Arc<IccGrid>> {
-        self.icc.as_ref()
-    }
-
-    /// CRTC tables showing this stage at its current temperature, when `caps` can.
-    pub(crate) fn hardware_tables(
-        &self,
-        caps: super::sdr_hardware::Caps,
-    ) -> Option<super::sdr_hardware::Tables> {
-        wm_kms::sdr_lut::tables(&self.tuning, self.temperature, &self.profile, caps)
-    }
-
-    pub(crate) fn config(&self) -> (ColorTuning, Option<IccProfile>) {
-        (self.tuning.clone(), self.profile.clone())
-    }
-
-    pub(crate) fn is_config(&self, (tuning, profile): &(ColorTuning, Option<IccProfile>)) -> bool {
-        self.tuning == *tuning && self.profile == *profile
-    }
-}
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
 pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {

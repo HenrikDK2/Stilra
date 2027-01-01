@@ -11,48 +11,11 @@
 
 use super::sdr_output::SdrOutput;
 use crate::state::State;
-use stilra_color::IccProfile;
-use wm_core::config::ColorTuning;
-pub(crate) use wm_kms::sdr_lut::{Caps, Tables};
+pub(crate) use wm_kms::sdr_lut::Caps;
+pub(crate) use wm_view_model::sdr_stage::{Pending, SdrHardware};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-#[derive(Default)]
-pub(crate) struct SdrHardware {
-    caps: Option<Caps>,
-    /// The software stage while the CRTC tables show it.
-    parked: Option<Box<SdrOutput>>,
-    /// The CRTC holds non-bypass tables.
-    active: bool,
-    pending: Option<Pending>,
-    /// The configuration a TEST_ONLY refused; retried only after it changes.
-    refused: Option<(ColorTuning, Option<IccProfile>)>,
-}
-
-/// Tables for the next commit; `None` tables write bypass (0) blobs.
-pub(crate) struct Pending {
-    pub(crate) tables: Option<Tables>,
-    /// Validate with TEST_ONLY first: a configuration change, not a fade step.
-    pub(crate) test: bool,
-}
-
-impl SdrHardware {
-    /// The CRTC shows the tuning: the GPU tune pass is off.
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn active(&self) -> bool {
-        self.active
-    }
-
-    /// A software stage is parked on the CRTC tables.
-    pub(crate) fn parked(&self) -> bool {
-        self.parked.is_some()
-    }
-
-    pub(crate) fn parked_mut(&mut self) -> Option<&mut SdrOutput> {
-        self.parked.as_deref_mut()
-    }
-}
 
 /// The backend's CRTC color properties: a new session starts from bypass tables, so the
 /// shader comes back until the tables are applied again.

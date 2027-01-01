@@ -43,7 +43,7 @@ fn accepted_tables_stop_the_tune_pass() {
     applied(&mut state, &pending, Ok(()));
 
     assert!(state.render.sdr_output.is_none());
-    assert!(state.render.sdr_hardware.active());
+    assert!(state.render.sdr_hardware.active);
 }
 
 #[stilra_unit::test]
@@ -76,7 +76,7 @@ fn refused_tables_keep_the_shader_until_the_configuration_changes() {
     applied(&mut state, &pending, Err("refused".into()));
 
     assert!(state.render.sdr_output.is_some());
-    assert!(!state.render.sdr_hardware.active());
+    assert!(!state.render.sdr_hardware.active);
     assert!(take_pending(&mut state).is_none(), "nothing to clear");
 
     configure(&mut state, &dimmed(60));
@@ -99,7 +99,7 @@ fn a_neutral_tuning_writes_bypass_tables() {
 
     assert!(clear.tables.is_none() && !clear.test);
     applied(&mut state, &clear, Ok(()));
-    assert!(!state.render.sdr_hardware.active());
+    assert!(!state.render.sdr_hardware.active);
     assert!(state.render.sdr_output.is_none());
 }
 
@@ -124,7 +124,7 @@ fn a_new_session_brings_the_shader_back_until_accepted() {
     set_caps(&mut state, Some(CAPS));
 
     assert!(state.render.sdr_output.is_some());
-    assert!(!state.render.sdr_hardware.active());
+    assert!(!state.render.sdr_hardware.active);
     assert!(take_pending(&mut state).is_some_and(|pending| pending.test));
 }
 

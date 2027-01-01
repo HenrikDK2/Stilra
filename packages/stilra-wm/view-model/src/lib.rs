@@ -1,6 +1,7 @@
 //! Compositor view values built from the loaded config: the window style, the
 //! message banner, the animated window rectangle, the night light, the HDR output settings,
-//! the color control overrides, the SDR white ease and small render values. No `State`.
+//! the color control overrides, the SDR white ease, the SDR output stage and small render
+//! values. No `State`.
 
 #![forbid(unsafe_code)]
 
@@ -12,5 +13,6 @@ pub mod hdr_white;
 pub mod night_light;
 pub mod overlay;
 pub mod parallel;
+pub mod sdr_stage;
 pub mod style;
 pub mod white_ease;
