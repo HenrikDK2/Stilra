@@ -2833,6 +2833,7 @@ dependencies = [
  "wm-profile-probe",
  "wm-profile-report",
  "wm-profile-report-api",
+ "wm-scanout-model",
  "wm-seat-model",
  "wm-session",
  "wm-session-api",
@@ -3508,6 +3509,23 @@ version = "0.1.0"
 dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
+]
+
+[[package]]
+name = "wm-scanout-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys-display",
+ "stilra-sys-vulkan-canvas",
+ "wayland-server",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-input",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]

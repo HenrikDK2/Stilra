@@ -1,0 +1,28 @@
+[package]
+name = "wm-scanout-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Forwarded from `stilra-wm`; adds no dependency here.
+testing = []
+unit-tests = ["testing"]
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys-display = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+wm-commit-model.workspace = true
+wm-core-api.workspace = true
+wm-input.workspace = true
+wm-kms-plan.workspace = true
+wm-kms-scanout.workspace = true
+wm-trace-model.workspace = true
+wm-view-model.workspace = true
+wayland-server = "0.31"
+
+[lib]
+doctest = false

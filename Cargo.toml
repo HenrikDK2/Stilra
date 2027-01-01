@@ -45,6 +45,7 @@ members = [
     "packages/stilra-wm/profile-report/memory",
     "packages/stilra-wm/session/api",
     "packages/stilra-wm/spawn",
+    "packages/stilra-wm/scanout-model",
     "tools/bench",
     "tools/common",
     "tools/dev",
@@ -229,6 +230,7 @@ wm-testkit = { path = "packages/stilra-wm/testkit" }
 wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-spawn = { path = "packages/stilra-wm/spawn" }
+wm-scanout-model = { path = "packages/stilra-wm/scanout-model" }
 wm-input = { path = "packages/stilra-wm/input" }
 wm-profile-probe = { path = "packages/stilra-wm/profile-probe" }
 wm-profile-memory = { path = "packages/stilra-wm/profile-report/memory" }
@@ -378,6 +380,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-spawn]
+opt-level = 1
+
+[profile.dev.package.wm-scanout-model]
 opt-level = 1
 
 [profile.dev.package.stilra-raster]

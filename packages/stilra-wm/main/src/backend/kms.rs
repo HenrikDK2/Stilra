@@ -8,7 +8,6 @@ pub(crate) mod devices;
 mod diagnostics;
 mod dispatch;
 mod draw;
-mod dumb_gauge;
 pub(crate) mod fake_clock;
 mod flip;
 pub(crate) mod frame_trace;
@@ -51,8 +50,8 @@ use stilra_sys::event::{Poll, StallWatchdog, Timer};
 #[cfg(feature = "unit-tests")]
 pub(crate) use timing::tests::{cursor_state, present};
 
-pub(crate) use dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 pub(crate) use target::Pixels;
+pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 
 // Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
 const INPUT_TOKEN_BASE: u64 = 1 << 54;

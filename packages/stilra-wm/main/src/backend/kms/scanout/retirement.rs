@@ -1,108 +1,17 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
-use super::Scanout;
 use crate::backend::kms::{Buffer, cursor::CursorPlane};
 use crate::{render::planes::Slot, state::State};
 use std::io;
 use stilra_sys_display::drm;
+use wm_scanout_model::retirement::{hold, hold_owned, modeset, owned_modeset};
+#[cfg(feature = "unit-tests")]
+use {
+    super::Scanout,
+    wm_scanout_model::retirement::{Retired, clear_held},
+};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// Kept on State until a replacement modeset succeeds, including across refusals.
-#[derive(Default)]
-pub(crate) struct Retirement {
-    held: Vec<Retired<drm::Card>>,
-    buffers: Vec<Owned<([Buffer; 2], Option<CursorPlane>)>>,
-}
-
-struct Retired<Card> {
-    card: Card,
-    crtc: u32,
-    framebuffers: Vec<u32>,
-}
-
-struct Owned<T> {
-    crtc: u32,
-    _value: T,
-}
-
-fn hold_owned<T>(held: &mut Vec<Owned<T>>, crtc: u32, value: T) {
-    held.push(Owned {
-        crtc,
-        _value: value,
-    });
-}
-
-fn owned_modeset<T>(held: &mut Vec<Owned<T>>, crtc: u32, result: &io::Result<()>) {
-    if result.is_ok() {
-        held.retain(|owned| owned.crtc != crtc);
-    }
-}
-
-fn hold<Card>(held: &mut Vec<Retired<Card>>, card: Card, scanout: Box<Scanout>) {
-    let crtc = scanout.crtc;
-    let framebuffers = scanout.into_framebuffers();
-
-    if !framebuffers.is_empty() {
-        held.push(Retired {
-            card,
-            crtc,
-            framebuffers,
-        });
-    }
-}
-
-fn modeset<Card>(
-    held: &mut Vec<Retired<Card>>,
-    crtc: u32,
-    result: &io::Result<()>,
-    mut remove: impl FnMut(&Card, u32),
-) {
-    if result.is_err() {
-        return;
-    }
-
-    held.retain(|retired| {
-        if retired.crtc != crtc {
-            return true;
-        }
-
-        for &fb in &retired.framebuffers {
-            remove(&retired.card, fb);
-        }
-        false
-    });
-}
-
-fn clear_held<Card>(held: &mut Vec<Retired<Card>>, mut remove: impl FnMut(&Card, u32)) {
-    for retired in held.drain(..) {
-        for fb in retired.framebuffers {
-            remove(&retired.card, fb);
-        }
-    }
-}
-
-impl Retirement {
-    /// Nothing shows them any more.
-    pub(in crate::backend::kms) fn free(&mut self) {
-        clear_held(&mut self.held, |card, fb| {
-            let _ = card.remove_fb(fb);
-        });
-        self.buffers.clear();
-    }
-}
-
-impl Scanout {
-    /// Every framebuffer it made, shown or not.
-    pub(in crate::backend::kms) fn into_framebuffers(self) -> Vec<u32> {
-        let Self { imports, gpu, .. } = self;
-
-        imports
-            .into_framebuffers()
-            .chain(gpu.into_framebuffers())
-            .collect()
-    }
-}
 
 impl State {
     /// The overlay planes the monitor at hand can use.
