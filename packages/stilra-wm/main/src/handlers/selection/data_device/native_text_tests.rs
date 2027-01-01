@@ -132,6 +132,7 @@ fn revoked_or_destroyed_control_text_is_not_exported() {
         } else {
             case.owner.allowed.store(false, Ordering::Relaxed);
         }
+
         XwmState(&mut case.state).take_native_changed();
         assert!(!XwmState(&mut case.state).has_native_text());
         XwmState(&mut case.state).announce_native_text();
