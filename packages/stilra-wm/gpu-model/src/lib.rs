@@ -9,6 +9,7 @@ pub mod blur;
 pub mod holds;
 pub mod luts;
 pub mod native;
+pub mod overview;
 pub mod panel;
 pub mod propagation;
 pub mod retention;
