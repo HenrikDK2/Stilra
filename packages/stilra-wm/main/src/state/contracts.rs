@@ -3,11 +3,7 @@
 
 use crate::state::Output;
 use stilra_input::Event as Input;
-use wayland_protocols_misc::zwp_input_method_v2::server::{
-    zwp_input_method_v2 as method_object, zwp_input_popup_surface_v2 as popup_object,
-};
-use wayland_server::protocol::{wl_pointer, wl_surface};
-use wayland_server::{DataInit, New};
+use wayland_server::protocol::wl_pointer;
 use wm_core::layout::Rect;
 
 /// Shortcut inhibition and constraint upkeep; implemented in `state/input_lock`.
@@ -34,16 +30,8 @@ pub trait SeatInputLockState: Sized {
     fn input_lock_pointer_left(&mut self);
 }
 
-/// What lower layers ask of `handlers` (seat/input_method/popup); implemented there.
-pub trait InputMethodPopupState: Sized {
-    fn ime_popup(
-        &mut self,
-        init: &mut DataInit<'_, Self>,
-        method: &method_object::ZwpInputMethodV2,
-        id: New<popup_object::ZwpInputPopupSurfaceV2>,
-        surface: wl_surface::WlSurface,
-    );
-
+/// Input method popup placement; implemented in `state/input_popups`.
+pub trait InputMethodPopupState {
     /// Places every popup by the active text field's cursor, or hides it.
     fn position_input_popups(&mut self);
 }

@@ -2,6 +2,7 @@
 //! field's state and answers with preedit, commit and delete requests that apply on `commit`.
 
 use super::*;
+use crate::handlers::seat::input_method::popup::ImePopupRoleState as _;
 use crate::user_data::Data;
 use wm_capture::policy::access::can_use_method;
 use wm_shell_model::input_method::Method;
