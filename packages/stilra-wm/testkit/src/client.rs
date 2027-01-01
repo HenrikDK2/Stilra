@@ -63,6 +63,9 @@ pub struct Window {
     pub xdg: xdg_surface::XdgSurface,
     pub toplevel: xdg_toplevel::XdgToplevel,
     color: u32,
+    /// The attached shm buffer. Destroyed once replaced or with the window: a live buffer
+    /// holds its pool, and the compositor caps the pools a client may hold.
+    buffer: Option<WlBuffer>,
     /// Size from the latest toplevel configure; 0 leaves it to the client.
     pending: (i32, i32),
     /// Buffer pixels per logical pixel, as a client drawing for a high-density output.
@@ -143,6 +146,7 @@ impl Client {
             xdg,
             toplevel,
             color: color | 0xff00_0000,
+            buffer: None,
             pending: (0, 0),
             #[cfg(feature = "unit-tests")]
             buffer_scale: 1,
@@ -161,6 +165,11 @@ impl Client {
         window.toplevel.destroy();
         window.xdg.destroy();
         window.surface.destroy();
+
+        if let Some(buffer) = window.buffer.take() {
+            buffer.destroy();
+        }
+
         window.closed = true;
     }
 
@@ -179,6 +188,8 @@ impl Handlers {
             size => size,
         };
 
+        let mut replaced = None;
+
         if window.size != Some((w, h)) {
             #[cfg(feature = "unit-tests")]
             let scale = window.buffer_scale;
@@ -190,9 +201,14 @@ impl Handlers {
             window.surface.attach(Some(&buffer), 0, 0);
             window.surface.damage_buffer(0, 0, buffer_w, buffer_h);
             window.size = Some((w, h));
+            replaced = window.buffer.replace(buffer);
         }
 
         window.surface.commit();
+
+        if let Some(buffer) = replaced {
+            buffer.destroy();
+        }
 
         Ok(())
     }
