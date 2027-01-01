@@ -1,8 +1,9 @@
 //! Zero-allocation monotonic slow-operation / stall guard.
 
-/// Times a scoped operation on the monotonic clock and emits a structured
-/// warning plus flight-recorder entry on drop when elapsed time meets or
-/// exceeds `threshold_ms`.
+/// Times a scoped operation on the monotonic clock and emits an info record
+/// plus flight-recorder entry on drop when elapsed time meets or exceeds
+/// `threshold_ms`. A slow run is a measurement, not a fault: a busy or
+/// software-rendered machine reaches it in normal operation.
 ///
 /// The fast path (elapsed < threshold) performs zero heap allocations.
 #[must_use]
@@ -14,7 +15,7 @@ pub struct StallGuard {
 }
 
 impl StallGuard {
-    /// Start timing `op` under `category`; warns on drop if elapsed >= `threshold_ms`.
+    /// Start timing `op` under `category`; records on drop if elapsed >= `threshold_ms`.
     #[inline]
     pub fn start(category: &'static str, op: &'static str, threshold_ms: u64) -> Self {
         Self {
@@ -48,7 +49,7 @@ impl Drop for StallGuard {
             self.threshold_ms,
             "slow operation",
         );
-        crate::warn!(
+        crate::info!(
             self.category,
             op = self.op,
             elapsed_ms = elapsed_ms,

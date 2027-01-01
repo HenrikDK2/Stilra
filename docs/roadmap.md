@@ -180,7 +180,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 - `[x]` **1A: Logging, Flight Recorder, Stall Warnings & Diagnostic Bundle** (`libs/support/log` + `packages/stilra-wm/session/src/report/`)
   - Lock-free fixed-size flight-recorder ring in `stilra-log` (**0 heap allocs** in steady state, proved by `CountingAlloc`).
   - Structured error-chain logging + rate-limited repeat suppression.
-  - Zero-alloc `StallGuard` slow-op warnings (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
+  - Zero-alloc `StallGuard` slow-op records (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
   - Upgraded `stilra report` bundle (recent error logs + flight-recorder tail + dropped-log counts + redacted config/hardware summary).
 - `[x]` **1B: Tooling & Policy Enforcement** (`tools/dev/`, `tools/scripts/checks/baselines/`, `docs/development/`)
   - **Exempt all roadmaps under `docs/` from the 400-word doc budget** (`docs_style.rs` + docs and tests), keeping the 400-word cap on regular guides and preserving link, reachability, and unfree checks.
