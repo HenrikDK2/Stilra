@@ -41,11 +41,11 @@ packages/<component>/<crate>/
     links/           wm-links: traits of `State` the crates above call, seat, popup and foreign-link upkeep, portal shortcuts, X11 key routing, panel capture and notification holds
     idle/            wm-idle: idle stage and notification deadlines, stage actions, power supply events
     render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview, GPU capture readback, HDR capture streams
-    commit-pixels/   wm-commit-pixels: dma-buf import and lease, shm copies, lazy content, resampling and corner detection
+    commit-pixels/   wm-commit-pixels: dma-buf import and lease, shm copies, lazy content, resampling, corner detection and the HDR import of a new buffer
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints, resize padding)
     focus/           wm-focus: subsurface, popup and drag-icon placement, pointer hit test, modal blocking
-    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), veil display, SDR hardware switch
-    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, share indicator colours
+    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), veil display, SDR hardware switch, renderer callback retirement
+    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, share indicator colours, arrange configures and surface target scale
     compose/         wm-compose: plane scene, mirror painting, effect propagation, GPU targets and audit, ghosts, pointer-follow focus
     hdr/             wm-hdr: HDR shadow planning and paths, GPU shadows
     profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands

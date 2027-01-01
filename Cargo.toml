@@ -440,6 +440,8 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-compose]
+opt-level = 1
+
 [profile.dev.package.wm-hdr]
 opt-level = 1
 
