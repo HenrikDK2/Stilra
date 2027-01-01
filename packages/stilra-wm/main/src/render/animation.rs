@@ -13,7 +13,7 @@ mod ghost;
 mod hooks;
 pub(crate) mod indicator;
 mod login;
-mod path;
+use wm_view_model::animation_path as path;
 mod peek;
 mod preview;
 mod session;

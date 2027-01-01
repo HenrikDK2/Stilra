@@ -1,6 +1,6 @@
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
-pub(super) fn min_rows(damage: Rect) -> Option<usize> {
+pub fn min_rows(damage: Rect) -> Option<usize> {
     let width = damage.w as usize;
 
     if width == 0 {

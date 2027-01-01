@@ -2,9 +2,9 @@
 
 use stilra_color::{IccPq, IccProfile};
 
-pub(super) struct HdrIcc {
+pub struct HdrIcc {
     profile: IccProfile,
-    pub(super) correction: IccPq,
+    pub correction: IccPq,
 }
 
 impl HdrIcc {

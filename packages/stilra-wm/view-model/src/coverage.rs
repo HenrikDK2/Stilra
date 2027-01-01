@@ -1,26 +1,26 @@
 //! A translucent HDR image needs the SDR backdrop in the scene attachment.
 //! Where SDR also lies above, that attachment holds the complete SDR composite
 //! instead. Keep the two sets disjoint so neither path blends a pixel twice.
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 const MAX_PIECES: usize = 64;
 
 #[derive(Default)]
-pub(in crate::render) struct Coverage {
-    pub(in crate::render) native: Vec<Rect>,
-    pub(in crate::render) shadow: Vec<Rect>,
+pub struct Coverage {
+    pub native: Vec<Rect>,
+    pub shadow: Vec<Rect>,
     next: Vec<Rect>,
 }
 
 impl Coverage {
-    pub(super) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.native.clear();
         self.shadow.clear();
     }
 
     /// Bound work for pathological overlapping stacks. The caller falls
     /// back to the complete SDR composite if the split would grow too large.
-    pub(super) fn cut(&mut self, area: Rect, overlap: Rect) -> bool {
+    pub fn cut(&mut self, area: Rect, overlap: Rect) -> bool {
         if self.native.is_empty() && self.shadow.is_empty() {
             self.native.push(area);
         }
@@ -43,11 +43,11 @@ impl Coverage {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    #[stilra_unit::test]
+    #[test]
     fn overlapping_foregrounds_partition_once_and_bound_fragmentation() {
         let area = Rect::new(0, 0, MAX_PIECES as i32 * 2, 1);
         let mut coverage = Coverage::default();

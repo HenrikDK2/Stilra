@@ -3519,6 +3519,7 @@ dependencies = [
 name = "wm-view-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-config",
  "stilra-log",
  "stilra-ui-core",

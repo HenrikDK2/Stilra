@@ -1,4 +1,4 @@
-mod coverage;
+use wm_view_model::coverage;
 mod foreground;
 pub(crate) use foreground::Foregrounds;
 mod gpu;
@@ -7,6 +7,7 @@ mod gpu_tests;
 mod mirror;
 mod paths;
 mod pixels;
+mod shown;
 use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 
