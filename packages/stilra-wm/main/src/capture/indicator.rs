@@ -14,6 +14,8 @@ pub(crate) use wm_capture_model::indicator::Strip;
 use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
 
+pub(crate) mod colors;
+
 pub(crate) trait IndicatorState {
     fn prepare_share_indicator(&mut self);
 }
@@ -50,25 +52,6 @@ impl IndicatorState for State {
             self.capture.indicator.strips = Vec::new();
             self.capture.indicator.next = Vec::new();
         }
-    }
-}
-
-pub(crate) trait ShareIndicator {
-    /// Re-packs the indicator colors through the current output transform.
-    fn refresh_indicator_colors(&mut self);
-}
-
-impl ShareIndicator for State {
-    fn refresh_indicator_colors(&mut self) {
-        let transform = self
-            .render
-            .output_color
-            .as_ref()
-            .map(|color| color.frame_transform());
-
-        self.capture
-            .indicator
-            .configure(&self.style.theme, transform);
     }
 }
 

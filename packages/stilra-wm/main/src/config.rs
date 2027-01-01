@@ -2,7 +2,7 @@ use crate::config::companions::ConfigCompanionsState as _;
 use crate::handlers::input_method::method::InputMethodMethodState as _;
 use crate::window_management::indicator::IndicatorArrangeState as _;
 pub(crate) mod companions;
-use crate::capture::indicator::ShareIndicator as _;
+use crate::capture::indicator::colors::ShareIndicator as _;
 use crate::capture::share::ShareConfig as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;

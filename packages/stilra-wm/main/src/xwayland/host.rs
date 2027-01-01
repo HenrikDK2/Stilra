@@ -4,7 +4,7 @@ use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowState as _;
-use crate::xwayland::keys::XKeyFocusState as _;
+use crate::xwayland::keys::finish::XKeyFocusState as _;
 use crate::xwayland::reconcile::XReconcileState as _;
 use std::fs::File;
 use std::os::fd::OwnedFd;

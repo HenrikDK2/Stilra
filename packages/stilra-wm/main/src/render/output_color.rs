@@ -4,7 +4,7 @@ use crate::render::color_announce::ColorState as _;
 use crate::render::color_control::set_reference_white;
 use crate::render::panel_color::PanelColorState as _;
 use crate::{
-    capture::indicator::ShareIndicator as _,
+    capture::indicator::colors::ShareIndicator as _,
     render::{
         night_light::{night_configure, night_temperature},
         views::{ViewsState as _, frame::ViewsFrameState as _},

@@ -11,6 +11,7 @@ use crate::capture::{CaptureLifecycle as _, ShareStreams as _};
 use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::state::State;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
+use crate::window_management::panel_capture::hold::PanelCaptureHold as _;
 use wm_shell_model::panel::{Grant, Named, Viewer};
 
 use std::time::Instant;

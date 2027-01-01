@@ -6,7 +6,7 @@ use crate::config::companions::ConfigCompanionsState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::layouts::LayoutState as _;
 use crate::{
-    args::Options, capture::indicator::ShareIndicator as _,
+    args::Options, capture::indicator::colors::ShareIndicator as _,
     handlers::system_bell::configure_bell_flash, input::layouts::PreparedLayouts,
 };
 use std::path::{Path, PathBuf};
