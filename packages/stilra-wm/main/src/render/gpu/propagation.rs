@@ -1,5 +1,5 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
-use super::effects::{BlurCaches, expand, filtered};
+use super::backdrop_rules::{expand, filtered};
 use super::scene::visible;
 #[cfg(feature = "unit-tests")]
 use crate::commit::dmabuf::renderer_damage::PropagationCommit as _;
@@ -9,6 +9,7 @@ use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::fill::FillState as _;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
+use wm_gpu_model::blur::BlurCaches;
 
 #[cfg(feature = "unit-tests")]
 mod reference;

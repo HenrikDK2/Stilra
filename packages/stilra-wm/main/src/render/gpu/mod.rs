@@ -8,6 +8,7 @@ use propagation::PropagationTrack as _;
 pub use start::initial_frame;
 pub(crate) use start::{device, watch_or_restore};
 pub(crate) mod audit;
+mod backdrop_rules;
 mod banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
