@@ -13,21 +13,6 @@ use stilra_protocols::server::share::wm_share_v1::{self as manager, WmShareV1};
 use wayland_server::Resource;
 use wm_core::config::{Remember, ResizeMode, ShareSettings, StreamSize};
 
-/// Portal-facing share state.
-#[derive(Default)]
-pub(crate) struct Share {
-    pub(crate) binds: Vec<WmShareV1>,
-    pub(crate) picker: picker::Pickers,
-    /// Scope requests of start commands spawned before the portal sent `ready`.
-    pub(crate) pending_scopes: Vec<(u32, String)>,
-    /// Output refresh in mHz, for picker output events.
-    pub(crate) refresh_mhz: u32,
-    /// `screenshare` stream settings; sent to the portal at bind and on change.
-    pub(crate) settings: ShareSettings,
-    /// GlobalShortcuts triggers of the portal (`shortcuts.rs`).
-    pub(crate) shortcuts: shortcuts::Shortcuts,
-}
-
 /// Per-bind state: whether the portal owns its D-Bus name.
 #[derive(Default)]
 pub(crate) struct Bind {

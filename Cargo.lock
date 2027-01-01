@@ -3130,6 +3130,7 @@ dependencies = [
  "stilra-color",
  "stilra-config",
  "stilra-protocols",
+ "stilra-share-protocol",
  "stilra-sys",
  "stilra-trace",
  "wayland-protocols",

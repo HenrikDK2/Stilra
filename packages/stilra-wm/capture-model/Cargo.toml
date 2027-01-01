@@ -16,6 +16,7 @@ unit-tests = ["testing"]
 stilra-color = { workspace = true }
 stilra-config = { workspace = true }
 stilra-protocols = { workspace = true, features = ["server"] }
+stilra-share-protocol = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-trace.workspace = true
 wm-buffer = { workspace = true }
