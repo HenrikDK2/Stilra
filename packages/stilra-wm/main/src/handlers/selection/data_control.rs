@@ -14,51 +14,50 @@ pub(crate) use wm_shell_model::selection::{ControlDevice, ControlSource, Owner};
 use crate::handlers::*;
 use std::sync::Arc;
 
-impl State {
-    /// Tells every data-control device the selection changed.
-    pub(crate) fn announce_controls(&mut self) {
-        self.selection
-            .clipboard
-            .controls
-            .retain(|device| device.is_alive());
-        self.selection.clipboard.control_generation =
-            self.selection.clipboard.control_generation.wrapping_add(1);
+/// Tells every data-control device the selection changed.
+pub(crate) fn announce_controls(state: &mut State) {
+    state
+        .selection
+        .clipboard
+        .controls
+        .retain(|device| device.is_alive());
+    state.selection.clipboard.control_generation =
+        state.selection.clipboard.control_generation.wrapping_add(1);
 
-        let generation = self.selection.clipboard.control_generation;
-        let owner = self.selection.clipboard.owner();
+    let generation = state.selection.clipboard.control_generation;
+    let owner = state.selection.clipboard.owner();
 
-        for device in &self.selection.clipboard.controls {
-            device.announce(owner.as_ref(), generation);
-        }
+    for device in &state.selection.clipboard.controls {
+        device.announce(owner.as_ref(), generation);
+    }
+}
+
+/// A data-control client set (or, with `None`, cleared) the selection.
+pub(crate) fn control_select(state: &mut State, source: Option<Arc<dyn ControlSource>>) {
+    let current = state.selection.clipboard.control().map(|c| c.id());
+
+    if source.is_some() && source.as_ref().map(|c| c.id()) == current {
+        return;
     }
 
-    /// A data-control client set (or, with `None`, cleared) the selection.
-    pub(crate) fn control_select(&mut self, source: Option<Arc<dyn ControlSource>>) {
-        let current = self.selection.clipboard.control().map(|c| c.id());
-
-        if source.is_some() && source.as_ref().map(|c| c.id()) == current {
-            return;
-        }
-
-        if source.is_none() && self.selection.clipboard.owner().is_none() {
-            return;
-        }
-
-        if let Some(old) = self.selection.clipboard.take_wl_source()
-            && old.is_alive()
-        {
-            old.cancelled();
-        }
-
-        if let Some(old) = self.selection.clipboard.take_control() {
-            old.cancel();
-        }
-
-        self.selection.clipboard.native_changed = true;
-        self.selection.clipboard.set_control(source);
-        self.clipboard_focus();
-        self.announce_controls();
+    if source.is_none() && state.selection.clipboard.owner().is_none() {
+        return;
     }
+
+    if let Some(old) = state.selection.clipboard.take_wl_source()
+        && old.is_alive()
+    {
+        old.cancelled();
+    }
+
+    if let Some(old) = state.selection.clipboard.take_control() {
+        old.cancel();
+    }
+
+    state.selection.clipboard.native_changed = true;
+    state.selection.clipboard.set_control(source);
+    state.clipboard_focus();
+    announce_controls(state);
 }
 
 /// Implements one data-control protocol: globals, requests, and the two traits.
@@ -69,6 +68,7 @@ macro_rules! control_protocol {
      primary since $primary_since:expr) => {
         use crate::capture::policy::access;
         use $crate::handlers::OwnerData;
+        use $crate::handlers::selection::data_control::control_select;
         global_impl!(
             $manager::$Manager,
             |_state, _object| {},
@@ -141,9 +141,12 @@ macro_rules! control_protocol {
                         {
                             return;
                         }
-                        s.control_select(source.map(|source| {
-                            Arc::new(SourceObject(source)) as Arc<dyn ControlSource>
-                        }));
+                        control_select(
+                            s,
+                            source.map(|source| {
+                                Arc::new(SourceObject(source)) as Arc<dyn ControlSource>
+                            }),
+                        );
                     }
                     $device::Request::SetPrimarySelection { source } if manager => {
                         s.control_select_primary(source.map(|source| {

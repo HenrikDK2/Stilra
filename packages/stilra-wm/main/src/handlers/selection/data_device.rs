@@ -1,4 +1,5 @@
 use super::data_control::OwnerData;
+use super::data_control::announce_controls;
 use super::dnd::source;
 use crate::handlers::*;
 use crate::user_data::Data;
@@ -139,7 +140,7 @@ tracked_requests!(
             s.selection.clipboard.native_changed = true;
             s.selection.clipboard.set_source(selected);
             s.clipboard_focus();
-            s.announce_controls();
+            announce_controls(s);
         }
     }
 );
@@ -223,7 +224,7 @@ impl State {
 
         self.selection.clipboard.set_x_text(text);
         self.clipboard_focus();
-        self.announce_controls();
+        announce_controls(self);
     }
 
     pub fn clipboard_focus(&mut self) {
@@ -270,7 +271,7 @@ impl State {
             self.selection.clipboard.native_changed = true;
             self.selection.clipboard.set_source(None);
             self.clipboard_focus();
-            self.announce_controls();
+            announce_controls(self);
         }
 
         if self
@@ -282,7 +283,7 @@ impl State {
             self.selection.clipboard.native_changed = true;
             self.selection.clipboard.set_control(None);
             self.clipboard_focus();
-            self.announce_controls();
+            announce_controls(self);
         }
     }
 }

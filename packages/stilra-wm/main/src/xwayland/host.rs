@@ -2,6 +2,7 @@
 
 use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 
+use super::visibility::x_window_gone;
 use stilra_x11::{Event, wm::Atoms};
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
 
@@ -179,7 +180,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn window_gone(&mut self, window: u32, unmap: bool) {
-        self.0.x_window_gone(window, unmap);
+        x_window_gone(self.0, window, unmap);
     }
 
     fn visibility_request(&mut self, atoms: &Atoms, window: u32, kind: u32, event: Event) -> bool {

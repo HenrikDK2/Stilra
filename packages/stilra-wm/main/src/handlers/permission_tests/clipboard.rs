@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::selection::data_control::{announce_controls, control_select};
 use std::os::{fd::AsFd, unix::net::UnixStream};
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::{
@@ -112,14 +113,14 @@ macro_rules! check_control {
             seat.pump();
             assert_eq!(seat.probe.selections.clipboard, 2);
             assert_eq!(seat.probe.selections.primary, 2);
-            seat.state.control_select(None);
+            control_select(&mut seat.state, None);
             seat.state.selection.clipboard.set_x_text(Some(b"fixture".as_slice().into()));
-            seat.state.announce_controls();
+            announce_controls(&mut seat.state, );
             seat.pump();
             let offer = seat.probe.selections.$protocol.clone().unwrap();
             let announcements = seat.probe.selections.clipboard;
             seat.configure("");
-            seat.state.announce_controls();
+            announce_controls(&mut seat.state, );
             device.set_selection(None);
             device.set_primary_selection(None);
             let (writer, _reader) = UnixStream::pair().unwrap();
