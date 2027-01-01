@@ -259,7 +259,7 @@ fn sdr_only_and_mixed_hdr_do_not_use_unified_hdr_scene() {
     state.hdr.overrides.push((left, HdrMode::Off));
     reapply_hdr(&mut state, &hdr_settings(203, 1000., 0));
 
-    assert!(mixed_hdr(&state));
+    assert!(state.mixed_hdr());
     assert!(!supports_unified_hdr(&state));
     assert!(!use_unified_hdr_scene(&state));
 }

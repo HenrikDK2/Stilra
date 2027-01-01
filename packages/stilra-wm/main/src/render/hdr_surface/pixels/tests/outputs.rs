@@ -29,7 +29,7 @@ fn mixed_hdr_shadow_white_follows_surface_output() {
         monitor: Default::default(),
     };
     start_with_target(&mut state, settings, Pixels::Pending);
-    assert!(mixed_hdr(&state));
+    assert!(state.mixed_hdr());
 
     let surface = &mut state.surfaces[1];
     surface.image.w = 100;

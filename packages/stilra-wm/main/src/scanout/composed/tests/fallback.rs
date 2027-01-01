@@ -1,6 +1,5 @@
 use super::*;
 use crate::backend::kms::Pixels;
-use crate::output::output_scale::mixed_hdr;
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
 use crate::render::gpu::dumb::GpuDumbState;
@@ -103,7 +102,7 @@ fn mixed_hdr_with_a_software_cursor_retires_the_displayed_pq_chain() {
     state.hdr.per_output = Some(true);
     state.outputs[0].hdr = true;
     start_hdr(&mut state);
-    assert!(mixed_hdr(&state) && state.render.sdr_output.is_some());
+    assert!(state.mixed_hdr() && state.render.sdr_output.is_some());
     let size = (state.w, state.h);
     let Some(mut gpu) = pq_scanout(size) else {
         return;

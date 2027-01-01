@@ -9,9 +9,7 @@ use super::{
     },
     plan::{Options, hdr::Auto},
 };
-#[cfg(feature = "unit-tests")]
-use crate::output::output_scale::mixed_hdr;
-use crate::output::output_scale::{hdr_mode, reapply_hdr};
+use crate::output::output_scale::reapply_hdr;
 #[cfg(feature = "unit-tests")]
 use crate::output::outputs::add_outputs;
 use crate::state::contracts::OutputGlobalsState as _;
@@ -186,7 +184,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     if !state
         .outputs
         .iter()
-        .any(|output| hdr_mode(state, &output.name) == Some(HdrMode::Auto))
+        .any(|output| state.hdr_mode(&output.name) == Some(HdrMode::Auto))
     {
         state.hdr.auto.clear();
         return None;
@@ -198,11 +196,11 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     let mut autos = std::mem::take(&mut state.hdr.auto);
     autos.retain(|(name, _)| {
         state.outputs.iter().any(|output| output.name == *name)
-            && hdr_mode(state, name) == Some(HdrMode::Auto)
+            && state.hdr_mode(name) == Some(HdrMode::Auto)
     });
 
     for output in &state.outputs {
-        if hdr_mode(state, &output.name) != Some(HdrMode::Auto) {
+        if state.hdr_mode(&output.name) != Some(HdrMode::Auto) {
             continue;
         }
 
@@ -268,7 +266,7 @@ fn an_expired_hdr_hold_restores_sdr_tuning_while_another_head_stays_hdr() {
 
     let deadline = outputs(&mut state, Instant::now()).expect("content hold");
     outputs(&mut state, deadline);
-    assert!(mixed_hdr(&state));
+    assert!(state.mixed_hdr());
     assert!(!state.outputs[0].hdr && state.outputs[1].hdr);
     let shown = state.render.sdr_output.as_ref().unwrap();
     assert_eq!(shown.config().0.brightness, 60);

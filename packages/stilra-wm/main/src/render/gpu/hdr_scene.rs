@@ -2,7 +2,6 @@
 //! for pure HDR GPU outputs: mode selection, native HDR surface quads, post-capture
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
-use crate::output::output_scale::mixed_hdr;
 use crate::render::animated::Placement;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::gpu::capture::CaptureStateOps as _;
@@ -32,7 +31,7 @@ pub(crate) fn shader_color(
 /// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
 /// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
 pub(crate) fn supports_unified_hdr(state: &State) -> bool {
-    state.render.output_color.is_some() && !mixed_hdr(state) && state.render.sdr_output.is_none()
+    state.render.output_color.is_some() && !state.mixed_hdr() && state.render.sdr_output.is_none()
 }
 
 /// Whether this frame on a pure HDR output should composite in the unified
@@ -41,7 +40,7 @@ pub(crate) fn use_unified_hdr_scene(state: &State) -> bool {
     let Some(output) = state.render.output_color.as_deref() else {
         return false;
     };
-    if mixed_hdr(state) || state.render.sdr_output.is_some() {
+    if state.mixed_hdr() || state.render.sdr_output.is_some() {
         return false;
     }
 

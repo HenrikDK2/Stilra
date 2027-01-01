@@ -5,7 +5,6 @@ use crate::render::color_control::set_reference_white;
 use crate::render::panel_color::PanelColorState as _;
 use crate::{
     capture::indicator::ShareIndicator as _,
-    output::output_scale::mixed_hdr,
     render::{
         night_light::{night_configure, night_temperature},
         views::{ViewsState as _, frame::ViewsFrameState as _},
@@ -251,7 +250,7 @@ fn reload_at_the_same_white_reports_saved_white_without_damage() {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    if state.render.output_color.is_none() || mixed_hdr(state) {
+    if state.render.output_color.is_none() || state.mixed_hdr() {
         super::sdr_output::set_temperature(state, kelvin);
     }
 

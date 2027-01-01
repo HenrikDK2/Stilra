@@ -3,7 +3,7 @@
 use super::live::Live;
 use crate::{
     backend::kms::{hdr_auto, hdr_switch},
-    output::output_scale::{hdr_mode, reapply_hdr},
+    output::output_scale::reapply_hdr,
     render::{color_control::keeping_colors, hdr_surface::content_on, views::ViewsState as _},
 };
 
@@ -86,7 +86,7 @@ impl Live<'_, '_> {
         let mode = if self.kms.is_some() {
             self.options.hdr_mode(name)
         } else {
-            hdr_mode(self.state, name)
+            self.state.hdr_mode(name)
         };
         let reason = (mode == Some(HdrMode::Auto)).then(|| {
             let held = self.state.hdr.auto.iter().find(|(held, _)| held == name);

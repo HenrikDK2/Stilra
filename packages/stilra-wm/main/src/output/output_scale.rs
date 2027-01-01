@@ -13,7 +13,6 @@ use crate::output::outputs::trace_outputs;
 use crate::output::relayout::keep_pointer;
 use crate::output::relayout::pointer_spot;
 use crate::render::color_announce::ColorState as _;
-use crate::scale::Scale;
 use crate::state::State;
 use crate::state::access::AccessState as _;
 use crate::trace::Event;
@@ -23,17 +22,6 @@ use wm_output::apply::Applied;
 use wm_output::apply::ScaleContext;
 use wm_output::apply::ScaleRequest;
 use wm_output::apply::apply_scales;
-
-pub trait OutputScaleState {
-    /// X root units use one scale across the packed canvas.
-    fn xscale(&self) -> Scale;
-}
-
-impl OutputScaleState for State {
-    fn xscale(&self) -> Scale {
-        self.displays.scaling.xscale(self.scale)
-    }
-}
 
 /// Applies each output's configured scale, position and transform (see
 /// [`apply_scales`]). A change re-places the outputs, resends output state,
@@ -130,28 +118,14 @@ pub(crate) fn set_named_hdr(
                 .clone()
                 .find(|output| output.name == *name)
                 .map_or("", |output| output.description.as_str());
-            lookup_hdr(&hdr.named, name, description).or(hdr.global)
-                == lookup_hdr(&configured, name, description).or(global)
+            State::listed_hdr(&hdr.named, name, description).or(hdr.global)
+                == State::listed_hdr(&configured, name, description).or(global)
         });
     }
 
     state.hdr.named = configured;
     state.hdr.global = global;
     reapply_hdr(state, settings);
-}
-
-/// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
-pub(crate) fn hdr_mode(state: &State, name: &str) -> Option<wm_core::config::HdrMode> {
-    let description = state
-        .outputs
-        .iter()
-        .chain(&state.displays.unplugged)
-        .find(|output| output.name == name)
-        .map_or("", |output| output.description.as_str());
-
-    lookup_hdr(&state.hdr.overrides, name, "")
-        .or_else(|| lookup_hdr(&state.hdr.named, name, description))
-        .or(state.hdr.global)
 }
 
 /// Re-evaluates every output's HDR switch: runtime mode, then config, then default.
@@ -162,7 +136,7 @@ pub(crate) fn reapply_hdr(state: &mut State, settings: &crate::render::output_co
         return;
     };
 
-    let was_mixed = mixed_hdr(state);
+    let was_mixed = state.mixed_hdr();
     let mut changed = false;
 
     let plugged = state.outputs.len();
@@ -174,7 +148,7 @@ pub(crate) fn reapply_hdr(state: &mut State, settings: &crate::render::output_co
             &state.displays.unplugged[index - plugged]
         };
 
-        let hdr = match hdr_mode(state, &output.name) {
+        let hdr = match state.hdr_mode(&output.name) {
             Some(HdrMode::On) => true,
             Some(HdrMode::Off) => false,
             Some(HdrMode::Auto) => state
@@ -205,7 +179,7 @@ pub(crate) fn reapply_hdr(state: &mut State, settings: &crate::render::output_co
         && has_stage
         && let Some(hdr) = &state.render.output_color
     {
-        if was_mixed != mixed_hdr(state) {
+        if was_mixed != state.mixed_hdr() {
             let tuning = hdr.tuning.clone();
             crate::render::sdr_output::configure(state, &tuning);
         }
@@ -239,12 +213,6 @@ pub(crate) fn sync_per_output_hdr(
     }
 }
 
-pub(crate) fn mixed_hdr(state: &State) -> bool {
-    state.hdr.per_output.is_some()
-        && state.render.output_color.is_some()
-        && state.outputs.iter().any(|output| !output.hdr)
-}
-
 fn trace_scale(state: &mut State) {
     let (width, height) = state.outputs[0].logical_size();
     let text = format!("output-scale {}@{width}x{height}", state.scale.label());
@@ -275,20 +243,4 @@ pub(crate) fn follow_cursor_scale(state: &mut State) {
         state.pointer.cursor.source = client_cursor;
         state.apply_client_cursor();
     }
-}
-
-fn lookup_hdr(
-    list: &[(String, wm_core::config::HdrMode)],
-    connector: &str,
-    description: &str,
-) -> Option<wm_core::config::HdrMode> {
-    let lookup = |name| {
-        list.iter()
-            .find(|(held, _)| held == name)
-            .map(|(_, mode)| *mode)
-    };
-    (!description.is_empty())
-        .then(|| lookup(description))
-        .flatten()
-        .or_else(|| lookup(connector))
 }

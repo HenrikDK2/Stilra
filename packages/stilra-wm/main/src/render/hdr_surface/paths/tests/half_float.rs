@@ -257,7 +257,7 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
     };
     reapply_hdr(&mut state, &settings);
     assert!(state.render.output_color.is_some());
-    assert!(!mixed_hdr(&state));
+    assert!(!state.mixed_hdr());
 
     let rect = Rect::new(0, 0, 8, 8);
     setup_hdr_surface(&mut state, 1, rect, false);
@@ -271,7 +271,7 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
     let left = state.outputs[0].name.clone();
     state.hdr.overrides.push((left, HdrMode::Off));
     reapply_hdr(&mut state, &settings);
-    assert!(mixed_hdr(&state));
+    assert!(state.mixed_hdr());
     assert!(
         state.surfaces[1].image.hdr.as_ref().unwrap().stale,
         "mixed-HDR per-output toggle must invalidate cached HDR shadows"
@@ -289,7 +289,7 @@ fn reapply_hdr_mixed_per_output_toggle_invalidates_shadows() {
     // Toggling output 0 back to HDR also invalidates and restores the 604-nit shadow.
     state.hdr.overrides.clear();
     reapply_hdr(&mut state, &settings);
-    assert!(!mixed_hdr(&state));
+    assert!(!state.mixed_hdr());
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     state.dirty.add(rect);
     plan(&mut state, None);

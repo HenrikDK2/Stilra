@@ -4,8 +4,6 @@
 //! Vulkan applies the stage in the display pass; captures read the untuned
 //! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
-
-use crate::output::output_scale::mixed_hdr;
 use crate::render::night_light::night_temperature;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
@@ -25,7 +23,7 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
 }
 
 fn configure_stage(state: &mut State, tuning: &ColorTuning) {
-    if state.render.output_color.is_some() && !mixed_hdr(state) {
+    if state.render.output_color.is_some() && !state.mixed_hdr() {
         state.render.sdr_output = None;
         state.render.sdr_source = None;
 

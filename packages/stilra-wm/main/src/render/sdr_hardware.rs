@@ -10,7 +10,6 @@
 //! untuned composed image either way.
 
 use super::sdr_output::SdrOutput;
-use crate::output::output_scale::mixed_hdr;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 pub(crate) use wm_kms::sdr_lut::Caps;
@@ -51,7 +50,7 @@ pub(crate) fn offer(state: &mut State, changed: bool) {
         return;
     };
 
-    let eligible = state.render.output_color.is_none() && !mixed_hdr(state);
+    let eligible = state.render.output_color.is_none() && !state.mixed_hdr();
     let software = state
         .render
         .sdr_output

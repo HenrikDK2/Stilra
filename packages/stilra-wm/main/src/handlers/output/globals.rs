@@ -1,7 +1,6 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
-use crate::output::output_scale::OutputScaleState as _;
 use crate::output::outputs::output_id;
 use crate::state::Output;
 use crate::state::surface_outputs::SurfaceOutputsState as _;

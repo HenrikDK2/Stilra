@@ -31,7 +31,6 @@ use super::profile_jobs::Job;
 use super::profile_jobs::{self};
 use super::profile_probe::Probe;
 use super::scene;
-use crate::output::output_scale::mixed_hdr;
 
 use crate::diagnostics::Frames;
 use crate::diagnostics::VulkanStages;

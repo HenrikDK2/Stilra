@@ -2,7 +2,7 @@
 use super::*;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
-    output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},
+    output::{output_size::display_replaced, outputs::add_outputs},
     render::color_control::{keeping_colors, set_brightness, set_night_light, set_reference_white},
     state::Surface,
     testing::scene::Scene,
@@ -128,7 +128,7 @@ fn waiting(state: &mut State) -> Vec<u32> {
 }
 
 fn dump(state: &mut State) -> Vec<u8> {
-    let pure_hdr = state.render.output_color.is_some() && !mixed_hdr(state);
+    let pure_hdr = state.render.output_color.is_some() && !state.mixed_hdr();
     let gpu = state.render.gpu.as_mut().unwrap();
     if pure_hdr {
         gpu.core.canvas.dump_codes().unwrap().expect("HDR codes")

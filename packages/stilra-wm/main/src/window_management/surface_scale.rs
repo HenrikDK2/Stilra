@@ -4,7 +4,6 @@
 
 use super::{State, Surface, SurfaceIndex};
 use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
-use crate::output::output_scale::OutputScaleState as _;
 use crate::output::outputs;
 use crate::render::outline::RenderOutlineState as _;
 use crate::scale::Scale;

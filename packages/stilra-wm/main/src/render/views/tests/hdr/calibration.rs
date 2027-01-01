@@ -1,7 +1,7 @@
 use super::*;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
-    output::output_scale::{mixed_hdr, reapply_hdr},
+    output::output_scale::reapply_hdr,
     render::{night_light::night_temperature, views::frame::ViewsFrameState as _},
 };
 use std::{fs::File, io::Write, os::fd::AsRawFd};
@@ -67,7 +67,7 @@ fn mixed_hdr_codes_use_the_same_profile_grid_as_an_hdr_only_output() {
         .overrides
         .push((left, wm_core::config::HdrMode::Off));
     reapply_hdr(&mut mixed.state, &settings);
-    assert!(mixed_hdr(&mixed.state));
+    assert!(mixed.state.mixed_hdr());
 
     let sdr = mixed.state.render.sdr_output.as_ref().unwrap();
     let hdr = mixed.state.render.output_color.as_ref().unwrap();

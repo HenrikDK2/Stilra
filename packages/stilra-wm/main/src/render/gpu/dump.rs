@@ -1,6 +1,6 @@
 //! The composed frame read back from the GPU, for dumps and cases.
 use super::hdr;
-use crate::{output::output_scale::mixed_hdr, state::State};
+use crate::state::State;
 use std::io::Result;
 
 /// Gpu dump behaviour of the compositor.
@@ -13,7 +13,7 @@ pub trait GpuDumpState {
 impl GpuDumpState for State {
     fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
         let hdr = self.render.output_color.is_some();
-        let mixed = mixed_hdr(self);
+        let mixed = self.mixed_hdr();
         let Some(gpu) = self.render.gpu.as_mut().filter(|gpu| !gpu.core.direct) else {
             return Ok(None);
         };

@@ -40,7 +40,7 @@ pub(super) fn record_and_submit(
         .render
         .sdr_output
         .as_ref()
-        .filter(|_| !mixed_hdr(state))
+        .filter(|_| !state.mixed_hdr())
     {
         let damage = state
             .dirty

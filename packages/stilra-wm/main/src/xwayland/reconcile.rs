@@ -2,7 +2,6 @@
 //! urgency, frame extents, class rules. The X side configures what this reports.
 
 use crate::input::key_delivery::KeyDeliveryState as _;
-use crate::output::output_scale::OutputScaleState as _;
 use crate::render::effects::EffectsState as _;
 use crate::state::access::AccessState as _;
 use crate::window_management::arrange::ArrangeState as _;

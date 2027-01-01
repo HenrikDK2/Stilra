@@ -5,6 +5,7 @@ use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core_api::{damage::Damage, pixels::PixelStorage};
 use wm_desktop_model::focus::Desktop;
 use wm_output::outputs::Output;
+use wm_settings::config::HdrMode;
 use wm_trace_model::Trace;
 
 /// Everything the compositor knows, grouped by the part that owns it.
@@ -68,6 +69,52 @@ pub struct State {
 }
 
 impl State {
+    /// X root units use one scale across the packed canvas.
+    #[inline]
+    pub fn xscale(&self) -> wm_output::scale::Scale {
+        self.displays.scaling.xscale(self.scale)
+    }
+
+    /// HDR and SDR outputs are drawn together.
+    #[inline]
+    pub fn mixed_hdr(&self) -> bool {
+        self.hdr.per_output.is_some()
+            && self.render.output_color.is_some()
+            && self.outputs.iter().any(|output| !output.hdr)
+    }
+
+    /// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
+    pub fn hdr_mode(&self, name: &str) -> Option<HdrMode> {
+        let description = self
+            .outputs
+            .iter()
+            .chain(&self.displays.unplugged)
+            .find(|output| output.name == name)
+            .map_or("", |output| output.description.as_str());
+
+        Self::listed_hdr(&self.hdr.overrides, name, "")
+            .or_else(|| Self::listed_hdr(&self.hdr.named, name, description))
+            .or(self.hdr.global)
+    }
+
+    /// The entry of `list` for an output, its description winning over its connector.
+    pub fn listed_hdr(
+        list: &[(String, HdrMode)],
+        connector: &str,
+        description: &str,
+    ) -> Option<HdrMode> {
+        let lookup = |name| {
+            list.iter()
+                .find(|(held, _)| held == name)
+                .map(|(_, mode)| *mode)
+        };
+
+        (!description.is_empty())
+            .then(|| lookup(description))
+            .flatten()
+            .or_else(|| lookup(connector))
+    }
+
     /// The canvas gets another size: captured frames of the old one are void.
     pub fn capture_canvas_changed(&mut self) {
         self.capture.invalidate_frame();
