@@ -3164,6 +3164,7 @@ dependencies = [
  "wm-surface-model",
  "wm-testkit",
  "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]

@@ -8,13 +8,6 @@ use crate::state::State;
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 
-impl Image {
-    /// Whether the renderer converts this surface's buffer; no native pixels.
-    pub(crate) fn is_gpu(&self) -> bool {
-        self.gpu
-    }
-}
-
 /// Keeps the HDR image of a sampled surface `index` in step with how the
 /// renderer draws it: a pixel-less image while it converts, none otherwise.
 pub(super) fn sampled(state: &mut State, index: usize) {
