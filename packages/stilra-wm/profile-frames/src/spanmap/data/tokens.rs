@@ -96,7 +96,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         19,
         "capture idle pages",
-        "packages/stilra-wm/main/src/capture/mod.rs",
+        "packages/stilra-wm/capture-model/src/lib.rs",
         Some("IDLE_PAGES"),
     ),
     (
@@ -180,7 +180,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         576460752303423488,
         "idle timer",
-        "packages/stilra-wm/main/src/session/idle.rs",
+        "packages/stilra-wm/seat-model/src/idle.rs",
         Some("TOKEN"),
     ),
     (
