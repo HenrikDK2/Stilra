@@ -11,6 +11,8 @@ pub mod idle {
     pub mod veil;
 }
 pub mod profile {
+    pub mod motion;
+    pub mod pixels;
     pub mod storage;
     pub mod surfaces;
 }

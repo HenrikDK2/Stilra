@@ -2,14 +2,14 @@
 use std::cell::Cell;
 use stilra_trace::profile;
 
-pub(crate) use wm_profile_probe::motion::*;
+pub use wm_profile_probe::motion::*;
 
 thread_local! {
     static LAST_POSITION: Cell<(i32, i32)> = const { Cell::new((i32::MIN, 0)) };
 }
 
 /// Profile motion behaviour of the compositor.
-pub(crate) trait ProfileMotionState {
+pub trait ProfileMotionState {
     /// A headless output has no cursor plane: each frame after a pointer move presents the
     /// cursor through the GPU pass (Vulkan) or a CPU blend (software), and says why.
     fn note_headless_cursor(&self);
@@ -17,7 +17,7 @@ pub(crate) trait ProfileMotionState {
     fn note_compose_damage(&self);
 }
 
-impl ProfileMotionState for crate::State {
+impl ProfileMotionState for wm_state::State {
     fn note_headless_cursor(&self) {
         if !profile::enabled() {
             return;
@@ -43,7 +43,8 @@ impl ProfileMotionState for crate::State {
             return;
         }
 
-        let pixels = |rect: wm_core::layout::Rect| (rect.w.max(0) as u64) * (rect.h.max(0) as u64);
+        let pixels =
+            |rect: wm_core_api::layout::Rect| (rect.w.max(0) as u64) * (rect.h.max(0) as u64);
         let (rects, damaged) = self.dirty.iter().fold((0, 0), |(count, area), rect| {
             (count + 1, area + pixels(rect))
         });

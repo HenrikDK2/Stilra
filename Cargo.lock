@@ -3468,6 +3468,7 @@ dependencies = [
  "wm-capture",
  "wm-core-api",
  "wm-diagnostics-model",
+ "wm-output",
  "wm-profile-probe",
  "wm-seat-model",
  "wm-state",
