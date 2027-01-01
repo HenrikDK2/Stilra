@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    commit::dmabuf::commit::{Commit, CopyState},
+    commit::dmabuf::commit::{CopyState, enqueue_commit, snapshot_commit},
     state::PixelStorage,
 };
 use std::{
@@ -62,9 +62,9 @@ fn queue(state: &mut State, buffer: Update<WlBuffer>, copy: CopyState, blocked: 
     let surface = &mut state.surfaces[1];
     surface.staged.buffer = buffer;
     surface.frames.timing.pending.at = blocked.then_some(u64::MAX);
-    let mut commit = Commit::snapshot(surface, None, None, false, false);
+    let mut commit = snapshot_commit(surface, None, None, false, false);
     commit.copy = copy;
-    commit.enqueue(surface, &mut state.sync.scheduler);
+    enqueue_commit(commit, surface, &mut state.sync.scheduler);
 }
 
 fn failed_then_blocked(state: &mut State, buffer: &WlBuffer, next: Update<WlBuffer>) {

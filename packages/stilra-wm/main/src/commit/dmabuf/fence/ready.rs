@@ -1,6 +1,6 @@
 //! Readiness and application of deferred surface commits.
 
-use super::super::commit::CopyState;
+use super::super::commit::{CopyState, swap_commit};
 use super::*;
 
 impl State {
@@ -234,7 +234,7 @@ impl State {
             .and_then(|buffer| buffer.data::<Image>())
             .is_some_and(|image| image.map.is_none())
             && gate_passed();
-        commit.swap(surface);
+        swap_commit(&mut commit, surface);
         // Its acquire point signaled before it got here.
         surface.show_acquire(if commit.acquire.explicit {
             ShownAcquire::Signaled
@@ -277,7 +277,7 @@ impl State {
         }
 
         surface.frames.callbacks.append(&mut pending_callbacks);
-        commit.swap(surface);
+        swap_commit(&mut commit, surface);
 
         if let Some(role) = later_role {
             surface.sub = Some(role);

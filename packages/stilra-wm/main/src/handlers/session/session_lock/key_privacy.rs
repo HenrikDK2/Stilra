@@ -11,7 +11,7 @@ fn key_recordings_are_opaque_even_while_locked() {
     let _profiler = stilra_test::profiler_lock();
     profile::start();
     for locked in [false, true] {
-        state.session.lock.locked = locked;
+        state.session.lock.set_locked(locked);
         for down in [true, false] {
             state.key(101, 48, down);
         }
@@ -90,7 +90,7 @@ fn rolling_recorder_keeps_only_opaque_key_correlators() {
     let (_display, mut state) = harness.into_parts();
     profile::start();
     for locked in [false, true] {
-        state.session.lock.locked = locked;
+        state.session.lock.set_locked(locked);
         state.key(101, 48, true);
         state.key(101, 48, false);
     }

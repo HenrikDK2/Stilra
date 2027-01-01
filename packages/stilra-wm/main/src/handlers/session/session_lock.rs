@@ -90,7 +90,7 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
     ) {
         // A crashed or erroring lock client never unlocks: stay locked.
         if state.session.lock.owns(object) {
-            state.session.lock.owner = None;
+            state.session.lock.clear_owner();
             state.trace.push(Event::Number("lock-client", 0));
             state.arrange();
         }
@@ -100,14 +100,13 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
 impl State {
     /// Initial locks are public. Recovery requires the current private connection.
     fn take_lock(&mut self, object: lock::ExtSessionLockV1) {
-        let was_locked = self.session.lock.locked;
+        let was_locked = self.session.lock.locked();
         if was_locked
-            && (self.session.lock.owner.is_some()
+            && (self.session.lock.has_owner()
                 || !self
                     .session
                     .lock
-                    .recovery
-                    .as_ref()
+                    .recovery()
                     .is_some_and(|child| child.accepts(&object)))
         {
             object.finished();
@@ -116,10 +115,10 @@ impl State {
         if !was_locked {
             self.refresh_virtual_input(crate::input::ownership::Refresh::Lock);
         }
-        self.session.lock.locked = true;
+        self.session.lock.engage();
         // Drop any client cursor: only the lock client may draw one now.
         self.set_cursor_shape(wm_input::cursor::DEFAULT);
-        self.session.lock.owner = Some(object.clone());
+        self.session.lock.set_owner(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
 
         if !was_locked {
@@ -144,7 +143,7 @@ impl State {
             return;
         }
 
-        if let Some(child) = &mut self.session.lock.recovery {
+        if let Some(child) = self.session.lock.recovery_mut() {
             if child.accepts(object) {
                 child.requested = true;
             }
@@ -157,10 +156,10 @@ impl State {
     fn finish_unlock(&mut self) {
         self.session.lock.attempts = 0;
         self.session.lock.quick = 0;
-        self.session.lock.locked = false;
+        self.session.lock.release();
         self.reveal_desktop();
         self.panel_capture_changed();
-        self.session.lock.owner = None;
+        self.session.lock.clear_owner();
         self.reset_lock_presentation();
         self.capture_lock_changed();
         self.shell.foreign.changed();

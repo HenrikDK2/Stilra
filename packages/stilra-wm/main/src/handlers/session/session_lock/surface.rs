@@ -1,7 +1,9 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
-use super::{LockSurface, lock, lock_surface};
+use super::{lock, lock_surface};
 use crate::handlers::*;
+
+pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>> for State {
     fn request(

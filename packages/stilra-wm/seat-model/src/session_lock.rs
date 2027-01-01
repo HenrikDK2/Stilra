@@ -12,10 +12,10 @@ use wm_output::outputs::Output;
 #[derive(Default)]
 pub struct SessionLock {
     /// Content is hidden and input restricted.
-    pub locked: bool,
+    locked: bool,
     /// Lock object of the live lock client; `None` after a crash.
-    pub owner: Option<lock::ExtSessionLockV1>,
-    pub recovery: Option<Recovery>,
+    owner: Option<lock::ExtSessionLockV1>,
+    recovery: Option<Recovery>,
     /// Replacements started since the last mapped one (or unlock).
     pub attempts: u8,
     /// Mapped replacements in a row that died within seconds.
@@ -32,17 +32,68 @@ impl SessionLock {
         self.locked = locked;
     }
 
+    /// Hides content and restricts input; only [`Self::release`] undoes it.
+    #[inline]
+    pub fn engage(&mut self) {
+        self.locked = true;
+    }
+
+    /// The desktop may show again. The caller has checked who asked.
+    #[inline]
+    pub fn release(&mut self) {
+        self.locked = false;
+    }
+
+    #[inline]
+    pub fn set_owner(&mut self, owner: lock::ExtSessionLockV1) {
+        self.owner = Some(owner);
+    }
+
+    /// The lock client is gone; the session stays as it is.
+    #[inline]
+    pub fn clear_owner(&mut self) {
+        self.owner = None;
+    }
+
+    #[inline]
+    pub fn has_owner(&self) -> bool {
+        self.owner.is_some()
+    }
+
+    #[inline]
+    pub fn recovery(&self) -> Option<&Recovery> {
+        self.recovery.as_ref()
+    }
+
+    #[inline]
+    pub fn recovery_mut(&mut self) -> Option<&mut Recovery> {
+        self.recovery.as_mut()
+    }
+
+    #[inline]
+    pub fn set_recovery(&mut self, recovery: Recovery) {
+        self.recovery = Some(recovery);
+    }
+
+    #[inline]
+    pub fn clear_recovery(&mut self) {
+        self.recovery = None;
+    }
+
     /// Whether the session is locked, with or without a live lock client.
+    #[inline]
     pub fn locked(&self) -> bool {
         self.locked
     }
 
     /// Only private recovery takes over the watcher's child retry and
     /// suspend delay. Public owners cannot vouch for a drawn lock screen.
+    #[inline]
     pub fn watcher_managed(&self) -> bool {
         self.locked && self.recovery.is_some()
     }
 
+    #[inline]
     pub fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
         self.owner.as_ref() == Some(object)
     }
@@ -71,10 +122,12 @@ pub struct LockSurface {
 }
 
 impl LockSurface {
+    #[inline]
     pub fn is_alive(&self) -> bool {
         self.role.is_alive()
     }
 
+    #[inline]
     pub fn output<'a>(&self, session: &SessionLock, outputs: &'a [Output]) -> Option<&'a Output> {
         if !self.role.is_alive() || !session.owns(&self.owner) {
             return None;
@@ -84,6 +137,7 @@ impl LockSurface {
         outputs.iter().find(|output| output.id == id)
     }
 
+    #[inline]
     pub fn arrange(
         &mut self,
         session: &SessionLock,

@@ -57,11 +57,11 @@ impl State {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     pub(crate) fn recover_lock(&mut self, display: &DisplayHandle) {
-        if !self.session.lock.locked || self.session.greeter {
+        if !self.session.lock.locked() || self.session.greeter {
             return;
         }
         let mapped = self.lock_surface_id().is_some();
-        if let Some(recovery) = &mut self.session.lock.recovery {
+        if let Some(recovery) = self.session.lock.recovery_mut() {
             if mapped && recovery.mapped.is_none() {
                 recovery.mapped = Some(monotonic_ns());
             }
@@ -81,8 +81,8 @@ impl State {
                     0
                 };
             }
-            self.session.lock.recovery = None;
-            self.session.lock.owner = None;
+            self.session.lock.clear_recovery();
+            self.session.lock.clear_owner();
             if granted {
                 self.finish_unlock();
                 return;
@@ -91,7 +91,7 @@ impl State {
         }
 
         // Retry one crashed replacement. Never spin on a missing helper.
-        if self.session.lock.owner.is_some() || self.session.lock.attempts >= 2 {
+        if self.session.lock.has_owner() || self.session.lock.attempts >= 2 {
             return;
         }
         let looping = self.session.lock.quick >= QUICK_LIMIT
@@ -109,7 +109,7 @@ impl State {
             .recovery_command()
             .and_then(|command| Recovery::start(command, display, &self.session.programs.signals))
         {
-            Ok(child) => self.session.lock.recovery = Some(child),
+            Ok(child) => self.session.lock.set_recovery(child),
             Err(error) => {
                 self.session.lock.attempts = 2;
                 stilra_log::warn!("app", "lock recovery unavailable: {error}");

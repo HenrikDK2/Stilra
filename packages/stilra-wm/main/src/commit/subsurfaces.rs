@@ -3,6 +3,8 @@
 use super::{Resource, State, Surface, WlSurface};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;
+use wm_commit_model::queue::Layout;
+pub(crate) use wm_commit_model::queue::Tree;
 
 /// Indices into `State::surfaces` of every subsurface, by parent: one pass over the surfaces
 /// instead of one per tree level. Valid until the surfaces are reordered.
@@ -23,35 +25,6 @@ impl Children {
 
     fn of(&self, parent: &WlSurface) -> &[usize] {
         self.0.get(&parent.id()).map_or(&[], Vec::as_slice)
-    }
-}
-
-struct Layout {
-    child: WlSurface,
-    offset: Option<(i32, i32)>,
-    parent: ObjectId,
-    role: ObjectId,
-    rank: Option<isize>,
-}
-
-pub(crate) struct Tree {
-    members: Vec<(WlSurface, Cell<bool>)>,
-    layout: Vec<Layout>,
-}
-
-impl Tree {
-    /// A role can retire its queue while the wl_surface survives. The remaining
-    /// members must wait only for commits that still belong to this tree.
-    pub(super) fn retire(&self, surface: &WlSurface) {
-        if let Some((_, retired)) = self.members.iter().find(|(member, _)| member == surface) {
-            retired.set(true);
-        }
-    }
-
-    pub(super) fn members(&self) -> impl Iterator<Item = &WlSurface> {
-        self.members
-            .iter()
-            .filter_map(|(member, retired)| (!retired.get()).then_some(member))
     }
 }
 

@@ -20,6 +20,7 @@ pub mod gate;
 pub mod hdr_image;
 pub mod hints;
 pub mod placement_error;
+pub mod queue;
 pub mod readback;
 pub mod release;
 pub mod representation;

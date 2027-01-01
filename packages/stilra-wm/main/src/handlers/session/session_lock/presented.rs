@@ -44,12 +44,12 @@ impl State {
 
     /// The compositor showed the locked scene: owner may unlock and `D` may follow.
     pub(crate) fn lock_presented(&self) -> bool {
-        self.session.lock.locked && self.session.lock.presentation.shown
+        self.session.lock.locked() && self.session.lock.presentation.shown
     }
 
     /// The frame about to be composed is `seq + 1`.
     pub(crate) fn lock_composing(&mut self) {
-        if !self.session.lock.locked || self.session.lock.presentation.shown {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
             return;
         }
 
@@ -81,7 +81,7 @@ impl State {
     pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
         self.black_frame_shown(sequence);
 
-        if !self.session.lock.locked || self.session.lock.presentation.shown {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
             return;
         }
 
@@ -114,7 +114,7 @@ impl State {
     pub(crate) fn display_unlit(&mut self) {
         self.displays.unlit = true;
 
-        if self.session.lock.locked && !self.session.lock.presentation.shown {
+        if self.session.lock.locked() && !self.session.lock.presentation.shown {
             self.confirm_lock(self.clock.seq);
         }
     }
