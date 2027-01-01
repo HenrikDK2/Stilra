@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
+pub mod connectors;
 pub mod keeper;
 
 pub use wm_kms_api::{phase, report};

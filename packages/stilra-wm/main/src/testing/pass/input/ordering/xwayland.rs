@@ -1,6 +1,6 @@
 use super::*;
 use crate::input::key_delivery::KeyDeliveryState as _;
-use crate::xwayland::keys::finish::XKeyFocusState as _;
+use crate::xwayland::finish::XKeyFocusState as _;
 
 pub(super) fn pending(fixture: &mut Fixture) {
     let id = fixture.peer(0).probe.window;

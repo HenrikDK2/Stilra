@@ -6,3 +6,4 @@ pub mod foreign_links;
 pub mod input_lock;
 pub mod input_popups;
 pub mod workspace_swipe;
+pub mod xwayland_keys;

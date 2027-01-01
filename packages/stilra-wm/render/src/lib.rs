@@ -12,6 +12,7 @@ pub mod hdr_shown;
 pub mod overview;
 pub mod presentation;
 pub mod sprite;
+pub mod stress_dump;
 pub mod views;
 pub mod visibility;
 

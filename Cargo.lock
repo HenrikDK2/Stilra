@@ -3549,8 +3549,10 @@ dependencies = [
  "wm-ops-base",
  "wm-output",
  "wm-seat-model",
+ "wm-settings",
  "wm-state",
  "wm-trace-model",
+ "wm-xwayland",
 ]
 
 [[package]]

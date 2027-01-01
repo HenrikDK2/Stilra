@@ -12,10 +12,10 @@ use crate::state::State;
 use crate::window_management::layers::LayersState as _;
 use crate::window_management::overview::OverviewControlState as _;
 use crate::xwayland::buttons::XButtonState as _;
-use crate::xwayland::keys::XKeyState as _;
 use stilra_trace::profile::Span;
 use wayland_server::protocol::wl_pointer as server_pointer;
 use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_links::xwayland_keys::XKeyState as _;
 pub(in crate::input) trait PointerButtonState {
     fn dispatch_pointer_button(
         &mut self,

@@ -12,7 +12,7 @@ mod drm;
 #[cfg(feature = "unit-tests")]
 use drm::{complete_kms_staging, complete_vblank_callback};
 
-use super::{chord, noop::is_noop, profile_input};
+use super::profile_input;
 use crate::{
     backend::kms::{Seat, key_state::Record, plan::Result},
     state::State,
@@ -22,6 +22,7 @@ use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
+use wm_input::{chord, noop::is_noop};
 
 impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
