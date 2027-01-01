@@ -5,12 +5,12 @@
 //! them here, at their own cost, never on the commit path. GPU dma-bufs, leased only
 //! while a KMS plane shows them, have no CPU view: leaving the plane imports them
 //! through the Vulkan copier (`State::restore_lease`).
-use super::direct::PresentPath;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_commit_model::direct::BufferInfo;
 #[cfg(feature = "unit-tests")]
 use wm_commit_model::direct::{DirectPresent, Pixel, Source};
+use wm_trace_model::PresentPath;
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
