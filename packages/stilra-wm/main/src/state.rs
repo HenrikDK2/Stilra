@@ -7,6 +7,7 @@ mod geometry;
 pub(crate) mod init;
 pub(crate) mod layers;
 pub(crate) mod lifecycle;
+pub(crate) mod panel_capture;
 pub use crate::output::outputs::Output;
 mod id_index;
 mod parents;

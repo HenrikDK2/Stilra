@@ -5,10 +5,11 @@
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
 use super::{Panel, wm_panel_v1};
+use crate::state::panel_capture::PanelCaptureLive as _;
 use crate::{
     capture::{CaptureLifecycle as _, ShareStreams as _, share::ShareConfig as _, source::Label},
     handlers::desktop::panel::hold::PanelHoldState as _,
-    state::{State, arrange::ArrangeState as _, layers::LayersSurface as _},
+    state::State,
 };
 use wm_shell_model::panel::{Grant, Named, Viewer};
 
@@ -113,24 +114,17 @@ impl CaptureBatch for Panel {
 }
 
 pub(crate) trait PanelCaptureState {
-    fn notification_hold(&self) -> bool;
-
     /// Sends the current capture state to a client that just bound.
     fn send_capture_state(&self, obj: &WmPanelV1);
 
     /// Sends the session batch to every panel when sessions or viewers changed.
     fn flush_panel_capture(&mut self);
 
-    fn panel_capture_changed(&mut self);
-
     /// A portal stream with its app name and source row text started.
     fn panel_stream_started(&mut self, session: u32, app: String, source: String);
 
     /// A direct capture session began sharing.
     fn panel_session_started(&mut self, session: u32);
-
-    /// A stream or direct session ended.
-    fn panel_capture_ended(&mut self, session: u32);
 
     /// A stream's pause state changed.
     fn panel_capture_state_changed(&mut self);
@@ -159,12 +153,6 @@ pub(crate) trait PanelCaptureState {
 }
 
 impl PanelCaptureState for State {
-    fn notification_hold(&self) -> bool {
-        self.session.lock.locked()
-            || (self.consent.share.settings.hide_notifications
-                && !self.panel.live.started.is_empty())
-    }
-
     fn send_capture_state(&self, obj: &WmPanelV1) {
         use wayland_server::Resource;
 
@@ -192,11 +180,6 @@ impl PanelCaptureState for State {
         self.flush_holders();
     }
 
-    fn panel_capture_changed(&mut self) {
-        self.panel.live.changed = true;
-        self.panel.dirty = true;
-    }
-
     fn panel_stream_started(&mut self, session: u32, app: String, source: String) {
         let was_held = self.notification_hold();
         self.panel.live.started.push((session, Instant::now()));
@@ -212,16 +195,6 @@ impl PanelCaptureState for State {
     fn panel_session_started(&mut self, session: u32) {
         let was_held = self.notification_hold();
         self.panel.live.started.push((session, Instant::now()));
-        self.panel_capture_changed();
-        self.update_notification_hold(was_held);
-    }
-
-    fn panel_capture_ended(&mut self, session: u32) {
-        let was_held = self.notification_hold();
-        let live = &mut self.panel.live;
-        live.started.retain(|(id, _)| *id != session);
-        live.named.retain(|named| named.session != session);
-        live.viewers.retain(|viewer| viewer.session != session);
         self.panel_capture_changed();
         self.update_notification_hold(was_held);
     }
@@ -323,23 +296,6 @@ impl PanelCaptureState for State {
     fn panel_revoke_grant(&mut self, id: String) {
         if let Some(bind) = self.ready_bind() {
             bind.revoke_grant(id);
-        }
-    }
-}
-
-trait PanelCaptureStateLocal {
-    fn update_notification_hold(&mut self, was_held: bool);
-}
-
-impl PanelCaptureStateLocal for State {
-    fn update_notification_hold(&mut self, was_held: bool) {
-        if self.notification_hold() != was_held
-            && self
-                .surfaces
-                .iter()
-                .any(|surface| surface.is_notification())
-        {
-            self.arrange();
         }
     }
 }
