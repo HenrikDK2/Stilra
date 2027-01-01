@@ -4,15 +4,13 @@ use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::animation::login::AnimationLoginState as _;
 use crate::{State, args, autostart, backend, config, ctl, diagnostics, session};
+use std::process::ExitCode;
 use wayland_server::Display;
 
 mod boot;
-mod entry;
 mod live;
 pub(crate) mod wake;
 mod wakeups;
-
-pub(crate) use entry::entry;
 
 pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let Some(boot::Booted {
@@ -155,4 +153,28 @@ fn first_frame(
     crate::output::outputs::log_outputs(state);
 
     Ok(())
+}
+
+/// The process entry: parse the command line, start logging, then run.
+pub(crate) fn entry() -> ExitCode {
+    let options = crate::args::parse();
+
+    let persistent = options
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .is_some_and(|options| !options.kms_options.dry);
+    let _logs = if persistent {
+        stilra_log::init_session("wm")
+    } else {
+        stilra_log::init_stderr("wm")
+    };
+
+    match options.and_then(|options| options.map_or(Ok(()), run)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            stilra_log::fatal(error);
+            ExitCode::FAILURE
+        }
+    }
 }
