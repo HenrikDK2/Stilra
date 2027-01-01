@@ -1,6 +1,7 @@
 //! M28: `wl_subsurface.place_above`/`place_below` must reject non-siblings with
 //! `BadSurface` and apply multi-sibling stacking updates in request order.
 
+use crate::prelude::*;
 use crate::state::State;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, protocol::*};

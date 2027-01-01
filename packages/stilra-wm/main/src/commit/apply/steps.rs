@@ -3,7 +3,7 @@ use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
-pub(super) struct Staged {
+pub(crate) struct Staged {
     pub reconvert: bool,
     pub color_changed: bool,
     pub effects_changed: bool,
@@ -11,7 +11,7 @@ pub(super) struct Staged {
 
 /// What the pending surface state and the buffer attach decided about the layout.
 #[derive(Default)]
-pub(super) struct Pass {
+pub(crate) struct Pass {
     pub(super) map_change: bool,
     pub(super) mapped_layer: Option<bool>,
     pub(super) opened: Option<u32>,
@@ -20,9 +20,32 @@ pub(super) struct Pass {
     old_format: (bool, i32, i32),
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ApplyStepsStateOps {
     /// Applies the staged protocol state (tearing, representation, colour, regions).
-    pub(super) fn apply_staged(&mut self, index: usize) -> Staged {
+    fn apply_staged(&mut self, index: usize) -> Staged;
+
+    /// Applies the pending window state; the layout change is decided by the later steps.
+    fn apply_pending(&mut self, index: usize) -> Pass;
+
+    /// The first configure of a popup, layer surface or toplevel.
+    fn first_configure(&mut self, index: usize, popup_rect: Option<(Rect, Rect)>, bounds: Rect);
+
+    /// Finishes the import: scaled import, geometry, colour pixels and damage.
+    fn settle_import(
+        &mut self,
+        index: usize,
+        color_changed: bool,
+        preserve_read_white: bool,
+        lease: Option<&DirectPresent>,
+    );
+
+    /// Applies size hints and effect changes, then arranges the windows.
+    fn apply_hints(&mut self, index: usize, staged: &Staged, pass: Pass);
+}
+
+impl ApplyStepsStateOps for State {
+    fn apply_staged(&mut self, index: usize) -> Staged {
         let s = &mut self.surfaces[index];
 
         if let Some(hint) = s.hints.tearing.commit_slot(s.sub.is_some()).take() {
@@ -83,8 +106,7 @@ impl State {
         }
     }
 
-    /// Applies the pending window state; the layout change is decided by the later steps.
-    pub(super) fn apply_pending(&mut self, index: usize) -> Pass {
+    fn apply_pending(&mut self, index: usize) -> Pass {
         let s = &mut self.surfaces[index];
         crate::profile::surfaces::applied(s);
 
@@ -128,13 +150,7 @@ impl State {
         }
     }
 
-    /// The first configure of a popup, layer surface or toplevel.
-    pub(super) fn first_configure(
-        &mut self,
-        index: usize,
-        popup_rect: Option<(Rect, Rect)>,
-        bounds: Rect,
-    ) {
+    fn first_configure(&mut self, index: usize, popup_rect: Option<(Rect, Rect)>, bounds: Rect) {
         let s = &mut self.surfaces[index];
 
         if !s.mapped && s.configures.sent.is_none() {
@@ -190,8 +206,7 @@ impl State {
         }
     }
 
-    /// Finishes the import: scaled import, geometry, colour pixels and damage.
-    pub(super) fn settle_import(
+    fn settle_import(
         &mut self,
         index: usize,
         color_changed: bool,
@@ -230,8 +245,7 @@ impl State {
         self.finish_commit_damage(index);
     }
 
-    /// Applies size hints and effect changes, then arranges the windows.
-    pub(super) fn apply_hints(&mut self, index: usize, staged: &Staged, mut pass: Pass) {
+    fn apply_hints(&mut self, index: usize, staged: &Staged, mut pass: Pass) {
         let s = &mut self.surfaces[index];
         let effect_change = staged.effects_changed || s.effect_format_changed(pass.old_format);
         let id = s.id;

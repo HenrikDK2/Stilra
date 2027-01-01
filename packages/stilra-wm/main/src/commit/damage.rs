@@ -1,7 +1,12 @@
 use super::*;
 
-impl State {
-    pub(crate) fn damage_committed_surface(&mut self, index: usize) {
+/// `State` operations of this module.
+pub(crate) trait DamageStateOps {
+    fn damage_committed_surface(&mut self, index: usize);
+}
+
+impl DamageStateOps for State {
+    fn damage_committed_surface(&mut self, index: usize) {
         let s = &self.surfaces[index];
 
         // The cards show mapped windows of hidden workspaces.

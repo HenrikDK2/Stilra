@@ -1,8 +1,13 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
-use super::{Resource, State, Surface, WlSurface};
+use super::Resource;
+use super::State;
+use super::Surface;
+use super::WlSurface;
 use crate::prelude::*;
-use std::{cell::Cell, collections::HashMap, rc::Rc};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use wayland_server::backend::ObjectId;
 use wm_commit_model::queue::Layout;
 pub(crate) use wm_commit_model::queue::Tree;
@@ -29,10 +34,30 @@ impl Children {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub trait SubsurfacesStateOps {
     /// wl_surface.commit: a commit carrying only frame callbacks skips the apply path
     /// (`commit/fast.rs`); any other caches or applies the pending state.
-    pub fn commit(&mut self, obj: &WlSurface) {
+    fn commit(&mut self, obj: &WlSurface);
+
+    fn commit_now(
+        &mut self,
+        obj: &WlSurface,
+        callbacks: Option<usize>,
+        tree: Option<&Rc<Tree>>,
+    ) -> bool;
+
+    fn commit_tree(&mut self, root: &WlSurface, cached: bool);
+
+    /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:
+    /// `obj` is neither synchronized to its parent nor holding a cached commit, and no
+    /// descendant `commit_tree` would visit has a cached commit or a new position or
+    /// stacking order waiting for this commit.
+    fn subsurfaces_settled(&self, obj: &WlSurface, own: Option<&Subsurface>) -> bool;
+}
+
+impl SubsurfacesStateOps for State {
+    fn commit(&mut self, obj: &WlSurface) {
         let Some(index) = self.surfaces.iter().position(|s| s.obj == *obj) else {
             return;
         };
@@ -81,7 +106,7 @@ impl State {
         }
     }
 
-    pub(crate) fn commit_now(
+    fn commit_now(
         &mut self,
         obj: &WlSurface,
         callbacks: Option<usize>,
@@ -102,7 +127,7 @@ impl State {
         true
     }
 
-    pub(crate) fn commit_tree(&mut self, root: &WlSurface, cached: bool) {
+    fn commit_tree(&mut self, root: &WlSurface, cached: bool) {
         let has_direct_child = self
             .surfaces
             .iter()
@@ -149,7 +174,58 @@ impl State {
         }
     }
 
+    fn subsurfaces_settled(&self, obj: &WlSurface, own: Option<&Subsurface>) -> bool {
+        if own.is_some_and(|sub| sub.cached) || own.is_some() && self.synchronized(obj) {
+            return false;
+        }
+
+        // Runs on every callback-only commit: `obj`'s own children come from one scan, and
+        // the child map is built only when a synchronized descendant needs walking
+        // (`Vec::new` holds no heap memory).
+        let mut pending = Vec::new();
+
+        for surface in self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.sub.as_ref().is_some_and(|sub| sub.parent == *obj))
+        {
+            if !child_settled(surface, false, &mut pending) {
+                return false;
+            }
+        }
+
+        if pending.is_empty() {
+            return true;
+        }
+
+        let children = Children::build(&self.surfaces);
+
+        while let Some(parent) = pending.pop() {
+            for surface in children
+                .of(parent)
+                .iter()
+                .map(|&index| &self.surfaces[index])
+            {
+                if !child_settled(surface, true, &mut pending) {
+                    return false;
+                }
+            }
+        }
+
+        true
+    }
+}
+
+trait SubsurfacesStateLocal {
     /// Commits `root` without other members of its tree.
+    fn commit_alone(&mut self, root: &WlSurface, cached: bool);
+
+    /// The descendants of `root` whose cached commits apply with it, and the subsurface
+    /// positions and ranks that become current; takes the latter from the surfaces.
+    fn take_tree(&mut self, root: &WlSurface) -> Tree;
+}
+
+impl SubsurfacesStateLocal for State {
     fn commit_alone(&mut self, root: &WlSurface, cached: bool) {
         if cached {
             self.apply_cache(root, None);
@@ -160,8 +236,6 @@ impl State {
         self.position_children();
     }
 
-    /// The descendants of `root` whose cached commits apply with it, and the subsurface
-    /// positions and ranks that become current; takes the latter from the surfaces.
     fn take_tree(&mut self, root: &WlSurface) -> Tree {
         let mut pending = std::mem::take(&mut self.scratch.children);
         pending.push((root.clone(), false));
@@ -217,51 +291,6 @@ impl State {
 
         Tree { members, layout }
     }
-
-    /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:
-    /// `obj` is neither synchronized to its parent nor holding a cached commit, and no
-    /// descendant `commit_tree` would visit has a cached commit or a new position or
-    /// stacking order waiting for this commit.
-    pub(crate) fn subsurfaces_settled(&self, obj: &WlSurface, own: Option<&Subsurface>) -> bool {
-        if own.is_some_and(|sub| sub.cached) || own.is_some() && self.synchronized(obj) {
-            return false;
-        }
-
-        // Runs on every callback-only commit: `obj`'s own children come from one scan, and
-        // the child map is built only when a synchronized descendant needs walking
-        // (`Vec::new` holds no heap memory).
-        let mut pending = Vec::new();
-
-        for surface in self
-            .surfaces
-            .iter()
-            .filter(|surface| surface.sub.as_ref().is_some_and(|sub| sub.parent == *obj))
-        {
-            if !child_settled(surface, false, &mut pending) {
-                return false;
-            }
-        }
-
-        if pending.is_empty() {
-            return true;
-        }
-
-        let children = Children::build(&self.surfaces);
-
-        while let Some(parent) = pending.pop() {
-            for surface in children
-                .of(parent)
-                .iter()
-                .map(|&index| &self.surfaces[index])
-            {
-                if !child_settled(surface, true, &mut pending) {
-                    return false;
-                }
-            }
-        }
-
-        true
-    }
 }
 
 /// Whether subsurface `surface` leaves its parent's commit settled; a synchronized one (or
@@ -290,6 +319,6 @@ fn child_settled<'a>(
     true
 }
 
-mod cache;
-mod layout;
+pub(crate) mod cache;
+pub(crate) mod layout;
 pub use wm_commit_model::subsurface::Subsurface;

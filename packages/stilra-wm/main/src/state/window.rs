@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 
 /// Window behaviour of the surface.
 pub trait WindowSurface {

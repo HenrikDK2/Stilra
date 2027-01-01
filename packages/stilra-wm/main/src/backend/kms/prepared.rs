@@ -1,12 +1,15 @@
 //! Display resources built without changing the active session or compositor state.
-use super::{
-    Buffer, Head, Plan,
-    blobs::Blobs,
-    cursor::{self, CursorPlane},
-    plan::Result,
-};
+use super::Buffer;
+use super::Head;
+use super::Plan;
+use super::blobs::Blobs;
+use super::cursor::CursorPlane;
+use super::cursor::{self};
+use super::plan::Result;
 use crate::State;
-use crate::backend::kms::scanout::retirement::{retire_buffers, retire_scanout};
+use crate::backend::kms::scanout::retirement::retire_buffers;
+use crate::backend::kms::scanout::retirement::retire_scanout;
+use crate::prelude::*;
 use stilra_sys_display::drm;
 
 pub(super) struct Prepared {

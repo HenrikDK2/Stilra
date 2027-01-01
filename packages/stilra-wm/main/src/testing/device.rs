@@ -3,6 +3,7 @@
 
 use super::Fixture;
 use crate::gpu::lost::{self, Point};
+use crate::prelude::*;
 use std::path::PathBuf;
 
 impl Fixture {

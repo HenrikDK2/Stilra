@@ -2,6 +2,7 @@
 //! `commit/dmabuf.rs`.
 use crate::commit::dmabuf::{Feedback, Shared};
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
 use std::io;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{

@@ -1,5 +1,6 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::{Renderer, scene};
+use crate::prelude::*;
 use crate::state::{PixelStorage, State, Surface};
 use std::io::Result;
 use stilra_sys_vulkan::vk::{DetachedRows, Uploads};

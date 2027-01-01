@@ -1,6 +1,11 @@
-use super::{Cards, Rect};
-use crate::{prelude::*, state::State};
-use stilra_ui_core::{Painter, Shapes, Text, Theme};
+use super::Cards;
+use super::Rect;
+use crate::prelude::*;
+use crate::state::State;
+use stilra_ui_core::Painter;
+use stilra_ui_core::Shapes;
+use stilra_ui_core::Text;
+use stilra_ui_core::Theme;
 use wm_core::focus::WORKSPACES;
 
 #[derive(Default)]

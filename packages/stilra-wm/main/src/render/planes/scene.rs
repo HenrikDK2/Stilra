@@ -1,13 +1,17 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
-use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
-use crate::{
-    prelude::*,
-    state::{State, Surface},
-    trace::Event,
-};
+use super::Cursor;
+use super::Format;
+use super::Layer;
+use super::MAX_OVERLAYS;
+use super::Primary;
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
+use crate::trace::Event;
 
 use wayland_server::Resource;
-use wm_buffer::{dmabuf::Image, representation::ChromaLocation};
+use wm_buffer::dmabuf::Image;
+use wm_buffer::representation::ChromaLocation;
 use wm_core::layout::Rect;
 
 /// The pointer image every backend shows, as an AR24 plane buffer.
@@ -284,7 +288,9 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_position() {
-    use super::{CursorPath, PlaneModel, Planner};
+    use super::CursorPath;
+    use super::PlaneModel;
+    use super::Planner;
 
     let mut scene = crate::testing::scene::Scene::new(1);
     let video = scene.surface(0, 4);

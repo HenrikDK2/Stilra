@@ -1,6 +1,11 @@
-use crate::{prelude::*, render::presentation::Frame, state::State, trace::Event};
+use crate::prelude::*;
+use crate::render::presentation::Frame;
+use crate::state::State;
+use crate::trace::Event;
 use stilra_sys_display::drm::FlipEvent;
-pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
+pub(super) use wm_kms::timing::Timing;
+pub(super) use wm_kms::timing::note_flip_event;
+pub(super) use wm_kms::timing::timestamp;
 
 pub(super) fn submit(state: &mut State, hidden: Option<Vec<u32>>) {
     submit_with(state, false, hidden);

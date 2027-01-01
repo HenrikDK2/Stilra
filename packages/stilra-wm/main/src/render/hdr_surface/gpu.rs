@@ -3,8 +3,10 @@
 //! still picks their path, the renderer draws their SDR shadow and their
 //! output-space image from the buffer itself, and readers that need pixels
 //! read the buffer back first (`gpu::dmabuf::capture_pixels`).
-use super::{Image, hdr_content};
-use crate::{prelude::*, state::State};
+use super::Image;
+use super::hdr_content;
+use crate::prelude::*;
+use crate::state::State;
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;
 

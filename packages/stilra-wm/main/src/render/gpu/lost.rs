@@ -1,9 +1,14 @@
 //! Device-lost fallback: the Vulkan renderer is dropped, rebuilt on lavapipe at once
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
-use super::{Renderer, callbacks, options::Selection};
-use crate::{prelude::*, state::State, trace::Event};
-use std::io::{Error, Result};
+use super::Renderer;
+use super::callbacks;
+use super::options::Selection;
+use crate::prelude::*;
+use crate::state::State;
+use crate::trace::Event;
+use std::io::Error;
+use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 pub use wm_gpu::lost::*;

@@ -1,14 +1,20 @@
 //! Per-frame surface membership for GPU resources. The scene itself is in
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
-use super::{banner, color, cursor, ghost, hdr, overview};
+use super::banner;
+use super::color;
+use super::cursor;
+use super::ghost;
+use super::hdr;
+use super::overview;
 #[cfg(feature = "unit-tests")]
 use crate::prelude::*;
-use crate::state::{State, Surface};
+use crate::state::State;
+use crate::state::Surface;
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
 
-mod snapshot;
+pub(crate) mod snapshot;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
@@ -173,10 +179,14 @@ mod dma_tests {
     use crate::state::PixelStorage;
     use std::os::fd::AsFd;
     use std::rc::Rc;
-    use stilra_sys_vulkan::vk::{
-        Area, Device, DmabufDraw, Format, QuadPipelines, WriteFence,
-        external::{ImageSize, Plane},
-    };
+    use stilra_sys_vulkan::vk::Area;
+    use stilra_sys_vulkan::vk::Device;
+    use stilra_sys_vulkan::vk::DmabufDraw;
+    use stilra_sys_vulkan::vk::Format;
+    use stilra_sys_vulkan::vk::QuadPipelines;
+    use stilra_sys_vulkan::vk::WriteFence;
+    use stilra_sys_vulkan::vk::external::ImageSize;
+    use stilra_sys_vulkan::vk::external::Plane;
     use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_buffer::dmabuf::Image;
     use wm_core::layout::Rect;

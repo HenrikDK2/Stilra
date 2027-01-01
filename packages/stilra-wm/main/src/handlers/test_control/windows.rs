@@ -1,10 +1,9 @@
 //! Window facts for the test control: listing, change detection and the settled predicate.
 
 use super::stilra_test_control_v1::StilraTestControlV1;
-use crate::{
-    prelude::*,
-    state::{State, Surface},
-};
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
 use wm_input::space::canvas_to_logical;
 
 /// Mapped toplevels: the same filter the foreign-toplevel lists use.

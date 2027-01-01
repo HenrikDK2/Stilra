@@ -9,10 +9,15 @@
 //! (`State::detect_corners`).
 
 use super::Rect;
-use super::outline::{Corners, corner_probe_area, corners_from_surface};
+use super::outline::Corners;
+use super::outline::corner_probe_area;
+use super::outline::corners_from_surface;
 use crate::output::scale::surface::Placement;
+use crate::prelude::*;
 use crate::scale::resample::Source;
-use crate::state::{PixelStorage, State, Surface};
+use crate::state::PixelStorage;
+use crate::state::State;
+use crate::state::Surface;
 use stilra_sys::memory::Mapping;
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_surface_model::look::CornerKey;

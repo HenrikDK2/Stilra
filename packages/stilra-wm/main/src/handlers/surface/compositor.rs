@@ -1,5 +1,6 @@
+use crate::prelude::*;
+use crate::state::InputRegionUpdate;
 use crate::user_data::Data;
-use crate::{prelude::*, state::InputRegionUpdate};
 use wm_buffer::staged::Update;
 
 use crate::handlers::*;

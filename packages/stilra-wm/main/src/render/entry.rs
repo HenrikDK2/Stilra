@@ -1,6 +1,7 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::{prelude::*, state::State};
+use crate::prelude::*;
+use crate::state::State;
 
 /// Entry behaviour of the compositor.
 pub trait EntryState {

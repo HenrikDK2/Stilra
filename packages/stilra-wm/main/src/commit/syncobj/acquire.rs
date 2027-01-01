@@ -3,12 +3,17 @@ use super::*;
 use crate::commit::dmabuf::fence::{TOKEN, wait_or};
 use stilra_sys_display::drm::syncobj::PointState;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait SyncobjAcquireStateOps {
     /// Takes the acquire point of the commit being applied to `index` and reports how
     /// far it got. An unsubmitted point gets an eventfd watched by `dma_poll`; a
     /// pending fence is not watched here. Posts an error and returns `Err` when the
     /// kernel refuses.
-    pub(crate) fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
+    fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()>;
+}
+
+impl SyncobjAcquireStateOps for State {
+    fn take_acquire(&mut self, index: usize) -> Result<Acquire, ()> {
         let surface = &mut self.surfaces[index];
         let is_sub = surface.sub.is_some();
         let has_buffer = surface.staged.buffer.as_set().is_some();

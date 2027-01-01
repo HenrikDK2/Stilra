@@ -1,15 +1,28 @@
-mod finish;
+pub(crate) mod finish;
 use super::*;
+use crate::prelude::*;
 
-mod attach;
-mod steps;
+pub(crate) mod attach;
+pub(crate) mod steps;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ApplyStateOps {
     /// Applies a commit with the planes and colours of the monitor that shows the surface.
-    pub(crate) fn apply_commit(&mut self, index: usize) {
+    fn apply_commit(&mut self, index: usize);
+}
+
+impl ApplyStateOps for State {
+    #[inline]
+    fn apply_commit(&mut self, index: usize) {
         self.in_view_of(index, |state| state.apply_commit_here(index));
     }
+}
 
+trait ApplyStateLocal {
+    fn apply_commit_here(&mut self, index: usize);
+}
+
+impl ApplyStateLocal for State {
     fn apply_commit_here(&mut self, index: usize) {
         self.callbacks.occlusion.commits = self.callbacks.occlusion.commits.wrapping_add(1);
 

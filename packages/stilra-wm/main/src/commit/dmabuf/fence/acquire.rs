@@ -171,11 +171,22 @@ pub(super) fn fence_timeout(
     Some(timer)
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait DmabufFenceAcquireStateOps {
     /// Drain any persistent fence timer that already expired while no longer held
     /// by a deferred commit. Unexpired timers stay lazily armed so back-to-back
     /// commits avoid per-commit `timerfd_settime` disarm/re-arm churn.
-    pub(crate) fn settle_fence_timer(&mut self) {
+    fn settle_fence_timer(&mut self);
+
+    /// The pending commit's acquire fence is unsignaled (implicit write fence or explicit point).
+    fn latch_fence_pending(&self, index: usize, acquire: &Acquire) -> bool;
+
+    /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
+    fn fenced_commits(&self, index: usize) -> usize;
+}
+
+impl DmabufFenceAcquireStateOps for State {
+    fn settle_fence_timer(&mut self) {
         let poll_id = self.sync.poll.id();
         let expired = FENCE_TIMERS.with(|cell| {
             let mut pool = cell.borrow_mut();
@@ -200,6 +211,40 @@ impl State {
         if expired {
             self.sync.fence_timer = None;
         }
+    }
+    fn latch_fence_pending(&self, index: usize, acquire: &Acquire) -> bool {
+        let pending = |fence: std::os::fd::BorrowedFd<'_>| !sync_file_ready(fence).unwrap_or(true);
+
+        match acquire {
+            Acquire::Fence(fence) => pending(fence.as_fd()),
+            Acquire::Implicit => self.surfaces[index]
+                .staged
+                .buffer
+                .as_set()
+                .and_then(|buffer| buffer.data::<Image>())
+                .and_then(|image| export_write_fence(image).ok())
+                .is_some_and(|fence| pending(fence.as_fd())),
+            Acquire::Signaled | Acquire::Unsubmitted(_) => false,
+        }
+    }
+
+    fn fenced_commits(&self, index: usize) -> usize {
+        let Some(client) = self.surfaces[index].obj.client().map(|client| client.id()) else {
+            return 0;
+        };
+
+        // perf-ok: runs only for a commit that waits on a pending fence.
+        self.surfaces
+            .iter()
+            .filter(|surface| {
+                surface
+                    .obj
+                    .client()
+                    .is_some_and(|candidate| candidate.id() == client)
+            })
+            .flat_map(|surface| surface.dma.queue.iter())
+            .filter(|commit| commit.fence.is_some())
+            .count()
     }
 }
 
@@ -264,45 +309,6 @@ pub(super) fn implicit_fence(
         // Kernels without the ioctl keep the old behavior for GPU buffers: the renderer waits.
         Err(_) if image.map.is_none() => Ok(None),
         watched => watched,
-    }
-}
-
-impl State {
-    /// The pending commit's acquire fence is unsignaled (implicit write fence or explicit point).
-    pub(super) fn latch_fence_pending(&self, index: usize, acquire: &Acquire) -> bool {
-        let pending = |fence: std::os::fd::BorrowedFd<'_>| !sync_file_ready(fence).unwrap_or(true);
-
-        match acquire {
-            Acquire::Fence(fence) => pending(fence.as_fd()),
-            Acquire::Implicit => self.surfaces[index]
-                .staged
-                .buffer
-                .as_set()
-                .and_then(|buffer| buffer.data::<Image>())
-                .and_then(|image| export_write_fence(image).ok())
-                .is_some_and(|fence| pending(fence.as_fd())),
-            Acquire::Signaled | Acquire::Unsubmitted(_) => false,
-        }
-    }
-
-    /// Fenced commits (each holds a fence and a timer descriptor) queued by `index`'s client.
-    pub(super) fn fenced_commits(&self, index: usize) -> usize {
-        let Some(client) = self.surfaces[index].obj.client().map(|client| client.id()) else {
-            return 0;
-        };
-
-        // perf-ok: runs only for a commit that waits on a pending fence.
-        self.surfaces
-            .iter()
-            .filter(|surface| {
-                surface
-                    .obj
-                    .client()
-                    .is_some_and(|candidate| candidate.id() == client)
-            })
-            .flat_map(|surface| surface.dma.queue.iter())
-            .filter(|commit| commit.fence.is_some())
-            .count()
     }
 }
 

@@ -1,21 +1,29 @@
-use super::{Rect, fill_solid_rows, post_placement_error};
-use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
-use crate::{
-    commit::viewport::Swapped,
-    gpu::Renderer,
-    scale::{
-        resample::{Source, resample},
-        surface::Placement,
-    },
-    state::{PixelStorage, State, Surface},
-};
+use super::Rect;
+use super::fill_solid_rows;
+use super::post_placement_error;
+use crate::commit::viewport::Swapped;
+use crate::gpu::Renderer;
+use crate::render::corner_key::corner_key_supported;
+use crate::render::corner_key::has_pixel_corners;
+use crate::scale::resample::Source;
+use crate::scale::resample::resample;
+use crate::scale::surface::Placement;
+use crate::state::PixelStorage;
+use crate::state::State;
+use crate::state::Surface;
 use wm_buffer::dmabuf::Image;
 
+use crate::prelude::*;
 use wayland_server::Resource;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ScaledGpuStateOps {
     /// Apply geometry to the sampled image, or restore pixels for CPU transforms.
-    pub(super) fn restore_dma_placement(&mut self, index: usize) -> bool {
+    fn restore_dma_placement(&mut self, index: usize) -> bool;
+}
+
+impl ScaledGpuStateOps for State {
+    fn restore_dma_placement(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let buffer = surface.dma.current.clone().expect("sampled dma-buf");
         let image = buffer.data::<Image>().expect("sampled dma-buf data");
@@ -54,10 +62,27 @@ impl State {
     }
 }
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait ScaledGpuSurfaceOps {
     /// Keep geometry updated without eagerly mapping CPU fallback pixels while
     /// GPU-sampled in place; fallback paths allocate in `import_lease`/`import_cpu`.
-    pub(crate) fn resize_sampled(&mut self, (width, height): (i32, i32)) {
+    fn resize_sampled(&mut self, _: (i32, i32));
+
+    fn project_sampled_damage(&mut self, placement: Placement);
+
+    fn can_sample_native(&self, placement: Placement) -> bool;
+
+    fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement);
+
+    fn native_scaled_image(&self) -> Option<&Swapped>;
+
+    fn physical_pixels(&self) -> &PixelStorage;
+
+    fn materialize_scaled_pixels(&mut self);
+}
+
+impl ScaledGpuSurfaceOps for Surface {
+    fn resize_sampled(&mut self, (width, height): (i32, i32)) {
         (self.image.w, self.image.h) = (width, height);
 
         if !self.image.pixels.is_empty() {
@@ -67,7 +92,7 @@ impl Surface {
         self.image.solid_rows.clear();
     }
 
-    pub(super) fn project_sampled_damage(&mut self, placement: Placement) {
+    fn project_sampled_damage(&mut self, placement: Placement) {
         let bounds = self.damage.iter().reduce(Rect::union);
         self.damage.clear();
 
@@ -78,7 +103,7 @@ impl Surface {
         }
     }
 
-    pub(super) fn can_sample_native(&self, placement: Placement) -> bool {
+    fn can_sample_native(&self, placement: Placement) -> bool {
         // Firefox and GTK set the default sRGB description: that is no description.
         !self.image.ten_bit
             && self.image.hdr.is_none()
@@ -91,7 +116,7 @@ impl Surface {
             && self.image.h > 0
     }
 
-    pub(super) fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
+    fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
         let size = (self.image.w, self.image.h);
         gpu.core.upload_damage(self.id, size, &self.damage);
         self.damage.project(|rect| {
@@ -130,12 +155,13 @@ impl Surface {
         }
     }
 
-    pub(crate) fn native_scaled_image(&self) -> Option<&Swapped> {
+    #[inline]
+    fn native_scaled_image(&self) -> Option<&Swapped> {
         self.scaling.gpu_pixels.as_ref()?;
         self.scaling.other.as_deref()
     }
 
-    pub(crate) fn physical_pixels(&self) -> &PixelStorage {
+    fn physical_pixels(&self) -> &PixelStorage {
         // A textured-only surface has no pixels until `State::materialize_pixels`.
         if let Some(cache) = &self.scaling.gpu_pixels
             && let Some(native) = &self.scaling.other
@@ -167,7 +193,7 @@ impl Surface {
         &self.image.pixels
     }
 
-    pub(crate) fn materialize_scaled_pixels(&mut self) {
+    fn materialize_scaled_pixels(&mut self) {
         // A color conversion or a closing animation can replace the shown
         // pixels independently of the original retained for viewport changes.
         if let Some(region) = self.restore_row_crop() {
@@ -218,7 +244,10 @@ mod tests {
     #[stilra_unit::test]
     fn hidden_uploaded_scaled_surface_drops_native_pixels_while_pending_damage_keeps_them() {
         use std::rc::Rc;
-        use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+        use stilra_sys_vulkan::vk::Area;
+        use stilra_sys_vulkan::vk::Canvas;
+        use stilra_sys_vulkan::vk::Device;
+        use stilra_sys_vulkan::vk::QuadPipelines;
 
         let Ok(device) = Device::open(0) else {
             eprintln!("skipped: no Vulkan device");

@@ -1,13 +1,24 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
 use crate::commit::viewport::Swapped;
+use crate::prelude::*;
 use crate::scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER};
 use crate::state::{State, Surface};
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait ScaledSnapshotSurfaceOps {
     /// A geometry-only commit keeps the previous source. The first client
     /// attachment after a snapshot must replace even undamaged rows.
-    pub(super) fn retained_source(&mut self, changed: bool) -> Option<(i32, i32)> {
+    fn retained_source(&mut self, changed: bool) -> Option<(i32, i32)>;
+
+    fn place_source(&self, size: (i32, i32)) -> Result<Placement, Invalid>;
+
+    /// Publish only once the upload to the physical target was submitted.
+    fn adopt_snapshot_target(&mut self, placement: Placement);
+}
+
+impl ScaledSnapshotSurfaceOps for Surface {
+    fn retained_source(&mut self, changed: bool) -> Option<(i32, i32)> {
         if !self.staged.buffer.is_preserved() {
             if self.scaling.downscale.snapshot_buffer.take().is_some() {
                 self.damage.add(WHOLE_BUFFER);
@@ -29,7 +40,7 @@ impl Surface {
             })
     }
 
-    pub(super) fn place_source(&self, size: (i32, i32)) -> Result<Placement, Invalid> {
+    fn place_source(&self, size: (i32, i32)) -> Result<Placement, Invalid> {
         let geometry = self.scaling.current;
         let Some(buffer) = self.scaling.downscale.snapshot_buffer else {
             return geometry.place(size, self.scale);
@@ -63,12 +74,29 @@ impl Surface {
         }
         .place(size, self.scale)
     }
+    fn adopt_snapshot_target(&mut self, placement: Placement) {
+        self.scaling.downscale.snapshot_buffer = None;
+        self.scaling.downscale.active = true;
+        self.scaling.placement = Some(placement);
+        self.scaling.other = Some(Box::new(Swapped {
+            width: placement.crop.2,
+            height: placement.crop.3,
+            pixels: Default::default(),
+        }));
+        self.scaling.gpu_pixels = Some(Default::default());
+        self.enter_lazy();
+    }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ScaledSnapshotStateOps {
     /// A physical snapshot whose original, complete placement is unchanged
     /// can directly seed a render target for later native damage.
-    pub(crate) fn snapshot_target(&self, surface: &Surface) -> Option<Placement> {
+    fn snapshot_target(&self, surface: &Surface) -> Option<Placement>;
+}
+
+impl ScaledSnapshotStateOps for State {
+    fn snapshot_target(&self, surface: &Surface) -> Option<Placement> {
         let buffer = surface.scaling.downscale.snapshot_buffer?;
         if surface.image.upload.lazy
             || surface.scaling.placement.is_some()
@@ -96,24 +124,9 @@ impl State {
     }
 }
 
-impl Surface {
-    /// Publish only once the upload to the physical target was submitted.
-    pub(crate) fn adopt_snapshot_target(&mut self, placement: Placement) {
-        self.scaling.downscale.snapshot_buffer = None;
-        self.scaling.downscale.active = true;
-        self.scaling.placement = Some(placement);
-        self.scaling.other = Some(Box::new(Swapped {
-            width: placement.crop.2,
-            height: placement.crop.3,
-            pixels: Default::default(),
-        }));
-        self.scaling.gpu_pixels = Some(Default::default());
-        self.enter_lazy();
-    }
-}
-
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::prelude::*;
     use crate::{scale::surface::Transform, state::PixelStorage};
     use wm_buffer::staged::Update;
 

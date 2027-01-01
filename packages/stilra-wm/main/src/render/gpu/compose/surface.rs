@@ -1,7 +1,8 @@
 //! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
 
 use super::super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds};
-use super::{State, Surface, texture_alpha};
+use super::{State, Surface};
+use crate::prelude::*;
 use crate::profile::surfaces;
 use lazy::upload_commits;
 use std::{collections::HashMap, io::Result};
@@ -127,4 +128,12 @@ pub(super) fn write_full(
     surfaces::upload_routes(&mut upload, surf.id, &[uploads.write_stats_take(surf.id)]);
     uploads.gpu_upload_boundary(surf.id);
     Ok(())
+}
+
+// Changing the view's alpha mode replaces the texture. A lazy surface
+// has no other copy. Keep its original alpha and let scene::draw's opaque
+// black matte supply fullscreen coverage.
+fn texture_alpha(surface: &Surface, effects: bool) -> bool {
+    let matte = effects && surface.material.force_opaque;
+    surface.image.alpha && (surface.image.upload.lazy || !matte)
 }

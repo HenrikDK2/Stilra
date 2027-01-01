@@ -1,11 +1,21 @@
 //! A full-width viewport at 1:1 can show a range of the original rows.
 //! Keep even the invisible rows for partial imports and future crop changes.
 use super::{Rect, Swapped, fill_solid_rows};
+use crate::prelude::*;
 use crate::{scale::surface::Placement, state::Surface};
 use std::ops::Range;
 
-impl Surface {
-    pub(super) fn show_row_crop(&mut self, placement: Placement) -> bool {
+/// `Surface` operations of this module.
+pub(crate) trait ScaledCropSurfaceOps {
+    fn show_row_crop(&mut self, placement: Placement) -> bool;
+
+    /// Restore the usual two-image layout before swapping or replacing pixels.
+    /// The empty parked record holds the full geometry while the crop is shown.
+    fn restore_row_crop(&mut self) -> Option<Range<usize>>;
+}
+
+impl ScaledCropSurfaceOps for Surface {
+    fn show_row_crop(&mut self, placement: Placement) -> bool {
         let (x, y, width, height) = placement.crop;
         if placement.fractional()
             || x != 0
@@ -58,9 +68,7 @@ impl Surface {
         true
     }
 
-    /// Restore the usual two-image layout before swapping or replacing pixels.
-    /// The empty parked record holds the full geometry while the crop is shown.
-    pub(super) fn restore_row_crop(&mut self) -> Option<Range<usize>> {
+    fn restore_row_crop(&mut self) -> Option<Range<usize>> {
         let parked = self.scaling.other.as_deref_mut()?;
         let bytes = self.image.pixels.backing_len();
         if self.scaling.gpu_pixels.is_some()

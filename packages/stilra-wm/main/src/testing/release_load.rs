@@ -1,5 +1,6 @@
 //! Surfaces that each hold many buffers, for benchmarking `State::finish_dma_release`.
 use crate::commit::dmabuf::queue_held;
+use crate::prelude::*;
 use crate::testing::scene::Scene;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 

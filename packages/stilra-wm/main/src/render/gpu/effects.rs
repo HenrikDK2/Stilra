@@ -10,17 +10,24 @@ mod caches;
 #[cfg(feature = "unit-tests")]
 use caches::BACKDROP_LIMIT;
 pub(super) use caches::BlurCaches;
-use caches::{Entry, Key};
+use caches::Entry;
+use caches::Key;
 
-use super::scene::{self, area, visible};
-use crate::state::{State, Surface};
-use crate::{
-    effects::{Grid, Scene},
-    prelude::*,
-};
+use super::scene::area;
+use super::scene::visible;
+use super::scene::{self};
+use crate::effects::Grid;
+use crate::effects::Scene;
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
 use std::collections::HashMap;
-use std::io::{Error, Result};
-use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};
+use std::io::Error;
+use std::io::Result;
+use stilra_sys_vulkan::vk::BlurSpec;
+use stilra_sys_vulkan::vk::Blurred;
+use stilra_sys_vulkan::vk::HdrSceneParams;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 /// Blurred backdrops of one frame, by surface id.

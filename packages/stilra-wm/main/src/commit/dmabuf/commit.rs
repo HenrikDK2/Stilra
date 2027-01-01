@@ -1,15 +1,27 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
-use crate::{
-    commit::timing::Scheduler,
-    prelude::*,
-    state::{InputRegionUpdate, State, Surface},
-};
+use crate::commit::timing::Scheduler;
+use crate::prelude::*;
+use crate::state::InputRegionUpdate;
+use crate::state::State;
+use crate::state::Surface;
 
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
 
-impl State {
-    pub(crate) fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
+/// What the queued commits wait for.
+pub(crate) struct TimedQueue {
+    pub queued: bool,
+    pub deadline: Option<u64>,
+    pub ready: bool,
+}
+
+/// `State` operations of this module.
+pub(crate) trait DmabufCommitStateOps {
+    fn timed_queue_state(&self) -> TimedQueue;
+}
+
+impl DmabufCommitStateOps for State {
+    fn timed_queue_state(&self) -> TimedQueue {
         let mut queued = false;
         let mut next = None;
         let mut ready = false;
@@ -28,9 +40,19 @@ impl State {
             }
         }
 
-        (queued, next, ready)
+        TimedQueue {
+            queued,
+            deadline: next,
+            ready,
+        }
     }
+}
 
+trait DmabufCommitStateLocal {
+    fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64>;
+}
+
+impl DmabufCommitStateLocal for State {
     fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64> {
         let Some(tree) = &head.tree else {
             return head_deadline(surface, head);
@@ -73,7 +95,10 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
         .deadline(&surface.frames.timing, surface.rect.is_some())
 }
 
-pub(super) use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
+pub(super) use wm_commit_model::queue::AcquireFlags;
+pub(super) use wm_commit_model::queue::Color;
+pub(super) use wm_commit_model::queue::Commit;
+pub(super) use wm_commit_model::queue::CopyState;
 
 pub(super) fn snapshot_commit(
     surface: &mut Surface,

@@ -1,11 +1,25 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
-use super::{Resource, State, Surface, Tree, WlSurface};
+use super::Resource;
+use super::State;
+use super::Surface;
+use super::Tree;
+use super::WlSurface;
 use crate::prelude::*;
 use std::rc::Rc;
 use wayland_server::protocol::wl_buffer;
 
-impl State {
-    pub(crate) fn synchronized(&self, obj: &WlSurface) -> bool {
+/// `State` operations of this module.
+pub(crate) trait SubsurfacesCacheStateOps {
+    fn synchronized(&self, obj: &WlSurface) -> bool;
+
+    /// Caches or applies the pending state of `obj`.
+    fn commit_staged(&mut self, obj: &WlSurface);
+
+    fn apply_cache(&mut self, obj: &WlSurface, tree: Option<&Rc<Tree>>);
+}
+
+impl SubsurfacesCacheStateOps for State {
+    fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
 
         // perf-ok: one ancestor walk for one surface, per commit.
@@ -25,8 +39,7 @@ impl State {
         false
     }
 
-    /// Caches or applies the pending state of `obj`.
-    pub(crate) fn commit_staged(&mut self, obj: &WlSurface) {
+    fn commit_staged(&mut self, obj: &WlSurface) {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
@@ -105,7 +118,7 @@ impl State {
         self.commit_tree(obj, cached);
     }
 
-    pub(crate) fn apply_cache(&mut self, obj: &WlSurface, tree: Option<&Rc<Tree>>) {
+    fn apply_cache(&mut self, obj: &WlSurface, tree: Option<&Rc<Tree>>) {
         let Some(s) = self.surface_mut(obj) else {
             return;
         };
@@ -142,10 +155,17 @@ impl State {
     }
 }
 
-impl Surface {
+/// `Surface` operations of this module.
+pub trait SubsurfacesCacheSurfaceOps {
     /// Drop only state cached by the old synchronized role. Pending surface
     /// updates belong to the next commit. SHM leases release on drop.
-    pub(crate) fn detach_subsurface(&mut self) -> Option<wl_buffer::WlBuffer> {
+    fn detach_subsurface(&mut self) -> Option<wl_buffer::WlBuffer>;
+
+    fn dead_sub(&self) -> bool;
+}
+
+impl SubsurfacesCacheSurfaceOps for Surface {
+    fn detach_subsurface(&mut self) -> Option<wl_buffer::WlBuffer> {
         let sub = self.sub.take()?;
         self.frames.timing.cached = Default::default();
         self.hints.tearing.cached = None;
@@ -163,7 +183,8 @@ impl Surface {
             .filter(|b| b.data::<wm_buffer::dmabuf::Image>().is_some())
     }
 
-    pub fn dead_sub(&self) -> bool {
+    #[inline]
+    fn dead_sub(&self) -> bool {
         self.sub
             .as_ref()
             .is_some_and(|s| !s.role.is_alive() || !s.parent.is_alive())

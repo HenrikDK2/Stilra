@@ -2,16 +2,24 @@
 mod overlays;
 
 use super::super::lazy;
+use super::area;
+use super::blit;
+use super::border;
+use super::effects;
 use super::effects::Backdrops;
-use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
-use crate::state::{State, Surface};
-use crate::{
-    prelude::*,
-    render::{animated::Placement, visibility},
-};
+use super::pixels;
+use super::premultiplied;
+use super::solid;
+use super::visible;
+use crate::prelude::*;
+use crate::render::animated::Placement;
+use crate::render::visibility;
+use crate::state::State;
+use crate::state::Surface;
 use overlays::draw_padding;
 pub(super) use overlays::paint_overlays;
-use std::io::{Error, Result};
+use std::io::Error;
+use std::io::Result;
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
 use wm_gpu_model::panel;

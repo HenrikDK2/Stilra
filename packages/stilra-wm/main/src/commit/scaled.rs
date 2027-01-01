@@ -1,22 +1,31 @@
 //! Commit-time placement of buffers that do not match physical size.
 
-mod crop;
-mod downscale;
+pub(crate) mod crop;
+pub(crate) mod downscale;
+use wm_commit_model::placement_error::post_placement_error;
 pub(crate) use wm_commit_model::sampling;
-use wm_commit_model::{placement_error::post_placement_error, sampling::MAX_SIDE};
-mod gpu;
-mod rescale;
-mod snapshot;
-mod texture;
+use wm_commit_model::sampling::MAX_SIDE;
+pub(crate) mod gpu;
+pub(crate) mod rescale;
+pub(crate) mod snapshot;
+pub(crate) mod texture;
 
-use super::{PixelStorage, Rect, State};
-use crate::scale::resample::{Source, resample};
-use crate::{commit::viewport::Swapped, prelude::*};
+use super::PixelStorage;
+use super::Rect;
+use super::State;
+use crate::commit::viewport::Swapped;
+use crate::prelude::*;
+use crate::scale::resample::Source;
+use crate::scale::resample::resample;
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;
 
-impl State {
+trait ScaledStateLocal {
     /// Size of the pending buffer, if the commit attaches one.
+    fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)>;
+}
+
+impl ScaledStateLocal for State {
     fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
         let buffer = self.surfaces[index].staged.buffer.as_set()?;
 
@@ -32,11 +41,28 @@ impl State {
 
         Some((image.width, image.height))
     }
+}
 
+/// `State` operations of this module.
+pub(crate) trait ScaledStateOps {
     /// Before importing: places the pending buffer, posts protocol errors,
     /// and puts the buffer-size image back where importers expect it.
     /// Returns false when the commit raised a protocol error.
-    pub(super) fn begin_scaled_import(&mut self, index: usize) -> bool {
+    fn begin_scaled_import(&mut self, index: usize) -> bool;
+
+    /// Keep a uniform image as a color and its physical extent.
+    fn import_solid(&mut self, index: usize, color: [u8; 4]);
+
+    /// Size of the image importers keep of a `buffer` for surface `index`.
+    fn import_size(&self, index: usize, buffer: (i32, i32)) -> (i32, i32);
+
+    /// After importing: resamples the damaged area into the physical image
+    /// and turns the commit's damage into physical pixels.
+    fn finish_scaled_import(&mut self, index: usize);
+}
+
+impl ScaledStateOps for State {
+    fn begin_scaled_import(&mut self, index: usize) -> bool {
         self.materialize_native(index, true);
         let mut buffer = self.pending_buffer_size(index);
         let surface = &mut self.surfaces[index];
@@ -144,8 +170,7 @@ impl State {
         true
     }
 
-    /// Keep a uniform image as a color and its physical extent.
-    pub(super) fn import_solid(&mut self, index: usize, color: [u8; 4]) {
+    fn import_solid(&mut self, index: usize, color: [u8; 4]) {
         let surface = &mut self.surfaces[index];
         let (width, height) = surface.scaling.placement.map_or((1, 1), |p| p.physical);
         surface.image.pixels = PixelStorage::default();
@@ -167,15 +192,13 @@ impl State {
         surface.image.solid_pixel = Some(color);
     }
 
-    /// Size of the image importers keep of a `buffer` for surface `index`.
-    pub(crate) fn import_size(&self, index: usize, buffer: (i32, i32)) -> (i32, i32) {
+    #[inline]
+    fn import_size(&self, index: usize, buffer: (i32, i32)) -> (i32, i32) {
         let resample = self.surfaces[index].scaling.resample;
         kept_size(buffer, (self.w, self.h), resample)
     }
 
-    /// After importing: resamples the damaged area into the physical image
-    /// and turns the commit's damage into physical pixels.
-    pub(crate) fn finish_scaled_import(&mut self, index: usize) {
+    fn finish_scaled_import(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
 
         if !surface.scaling.resample {

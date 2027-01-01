@@ -1,5 +1,7 @@
-use super::{arm_callbacks, dump};
-use crate::{backend::kms::fake_clock, prelude::*};
+use super::arm_callbacks;
+use super::dump;
+use crate::backend::kms::fake_clock;
+use crate::prelude::*;
 use std::io;
 
 pub struct Events {

@@ -1,5 +1,6 @@
 //! Surfaces whose CPU pixels do not hold the buffer the renderer samples in place.
 use super::{Imports, Sampling};
+use crate::prelude::*;
 use crate::state::{PixelStorage, State, Surface};
 
 impl Imports {

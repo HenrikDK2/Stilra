@@ -2,14 +2,20 @@
 //! paths and keeps the glue that reads `State` and `Surface`.
 pub(crate) mod animated;
 
-use crate::{
-    prelude::*,
-    render::{animated::Placement, outline::Outline},
-    state::{State, Surface},
-};
+use crate::prelude::*;
+use crate::render::animated::Placement;
+use crate::render::outline::Outline;
+use crate::state::State;
+use crate::state::Surface;
 
-use wm_core::{config::Effects, layout::Rect};
-pub use wm_effects::{Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region};
+use wm_core::config::Effects;
+use wm_core::layout::Rect;
+pub use wm_effects::Geometry;
+pub use wm_effects::GeometryMode;
+pub use wm_effects::Grid;
+pub use wm_effects::History;
+pub use wm_effects::REGION_RADIUS;
+pub use wm_effects::Region;
 
 /// The paint order of `State`'s surfaces.
 pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;

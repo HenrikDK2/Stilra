@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 use wayland_server::Display;
 use wm_buffer::{shm::Buffer, staged::Update};
 

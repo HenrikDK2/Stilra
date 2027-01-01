@@ -1,4 +1,5 @@
 use super::{Backdrops, Placement, Rect, Visible, Visual, cover, scene};
+use crate::prelude::*;
 use crate::{scale::Scale, state::State, testing::pass::subsurface::pair};
 
 const DAMAGE: Rect = Rect {

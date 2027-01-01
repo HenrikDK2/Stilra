@@ -25,6 +25,7 @@ use stilra_sys_vulkan::vk::{
 };
 use wm_buffer::dmabuf::{Image, yuv::conversion::Key};
 
+use crate::prelude::*;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 /// Imported client buffers, one entry per wl_buffer. Client swapchains reuse

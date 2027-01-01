@@ -11,12 +11,17 @@
 //! Rows with a known hash must still match the commit; the client may have reused the
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
-use super::{PixelStorage, Rect, State, Surface};
+use super::PixelStorage;
+use super::Rect;
+use super::State;
+use super::Surface;
 use crate::prelude::*;
-use std::{os::unix::fs::MetadataExt, sync::Arc};
+use std::os::unix::fs::MetadataExt;
+use std::sync::Arc;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm_buffer::shm::{Buffer, rows};
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::rows;
 
 /// Largest SHM pool kept across client buffer destruction for GPU-loss recovery.
 /// Larger pools (e.g. 4K browser windows) are dropped as soon as the client
@@ -24,10 +29,20 @@ use wm_buffer::shm::{Buffer, rows};
 /// GPU loss falls back to `request_repaint()` via `restore_missing_lazy_pixels`.
 const MAX_KEPT_POOL_BYTES: usize = 8 << 20;
 
-pub(crate) use wm_commit_model::shm_source::{Attachment, Source};
+pub(crate) use wm_commit_model::shm_source::Attachment;
+pub(crate) use wm_commit_model::shm_source::Source;
 
-impl Surface {
-    pub(super) fn note_shm_source(&mut self, buffer: &WlBuffer) {
+/// `Surface` operations of this module.
+pub(crate) trait ShmRestoreSurfaceOps {
+    fn note_shm_source(&mut self, buffer: &WlBuffer);
+
+    /// The row table is about to be dropped although the attachment still holds the image:
+    /// what it knows is kept to check the attachment by.
+    fn keep_source_rows(&mut self);
+}
+
+impl ShmRestoreSurfaceOps for Surface {
+    fn note_shm_source(&mut self, buffer: &WlBuffer) {
         // A solid image is no texture, a ten-bit one is not restored from here,
         // wallpaper layers free their pool after drawing and repaint on configure,
         // and oversized pools are not pinned past client release.
@@ -47,9 +62,7 @@ impl Surface {
         });
     }
 
-    /// The row table is about to be dropped although the attachment still holds the image:
-    /// what it knows is kept to check the attachment by.
-    pub(super) fn keep_source_rows(&mut self) {
+    fn keep_source_rows(&mut self) {
         if let Some(source) = &mut self.image.upload.source
             && !self.image.upload.rows.hashes().is_empty()
         {
@@ -58,10 +71,23 @@ impl Surface {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ShmRestoreStateOps {
     /// The texture could not provide pixels. Restore the whole attachment or
     /// mark the placeholder so that the next buffer must be imported in full.
-    pub(crate) fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool {
+    fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool;
+
+    /// Memory only the compositor still holds: pools whose client dropped them while their
+    /// image is kept here.
+    fn kept_shm_bytes(&self) -> usize;
+
+    /// Publish only a complete image. A truncated or reused pool leaves the
+    /// surface to the repaint request.
+    fn reimport_pixels(&mut self, index: usize) -> bool;
+}
+
+impl ShmRestoreStateOps for State {
+    fn restore_missing_lazy_pixels(&mut self, index: usize) -> bool {
         let surface = &mut self.surfaces[index];
         let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
         surface.image.upload.lazy = false;
@@ -84,9 +110,7 @@ impl State {
         surface.request_repaint(&mut self.serial)
     }
 
-    /// Memory only the compositor still holds: pools whose client dropped them while their
-    /// image is kept here.
-    pub(crate) fn kept_shm_bytes(&self) -> usize {
+    fn kept_shm_bytes(&self) -> usize {
         let mut buffers: Vec<&Buffer> = self
             .surfaces
             .iter()
@@ -109,9 +133,7 @@ impl State {
             .sum()
     }
 
-    /// Publish only a complete image. A truncated or reused pool leaves the
-    /// surface to the repaint request.
-    pub(in crate::commit) fn reimport_pixels(&mut self, index: usize) -> bool {
+    fn reimport_pixels(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let Some(source) = &surface.image.upload.source else {
             return false;

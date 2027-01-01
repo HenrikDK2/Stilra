@@ -4,21 +4,50 @@
 //! When composition needs the surface again, the copier imports the buffer: the device
 //! waits on the client's fence, and its completion fd wakes the event loop
 //! (`State::ready_dma`). The main thread never blocks on either.
-use super::{Image, fence::gate_passed, readback::Readback};
+use super::Image;
+use super::fence::gate_passed;
+use super::readback::Readback;
 use crate::capture::WindowIntake as _;
-use crate::{
-    state::{PixelStorage, State},
-    trace::Event,
-};
+use crate::state::PixelStorage;
+use crate::state::State;
+use crate::trace::Event;
 
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use crate::prelude::*;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 
-mod recovery;
+pub(crate) mod recovery;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait DmabufLeaseStateOps {
     /// Starts importing `buffer`, the GPU dma-buf surface `index` showed on a plane.
     /// Until the copy lands the surface shows its previous pixels, or black.
-    pub(crate) fn import_lease(&mut self, index: usize, buffer: &WlBuffer) {
+    fn import_lease(&mut self, index: usize, buffer: &WlBuffer);
+
+    /// A lease import is in flight; frame dumps wait for it to land.
+    fn lease_import_pending(&self) -> bool;
+
+    /// Reads a GPU dma-buf for a frame dump with a blocking Vulkan copy; dumps are test
+    /// and screenshot paths, never the frame path. Rows are tightly packed.
+    fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>>;
+
+    /// Applies surface `index`'s finished lease import. True while it is still running:
+    /// later commits of the surface wait behind it.
+    fn finish_lease_import(&mut self, index: usize) -> bool;
+
+    /// Shows the restored pixels of `buffer`, surface `index`'s current attachment,
+    /// written by `import`, through the CPU path; true while a recovery copy runs.
+    fn apply_restored(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        read_white: crate::render::hdr_surface::ReadWhite,
+        import: impl FnOnce(&Image, &mut crate::state::Surface, i32, i32, bool) -> bool,
+    ) -> bool;
+}
+
+impl DmabufLeaseStateOps for State {
+    fn import_lease(&mut self, index: usize, buffer: &WlBuffer) {
         let surface = &mut self.surfaces[index];
         let bytes = surface.image.w as usize * 4 * surface.image.h as usize;
 
@@ -61,14 +90,12 @@ impl State {
         self.trace.push(Event::Number("dmabuf-lease-import", id));
     }
 
-    /// A lease import is in flight; frame dumps wait for it to land.
-    pub(crate) fn lease_import_pending(&self) -> bool {
+    #[inline]
+    fn lease_import_pending(&self) -> bool {
         self.surfaces.iter().any(|surface| surface.dma.restoring)
     }
 
-    /// Reads a GPU dma-buf for a frame dump with a blocking Vulkan copy; dumps are test
-    /// and screenshot paths, never the frame path. Rows are tightly packed.
-    pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
+    fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
         let image = buffer.data::<Image>()?;
         let copy = self
             .render
@@ -95,9 +122,7 @@ impl State {
         Some(pixels)
     }
 
-    /// Applies surface `index`'s finished lease import. True while it is still running:
-    /// later commits of the surface wait behind it.
-    pub(super) fn finish_lease_import(&mut self, index: usize) -> bool {
+    fn finish_lease_import(&mut self, index: usize) -> bool {
         let surface = &mut self.surfaces[index];
 
         if !surface.dma.restoring {
@@ -139,9 +164,7 @@ impl State {
         )
     }
 
-    /// Shows the restored pixels of `buffer`, surface `index`'s current attachment,
-    /// written by `import`, through the CPU path; true while a recovery copy runs.
-    pub(super) fn apply_restored(
+    fn apply_restored(
         &mut self,
         index: usize,
         buffer: &WlBuffer,

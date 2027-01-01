@@ -3,7 +3,7 @@ mod banner;
 mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
-mod capture;
+pub(crate) mod capture;
 pub(crate) use capture::CAPTURE;
 mod color;
 mod compose;
@@ -30,24 +30,31 @@ mod offscreen;
 mod options;
 mod overview;
 pub(crate) mod pinned;
-mod propagation;
-mod retention;
+pub(crate) mod propagation;
+pub(crate) mod retention;
 mod scene;
 pub(crate) mod shm_holds;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
-use crate::{prelude::*, state::State, trace::Event};
+use crate::prelude::*;
+use crate::state::State;
+use crate::trace::Event;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
+use wm_gpu::coalesce;
+use wm_gpu::profile_jobs;
+use wm_gpu::profile_probe;
+use wm_gpu::shm_import;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
-use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 
 pub use options::Selection;
 
 #[cfg(feature = "testing")]
-pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
+pub(crate) use options::LAVAPIPE_NOTICE;
+#[cfg(feature = "testing")]
+pub(crate) use options::lavapipe_noticed;
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
@@ -187,7 +194,7 @@ impl State {
             self.present_emulated()?;
 
             if !self.clock.fake_kms {
-                self.finish_dma_release();
+                crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
                 let ready = callbacks::complete(self, Some(refresh));
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
@@ -333,7 +340,7 @@ impl State {
 
         if !self.clock.fake_kms && gpu.core.pending.is_none() && self.sync.release.pending() {
             self.sync.release.submit();
-            self.finish_dma_release();
+            crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
         }
 
         self.render.gpu = Some(gpu);

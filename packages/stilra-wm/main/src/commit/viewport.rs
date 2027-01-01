@@ -6,9 +6,14 @@ use crate::scale::surface::WHOLE_BUFFER;
 
 pub use wm_commit_model::viewport::{SurfaceScale, Swapped};
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait ViewportSurfaceOps {
     /// Resolve viewport damage against the buffer and geometry of this commit.
-    pub(crate) fn commit_viewport_damage(&mut self) {
+    fn commit_viewport_damage(&mut self);
+}
+
+impl ViewportSurfaceOps for Surface {
+    fn commit_viewport_damage(&mut self) {
         let geometry = self.scaling.pending;
         let damage = self.scaling.viewport_damage.take();
         self.trace.viewport_damage = None;

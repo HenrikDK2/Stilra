@@ -14,6 +14,7 @@ mod anim_tests;
 mod tests;
 use wm_core::{config::ExcludeMode, layout::Rect};
 
+use crate::prelude::*;
 pub(crate) use wm_capture::overlay::Covered;
 pub(crate) use wm_capture_model::exclusions::{BANNER, Exclusions};
 

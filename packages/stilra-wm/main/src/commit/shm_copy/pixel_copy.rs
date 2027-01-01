@@ -24,14 +24,22 @@ pub(super) fn needs_full_copy(
         || surface.image.upload.lost
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait ShmCopyPixelCopyStateOps {
     /// Off-loop full-image copy into fresh `PixelStorage` for large resize/initial commits.
-    pub(super) fn start_pixel_copy(
+    fn start_pixel_copy(&mut self, index: usize, buffer: &Buffer, plain: bool) -> Option<Ticket>;
+
+    fn submit_pixel_copy(
         &mut self,
-        index: usize,
+        id: u32,
         buffer: &Buffer,
+        _: (i32, i32),
         plain: bool,
-    ) -> Option<Ticket> {
+    ) -> Option<Ticket>;
+}
+
+impl ShmCopyPixelCopyStateOps for State {
+    fn start_pixel_copy(&mut self, index: usize, buffer: &Buffer, plain: bool) -> Option<Ticket> {
         if buffer.ten_bit || self.render.gpu.is_none() {
             return None;
         }
@@ -69,7 +77,7 @@ impl State {
         self.submit_pixel_copy(id, buffer, (width, height), plain)
     }
 
-    pub(super) fn submit_pixel_copy(
+    fn submit_pixel_copy(
         &mut self,
         id: u32,
         buffer: &Buffer,

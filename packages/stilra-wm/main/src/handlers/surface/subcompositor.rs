@@ -1,8 +1,10 @@
+use crate::commit::subsurfaces::Subsurface;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::render::Damage;
-use crate::state::{NestingError, check_nesting};
+use crate::state::NestingError;
+use crate::state::check_nesting;
 use crate::user_data::Data;
-use crate::{commit::subsurfaces::Subsurface, prelude::*};
 use wl_surface::WlSurface;
 
 #[cfg(feature = "unit-tests")]

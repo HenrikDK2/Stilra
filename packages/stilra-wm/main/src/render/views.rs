@@ -5,7 +5,8 @@
 //! its view with what `State` holds ([`State::in_view`]). The parts of one of them, its home,
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
 use super::Damage;
-use crate::{prelude::*, state::State};
+use crate::prelude::*;
+use crate::state::State;
 use std::io;
 #[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;
@@ -17,8 +18,9 @@ pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
+use wm_scanout_model::views::Parts;
+use wm_scanout_model::views::View;
 pub(crate) use wm_scanout_model::views::Views;
-use wm_scanout_model::views::{Parts, View};
 
 /// Views behaviour of the compositor.
 pub(crate) trait ViewsState: Sized {
@@ -140,7 +142,7 @@ impl ViewsState for State {
             return;
         }
 
-        self.spread_damage();
+        crate::render::gpu::propagation::PropagationStateOps::spread_damage(self);
 
         for view in &mut self.views.list {
             view.dirty.add_all(&self.dirty, view.area);

@@ -1,5 +1,6 @@
 //! Compact one hidden image without submitting GPU work or blocking the SHM queue.
 use super::{Retention, State, keep_texture};
+use crate::prelude::*;
 use crate::profile::storage;
 use crate::scale::{
     resample::{Source, resample},
@@ -144,9 +145,14 @@ impl Retention {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait RetentionSnapshotStateOps {
     /// Completion changes only hidden storage, never damage or frame scheduling.
-    pub(crate) fn collect_hidden_snapshot(&mut self) {
+    fn collect_hidden_snapshot(&mut self);
+}
+
+impl RetentionSnapshotStateOps for State {
+    fn collect_hidden_snapshot(&mut self) {
         let Some(mut gpu) = self.render.gpu.take() else {
             return;
         };

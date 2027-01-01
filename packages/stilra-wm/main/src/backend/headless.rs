@@ -5,6 +5,7 @@ mod stress;
 pub use events::Events;
 use wm_commit_model::direct::Pixel;
 
+use crate::prelude::*;
 use std::{
     fs::File,
     io::{self, BufWriter, Write},

@@ -17,19 +17,30 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
 use wayland_server::Resource;
 use wm_buffer::{dmabuf::Image, staged};
 
-mod acquire;
-mod release;
+pub(crate) mod acquire;
+pub(crate) mod release;
 
 pub(crate) use wm_commit_model::syncobj::{
     Acquire, FenceWaiter, MAX_RELEASE_POINTS_PER_CLIENT, Point, Points, Releases, ShownAcquire,
     SurfaceSync,
 };
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait SyncobjSurfaceOps {
     /// Checks the pending syncobj points against the pending buffer at commit, posting
     /// the protocol error that applies. On success the release point is registered and
     /// a subsurface caches its points with its buffer. False after an error.
-    pub(crate) fn commit_sync(&mut self, releases: &mut Releases) -> bool {
+    fn commit_sync(&mut self, releases: &mut Releases) -> bool;
+
+    fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>>;
+
+    /// Records how the buffer of the commit being applied synchronizes; commits that
+    /// keep the shown buffer change nothing.
+    fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>);
+}
+
+impl SyncobjSurfaceOps for Surface {
+    fn commit_sync(&mut self, releases: &mut Releases) -> bool {
         let Some(sync) = self.sync.as_mut() else {
             return true;
         };
@@ -97,7 +108,7 @@ impl Surface {
         true
     }
 
-    pub(crate) fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>> {
+    fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>> {
         match self.sync.as_ref().map(|sync| &sync.shown) {
             _ if self.dma.writes_dropped => ShownAcquire::Signaled,
             None | Some(ShownAcquire::Implicit) => ShownAcquire::Implicit,
@@ -106,9 +117,7 @@ impl Surface {
         }
     }
 
-    /// Records how the buffer of the commit being applied synchronizes; commits that
-    /// keep the shown buffer change nothing.
-    pub(crate) fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
+    fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
         if let Some(buffer) = self.staged.buffer.as_set() {
             // Gated GPU buffers are never waited on again, explicit or implicit.
             self.dma.writes_dropped = buffer

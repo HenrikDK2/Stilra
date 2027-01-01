@@ -1,11 +1,15 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
-use super::effects::{BlurCaches, expand, filtered};
+use super::effects::BlurCaches;
+use super::effects::expand;
+use super::effects::filtered;
 use super::scene::visible;
-use crate::state::{State, Surface};
-use crate::{
-    effects::{GeometryMode, Grid, History, Scene},
-    prelude::*,
-};
+use crate::effects::GeometryMode;
+use crate::effects::Grid;
+use crate::effects::History;
+use crate::effects::Scene;
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
 use std::collections::HashSet;
 use wm_core::layout::Rect;
 
@@ -14,10 +18,15 @@ mod reference;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait PropagationStateOps {
     /// Spreads the damage of the desktop through the filtered surfaces above it, before each
     /// monitor gets its part: a backdrop shows what is beside the edge of its monitor too.
-    pub(crate) fn spread_damage(&mut self) {
+    fn spread_damage(&mut self);
+}
+
+impl PropagationStateOps for State {
+    fn spread_damage(&mut self) {
         if let Some(mut gpu) = self.render.gpu.take() {
             gpu.propagation.apply(self, &mut gpu.caches);
             self.render.gpu = Some(gpu);

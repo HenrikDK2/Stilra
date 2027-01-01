@@ -13,12 +13,25 @@ use wm_commit_model::feedback::{Tranche, Watch};
 /// Most linux-dmabuf feedback objects (default + surface) one client may hold at once.
 pub(crate) const MAX_FEEDBACK_PER_CLIENT: usize = 64;
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait DmabufScanoutStateOps {
     /// Prunes dead dmabuf feedback objects and checks whether `obj`'s client is under cap.
-    pub(crate) fn can_add_dmabuf_feedback(
+    fn can_add_dmabuf_feedback(&mut self, obj: &feedback::ZwpLinuxDmabufFeedbackV1) -> bool;
+
+    /// Registers a surface feedback object. Without the switch it follows the default
+    /// feedback.
+    fn watch_surface_feedback(
         &mut self,
-        obj: &feedback::ZwpLinuxDmabufFeedbackV1,
-    ) -> bool {
+        obj: feedback::ZwpLinuxDmabufFeedbackV1,
+        surface: wl_surface::WlSurface,
+    );
+
+    /// Per planned frame: sends surface feedback whose scanout candidacy settled.
+    fn update_surface_feedback(&mut self, planner: &Planner);
+}
+
+impl DmabufScanoutStateOps for State {
+    fn can_add_dmabuf_feedback(&mut self, obj: &feedback::ZwpLinuxDmabufFeedbackV1) -> bool {
         self.render.copier.listeners.retain(Resource::is_alive);
         self.render
             .copier
@@ -43,9 +56,7 @@ impl State {
         count < MAX_FEEDBACK_PER_CLIENT
     }
 
-    /// Registers a surface feedback object. Without the switch it follows the default
-    /// feedback.
-    pub(crate) fn watch_surface_feedback(
+    fn watch_surface_feedback(
         &mut self,
         obj: feedback::ZwpLinuxDmabufFeedbackV1,
         surface: wl_surface::WlSurface,
@@ -67,8 +78,7 @@ impl State {
         }
     }
 
-    /// Per planned frame: sends surface feedback whose scanout candidacy settled.
-    pub(crate) fn update_surface_feedback(&mut self, planner: &Planner) {
+    fn update_surface_feedback(&mut self, planner: &Planner) {
         if self.render.copier.watches.is_empty() {
             return;
         }

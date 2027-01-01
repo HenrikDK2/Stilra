@@ -1,9 +1,12 @@
 pub mod headless;
 pub mod kms;
 
-use crate::{State, prelude::*};
-use std::{cell::RefCell, io};
-use stilra_sys::event::{Poll, StallWatchdog};
+use crate::State;
+use crate::prelude::*;
+use std::cell::RefCell;
+use std::io;
+use stilra_sys::event::Poll;
+use stilra_sys::event::StallWatchdog;
 
 pub(crate) fn initial_frame(
     state: &mut State,

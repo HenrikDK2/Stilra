@@ -1,7 +1,13 @@
-use super::{PixelStorage, Rect, State, Surface};
-use crate::{prelude::*, render::direct::DirectPresent};
+use super::PixelStorage;
+use super::Rect;
+use super::State;
+use super::Surface;
+use crate::prelude::*;
+use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
-use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::DIFF_MIN_ROWS;
+use wm_buffer::shm::Image;
 
 /// Pools at least this large drop their compositor PTEs immediately after an
 /// infrequent CPU read or hash completes so large unsealed/fallback SHM surfaces
@@ -11,13 +17,25 @@ const LARGE_DISCARD_BYTES: usize = 8 << 20;
 /// faster commits (e.g. 30–120 Hz animations) stay warm and evict via `shm_warm`.
 const LARGE_DISCARD_COOLDOWN_NS: u64 = 250_000_000;
 
-impl State {
-    pub(super) fn import_shm(
-        &mut self,
-        index: usize,
-        attachment: &DirectPresent,
-        retain: bool,
-    ) -> bool {
+/// `State` operations of this module.
+pub(crate) trait ShmStateOps {
+    fn import_shm(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool;
+
+    /// Drops compositor PTEs for a large SHM mapping whose CPU read or hash just
+    /// finished when commits are infrequent (<= 4 Hz), unless a background copy
+    /// or GPU udmabuf hold still uses it.
+    fn discard_large_shm(&mut self, index: usize, buffer: &Buffer);
+
+    fn discard_large_shm_at(&mut self, index: usize, buffer: &Buffer, now: u64);
+
+    fn import_shm_image(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool;
+
+    /// Bytes of the row-diff scratch (profiler memory gauge).
+    fn row_scratch_bytes(&self) -> usize;
+}
+
+impl ShmStateOps for State {
+    fn import_shm(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool {
         let discard = !retain && !self.surfaces[index].mapped;
 
         if !self.import_shm_image(index, attachment, retain) {
@@ -34,14 +52,12 @@ impl State {
         true
     }
 
-    /// Drops compositor PTEs for a large SHM mapping whose CPU read or hash just
-    /// finished when commits are infrequent (<= 4 Hz), unless a background copy
-    /// or GPU udmabuf hold still uses it.
-    pub(super) fn discard_large_shm(&mut self, index: usize, buffer: &Buffer) {
+    #[inline]
+    fn discard_large_shm(&mut self, index: usize, buffer: &Buffer) {
         self.discard_large_shm_at(index, buffer, stilra_sys::time::monotonic_ns());
     }
 
-    pub(super) fn discard_large_shm_at(&mut self, index: usize, buffer: &Buffer, now: u64) {
+    fn discard_large_shm_at(&mut self, index: usize, buffer: &Buffer, now: u64) {
         let id = self.surfaces[index].id;
 
         if buffer.map.mapped_bytes() < LARGE_DISCARD_BYTES
@@ -67,12 +83,7 @@ impl State {
         }
     }
 
-    pub(super) fn import_shm_image(
-        &mut self,
-        index: usize,
-        attachment: &DirectPresent,
-        retain: bool,
-    ) -> bool {
+    fn import_shm_image(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
 
@@ -175,7 +186,20 @@ impl State {
 
         copied
     }
+    #[inline]
+    fn row_scratch_bytes(&self) -> usize {
+        self.shm.row_scratch.resident_bytes()
+    }
+}
 
+trait ShmStateLocal {
+    fn apply_prepared_pixels(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool;
+
+    /// Copies the surface's damage from `buffer` into its pixels (or the output frame).
+    fn copy_shm_damage(&mut self, index: usize, buffer: &Buffer, new_image: bool) -> bool;
+}
+
+impl ShmStateLocal for State {
     fn apply_prepared_pixels(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
         let id = self.surfaces[index].id;
         let Some((_, ticket)) = self.shm.applying.take_if(|(copy_id, _)| *copy_id == id) else {
@@ -211,10 +235,6 @@ impl State {
             | wm_buffer::shm::copies::Prepared::Superseded => false,
         }
     }
-}
-
-impl State {
-    /// Copies the surface's damage from `buffer` into its pixels (or the output frame).
     fn copy_shm_damage(&mut self, index: usize, buffer: &Buffer, new_image: bool) -> bool {
         let surface = &mut self.surfaces[index];
         let bounds = Rect::new(0, 0, surface.image.w, surface.image.h);
@@ -316,21 +336,17 @@ impl State {
     }
 }
 
-impl State {
-    /// Bytes of the row-diff scratch (profiler memory gauge).
-    pub(crate) fn row_scratch_bytes(&self) -> usize {
-        self.shm.row_scratch.resident_bytes()
-    }
-}
-
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait ShmSurfaceOps {
     /// `commit-copy` span of one commit's damage copy: declared damage pixels inside `bounds`
     /// (arg2); the caller records the bytes it really wrote with `set_copied` (arg1).
-    pub(super) fn commit_copy_span(
-        &self,
-        bounds: Rect,
-        path: u64,
-    ) -> Option<stilra_trace::profile::Span> {
+    fn commit_copy_span(&self, bounds: Rect, path: u64) -> Option<stilra_trace::profile::Span>;
+
+    fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer);
+}
+
+impl ShmSurfaceOps for Surface {
+    fn commit_copy_span(&self, bounds: Rect, path: u64) -> Option<stilra_trace::profile::Span> {
         stilra_trace::profile::span!("commit-copy", {
             let pixels: u64 = self
                 .damage
@@ -342,7 +358,7 @@ impl Surface {
         })
     }
 
-    pub(super) fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
+    fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
         self.image
             .solid_rows
             .resize(if buffer.alpha { bounds.h as usize } else { 0 }, None);

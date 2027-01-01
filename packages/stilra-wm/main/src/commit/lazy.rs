@@ -15,8 +15,11 @@ use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::Prepared;
-use wm_buffer::shm::copies::clipped_rects;
 use wm_buffer::shm::rows::PendingRows;
+
+mod staging;
+use staging::copy_inline_damage;
+use staging::take_damage;
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
@@ -24,64 +27,15 @@ const COMMIT_LIMIT: usize = 32;
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
 pub(crate) use wm_commit_model::gate;
 
-/// Take the prepared vector when possible. Only an exact match within the
-/// staging limit lets the commit use the worker's rows or hashes.
-fn take_damage(
-    current: &Damage,
-    bounds: Rect,
-    waiting: usize,
-    prepared: Option<&mut Prepared<stilra_sys_vulkan::vk::Canvas>>,
-) -> (Vec<Rect>, bool) {
-    let clipped = || clipped_rects(current.iter(), bounds);
-    let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
-        return (clipped().collect(), false);
-    };
-
-    let mut damage = std::mem::take(damage);
-    if waiting + damage.len() <= COMMIT_LIMIT && clipped().eq(damage.iter().copied()) {
-        return (damage, true);
-    }
-
-    damage.clear();
-    damage.extend(clipped());
-    (damage, false)
-}
-
-/// Stage every inline rectangle through the operation's one lazily selected view.
-fn copy_inline_damage<'a>(
-    gpu: &mut crate::gpu::Renderer,
-    id: u32,
-    buffer: &Buffer,
-    damages: Vec<Rect>,
-    mut read: impl FnMut() -> Option<&'a stilra_sys::memory::Mapping>,
-) -> bool {
-    for damage in damages {
-        let Ok(rows) = gpu.commit_rows(id, damage) else {
-            return false;
-        };
-
-        let row = damage.w as usize * 4;
-        let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
-        let Some(map) = read() else { return false };
-        if !wm_buffer::shm::packed::copy_mapping(
-            map,
-            &buffer.file,
-            source,
-            buffer.stride,
-            row,
-            rows,
-        ) {
-            return false;
-        }
-    }
-
-    true
-}
-
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait LazySurfaceOps {
     /// Texture-only commits never produce row overrides. Retain the sized
     /// table for CPU fallback, but invalidate it only on transition.
-    pub(super) fn enter_lazy(&mut self) {
+    fn enter_lazy(&mut self);
+}
+
+impl LazySurfaceOps for Surface {
+    fn enter_lazy(&mut self) {
         if !self.image.upload.lazy {
             self.image.pixels = PixelStorage::default();
             self.image.solid_rows.fill(None);
@@ -91,9 +45,40 @@ impl Surface {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait LazyStateOps {
     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
-    pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
+    fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool;
+
+    /// Whether a commit of `buffer` would apply to the texture if it applied now.
+    /// Until then a native-scaled surface's image is the scaled one; its import
+    /// (`begin_scaled_import`) compares the buffer with the buffer-size texture.
+    fn shm_copy_gate(&self, index: usize, buffer: &Buffer) -> bool;
+
+    fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32;
+
+    /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
+    /// surfaces; later commits go to staging and readers read the texture back.
+    fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer);
+
+    /// Copies `buffer`'s damage into staging for the next frame's texture upload.
+    /// Returns false when the shm buffer is unreadable.
+    fn commit_lazily(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool;
+
+    /// Commit only the imported extent. Source rows still use the client's stride.
+    fn import_shm_lazily(&mut self, index: usize, attachment: &DirectPresent, bounds: Rect)
+    -> bool;
+
+    /// The renderer lost its textures. A lazy surface reads its image again from the
+    /// client buffer of its last commit, kept for this (`shm_restore`). Otherwise
+    /// the compositor has no copy: the client is sent its current configure again (same
+    /// size, new serial); the Stilra clients repaint on any configure, other clients only
+    /// if their toolkit does, else when they next commit.
+    fn forget_lazy_pixels(&mut self);
+}
+
+impl LazyStateOps for State {
+    fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
         let mask = self.lazy_commit_gate(index, buffer, (bounds.w, bounds.h));
         let surface = &mut self.surfaces[index];
 
@@ -105,10 +90,7 @@ impl State {
         mask == 0
     }
 
-    /// Whether a commit of `buffer` would apply to the texture if it applied now.
-    /// Until then a native-scaled surface's image is the scaled one; its import
-    /// (`begin_scaled_import`) compares the buffer with the buffer-size texture.
-    pub(super) fn shm_copy_gate(&self, index: usize, buffer: &Buffer) -> bool {
+    fn shm_copy_gate(&self, index: usize, buffer: &Buffer) -> bool {
         let surface = &self.surfaces[index];
         let image = surface
             .native_scaled_image()
@@ -125,32 +107,7 @@ impl State {
         mask & !size == 0
     }
 
-    /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
-    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer, size: (i32, i32)) -> u32 {
-        let surface = &self.surfaces[index];
-        let Some(gpu) = &self.render.gpu else {
-            return gate::NO_GPU;
-        };
-
-        let checks = [
-            (size != (surface.image.w, surface.image.h), gate::SIZE),
-            (buffer.alpha != surface.image.alpha, gate::ALPHA),
-            (buffer.ten_bit, gate::BUFFER_TEN_BIT),
-        ];
-
-        checks
-            .iter()
-            .fold(self.texture_gate(surface, gpu), |mask, (blocked, bit)| {
-                mask | if *blocked { *bit } else { 0 }
-            })
-    }
-
-    /// `gate` bits for every reason the texture cannot be the surface's only copy.
-    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
-        self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
-    }
-
-    pub(super) fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
+    fn texture_gate_with_upload(&self, surface: &Surface, uploaded: bool) -> u32 {
         let shown = surface.rect.is_some() || surface.visual.is_some();
         // PERF: A hidden mapped surface whose GPU texture already holds all committed
         // pixels (`uploaded == true`) has no deferred software damage, so allow
@@ -196,33 +153,12 @@ impl State {
         })
     }
 
-    /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
-    /// surfaces; later commits go to staging and readers read the texture back.
-    pub(crate) fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
+    #[inline]
+    fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
         self.release_uploaded_pixels_with(|surface| gpu.takes_commits(surface));
     }
 
-    fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool) {
-        for index in 0..self.surfaces.len() {
-            let surface = &self.surfaces[index];
-            let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
-            let held =
-                surface.native_pixels_held() || (bytes > 0 && surface.image.pixels.len() == bytes);
-
-            if (!surface.image.upload.lazy || surface.native_pixels_held())
-                && held
-                && self.texture_gate_with_upload(surface, uploaded(surface)) == 0
-            {
-                let surface = &mut self.surfaces[index];
-                surface.enter_lazy();
-                surface.drop_native_pixels();
-            }
-        }
-    }
-
-    /// Copies `buffer`'s damage into staging for the next frame's texture upload.
-    /// Returns false when the shm buffer is unreadable.
-    pub(super) fn commit_lazily(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
+    fn commit_lazily(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
         let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
@@ -344,8 +280,7 @@ impl State {
         copied
     }
 
-    /// Commit only the imported extent. Source rows still use the client's stride.
-    pub(super) fn import_shm_lazily(
+    fn import_shm_lazily(
         &mut self,
         index: usize,
         attachment: &DirectPresent,
@@ -374,12 +309,7 @@ impl State {
         false
     }
 
-    /// The renderer lost its textures. A lazy surface reads its image again from the
-    /// client buffer of its last commit, kept for this (`shm_restore`). Otherwise
-    /// the compositor has no copy: the client is sent its current configure again (same
-    /// size, new serial); the Stilra clients repaint on any configure, other clients only
-    /// if their toolkit does, else when they next commit.
-    pub(crate) fn forget_lazy_pixels(&mut self) {
+    fn forget_lazy_pixels(&mut self) {
         let mut asked = false;
 
         for index in 0..self.surfaces.len() {
@@ -390,6 +320,59 @@ impl State {
 
         if asked {
             self.flush_configures();
+        }
+    }
+}
+
+trait LazyStateLocal {
+    /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
+    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer, size: (i32, i32)) -> u32;
+
+    /// `gate` bits for every reason the texture cannot be the surface's only copy.
+    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32;
+
+    fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool);
+}
+
+impl LazyStateLocal for State {
+    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer, size: (i32, i32)) -> u32 {
+        let surface = &self.surfaces[index];
+        let Some(gpu) = &self.render.gpu else {
+            return gate::NO_GPU;
+        };
+
+        let checks = [
+            (size != (surface.image.w, surface.image.h), gate::SIZE),
+            (buffer.alpha != surface.image.alpha, gate::ALPHA),
+            (buffer.ten_bit, gate::BUFFER_TEN_BIT),
+        ];
+
+        checks
+            .iter()
+            .fold(self.texture_gate(surface, gpu), |mask, (blocked, bit)| {
+                mask | if *blocked { *bit } else { 0 }
+            })
+    }
+
+    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
+        self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
+    }
+
+    fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool) {
+        for index in 0..self.surfaces.len() {
+            let surface = &self.surfaces[index];
+            let bytes = surface.image.w.max(0) as usize * surface.image.h.max(0) as usize * 4;
+            let held =
+                surface.native_pixels_held() || (bytes > 0 && surface.image.pixels.len() == bytes);
+
+            if (!surface.image.upload.lazy || surface.native_pixels_held())
+                && held
+                && self.texture_gate_with_upload(surface, uploaded(surface)) == 0
+            {
+                let surface = &mut self.surfaces[index];
+                surface.enter_lazy();
+                surface.drop_native_pixels();
+            }
         }
     }
 }
