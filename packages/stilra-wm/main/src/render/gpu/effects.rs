@@ -29,7 +29,6 @@ use crate::{
     state::{State, Surface},
 };
 use std::{
-    collections::HashMap,
     io::{Error, Result},
 };
 use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};
