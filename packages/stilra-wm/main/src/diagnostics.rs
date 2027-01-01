@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
-mod frames;
-mod mapping;
+pub(crate) mod frames;
+pub(crate) mod mapping;
 pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::MAP_TIMEOUT;
 pub(crate) use wm_core::phase::phase;

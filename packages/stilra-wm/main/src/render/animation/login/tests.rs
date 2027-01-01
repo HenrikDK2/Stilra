@@ -2,6 +2,7 @@
 //! beside the KMS gate, in `backend/kms/draw/steps/tests.rs`.
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
+use crate::prelude::*;
 use crate::render::animation::Settings;
 use crate::state::State;
 use crate::testing::PassHarness;

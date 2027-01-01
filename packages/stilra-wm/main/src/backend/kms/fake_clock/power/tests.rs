@@ -1,8 +1,12 @@
 //! The fake clock powers a blanked output off like KMS: after its black frame, with no
 //! flip or callback while off, and back on with a full frame.
 
-use super::super::{Clock, clock};
-use crate::{backend::kms::Options, state::State, testing::PassHarness};
+use super::super::Clock;
+use super::super::clock;
+use crate::backend::kms::Options;
+use crate::prelude::*;
+use crate::state::State;
+use crate::testing::PassHarness;
 use stilra_sys::event::Timer;
 
 fn fake() -> (wayland_server::Display<State>, State, Clock) {

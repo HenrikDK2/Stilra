@@ -1,5 +1,5 @@
-use crate::handlers::*;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{
     wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,

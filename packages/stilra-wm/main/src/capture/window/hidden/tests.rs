@@ -1,7 +1,9 @@
 //! Real resources; the completed renderer watermark is injected without Vulkan.
 
 use crate::capture::HiddenWindowCapture as _;
-use crate::render::gpu::test_client::{Event, Wire};
+use crate::prelude::*;
+use crate::render::gpu::test_client::Event;
+use crate::render::gpu::test_client::Wire;
 
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     let surface = &wire.state.surfaces[0];

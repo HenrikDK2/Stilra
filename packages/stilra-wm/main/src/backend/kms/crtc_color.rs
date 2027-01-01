@@ -4,8 +4,11 @@
 //! with the first untuned frame and survive later modesets.
 
 use super::{Head, plan::Plan};
-use crate::render::sdr_hardware::{self, Caps, Pending};
 use crate::state::State;
+use crate::{
+    prelude::*,
+    render::sdr_hardware::{self, Caps, Pending},
+};
 use std::io;
 use stilra_sys_display::drm;
 

@@ -3,9 +3,12 @@
 use super::live::Live;
 use crate::output::settings::change_output;
 use crate::state::Output;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use wm_core::config::NamedOutput;
-use wm_ctl::output::{MonitorStatus, Monitors, Shown};
+use wm_ctl::output::MonitorStatus;
+use wm_ctl::output::Monitors;
+use wm_ctl::output::Shown;
 
 impl Live<'_, '_> {
     /// `monitor` is the index of a connected output; `None` for one that is off.

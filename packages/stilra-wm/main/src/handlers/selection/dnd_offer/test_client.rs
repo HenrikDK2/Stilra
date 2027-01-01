@@ -1,6 +1,7 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
 use crate::{
     State,
+    prelude::*,
     testing::{PassHarness, peer},
 };
 use wayland_client::{

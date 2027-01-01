@@ -1,13 +1,17 @@
 //! What happens to a capture of one output when another one, or its own, comes or goes.
 
-use super::{LockedCapture, SHOWN, STALE};
+use super::LockedCapture;
+use super::SHOWN;
+use super::STALE;
 use crate::capture::FlushCaptures as _;
-use crate::capture::source::{Resolved, ShareSource};
+use crate::capture::source::Resolved;
+use crate::capture::source::ShareSource;
 use crate::handlers::ShareSessions as _;
 use crate::output::hotplug::apply_output_states;
 use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::frame_bytes;
 use crate::output::outputs::add_outputs;
+use crate::prelude::*;
 use crate::state::State;
 use wm_core::config::NamedOutput;
 

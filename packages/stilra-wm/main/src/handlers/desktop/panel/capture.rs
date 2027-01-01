@@ -4,15 +4,21 @@
 //! as one batch (reset, sessions with viewers, done) whenever they change.
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
-use super::{Panel, wm_panel_v1};
+use super::Panel;
+use super::wm_panel_v1;
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::ShareStreams as _;
 use crate::capture::share::ShareConfig as _;
-use crate::{capture::source::Label, state::State};
-use wm_shell_model::panel::{Grant, Named, Viewer};
+use crate::capture::source::Label;
+use crate::prelude::*;
+use crate::state::State;
+use wm_shell_model::panel::Grant;
+use wm_shell_model::panel::Named;
+use wm_shell_model::panel::Viewer;
 
 use std::time::Instant;
-use wm_panel_v1::{CaptureKind, WmPanelV1};
+use wm_panel_v1::CaptureKind;
+use wm_panel_v1::WmPanelV1;
 
 /// First protocol version with capture events.
 const CAPTURE_VERSION: u32 = 2;

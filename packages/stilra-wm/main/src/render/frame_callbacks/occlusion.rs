@@ -1,9 +1,27 @@
 //! Callback coverage in paint order, sharing stack and rectangle scratch across targets.
 
 use super::{Rect, State, Surface};
+use crate::prelude::*;
 
-impl State {
-    pub(super) fn occluded_where<'a>(
+/// Frame callbacks occlusion behaviour of the compositor.
+pub(crate) trait FrameCallbacksOcclusionState {
+    fn occluded_where<'a>(
+        &'a self,
+        filter: impl Fn(&&Surface) -> bool + Clone + 'a,
+    ) -> impl Iterator<Item = u32> + 'a;
+    fn occluded_on(&self, target: &Surface, area: Rect) -> bool;
+    fn occluded<'a>(
+        &self,
+        target: &Surface,
+        stack: impl Iterator<Item = &'a Surface>,
+        open: &mut Vec<Rect>,
+        next: &mut Vec<Rect>,
+        bounds: Rect,
+    ) -> bool;
+}
+
+impl FrameCallbacksOcclusionState for State {
+    fn occluded_where<'a>(
         &'a self,
         filter: impl Fn(&&Surface) -> bool + Clone + 'a,
     ) -> impl Iterator<Item = u32> + 'a {
@@ -67,7 +85,7 @@ impl State {
         })
     }
 
-    pub(crate) fn occluded_on(&self, target: &Surface, area: Rect) -> bool {
+    fn occluded_on(&self, target: &Surface, area: Rect) -> bool {
         if self.render.anim.moving() || self.render.anim.active() {
             return false;
         }

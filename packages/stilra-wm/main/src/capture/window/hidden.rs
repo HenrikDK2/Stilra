@@ -6,7 +6,9 @@
 
 use super::tree;
 use crate::capture::FrameObject;
-use crate::{render::presentation, state::State};
+use crate::prelude::*;
+use crate::render::presentation;
+use crate::state::State;
 
 pub(in crate::capture) trait HiddenWindowCapture {
     /// Present hidden tree surfaces at stream rate: once per delivered frame,

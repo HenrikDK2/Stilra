@@ -1,6 +1,6 @@
 //! Surface-only mapped windows, as in PassHarness; no SHM or GPU is needed.
 use super::protocol::{Peer, confined, locked, manager, relative_manager};
-use crate::{State, state::Surface, testing::PassHarness};
+use crate::{State, prelude::*, state::Surface, testing::PassHarness};
 use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_pointer::WlPointer, wl_seat::WlSeat, wl_surface::WlSurface,
 };

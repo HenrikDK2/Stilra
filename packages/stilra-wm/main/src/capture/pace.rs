@@ -17,31 +17,34 @@ mod copy;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::{
-    StopReason,
-    cursor::{self, Placed},
-    exclude::Exclusions,
-    hdr_stream::XR30,
-    source::{Desktop, Resolved},
-    stream::Stream,
-    stream_cursor::Mode,
-    window,
-};
+use super::StopReason;
+use super::cursor::Placed;
+use super::cursor::{self};
+use super::exclude::Exclusions;
+use super::hdr_stream::XR30;
+use super::source::Desktop;
+use super::source::Resolved;
+use super::stream::Stream;
+use super::stream_cursor::Mode;
+use super::window;
 use crate::capture::ApplyExclusions as _;
 use crate::capture::ComposeWindow as _;
 use crate::capture::ResolveSource as _;
+use crate::prelude::*;
 use wm_capture_model::Failed;
 
-use crate::{
-    state::{State, Surface},
-    trace::Event,
-};
+use crate::state::State;
+use crate::state::Surface;
+use crate::trace::Event;
 
+use copy::Delivery;
+use copy::deliver;
 pub(super) use copy::finish;
-use copy::{Delivery, deliver, slot_pointer};
+use copy::slot_pointer;
 
 use stilra_sys::memory::PixelLease;
-use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_core::config::ExcludeMode;
+use wm_core::layout::Rect;
 use wm_input::cursor::Cursor;
 
 const BYTES_PER_PIXEL: usize = 4;

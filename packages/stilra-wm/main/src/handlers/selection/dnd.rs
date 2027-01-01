@@ -2,6 +2,7 @@ use super::dnd_offer::DragOffer;
 use super::toplevel_drag::AttachedSurface;
 use crate::handlers::*;
 use crate::output::outputs::drop_on_output;
+use crate::prelude::*;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
@@ -9,7 +10,9 @@ use wl_data_device_manager::DndAction;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_seat_model::grab::Grab;
-use wm_shell_model::selection::{DragDrop, Source, Target};
+use wm_shell_model::selection::DragDrop;
+use wm_shell_model::selection::Source;
+use wm_shell_model::selection::Target;
 
 unbound!(std::sync::Mutex<Source>);
 

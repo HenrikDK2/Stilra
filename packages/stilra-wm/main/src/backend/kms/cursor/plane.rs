@@ -1,10 +1,17 @@
 //! The pointer as one display shows it.
 use crate::backend::kms::cursor::cursor_motion_needs_frame;
-use wm_core::{layout::Rect, sprite::sprite_rect};
-use wm_scanout_model::cursor::{CursorPlane, Target};
+use crate::prelude::*;
+use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
+use wm_scanout_model::cursor::CursorPlane;
+use wm_scanout_model::cursor::Target;
 
 #[cfg(feature = "unit-tests")]
-use wm_scanout_model::cursor::{FlipState, PROBES, cursor_only_frame};
+use wm_scanout_model::cursor::FlipState;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::PROBES;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::cursor::cursor_only_frame;
 
 /// The pointer as this display shows it.
 pub(in crate::backend::kms) struct Pointer {

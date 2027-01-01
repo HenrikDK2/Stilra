@@ -1,12 +1,13 @@
 //! `hdr on|auto|off` on the running compositor and the mode column of its status.
 
 use super::live::Live;
-use crate::output::output_scale::{hdr_mode, reapply_hdr};
+use crate::backend::kms::hdr_auto;
+use crate::backend::kms::hdr_switch;
+use crate::output::output_scale::hdr_mode;
+use crate::output::output_scale::reapply_hdr;
+use crate::prelude::*;
 use crate::render::color_control::keeping_colors;
-use crate::{
-    backend::kms::{hdr_auto, hdr_switch},
-    render::hdr_surface::content_on,
-};
+use crate::render::hdr_surface::content_on;
 
 use wm_core::config::HdrMode;
 
@@ -107,14 +108,14 @@ impl Live<'_, '_> {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::switch_preserving_white;
+    use crate::State;
     use crate::output::outputs::add_outputs;
+    use crate::prelude::*;
     use crate::render::color_control::keeping_colors;
     use crate::render::color_control::set_reference_white;
-    use crate::{
-        State,
-        render::output_color::{Settings, start_with_target},
-        testing::scene::Scene,
-    };
+    use crate::render::output_color::Settings;
+    use crate::render::output_color::start_with_target;
+    use crate::testing::scene::Scene;
     use wm_core::pixels::Pixels;
 
     fn start_hdr(state: &mut State, configured: u16, brightness: u8) {

@@ -2,14 +2,17 @@
 //! pixel then has one opaque source, so blending in light is not needed. Also holds
 //! reusable per-frame scratch storage for `hdr::submit`.
 use super::hdr::shader;
-use super::scene::{area, visible};
+use super::scene::area;
+use super::scene::visible;
 use crate::effects::Scene;
 use crate::output::output_scale::mixed_hdr;
+use crate::prelude::*;
 use crate::render::hdr_surface::Path;
 use crate::render::output_color::OutputColor;
 use crate::state::State;
 use stilra_sys_vulkan::shaders::Color;
-use stilra_sys_vulkan::vk::{Area, Shown};
+use stilra_sys_vulkan::vk::Area;
+use stilra_sys_vulkan::vk::Shown;
 use wm_core::layout::Rect;
 
 /// One visible output-space HDR surface intersecting this frame's PQ damage.

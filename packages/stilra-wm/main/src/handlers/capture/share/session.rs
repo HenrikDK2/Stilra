@@ -1,13 +1,14 @@
 //! `wm_share_session_v1` and `wm_share_pool_v1`: negotiation, pools, arming, retarget.
 
-use super::{
-    pool::PoolRequest,
-    protocol::{
-        wm_share_session_v1::{self as session, Reason, WmShareSessionV1},
-        wm_share_source_v1::WmShareSourceV1,
-        wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
-    },
-};
+use super::pool::PoolRequest;
+use super::protocol::wm_share_session_v1::Reason;
+use super::protocol::wm_share_session_v1::WmShareSessionV1;
+use super::protocol::wm_share_session_v1::{self as session};
+use super::protocol::wm_share_source_v1::WmShareSourceV1;
+use super::protocol::wm_share_v1::CursorMode;
+use super::protocol::wm_share_v1::SizeMode;
+use super::protocol::wm_share_v1::WmShareV1;
+use super::protocol::wm_share_v1::{self as manager};
 use crate::capture::HdrCapture as _;
 use crate::capture::ResolveSource as _;
 use crate::capture::ShareStreams as _;
@@ -15,13 +16,18 @@ use crate::capture::StreamPacing as _;
 use crate::capture::WindowIntake as _;
 use crate::capture::share::picker::PickerFeed as _;
 use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
+use crate::prelude::*;
 
-use crate::capture::{
-    CaptureEvent, StopReason, Stream,
-    source::{Desktop, Resolved, ShareSource},
-    stream::{LINEAR, stream_size},
-    stream_cursor::{Mode, StreamCursor},
-};
+use crate::capture::CaptureEvent;
+use crate::capture::StopReason;
+use crate::capture::Stream;
+use crate::capture::source::Desktop;
+use crate::capture::source::Resolved;
+use crate::capture::source::ShareSource;
+use crate::capture::stream::LINEAR;
+use crate::capture::stream::stream_size;
+use crate::capture::stream_cursor::Mode;
+use crate::capture::stream_cursor::StreamCursor;
 
 use crate::handlers::*;
 

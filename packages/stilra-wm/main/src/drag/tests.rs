@@ -1,6 +1,7 @@
 use crate::output::outputs::add_outputs;
 
 use crate::output::output_scale::set_output_scales;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn a_tile_on_the_monitor_without_focus_can_be_dragged() {

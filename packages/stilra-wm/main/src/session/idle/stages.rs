@@ -1,6 +1,6 @@
 //! What each built-in idle stage does.
 
-use crate::user_data::Data;
+use crate::{prelude::*, user_data::Data};
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;
 use wayland_server::Resource;
 use wm_session::idle::{
@@ -29,8 +29,26 @@ fn trim_app_output() {
     }
 }
 
-impl State {
-    pub(super) fn run_idle_stage(&mut self, stage: Stage, now: u64) {
+/// Idle stages behaviour of the compositor.
+pub(crate) trait IdleStagesState {
+    fn run_idle_stage(&mut self, stage: Stage, now: u64);
+    fn dim_screen(&mut self, now: u64);
+    /// Starts the lock screen, preferring the binary beside the compositor. A failure is
+    /// reported: the user must not believe an idle session is protected.
+    fn run_idle_lock(&mut self);
+    /// Unit tests count lock programs instead of spawning them.
+    fn start_lock_program(&mut self) -> std::io::Result<u32>;
+    fn set_all_output_power(&mut self, on: bool);
+    /// An output plugged while the screen-off stage holds stays dark like the others.
+    fn follow_screen_off(&mut self, id: u32);
+    /// Updates the selected output and its protocol objects.
+    fn set_output_power(&mut self, id: u32, on: bool);
+    /// Moves a running dim fade to the frame time `now`.
+    fn advance_idle(&mut self, now: u64);
+}
+
+impl IdleStagesState for State {
+    fn run_idle_stage(&mut self, stage: Stage, now: u64) {
         // Idle stage timer, never the frame path: refaults on the first frame after wake.
         stilra_sys_proc::clean_maps::release(IDLE_ZAP_MIN_KIB, |_| true);
 
@@ -62,8 +80,6 @@ impl State {
         self.dirty.add(self.bounds());
     }
 
-    /// Starts the lock screen, preferring the binary beside the compositor. A failure is
-    /// reported: the user must not believe an idle session is protected.
     fn run_idle_lock(&mut self) {
         match self.start_lock_program() {
             Ok(pid) => self.trace.push(Event::Number("idle-spawn", pid.into())),
@@ -74,7 +90,6 @@ impl State {
         }
     }
 
-    /// Unit tests count lock programs instead of spawning them.
     fn start_lock_program(&mut self) -> std::io::Result<u32> {
         #[cfg(feature = "unit-tests")]
         if stilra_unit::active() {
@@ -84,21 +99,21 @@ impl State {
         self.session.programs.run_sibling("stilra-lock")
     }
 
-    pub(crate) fn set_all_output_power(&mut self, on: bool) {
+    #[inline]
+    fn set_all_output_power(&mut self, on: bool) {
         for index in 0..self.outputs.len() {
             self.set_output_power(self.outputs[index].id, on);
         }
     }
 
-    /// An output plugged while the screen-off stage holds stays dark like the others.
-    pub(crate) fn follow_screen_off(&mut self, id: u32) {
+    #[inline]
+    fn follow_screen_off(&mut self, id: u32) {
         if self.session.idle.fired[Stage::ScreenOff.index()] {
             self.set_output_power(id, false);
         }
     }
 
-    /// Updates the selected output and its protocol objects.
-    pub(crate) fn set_output_power(&mut self, id: u32, on: bool) {
+    fn set_output_power(&mut self, id: u32, on: bool) {
         let Some(output) = self.output_by_id(id) else {
             return;
         };
@@ -142,8 +157,8 @@ impl State {
         ));
     }
 
-    /// Moves a running dim fade to the frame time `now`.
-    pub(crate) fn advance_idle(&mut self, now: u64) {
+    #[inline]
+    fn advance_idle(&mut self, now: u64) {
         if self.session.idle.veil.advance(now) {
             self.dirty.add(self.bounds());
         }

@@ -9,10 +9,19 @@ use crate::trace::Event;
 use wayland_server::Resource;
 use wm_core::floating::Limits;
 
-impl Surface {
+/// Surface scale behaviour of the surface.
+pub(crate) trait SurfaceScaleSurface {
     /// Sends the surface scale as `wp_fractional_scale_v1.preferred_scale`
     /// and `wl_surface.preferred_buffer_scale` (rounded up).
-    pub(crate) fn send_preferred_scale(&self) {
+    fn send_preferred_scale(&self);
+    /// The size limits the next commit applies.
+    fn next_limits(&self) -> Limits;
+    /// Root surfaces place themselves; subsurfaces and popups follow their parent.
+    fn is_child(&self) -> bool;
+}
+
+impl SurfaceScaleSurface for Surface {
+    fn send_preferred_scale(&self) {
         if let Some(object) = &self.scaling.fractional {
             object.preferred_scale(self.scale.units_120());
         }
@@ -22,8 +31,7 @@ impl Surface {
         }
     }
 
-    /// The size limits the next commit applies.
-    pub(crate) fn next_limits(&self) -> Limits {
+    fn next_limits(&self) -> Limits {
         if self.x.client.is_some() {
             self.window.pending_limits
         } else {
@@ -33,8 +41,8 @@ impl Surface {
         }
     }
 
-    /// Root surfaces place themselves; subsurfaces and popups follow their parent.
-    pub(crate) fn is_child(&self) -> bool {
+    #[inline]
+    fn is_child(&self) -> bool {
         self.sub.is_some() || self.popups.xdg.is_some()
     }
 }
@@ -47,9 +55,44 @@ fn scaled(limits: Limits, convert: impl Fn((i32, i32)) -> (i32, i32)) -> Limits 
     }
 }
 
-impl State {
+/// Surface scale behaviour of the compositor.
+pub(crate) trait SurfaceScaleState {
     /// Scale of the focused output, where new surfaces appear.
-    pub(crate) fn focused_output_scale(&self) -> Scale {
+    fn focused_output_scale(&self) -> Scale;
+    /// Output index root surface `index` is on: layer surfaces their output
+    /// (the primary one once it is gone), windows the output their tile
+    /// overlaps most (else their workspace's output), anything else the
+    /// output its rectangle overlaps most.
+    fn root_output(&self, index: usize) -> usize;
+    /// Root of surface `index`: its parent chain followed to the end.
+    fn root_of(&self, index: usize) -> usize;
+    /// Scale surface `index` belongs at: its output's, or its root's for
+    /// subsurfaces and popups.
+    fn target_scale(&self, index: usize) -> Scale;
+    /// Whether window `index` is hidden because the output it was on is away. It keeps its
+    /// scale: its client has no reason to draw again when that output returns.
+    fn waits_for_output(&self, index: usize) -> bool;
+    /// `target_scale`, with parent chains resolved through `parents` when given.
+    fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale;
+    /// Moves surface `index` to the scale it belongs at, if it changed.
+    /// Commits run it first, so a new popup or layer surface is placed at
+    /// its output's scale from its first buffer.
+    fn sync_surface_scale(&mut self, index: usize);
+    /// `sync_surface_scale`, with parent chains resolved through `parents` when given.
+    fn sync_surface_scale_in(&mut self, index: usize, parents: Option<&SurfaceIndex>);
+    /// Gives every surface the scale of its output: roots first, then
+    /// children from their roots. Runs before each arrange.
+    fn assign_surface_scales(&mut self);
+    /// Only the dragged tree changes output while its grab is moving.
+    fn assign_dragged_surface_scales(&mut self, id: u32);
+    /// Moves surface `index` to `scale`: resamples its image, recomputes its
+    /// window geometry and size limits, resends the preferred scale and forgets
+    /// the last configure, whose size was in the old logical units.
+    fn change_surface_scale(&mut self, index: usize, scale: Scale);
+}
+
+impl SurfaceScaleState for State {
+    fn focused_output_scale(&self) -> Scale {
         let index = self.model.focused_monitor();
 
         self.outputs
@@ -57,10 +100,6 @@ impl State {
             .map_or(self.scale, |output| output.scale)
     }
 
-    /// Output index root surface `index` is on: layer surfaces their output
-    /// (the primary one once it is gone), windows the output their tile
-    /// overlaps most (else their workspace's output), anything else the
-    /// output its rectangle overlaps most.
     fn root_output(&self, index: usize) -> usize {
         let surface = &self.surfaces[index];
         let focused = self.model.focused_monitor();
@@ -81,7 +120,6 @@ impl State {
             .unwrap_or(focused)
     }
 
-    /// Root of surface `index`: its parent chain followed to the end.
     // perf-ok: one walk for one surface; loops over many surfaces pass a `SurfaceIndex`.
     fn root_of(&self, index: usize) -> usize {
         let mut current = index;
@@ -105,14 +143,11 @@ impl State {
         current
     }
 
-    /// Scale surface `index` belongs at: its output's, or its root's for
-    /// subsurfaces and popups.
-    pub(crate) fn target_scale(&self, index: usize) -> Scale {
+    #[inline]
+    fn target_scale(&self, index: usize) -> Scale {
         self.target_scale_in(index, None)
     }
 
-    /// Whether window `index` is hidden because the output it was on is away. It keeps its
-    /// scale: its client has no reason to draw again when that output returns.
     fn waits_for_output(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let away = surface
@@ -123,7 +158,6 @@ impl State {
             && self.model.window_monitor(surface.id).is_none()
     }
 
-    /// `target_scale`, with parent chains resolved through `parents` when given.
     fn target_scale_in(&self, index: usize, parents: Option<&SurfaceIndex>) -> Scale {
         if self.waits_for_output(index) {
             return self.surfaces[index].decoration.scale;
@@ -152,14 +186,11 @@ impl State {
         self.outputs[self.root_output(index)].scale
     }
 
-    /// Moves surface `index` to the scale it belongs at, if it changed.
-    /// Commits run it first, so a new popup or layer surface is placed at
-    /// its output's scale from its first buffer.
-    pub(crate) fn sync_surface_scale(&mut self, index: usize) {
+    #[inline]
+    fn sync_surface_scale(&mut self, index: usize) {
         self.sync_surface_scale_in(index, None);
     }
 
-    /// `sync_surface_scale`, with parent chains resolved through `parents` when given.
     fn sync_surface_scale_in(&mut self, index: usize, parents: Option<&SurfaceIndex>) {
         let decoration_scale = self.target_scale_in(index, parents);
 
@@ -185,9 +216,7 @@ impl State {
         }
     }
 
-    /// Gives every surface the scale of its output: roots first, then
-    /// children from their roots. Runs before each arrange.
-    pub(crate) fn assign_surface_scales(&mut self) {
+    fn assign_surface_scales(&mut self) {
         for index in 0..self.surfaces.len() {
             if !self.surfaces[index].is_child() {
                 self.sync_surface_scale(index);
@@ -212,8 +241,7 @@ impl State {
         }
     }
 
-    /// Only the dragged tree changes output while its grab is moving.
-    pub(crate) fn assign_dragged_surface_scales(&mut self, id: u32) {
+    fn assign_dragged_surface_scales(&mut self, id: u32) {
         let Some(root) = self.surfaces.iter().position(|surface| surface.id == id) else {
             return;
         };
@@ -236,9 +264,6 @@ impl State {
         self.scratch.arrange.parents = parents;
     }
 
-    /// Moves surface `index` to `scale`: resamples its image, recomputes its
-    /// window geometry and size limits, resends the preferred scale and forgets
-    /// the last configure, whose size was in the old logical units.
     fn change_surface_scale(&mut self, index: usize, scale: Scale) {
         let surface = &mut self.surfaces[index];
         let applied = surface.next_limits();

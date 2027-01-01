@@ -7,13 +7,20 @@ use wm_core::layout::Rect;
 /// Darkness of a blank screen.
 const BLANK_ALPHA: u8 = 255;
 
-impl State {
-    pub(crate) fn veil_active(&self) -> bool {
+/// Idle veil behaviour of the compositor.
+pub(crate) trait IdleVeilState {
+    fn veil_active(&self) -> bool;
+    /// Display-only shading over the part of each output covered by damage.
+    fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)>;
+}
+
+impl IdleVeilState for State {
+    #[inline]
+    fn veil_active(&self) -> bool {
         self.session.idle.veil.active() || !self.session.idle.outputs_off.is_empty()
     }
 
-    /// Display-only shading over the part of each output covered by damage.
-    pub(crate) fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)> {
+    fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)> {
         self.outputs.iter().filter_map(move |output| {
             let alpha = if self.session.idle.outputs_off.contains(&output.id) {
                 BLANK_ALPHA

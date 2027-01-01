@@ -1,5 +1,5 @@
 use super::PassHarness;
-use crate::testing::Client;
+use crate::{prelude::*, testing::Client};
 use wm_core::layout::Rect;
 
 impl PassHarness {

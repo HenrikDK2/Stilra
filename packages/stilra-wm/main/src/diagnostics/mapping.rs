@@ -7,7 +7,14 @@ pub(crate) use wm_diagnostics_model::mapping::Mapping;
 pub(crate) const MAP_TIMEOUT: u64 = 17;
 const TIMEOUT_NS: u64 = 5_000_000_000;
 
-impl Surface {
+/// Mapping behaviour of the surface.
+pub(crate) trait MappingSurface {
+    fn log_role(&self, message: &str);
+    fn log_first_map(&mut self, mapping: &mut Mapping);
+    fn cancel_map_timeout(&mut self, mapping: &mut Mapping);
+}
+
+impl MappingSurface for Surface {
     fn log_role(&self, message: &str) {
         stilra_log::info!(
             "surface",
@@ -24,7 +31,7 @@ impl Surface {
         );
     }
 
-    pub(crate) fn log_first_map(&mut self, mapping: &mut Mapping) {
+    fn log_first_map(&mut self, mapping: &mut Mapping) {
         self.cancel_map_timeout(mapping);
 
         if self.map_generation == 1
@@ -47,13 +54,22 @@ impl Surface {
         }
     }
 
-    pub(crate) fn cancel_map_timeout(&mut self, mapping: &mut Mapping) {
+    #[inline]
+    fn cancel_map_timeout(&mut self, mapping: &mut Mapping) {
         mapping.changed |= self.trace.log.deadline.take().is_some();
     }
 }
 
-impl State {
-    pub(crate) fn log_first_commit(&mut self, index: usize) {
+/// Mapping behaviour of the compositor.
+pub(crate) trait MappingState {
+    fn log_first_commit(&mut self, index: usize);
+    fn schedule_diagnostics(&mut self);
+    fn refresh_map_timeout(&mut self) -> std::io::Result<()>;
+    fn map_timeout(&mut self) -> std::io::Result<()>;
+}
+
+impl MappingState for State {
+    fn log_first_commit(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
 
         if surface.trace.log.committed
@@ -74,7 +90,7 @@ impl State {
         }
     }
 
-    pub(crate) fn schedule_diagnostics(&mut self) {
+    fn schedule_diagnostics(&mut self) {
         if let Err(error) = self.refresh_map_timeout() {
             stilra_log::warn!("surface", "cannot schedule diagnostics: {error}");
         }
@@ -110,7 +126,7 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn map_timeout(&mut self) -> std::io::Result<()> {
+    fn map_timeout(&mut self) -> std::io::Result<()> {
         let mapping = &mut self.diagnostics.mapping;
         if !mapping.timer.as_ref().unwrap().expired()? {
             return Ok(());

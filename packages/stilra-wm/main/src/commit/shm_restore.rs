@@ -12,6 +12,7 @@
 //! pool. Rows without one are taken as they are, as for a still-live wl_buffer.
 
 use super::{PixelStorage, Rect, State, Surface};
+use crate::prelude::*;
 use std::{os::unix::fs::MetadataExt, sync::Arc};
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;

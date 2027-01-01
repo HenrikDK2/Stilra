@@ -7,6 +7,7 @@ use crate::output::output_size::{
 };
 use crate::output::outputs::{output_at, trace_outputs};
 use crate::output::relayout::{keep_pointer, pointer_spot};
+use crate::prelude::*;
 use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;

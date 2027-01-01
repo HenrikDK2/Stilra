@@ -1,5 +1,5 @@
 use super::{Clock, Phase, Wake, timing};
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use std::io;
 use stilra_sys::event::{Poll, Timer};
 

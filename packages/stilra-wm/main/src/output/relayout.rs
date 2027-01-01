@@ -7,6 +7,7 @@ use crate::handlers::session_lock::presented::lock_outputs_changed;
 use crate::output::output_scale::follow_cursor_scale;
 use crate::output::output_size::{damage_output_layout, repack_outputs, sync_output_monitors};
 use crate::output::outputs::{output_at, trace_outputs};
+use crate::prelude::*;
 use crate::state::State;
 
 /// Where the pointer was before the outputs changed.

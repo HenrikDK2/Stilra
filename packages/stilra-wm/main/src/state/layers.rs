@@ -1,33 +1,46 @@
 use super::*;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
-impl Surface {
+/// Layers behaviour of the surface.
+pub(crate) trait LayersSurface {
     /// `Some(exclusive)` for a layer surface, `None` for other roles.
-    pub(crate) fn layer_exclusive(&self) -> Option<bool> {
+    fn layer_exclusive(&self) -> Option<bool>;
+    fn exclusive_keyboard(&self) -> bool;
+    fn is_notification(&self) -> bool;
+    fn is_panel(&self) -> bool;
+    fn is_wallpaper(&self) -> bool;
+    fn arranged_layer_rect(&self) -> Rect;
+}
+
+impl LayersSurface for Surface {
+    fn layer_exclusive(&self) -> Option<bool> {
         self.layer_shell
             .role
             .is_some()
             .then(|| self.exclusive_keyboard())
     }
 
-    pub(crate) fn exclusive_keyboard(&self) -> bool {
+    #[inline]
+    fn exclusive_keyboard(&self) -> bool {
         self.layer_shell.layout.keyboard == KeyboardInteractivity::Exclusive
     }
 
-    pub(crate) fn is_notification(&self) -> bool {
+    fn is_notification(&self) -> bool {
         self.layer_shell.role.is_some()
             && self.layer_shell.namespace == wm_core::config::NOTIFICATIONS_LAYER
     }
 
-    pub(crate) fn is_panel(&self) -> bool {
+    #[inline]
+    fn is_panel(&self) -> bool {
         self.layer_shell.role.is_some() && self.layer_shell.namespace == "panel"
     }
 
-    pub(crate) fn is_wallpaper(&self) -> bool {
+    #[inline]
+    fn is_wallpaper(&self) -> bool {
         self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
     }
 
-    pub(super) fn arranged_layer_rect(&self) -> Rect {
+    fn arranged_layer_rect(&self) -> Rect {
         let layout = self.layer_shell.layout.to_physical(self.scale);
         let mut rect = layout.rect(self.layer_shell.bounds);
 
@@ -68,10 +81,23 @@ pub(super) fn under_fullscreen(model: &Desktop, outputs: &[Output], surface: &Su
 /// Keyboard focus rank of a layer surface: exclusive first, then higher layers.
 type FocusRank = (bool, i8);
 
-impl State {
+/// Layers behaviour of the compositor.
+pub(crate) trait LayersState {
     /// A mapped exclusive-keyboard screenshot overlay. Other clients cannot take focus
     /// from it: activation requests only mark urgency, and X11 focus requests do the same.
-    pub(crate) fn screenshot_overlay_active(&self) -> bool {
+    fn screenshot_overlay_active(&self) -> bool;
+    fn focus_clicked_layer(&mut self);
+    /// Places layer surfaces on their outputs, reserves their exclusive
+    /// zones from each monitor's usable area and returns the layer surface
+    /// that takes keyboard focus, if any: of equals the one on the focused monitor.
+    fn arrange_layers(&mut self) -> Option<u32>;
+    /// Layer surfaces of output `index`: returns its usable area and its
+    /// keyboard focus candidate with rank.
+    fn arrange_output_layers(&mut self, index: usize) -> (Rect, Option<(u32, FocusRank)>);
+}
+
+impl LayersState for State {
+    fn screenshot_overlay_active(&self) -> bool {
         self.surfaces.iter().any(|s| {
             s.mapped
                 && s.layer_shell.role.is_some()
@@ -80,7 +106,7 @@ impl State {
         })
     }
 
-    pub(crate) fn focus_clicked_layer(&mut self) {
+    fn focus_clicked_layer(&mut self) {
         let target = self
             .pointer
             .hover
@@ -107,10 +133,7 @@ impl State {
         }
     }
 
-    /// Places layer surfaces on their outputs, reserves their exclusive
-    /// zones from each monitor's usable area and returns the layer surface
-    /// that takes keyboard focus, if any: of equals the one on the focused monitor.
-    pub(super) fn arrange_layers(&mut self) -> Option<u32> {
+    fn arrange_layers(&mut self) -> Option<u32> {
         let focused = self.model.focused_monitor();
         let mut focus = None;
         let mut priority = None;
@@ -136,8 +159,6 @@ impl State {
         focus
     }
 
-    /// Layer surfaces of output `index`: returns its usable area and its
-    /// keyboard focus candidate with rank.
     fn arrange_output_layers(&mut self, index: usize) -> (Rect, Option<(u32, FocusRank)>) {
         let hold_notifications = self.notification_hold();
         let outputs = &self.outputs;

@@ -3,7 +3,7 @@
 //! (HDR) or a blended fill (SDR) darkens the shown frame, as the CPU path's
 //! display-only shading does. Those pixels persist in the target, so every
 //! frame repaints the whole output and the copy never sees a stale veil.
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use stilra_sys_vulkan::vk::Area;
 
 /// Whether the veil is drawn after the capture copy instead of into the canvas.

@@ -1,7 +1,7 @@
 //! A window larger than the screen floats with its title bar in view.
 
 use super::super::Client;
-use crate::{state::State, testing::PassHarness};
+use crate::{prelude::*, state::State, testing::PassHarness};
 use wm_core::layout::Rect;
 
 const RULE: &str = "app tall {\n floating = yes\n}\n";

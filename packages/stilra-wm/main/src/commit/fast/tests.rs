@@ -1,4 +1,4 @@
-use crate::testing::scene::Scene;
+use crate::{prelude::*, testing::scene::Scene};
 use wm_core::layout::Rect;
 
 /// Its tile covers the output, not the size it floats at: that must not look out of date,

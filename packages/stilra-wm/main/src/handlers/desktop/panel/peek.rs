@@ -1,6 +1,6 @@
 //! Dock-preview peek request of the trusted panel.
 
-use crate::handlers::*;
+use crate::{handlers::*, prelude::*};
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr;
 
 impl State {

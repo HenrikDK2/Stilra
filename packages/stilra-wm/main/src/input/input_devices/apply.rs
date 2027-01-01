@@ -1,17 +1,21 @@
 //! Device events delivered to clients and the compositor.
 
-use super::{Devices, Spec};
+use super::Devices;
+use super::Spec;
 use crate::handlers::input_method::ImeGrab as _;
 use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
 use crate::output::outputs;
 use crate::output::outputs::output_at;
+use crate::prelude::*;
 use crate::state::State;
-use stilra_input::{Event, Raw};
-use wayland_server::{
-    Resource,
-    protocol::wl_pointer::{Axis, AxisSource, ButtonState, WlPointer},
-};
+use stilra_input::Event;
+use stilra_input::Raw;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_pointer::Axis;
+use wayland_server::protocol::wl_pointer::AxisSource;
+use wayland_server::protocol::wl_pointer::ButtonState;
+use wayland_server::protocol::wl_pointer::WlPointer;
 
 impl State {
     pub(crate) fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {

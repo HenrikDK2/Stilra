@@ -10,7 +10,9 @@
 //! that already show black (screen-off) count as showing the locked scene: nothing is
 //! composed for them, and their wake repaints the locked scene first.
 
-use super::{State, lock};
+use super::State;
+use super::lock;
+use crate::prelude::*;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wm_seat_model::session_lock::Presentation;

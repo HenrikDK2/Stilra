@@ -3,24 +3,33 @@
 //! wm asks the portal (`consent_request`); the held sessions and lists wait for its answer.
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`, direct clients.
 
-use super::{
-    CaptureEvent, StopReason,
-    policy::{Grant, List, Origin, Verdict},
-};
+use super::CaptureEvent;
+use super::StopReason;
+use super::policy::Grant;
+use super::policy::List;
+use super::policy::Origin;
+use super::policy::Verdict;
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::share::ShareConfig as _;
+use crate::prelude::*;
 use crate::user_data::Data;
 
-use crate::{state::State, trace::Event};
-use stilra_protocols::server::share::{
-    wm_share_consent_v1::{Answer, WmShareConsentV1},
-    wm_share_v1::SourceKind,
-};
+use crate::state::State;
+use crate::trace::Event;
+use stilra_protocols::server::share::wm_share_consent_v1::Answer;
+use stilra_protocols::server::share::wm_share_consent_v1::WmShareConsentV1;
+use stilra_protocols::server::share::wm_share_v1::SourceKind;
 
-use wayland_server::{Client, DisplayHandle, Resource};
+use wayland_server::Client;
+use wayland_server::DisplayHandle;
+use wayland_server::Resource;
 
-pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
+pub(crate) use wm_capture_model::consent::Consent;
+pub(crate) use wm_capture_model::consent::Held;
+pub(crate) use wm_capture_model::consent::Pending;
+pub(crate) use wm_capture_model::consent::Permission;
+pub(crate) use wm_capture_model::consent::Subject;
 
 impl State {
     /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.

@@ -2,9 +2,20 @@
 //! in-process case must not touch: no listening socket, companions, portal, X11,
 //! control socket, profiler, config watch, screensaver bus or autostart.
 
-use super::{Fixture, Options, clock, fixture::Result, hdr, input};
+use super::Fixture;
+use super::Options;
+use super::clock;
+use super::fixture::Result;
+use super::hdr;
+use super::input;
+use crate::State;
+use crate::backend;
+use crate::gpu;
+use crate::handlers;
 use crate::output::hotplug::start_outputs;
-use crate::{State, backend, gpu, handlers, spawn, trace};
+use crate::prelude::*;
+use crate::spawn;
+use crate::trace;
 use backend::kms::Start as _;
 use std::os::fd::AsFd;
 use wayland_server::Display;

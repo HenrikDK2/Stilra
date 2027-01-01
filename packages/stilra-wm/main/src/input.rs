@@ -14,16 +14,19 @@ mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
 mod virtual_input;
-use crate::{state::State, trace::Event};
+use crate::prelude::*;
+use crate::state::State;
+use crate::trace::Event;
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
 use wm_input::keyboard::KeyLane;
 use wm_input::route::KeyEvent;
 
 use wm_core::config::Combo;
+pub use wm_input::KeyRoute;
+pub use wm_input::Keyboard;
 pub(crate) use wm_input::NUM_LOCK_MODIFIER;
 pub use wm_input::keyboard::release_window;
-pub use wm_input::{KeyRoute, Keyboard};
 
 impl State {
     pub fn change_focus(&mut self, id: Option<u32>) {

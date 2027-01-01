@@ -1,4 +1,5 @@
 use super::{Renderer, Result, State, scene};
+use crate::prelude::*;
 
 impl Renderer {
     /// Gives the images the size of the monitor this frame is for. Client buffers stay.

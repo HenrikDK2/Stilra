@@ -1,8 +1,13 @@
 //! Row conversion from native HDR pixels to the SDR shadow.
 use crate::output::output_scale::mixed_hdr;
+use crate::prelude::*;
 use crate::render::animated::Placement;
-use crate::state::{State, Surface};
-use stilra_color::{ColorDescription, Options, Rows, Transform};
+use crate::state::State;
+use crate::state::Surface;
+use stilra_color::ColorDescription;
+use stilra_color::Options;
+use stilra_color::Rows;
+use stilra_color::Transform;
 
 pub(crate) use wm_commit_model::hdr_image::sdr_description;
 

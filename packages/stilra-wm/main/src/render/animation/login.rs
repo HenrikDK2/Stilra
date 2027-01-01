@@ -1,9 +1,9 @@
 //! Holds the picture across a login. The greeter's compositor keeps the login
 //! screen's last frame while the greeter ends. Outputs that still show it after a
 //! display handoff skip the black reveal and briefly wait for the wallpaper.
-mod report;
+pub(crate) mod report;
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use report::{HoldEnd, Note, Report, Wait};
 use std::collections::HashSet;
 use wayland_server::{
@@ -58,24 +58,36 @@ impl Connection {
     }
 }
 
-impl State {
+/// Animation login behaviour of the compositor.
+pub(crate) trait AnimationLoginState {
     /// `outputs` kept the greeter's picture (retained and content, per connector).
     /// Call before the first reveal.
-    pub(crate) fn begin_login(&mut self, outputs: &[u32]) {
+    fn begin_login(&mut self, outputs: &[u32]);
+    fn login_content(&self) -> HashSet<u32>;
+    /// The greeter closes its connection before its process ends, and the display
+    /// handoff copies what is on screen after that: compose nothing meanwhile.
+    /// Lock surfaces that go while the greeter stays, as with a monitor, are
+    /// drawn at once.
+    fn greeter_exit_hold(&mut self, now: u64) -> Option<u64>;
+    /// The deadline the next present may wait for: in the greeter's compositor
+    /// while the greeter ends, else while an output with content has no mapped
+    /// wallpaper yet. The wallpaper wait ends for good once it passes or is met.
+    fn login_hold(&mut self, now: u64) -> Option<u64>;
+}
+
+impl AnimationLoginState for State {
+    fn begin_login(&mut self, outputs: &[u32]) {
         let now = stilra_sys::time::monotonic_ns();
         let login = &mut self.render.anim.login;
         login.content = outputs.iter().copied().collect();
         login.until = (!outputs.is_empty()).then_some(now + HOLD_NS);
     }
 
-    pub(super) fn login_content(&self) -> HashSet<u32> {
+    #[inline]
+    fn login_content(&self) -> HashSet<u32> {
         self.render.anim.login.content.clone()
     }
 
-    /// The greeter closes its connection before its process ends, and the display
-    /// handoff copies what is on screen after that: compose nothing meanwhile.
-    /// Lock surfaces that go while the greeter stays, as with a monitor, are
-    /// drawn at once.
     fn greeter_exit_hold(&mut self, now: u64) -> Option<u64> {
         if !self.session.greeter || !self.session.lock.locked() {
             return None;
@@ -119,10 +131,7 @@ impl State {
         until
     }
 
-    /// The deadline the next present may wait for: in the greeter's compositor
-    /// while the greeter ends, else while an output with content has no mapped
-    /// wallpaper yet. The wallpaper wait ends for good once it passes or is met.
-    pub(crate) fn login_hold(&mut self, now: u64) -> Option<u64> {
+    fn login_hold(&mut self, now: u64) -> Option<u64> {
         if let Some(until) = self.greeter_exit_hold(now) {
             return Some(until);
         }

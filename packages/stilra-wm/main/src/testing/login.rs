@@ -1,6 +1,7 @@
 //! The session's login reveal, started as a fresh session after a display handoff.
 
 use super::Fixture;
+use crate::prelude::*;
 use std::time::Duration;
 
 impl Fixture {

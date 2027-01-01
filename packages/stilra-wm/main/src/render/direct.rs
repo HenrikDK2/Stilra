@@ -4,15 +4,24 @@ use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
-use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
+use super::Rect;
+use super::State;
+use super::Surface;
+use super::direct_source::BufferInfo;
+use super::image_rect;
+use super::visibility;
 use crate::commit::hints::ContentKind;
+use crate::prelude::*;
 use crate::trace::Event;
-use stilra_color::{ColorDescription, Transfer};
+use stilra_color::ColorDescription;
+use stilra_color::Transfer;
 use wayland_server::Resource;
+#[cfg(feature = "unit-tests")]
+use wayland_server::protocol::wl_buffer::WlBuffer;
+#[cfg(feature = "unit-tests")]
+use wm_buffer::shm::Buffer;
 pub(crate) use wm_commit_model::direct::DirectPresent;
 pub(crate) use wm_trace_model::PresentPath;
-#[cfg(feature = "unit-tests")]
-use {wayland_server::protocol::wl_buffer::WlBuffer, wm_buffer::shm::Buffer};
 
 impl Surface {
     /// Copies a CPU-readable held buffer into surface pixels; true when it was a dma-buf.

@@ -2,6 +2,7 @@
 
 use crate::output::hotplug::apply_output_states;
 use crate::output::outputs::add_outputs;
+use crate::prelude::*;
 use crate::testing::PassHarness;
 use wm_core::layout::Rect;
 

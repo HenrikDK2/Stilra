@@ -4,20 +4,20 @@
 //! While any track runs, `State::pending_callbacks` keeps that clock ticking; with
 //! none left, nothing wakes.
 
-mod advance;
+pub(crate) mod advance;
 #[cfg(feature = "unit-tests")]
 mod focus_tests;
 #[cfg(feature = "unit-tests")]
 mod fullscreen_tests;
 mod ghost;
-mod hooks;
+pub(crate) mod hooks;
 pub(crate) mod indicator;
-mod login;
+pub(crate) mod login;
 use wm_view_model::animation_path as path;
-mod peek;
-mod preview;
-mod session;
-mod workspace_swipe;
+pub(crate) mod peek;
+pub(crate) mod preview;
+pub(crate) mod session;
+pub(crate) mod workspace_swipe;
 pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
 

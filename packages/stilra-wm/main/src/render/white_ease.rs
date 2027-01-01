@@ -1,24 +1,39 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
+use crate::prelude::*;
+use crate::render::brightness_white::BrightnessWhiteState;
 use crate::render::color_control::retune;
 #[cfg(feature = "unit-tests")]
-use crate::render::color_control::{set_brightness, set_reference_white};
+use crate::render::color_control::set_brightness;
+#[cfg(feature = "unit-tests")]
+use crate::render::color_control::set_reference_white;
 use crate::state::State;
-pub(super) use wm_view_model::white_ease::{EASE_NS, Ease};
+pub(super) use wm_view_model::white_ease::EASE_NS;
+pub(super) use wm_view_model::white_ease::Ease;
 
-impl State {
+/// White ease behaviour of the compositor.
+pub(crate) trait WhiteEaseState {
     /// A white ease needs the frame clock.
-    pub(crate) fn white_ease_active(&self) -> bool {
+    fn white_ease_active(&self) -> bool;
+    /// MaxFALL white to commit once, after the ease ended.
+    fn take_max_fall_signal(&mut self) -> Option<u16>;
+    /// Per frame at the frame time `now`: runs the ease of every monitor.
+    fn advance_white_ease(&mut self, now: u64);
+    fn advance_ease(&mut self, now: u64);
+}
+
+impl WhiteEaseState for State {
+    #[inline]
+    fn white_ease_active(&self) -> bool {
         self.render.color_control.monitor.eased.active() || self.views.easing()
     }
 
-    /// MaxFALL white to commit once, after the ease ended.
-    pub(crate) fn take_max_fall_signal(&mut self) -> Option<u16> {
+    #[inline]
+    fn take_max_fall_signal(&mut self) -> Option<u16> {
         self.render.color_control.monitor.eased.signal.take()
     }
 
-    /// Per frame at the frame time `now`: runs the ease of every monitor.
-    pub(crate) fn advance_white_ease(&mut self, now: u64) {
+    fn advance_white_ease(&mut self, now: u64) {
         if self.white_ease_active() {
             self.every_view(|state| state.advance_ease(now));
         }
@@ -63,7 +78,8 @@ impl State {
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
 fn pending_brightness_starts_at_visible_white_and_yields_to_an_explicit_change() {
-    use super::output_color::{self, Settings};
+    use super::output_color::Settings;
+    use super::output_color::{self};
 
     let mut scene = crate::testing::scene::Scene::new(1);
     let state = &mut scene.state;

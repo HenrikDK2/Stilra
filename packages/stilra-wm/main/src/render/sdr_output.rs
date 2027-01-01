@@ -6,10 +6,13 @@
 //! acts only together with an ICC profile of a wider display.
 
 use crate::output::output_scale::mixed_hdr;
+use crate::prelude::*;
 use crate::render::night_light::night_temperature;
 use crate::state::State;
+pub(crate) use wm_kms::sdr::needed;
+pub(crate) use wm_kms::sdr::needed_now;
 use wm_kms::sdr::read_profile;
-pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
+pub(crate) use wm_kms::sdr::transform;
 pub(crate) use wm_view_model::sdr_stage::SdrOutput;
 
 use wm_core::config::ColorTuning;

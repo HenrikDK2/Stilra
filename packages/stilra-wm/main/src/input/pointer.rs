@@ -13,9 +13,12 @@ mod state;
 pub(crate) use state::PointerState;
 
 use crate::handlers::input_lock::Motion;
-use crate::state::{State, Surface};
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
 use stilra_trace::profile::Span;
-use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_pointer as server_pointer;
 use wm_core::layout::Rect;
 impl State {
     /// A layer surface mapped. An exclusive one breaks window move/resize grabs

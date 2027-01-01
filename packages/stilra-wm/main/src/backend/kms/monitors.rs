@@ -5,7 +5,7 @@
 //! connected with what is lit. A running monitor keeps its hardware; a new one gets what is
 //! left, or stays dark with a notice that says why.
 use super::{Head, Options, Session, devices::Devices, draw::Drawn, plan::Result};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::{
     event::{Poll, Timer},

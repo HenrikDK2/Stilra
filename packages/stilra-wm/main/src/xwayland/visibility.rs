@@ -2,7 +2,7 @@
 
 use stilra_x11::{Event, wm::Atoms};
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 
 impl State {
     /// `window` was unmapped (`unmap`) or destroyed: releases keys routed to it and its surface.

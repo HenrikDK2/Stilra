@@ -1,6 +1,6 @@
 //! Mixed HDR/SDR output dump widening for SDR outputs.
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_core::layout::Rect;
 
 /// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code

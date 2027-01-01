@@ -1,6 +1,7 @@
 //! Shortcut launches and the short-lived banner telling the user a program was not found.
 
 use crate::capture::share::ShareActions as _;
+use crate::prelude::*;
 use crate::state::State;
 use std::io;
 

@@ -1,14 +1,20 @@
 use super::workspace::Announce;
 use crate::capture::share::ShareActions as _;
 use crate::handlers::*;
-use crate::render::color_control::{set_brightness, set_night_light};
+use crate::prelude::*;
+use crate::render::color_control::set_brightness;
+use crate::render::color_control::set_night_light;
 use crate::user_data::Data;
 use ::wayland_server;
 use wm_core::action::Action;
-use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
+use wm_core::keymap::LOCK_COMMAND;
+use wm_core::keymap::POWER_COMMAND;
 
 pub(crate) use stilra_protocols::server::panel::*;
-use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
+use wm_panel_v1::Mode;
+use wm_panel_v1::Origin;
+use wm_panel_v1::SessionAction;
+use wm_panel_v1::WmPanelV1;
 
 mod icons;
 

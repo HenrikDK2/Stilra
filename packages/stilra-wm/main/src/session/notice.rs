@@ -3,13 +3,21 @@
 use crate::state::State;
 use std::io;
 
-impl State {
-    pub fn show_notice(&mut self, message: &str) {
+/// Session notice behaviour of the compositor.
+pub trait SessionNoticeState {
+    fn show_notice(&mut self, message: &str);
+    fn show_banner(&mut self, message: &str);
+    fn expire_notice(&mut self) -> io::Result<()>;
+}
+
+impl SessionNoticeState for State {
+    #[inline]
+    fn show_notice(&mut self, message: &str) {
         stilra_log::warn!("config", "{message}");
         self.show_banner(message);
     }
 
-    pub(crate) fn show_banner(&mut self, message: &str) {
+    fn show_banner(&mut self, message: &str) {
         if let Err(e) = self
             .overlays
             .notice
@@ -31,7 +39,7 @@ impl State {
         self.overlays.notice.previous.get_or_insert(old);
     }
 
-    pub fn expire_notice(&mut self) -> io::Result<()> {
+    fn expire_notice(&mut self) -> io::Result<()> {
         if !self.overlays.notice.timer.expired()? {
             return Ok(());
         }

@@ -15,10 +15,15 @@ pub(super) fn active(surface: &Surface) -> bool {
         && surface.buffer_rect().clip(surface.content()) != surface.content()
 }
 
-impl State {
+/// Pad behaviour of the compositor.
+pub(crate) trait PadState {
     /// While a window pads its buffer, any commit may change the repeated edge
     /// pixels, and the commit that answers its size removes the padding.
-    pub(crate) fn damage_padding(&mut self, index: usize) {
+    fn damage_padding(&mut self, index: usize);
+}
+
+impl PadState for State {
+    fn damage_padding(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         let padded = active(surface);
         let answered = surface.size.committed();

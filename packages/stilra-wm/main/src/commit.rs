@@ -29,8 +29,8 @@ pub(crate) mod syncobj;
 pub(crate) mod timing;
 pub(crate) mod viewport;
 
-use crate::render::Damage;
 use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
+use crate::{prelude::*, render::Damage};
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;

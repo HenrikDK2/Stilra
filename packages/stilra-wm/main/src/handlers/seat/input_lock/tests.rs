@@ -3,6 +3,7 @@ mod fixture;
 mod protocol;
 
 use super::Motion;
+use crate::prelude::*;
 use fixture::{Fixture, LIFETIMES, MODES, Mode};
 use protocol::manager::Lifetime;
 use wm_core::layout::Rect;

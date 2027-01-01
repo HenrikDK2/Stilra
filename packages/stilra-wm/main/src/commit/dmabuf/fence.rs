@@ -12,6 +12,7 @@ use acquire::{delayed_acquire, fence_timeout, pending_acquire};
 pub(crate) use acquire::{gate_passed, wait_or};
 
 use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
+use crate::prelude::*;
 use crate::{commit::scaled::kept_size, state::State};
 
 use std::{

@@ -1,11 +1,27 @@
 //! The in-process [`Control`]: compositor `State`, display, clients and the loop that
 //! serves them. Bounded waits serve due timers and outstanding copies and draws.
 
-use super::{AnimationState, Client, Control, Frame, Input, Options, WindowInfo};
-use super::{boot, clock, frame, hdr, input, query};
+use super::AnimationState;
+use super::Client;
+use super::Control;
+use super::Frame;
+use super::Input;
+use super::Options;
+use super::WindowInfo;
+use super::boot;
+use super::clock;
+use super::frame;
+use super::hdr;
+use super::input;
+use super::query;
+use crate::State;
+use crate::backend;
 use crate::capture::FlushCaptures as _;
-use crate::{State, backend, run::wake};
-use std::{io, rc::Rc, time::Duration};
+use crate::prelude::*;
+use crate::run::wake;
+use std::io;
+use std::rc::Rc;
+use std::time::Duration;
 use stilra_sys::event::Poll;
 use wayland_server::Display;
 

@@ -1,13 +1,25 @@
 //! Named steps of one KMS frame: the early gate, the cursor path note and the bookkeeping.
 
-use super::super::{Head, Phase, frame_trace, head::Company, pacing, plan::Result, timing};
-use super::super::{
-    blobs::Blobs, cursor::CursorPlane, plan::Plan, power::BUSY_NS, restore::ColorRestore,
-};
-use super::{paint_dumb, reuse::Link};
+use super::super::Head;
+use super::super::Phase;
+use super::super::blobs::Blobs;
+use super::super::cursor::CursorPlane;
+use super::super::frame_trace;
+use super::super::head::Company;
+use super::super::pacing;
+use super::super::plan::Plan;
+use super::super::plan::Result;
+use super::super::power::BUSY_NS;
+use super::super::restore::ColorRestore;
+use super::super::timing;
+use super::paint_dumb;
+use super::reuse::Link;
 use crate::backend::kms::buffer::BufferPaint;
 use crate::backend::kms::scanout::retirement::scanout_modeset;
-use crate::{render::direct::PresentPath, state::State, trace::Event};
+use crate::prelude::*;
+use crate::render::direct::PresentPath;
+use crate::state::State;
+use crate::trace::Event;
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
 

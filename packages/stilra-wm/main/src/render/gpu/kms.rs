@@ -1,6 +1,6 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::os::fd::AsFd;
 use wm_kms::scanout::{device::Device, request::CursorImage};
 

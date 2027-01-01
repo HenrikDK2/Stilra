@@ -1,7 +1,9 @@
 use crate::output::output_scale::set_output_scales;
 use crate::output::outputs::add_outputs;
 use crate::output::settings::reload_outputs;
-use wm_core::{config::Config, keymap::Mods};
+use crate::prelude::*;
+use wm_core::config::Config;
+use wm_core::keymap::Mods;
 
 #[stilra_unit::test]
 fn only_a_workspace_that_opens_on_this_monitor_slides_in() {

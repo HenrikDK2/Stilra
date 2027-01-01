@@ -3,15 +3,20 @@
 //! A commit into an existing texture copies the client's damage straight into upload
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
-use super::{Damage, PixelStorage, Rect, State, Surface};
-use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
+use super::Damage;
+use super::PixelStorage;
+use super::Rect;
+use super::State;
+use super::Surface;
+use crate::prelude::*;
+use crate::render::corner_key::corner_key_supported;
+use crate::render::corner_key::has_pixel_corners;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
-use wm_buffer::shm::{
-    copies::{Prepared, clipped_rects},
-    rows::PendingRows,
-};
+use wm_buffer::shm::copies::Prepared;
+use wm_buffer::shm::copies::clipped_rects;
+use wm_buffer::shm::rows::PendingRows;
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;

@@ -2,19 +2,26 @@ use crate::capture::indicator::ShareIndicator as _;
 use crate::capture::share::ShareConfig as _;
 pub(crate) mod notice;
 use crate::handlers::system_bell::configure_bell_flash;
+use crate::input::KeyRoute;
 use crate::output::output_scale::set_named_hdr;
 use crate::output::settings::reload_outputs;
-use crate::{input::KeyRoute, state::State};
+use crate::prelude::*;
+use crate::state::State;
 use std::io;
 use std::path::Path;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
-pub(crate) use wm_view_model::{overlay, style};
+pub(crate) use wm_view_model::overlay;
+pub(crate) use wm_view_model::style;
 
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
+pub(crate) use source::Loaded;
+pub(crate) use source::RELOAD_TOKEN;
+pub(crate) use source::Reload;
+pub(crate) use source::check;
+pub(crate) use source::read_config;
 
 pub struct KmsReload<'a, 'b> {
     pub parts: Option<crate::backend::kms::hdr_switch::Parts<'a, 'b>>,

@@ -3,6 +3,7 @@ use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::outputs_changed;
 use crate::output::outputs::add_outputs;
 use crate::output::relayout::output_at;
+use crate::prelude::*;
 use crate::state::State;
 use wm_core::config::NamedOutput;
 use wm_core::layout::Rect;

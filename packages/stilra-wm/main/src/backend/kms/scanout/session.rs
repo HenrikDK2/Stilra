@@ -2,12 +2,14 @@
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::{CardDevice, CursorImage, request::Assignment};
+use super::CardDevice;
+use super::CursorImage;
+use super::request::Assignment;
+use crate::backend::kms::Head;
+use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
-use crate::{
-    backend::kms::{Head, plan::Result},
-    state::State,
-};
+use crate::prelude::*;
+use crate::state::State;
 
 use stilra_sys_display::drm;
 

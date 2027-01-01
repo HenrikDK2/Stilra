@@ -1,7 +1,7 @@
 //! Which surfaces are cursor candidates, and the sprite pixels read from their buffers.
 
-use crate::cursor_theme::Image;
 use crate::state::Surface;
+use crate::{cursor_theme::Image, prelude::*};
 use std::rc::Rc;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::{dmabuf, shm::Buffer};

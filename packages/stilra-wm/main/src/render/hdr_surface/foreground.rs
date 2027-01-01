@@ -2,7 +2,10 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
-use crate::state::{State, Surface};
+use crate::{
+    prelude::*,
+    state::{State, Surface},
+};
 use wm_core::layout::Rect;
 
 /// Only images whose ordinary blit can be reproduced by COLOR.

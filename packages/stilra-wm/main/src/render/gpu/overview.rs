@@ -7,6 +7,7 @@ use super::{
 use cards::paint_workspace;
 
 use crate::{
+    prelude::*,
     render::{
         effects::Grid,
         overview::{SCRIM, Scene, blur_mix},

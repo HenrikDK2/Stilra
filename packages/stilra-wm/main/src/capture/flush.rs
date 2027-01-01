@@ -1,13 +1,21 @@
-use super::{Content, Session, copy::Source, cursor, handoff::Lender, underlay};
+use super::Content;
+use super::Session;
+use super::copy::Source;
+use super::cursor;
+use super::handoff::Lender;
+use super::underlay;
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::CursorSessions as _;
 use crate::capture::DirectWindowCapture as _;
 use crate::capture::HdrCapture as _;
 use crate::capture::StreamPacing as _;
 use crate::capture::jobs::CaptureJobsDone as _;
-pub(super) use wm_capture_model::main_copy::{Delivery, deliver};
+pub(super) use wm_capture_model::main_copy::Delivery;
+pub(super) use wm_capture_model::main_copy::deliver;
 
-use crate::state::{Output, State};
+use crate::prelude::*;
+use crate::state::Output;
+use crate::state::State;
 
 use std::os::fd::AsFd;
 

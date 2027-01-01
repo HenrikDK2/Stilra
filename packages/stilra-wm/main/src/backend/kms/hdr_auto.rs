@@ -1,27 +1,31 @@
 //! `hdr = auto`: drives each auto output through the HDR switch path as HDR
 //! content appears and, after the hold time, disappears.
 
-use super::{
-    Session,
-    devices::Devices,
-    hdr_switch::{self, Parts},
-    plan::{Options, hdr::Auto},
-};
+use super::Session;
+use super::devices::Devices;
+use super::hdr_switch::Parts;
+use super::hdr_switch::{self};
+use super::plan::Options;
+use super::plan::hdr::Auto;
+use crate::output::output_scale::hdr_mode;
 #[cfg(feature = "unit-tests")]
 use crate::output::output_scale::mixed_hdr;
-use crate::output::output_scale::{hdr_mode, reapply_hdr};
+use crate::output::output_scale::reapply_hdr;
 #[cfg(feature = "unit-tests")]
 use crate::output::outputs::add_outputs;
 
-use crate::{render::hdr_surface::content_on, state::State};
-use std::{
-    cell::{Cell, RefCell},
-    io,
-    sync::OnceLock,
-    time::{Duration, Instant},
-};
+use crate::render::hdr_surface::content_on;
+use crate::state::State;
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::io;
+use std::sync::OnceLock;
+use std::time::Duration;
+use std::time::Instant;
 
-use stilra_sys::event::{Poll, StallWatchdog, Timer};
+use stilra_sys::event::Poll;
+use stilra_sys::event::StallWatchdog;
+use stilra_sys::event::Timer;
 use wm_core::config::HdrMode;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 18;

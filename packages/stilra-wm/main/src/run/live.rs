@@ -3,16 +3,31 @@
 mod frame;
 
 use super::wake;
+use crate::Parts;
+use crate::State;
+use crate::autostart;
+use crate::backend;
+use crate::config;
+use crate::ctl;
+use crate::handlers;
 use crate::handlers::security_context::security_ready;
+use crate::input_devices;
+use crate::prelude::*;
+use crate::profile;
+use crate::session;
+use crate::socket;
+use crate::spawn;
+use crate::xwayland;
 use crate::xwayland::XwmState;
-use crate::{
-    Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
-    socket, spawn, xwayland,
-};
 
-use std::{cell::RefCell, path::Path, sync::mpsc::Sender};
-use stilra_sys::event::{Poll, StallWatchdog};
-use wayland_server::{Display, DisplayHandle, ListeningSocket};
+use std::cell::RefCell;
+use std::path::Path;
+use std::sync::mpsc::Sender;
+use stilra_sys::event::Poll;
+use stilra_sys::event::StallWatchdog;
+use wayland_server::Display;
+use wayland_server::DisplayHandle;
+use wayland_server::ListeningSocket;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 

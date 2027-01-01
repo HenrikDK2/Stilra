@@ -1,17 +1,27 @@
 //! A locked session shows no output, region or screencopy capture anything but black,
 //! SDR or HDR, and never reads PQ pixels.
+use crate::backend::kms::Pixels;
+use crate::capture::Content;
 use crate::capture::FlushCaptures as _;
+use crate::capture::Formats;
+use crate::capture::Frame;
+use crate::capture::FrameData;
+use crate::capture::FrameObject;
+use crate::capture::Session;
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::output::output_size::frame_bytes;
-use crate::{
-    backend::kms::Pixels,
-    capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
-    render::output_color::{self, Settings},
-    state::State,
-};
-use std::{os::unix::fs::FileExt, os::unix::net::UnixStream, sync::Arc};
+use crate::prelude::*;
+use crate::render::output_color::Settings;
+use crate::render::output_color::{self};
+use crate::state::State;
+use std::os::unix::fs::FileExt;
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
-use wayland_server::{Client, Display, Resource, protocol::wl_buffer::WlBuffer};
+use wayland_server::Client;
+use wayland_server::Display;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
 use wm_core::layout::Rect;
 
@@ -237,12 +247,11 @@ fn paint_cursors_over_excluded_rect_never_leaks_cleartext_pixels() {
 
 #[stilra_unit::test]
 fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy() {
-    use crate::capture::{
-        damage::FrameDamage,
-        handoff,
-        jobs::{Finished, Outcome},
-        session::InFlight,
-    };
+    use crate::capture::damage::FrameDamage;
+    use crate::capture::handoff;
+    use crate::capture::jobs::Finished;
+    use crate::capture::jobs::Outcome;
+    use crate::capture::session::InFlight;
 
     let mut case = LockedCapture::new(false);
     // Perform one delivery so session.slots[0] is populated.

@@ -5,9 +5,25 @@
 use crate::state::State;
 use wm_core::layout::Rect;
 
-impl State {
+/// Idle blank behaviour of the compositor.
+pub(crate) trait IdleBlankState {
     /// Forgets that `id` shows black: it was unblanked or blanked again.
-    pub(super) fn blank_unshown(&mut self, id: u32) {
+    fn blank_unshown(&mut self, id: u32);
+    /// `id`'s black frame was presented and nothing needs it composed: its display may
+    /// sleep, and nothing of the desktop can still be on it.
+    fn output_may_sleep(&self, id: u32) -> bool;
+    /// The frame about to be composed is `seq + 1`: for blanked outputs it is their black
+    /// frame when damage still covers the whole canvas.
+    fn note_black_composing(&mut self);
+    /// The display presented frame `sequence`: black frames up to it are on screen.
+    fn black_frame_shown(&mut self, sequence: u64);
+    /// Drops damage inside outputs that already presented their black frame. Called before
+    /// each draw decision. A capture that copies composed frames keeps full composition.
+    fn discard_blanked_damage(&mut self);
+}
+
+impl IdleBlankState for State {
+    fn blank_unshown(&mut self, id: u32) {
         self.session.idle.blank_shown.retain(|shown| *shown != id);
         self.session
             .idle
@@ -19,15 +35,12 @@ impl State {
             .retain(|shown| *shown != id);
     }
 
-    /// `id`'s black frame was presented and nothing needs it composed: its display may
-    /// sleep, and nothing of the desktop can still be on it.
-    pub(crate) fn output_may_sleep(&self, id: u32) -> bool {
+    #[inline]
+    fn output_may_sleep(&self, id: u32) -> bool {
         self.session.idle.blank_presented.contains(&id)
     }
 
-    /// The frame about to be composed is `seq + 1`: for blanked outputs it is their black
-    /// frame when damage still covers the whole canvas.
-    pub(crate) fn note_black_composing(&mut self) {
+    fn note_black_composing(&mut self) {
         let frame = self.clock.seq.wrapping_add(1);
 
         for output in &self.outputs {
@@ -49,8 +62,7 @@ impl State {
         }
     }
 
-    /// The display presented frame `sequence`: black frames up to it are on screen.
-    pub(crate) fn black_frame_shown(&mut self, sequence: u64) {
+    fn black_frame_shown(&mut self, sequence: u64) {
         let views = &self.views;
         let idle = &mut self.session.idle;
         let (done, waiting): (Vec<_>, Vec<_>) = idle
@@ -62,9 +74,7 @@ impl State {
             .extend(done.into_iter().map(|(id, _)| id));
     }
 
-    /// Drops damage inside outputs that already presented their black frame. Called before
-    /// each draw decision. A capture that copies composed frames keeps full composition.
-    pub(crate) fn discard_blanked_damage(&mut self) {
+    fn discard_blanked_damage(&mut self) {
         let idle = &mut self.session.idle;
         idle.blank_shown.retain(|id| idle.outputs_off.contains(id));
         idle.blank_frame

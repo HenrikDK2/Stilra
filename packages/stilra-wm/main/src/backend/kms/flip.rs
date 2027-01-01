@@ -1,4 +1,5 @@
 use super::{FlipMode, frame_trace};
+use crate::prelude::*;
 use std::io;
 use stilra_sys_display::drm;
 

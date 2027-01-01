@@ -13,8 +13,11 @@ pub(super) use caches::BlurCaches;
 use caches::{Entry, Key};
 
 use super::scene::{self, area, visible};
-use crate::effects::{Grid, Scene};
 use crate::state::{State, Surface};
+use crate::{
+    effects::{Grid, Scene},
+    prelude::*,
+};
 use std::collections::HashMap;
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};

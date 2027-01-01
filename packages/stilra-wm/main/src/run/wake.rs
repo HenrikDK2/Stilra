@@ -1,11 +1,21 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
+use crate::State;
+use crate::capture;
 use crate::capture::FlushCaptures as _;
+use crate::commit;
+use crate::diagnostics;
+use crate::gpu;
+use crate::handlers;
 use crate::handlers::system_bell::expire_overlay;
+use crate::input;
+use crate::prelude::*;
+use crate::profile;
+use crate::render;
 use crate::render::frame_callbacks::overdue;
 use crate::render::night_light::night_fired;
-use crate::{State, capture, commit, diagnostics, gpu, handlers, input, profile, render, session};
+use crate::session;
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.

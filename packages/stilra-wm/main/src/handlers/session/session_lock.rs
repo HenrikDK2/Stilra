@@ -10,9 +10,11 @@
 
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::handlers::session_lock::presented::{announce_lock, reset_lock_presentation};
+use crate::handlers::session_lock::presented::announce_lock;
+use crate::handlers::session_lock::presented::reset_lock_presentation;
 use crate::handlers::session_lock::surface::attach_lock_surface;
 use crate::handlers::system_bell::clear_bell_flash;
+use crate::prelude::*;
 use crate::user_data::Data;
 pub(crate) mod presented;
 pub(crate) mod recovery;
@@ -22,10 +24,9 @@ pub(crate) use wm_seat_model::session_lock::LockSurface;
 
 use crate::handlers::*;
 use crate::trace::Event;
-use wayland_protocols::ext::session_lock::v1::server::{
-    ext_session_lock_manager_v1 as manager, ext_session_lock_surface_v1 as lock_surface,
-    ext_session_lock_v1 as lock,
-};
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_manager_v1 as manager;
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1 as lock_surface;
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1 as lock;
 
 /// Protocol version advertised.
 const VERSION: u32 = 1;

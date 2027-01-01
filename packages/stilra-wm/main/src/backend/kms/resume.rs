@@ -7,23 +7,26 @@
 //! ever later attempts, up to [`wait::REFUSED_NS`] apart, and so does a display that no session
 //! can be opened on at all.
 
-use super::{
-    Options, Session, Start as _,
-    devices::Devices,
-    draw::Drawn,
-    plan::{ModeUnavailable, Result},
-    prepared::Prepared,
-    start::PreparedPlanes,
-};
+use super::Options;
+use super::Session;
+use super::Start as _;
+use super::devices::Devices;
+use super::draw::Drawn;
+use super::plan::ModeUnavailable;
+use super::plan::Result;
+use super::prepared::Prepared;
+use super::start::PreparedPlanes;
 use crate::output::output_size::display_replaced;
+use crate::prelude::*;
 use crate::render::color_control::keeping_colors;
-use crate::{state::State, trace::Event};
-use std::{
-    cell::RefCell,
-    io,
-    os::fd::{AsFd, OwnedFd},
-};
-use stilra_sys::event::{Poll, StallWatchdog};
+use crate::state::State;
+use crate::trace::Event;
+use std::cell::RefCell;
+use std::io;
+use std::os::fd::AsFd;
+use std::os::fd::OwnedFd;
+use stilra_sys::event::Poll;
+use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm::Card;
 
 mod left;

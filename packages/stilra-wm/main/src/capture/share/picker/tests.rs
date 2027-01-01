@@ -1,5 +1,5 @@
 use super::*;
-use crate::user_data::Data;
+use crate::{prelude::*, user_data::Data};
 use wayland_server::protocol::wl_surface;
 
 #[stilra_unit::test]

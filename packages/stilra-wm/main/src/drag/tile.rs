@@ -1,17 +1,29 @@
-use super::{Drag, State};
+use super::Drag;
+use super::State;
 use crate::output::outputs::output_at;
+use crate::prelude::*;
 use crate::trace::Event;
-use wm_core::{keymap::SHIFT, layout::Rect};
+use wm_core::keymap::SHIFT;
+use wm_core::layout::Rect;
 
-impl State {
-    pub(super) fn tile_key_held(&self) -> bool {
+/// Drag tile behaviour of the compositor.
+pub(crate) trait DragTileState {
+    fn tile_key_held(&self) -> bool;
+    fn update_tile_preview_key(&mut self);
+    fn cancel_tile_preview(&mut self) -> bool;
+    fn refresh_tile_preview(&mut self);
+    fn finish_tile_drop(&mut self, drag: Drag) -> bool;
+}
+
+impl DragTileState for State {
+    fn tile_key_held(&self) -> bool {
         self.seat.keys.tile_drag_key.map_or_else(
             || self.seat.mods[0] & SHIFT != 0,
             |key| self.seat.pressed[key as usize],
         )
     }
 
-    pub(crate) fn update_tile_preview_key(&mut self) {
+    fn update_tile_preview_key(&mut self) {
         if self.selection.drag_drop.is_some() {
             return;
         }
@@ -30,7 +42,7 @@ impl State {
         }
     }
 
-    pub(crate) fn cancel_tile_preview(&mut self) -> bool {
+    fn cancel_tile_preview(&mut self) -> bool {
         let Some(drag) = self.drag.as_mut().filter(|drag| drag.placement.enabled) else {
             return false;
         };
@@ -41,7 +53,7 @@ impl State {
         true
     }
 
-    pub(crate) fn refresh_tile_preview(&mut self) {
+    fn refresh_tile_preview(&mut self) {
         let Some(drag) = self.drag.filter(|drag| !drag.resize && drag.button == 272) else {
             self.show_tile_preview(None);
             return;
@@ -68,7 +80,7 @@ impl State {
         }
     }
 
-    pub(super) fn finish_tile_drop(&mut self, drag: Drag) -> bool {
+    fn finish_tile_drop(&mut self, drag: Drag) -> bool {
         let Some(target) = drag.placement.target else {
             return false;
         };

@@ -1,7 +1,7 @@
 //! Session programs: `wm_session::spawn` resolves, starts and reaps them; wm keeps
 //! the portal's client marker, the screenshot launch and the reap reporting.
 
-mod screenshot;
+pub(crate) mod screenshot;
 
 pub(crate) use wm_session::spawn::*;
 
@@ -33,8 +33,13 @@ impl wayland_server::backend::ClientData for PortalPeer {
     }
 }
 
-impl crate::state::State {
-    pub fn reap_programs(&mut self) {
+/// Session spawn behaviour of the compositor.
+pub trait SessionSpawnState {
+    fn reap_programs(&mut self);
+}
+
+impl SessionSpawnState for crate::state::State {
+    fn reap_programs(&mut self) {
         for (name, result) in self.session.programs.reap() {
             match result {
                 // The lock watcher is optional: a failure keeps its feature off without a banner.

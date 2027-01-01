@@ -1,4 +1,7 @@
-use crate::handlers::{State, wl_surface::WlSurface};
+use crate::{
+    handlers::{State, wl_surface::WlSurface},
+    prelude::*,
+};
 use wayland_server::Resource;
 
 mod icon;

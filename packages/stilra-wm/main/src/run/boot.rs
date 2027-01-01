@@ -5,13 +5,24 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use stilra_config::WatchedConfig;
-use wayland_server::{Display, DisplayHandle, ListeningSocket};
+use wayland_server::Display;
+use wayland_server::DisplayHandle;
+use wayland_server::ListeningSocket;
 
+use crate::State;
+use crate::args;
+use crate::backend;
 use crate::backend::kms::Start as _;
-use crate::{
-    State, args, backend, config, diagnostics, handlers, profile, session, socket, spawn, trace,
-    xwayland,
-};
+use crate::config;
+use crate::diagnostics;
+use crate::handlers;
+use crate::prelude::*;
+use crate::profile;
+use crate::session;
+use crate::socket;
+use crate::spawn;
+use crate::trace;
+use crate::xwayland;
 
 pub(super) struct Booted {
     pub state: State,

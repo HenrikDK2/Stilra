@@ -5,16 +5,24 @@
 //! program that waits for it stops everything else it does too. Whatever has waited for
 //! `PATIENCE_NS` is answered without a frame, so such a program draws about once a second.
 
-use crate::render::presentation::discard;
 use crate::state::{State, Surface};
+use crate::{prelude::*, render::presentation::discard};
 use stilra_sys::{event::Timer, file_limit::exhausted, time::monotonic_ns};
 use wayland_server::{Resource, backend::ObjectId};
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 23;
 const PATIENCE_NS: u64 = 1_000_000_000;
 
-impl Surface {
+/// Frame callbacks overdue behaviour of the surface.
+trait FrameCallbacksOverdueSurface {
     /// How many of the oldest callbacks a frame answers, either in flight or already done.
+    fn answered_by_frames(&self) -> usize;
+    fn oldest_callback(&self) -> Option<ObjectId>;
+    fn answer_callbacks(&mut self, now: u32);
+}
+
+impl FrameCallbacksOverdueSurface for Surface {
+    #[inline]
     fn answered_by_frames(&self) -> usize {
         self.frames.submitted.max(self.frames.completed)
     }
@@ -36,9 +44,25 @@ impl Surface {
     }
 }
 
-impl State {
+/// Frame callbacks overdue behaviour of the compositor.
+pub(crate) trait FrameCallbacksOverdueState {
     /// Runs every pass. Once armed it costs one test until the timer fires.
-    pub(crate) fn watch_overdue_frames(&mut self) -> std::io::Result<()> {
+    fn watch_overdue_frames(&mut self) -> std::io::Result<()>;
+    fn overdue_timer_fired(&mut self) -> std::io::Result<bool>;
+    fn answer_overdue(&mut self) -> bool;
+    /// Another session takes the display. What was submitted is never shown.
+    fn display_left(&mut self);
+    /// This session has the display again.
+    fn display_returned(&mut self);
+    /// One wait of `PATIENCE_NS`, without the wait.
+    #[cfg(feature = "unit-tests")]
+    fn let_overdue_pass(&mut self);
+    /// Whether `surface` waits for a refresh of a display that is off or another session's.
+    fn waits_in_dark(&self, surface: &Surface) -> bool;
+}
+
+impl FrameCallbacksOverdueState for State {
+    fn watch_overdue_frames(&mut self) -> std::io::Result<()> {
         if self.callbacks.overdue.armed {
             return Ok(());
         }
@@ -72,7 +96,7 @@ impl State {
         Ok(())
     }
 
-    pub(crate) fn overdue_timer_fired(&mut self) -> std::io::Result<bool> {
+    fn overdue_timer_fired(&mut self) -> std::io::Result<bool> {
         if let Some(timer) = &self.callbacks.overdue.timer
             && timer.expired()?
         {
@@ -112,8 +136,7 @@ impl State {
         answered
     }
 
-    /// Another session takes the display. What was submitted is never shown.
-    pub(crate) fn display_left(&mut self) {
+    fn display_left(&mut self) {
         self.callbacks.overdue.away = true;
 
         for surface in &mut self.surfaces {
@@ -123,15 +146,13 @@ impl State {
         }
     }
 
-    /// This session has the display again.
-    pub(crate) fn display_returned(&mut self) {
+    fn display_returned(&mut self) {
         self.displays.unlit = false;
         self.callbacks.overdue.away = false;
     }
 
-    /// One wait of `PATIENCE_NS`, without the wait.
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn let_overdue_pass(&mut self) {
+    fn let_overdue_pass(&mut self) {
         self.callbacks.overdue.armed = false;
         self.watch_overdue_frames().unwrap();
         if self.callbacks.overdue.armed {
@@ -139,7 +160,6 @@ impl State {
         }
     }
 
-    /// Whether `surface` waits for a refresh of a display that is off or another session's.
     fn waits_in_dark(&self, surface: &Surface) -> bool {
         (surface.frames.timing.ready || surface.ready_feedback())
             && !surface.captured

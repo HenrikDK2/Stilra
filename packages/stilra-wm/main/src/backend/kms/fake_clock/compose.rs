@@ -2,6 +2,7 @@
 
 use super::Clock;
 use crate::backend::kms::scanout::fake_cursor::fake_cursor_attached;
+use crate::prelude::*;
 use crate::state::State;
 use std::io;
 use stilra_trace::profile;

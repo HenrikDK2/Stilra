@@ -1,9 +1,15 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
-use super::{Live, Pass, Result, Source};
+use super::Live;
+use super::Pass;
+use super::Result;
+use super::Source;
+use crate::backend;
 use crate::capture::FlushCaptures as _;
+use crate::prelude::*;
+use crate::profile;
+use crate::session;
 use crate::xwayland::XwmState;
-use crate::{backend, profile, session};
 
 impl Live<'_, '_> {
     /// Follows up on the events before the frame is decided.

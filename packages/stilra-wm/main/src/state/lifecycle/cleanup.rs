@@ -2,21 +2,43 @@
 
 use super::*;
 use crate::profile::storage::Change;
+use crate::state::lifecycle::quiet::LifecycleQuietState;
 use std::collections::HashMap;
 
 /// Free places the surface list keeps when it shrinks. A place takes 5 KiB.
 const FREE_SURFACES: usize = 16;
 
-impl State {
-    pub(crate) fn note_resource_loss(&mut self) {
+/// Lifecycle cleanup behaviour of the compositor.
+pub trait LifecycleCleanupState: Sized {
+    fn note_resource_loss(&mut self);
+    fn note_callback_request(&mut self);
+    fn dispatch_clients(
+        &mut self,
+        display: &mut wayland_server::Display<Self>,
+    ) -> std::io::Result<()>;
+    /// Calls inside request handlers may precede destruction callbacks.
+    fn cleanup(&mut self);
+    /// O(1) housekeeping for empty client polls or pure callback-only dispatches
+    /// when no resources died and no disconnect or periodic liveness scan is due.
+    fn cleanup_quiet(&mut self);
+    fn cleanup_resources(&mut self, check_tracked: bool);
+    /// A role can die before its wl_surface. Only destroy callbacks and remove
+    /// the surface itself when its object is also gone.
+    fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool;
+}
+
+impl LifecycleCleanupState for State {
+    #[inline]
+    fn note_resource_loss(&mut self) {
         self.cleanup.destroyed = true;
     }
 
-    pub(crate) fn note_callback_request(&mut self) {
+    #[inline]
+    fn note_callback_request(&mut self) {
         self.cleanup.callback_requests += 1;
     }
 
-    pub(crate) fn dispatch_clients(
+    fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,
     ) -> std::io::Result<()> {
@@ -46,13 +68,11 @@ impl State {
         Ok(())
     }
 
-    /// Calls inside request handlers may precede destruction callbacks.
-    pub fn cleanup(&mut self) {
+    #[inline]
+    fn cleanup(&mut self) {
         self.cleanup_resources(true);
     }
 
-    /// O(1) housekeeping for empty client polls or pure callback-only dispatches
-    /// when no resources died and no disconnect or periodic liveness scan is due.
     fn cleanup_quiet(&mut self) {
         if self.displays.color.flush_pending_done() {
             self.pointer.motion.note_client_event();
@@ -161,9 +181,7 @@ impl State {
         self.cleanup_pointer_grab();
     }
 
-    /// A role can die before its wl_surface. Only destroy callbacks and remove
-    /// the surface itself when its object is also gone.
-    pub(super) fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
+    fn remove_matching_surfaces(&mut self, retire: impl Fn(&Surface) -> bool) -> bool {
         let mut changed = false;
         // Every removed surface with the parent its child windows take over.
         let mut gone = HashMap::new();

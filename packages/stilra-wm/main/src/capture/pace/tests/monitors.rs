@@ -1,12 +1,14 @@
 //! A share waits for the frames of the monitors it shows, and for no others.
 
-use super::{
-    NEW, NON_WINDOW_SOURCES, OLD,
-    client::{Harness, Source},
-    events::SIDE,
-};
+use super::NEW;
+use super::NON_WINDOW_SOURCES;
+use super::OLD;
+use super::client::Harness;
+use super::client::Source;
+use super::events::SIDE;
 use crate::capture::FlushCaptures as _;
 use crate::output::outputs::add_outputs;
+use crate::prelude::*;
 use crate::state::PixelStorage;
 use wm_core::layout::Rect;
 

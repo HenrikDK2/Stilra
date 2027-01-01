@@ -1,9 +1,9 @@
 //! `wp_cursor_shape_v1`: clients name a cursor, the wm draws it from the cursor theme.
 
-use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use wayland_protocols::wp::cursor_shape::v1::server::{
     wp_cursor_shape_device_v1 as device, wp_cursor_shape_manager_v1 as manager,
 };

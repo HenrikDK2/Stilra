@@ -2,8 +2,20 @@
 
 use super::*;
 
-impl State {
-    pub fn new(
+/// Init behaviour of the compositor.
+pub trait InitState: Sized {
+    fn new(
+        w: i32,
+        h: i32,
+        programs: Programs,
+        trace: Trace,
+        binding_mod: u32,
+        layouts: Vec<Layout>,
+    ) -> io::Result<Self>;
+}
+
+impl InitState for State {
+    fn new(
         w: i32,
         h: i32,
         programs: Programs,

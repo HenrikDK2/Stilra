@@ -10,8 +10,8 @@ mod snapshot;
 mod texture;
 
 use super::{PixelStorage, Rect, State};
-use crate::commit::viewport::Swapped;
 use crate::scale::resample::{Source, resample};
+use crate::{commit::viewport::Swapped, prelude::*};
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;
 

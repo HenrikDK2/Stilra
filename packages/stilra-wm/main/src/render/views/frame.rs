@@ -1,9 +1,10 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
 use crate::output::outputs::output_at;
-use crate::{
-    render::Damage,
-    state::{Output, State, Surface},
-};
+use crate::prelude::*;
+use crate::render::Damage;
+use crate::state::Output;
+use crate::state::State;
+use crate::state::Surface;
 use wm_core::layout::Rect;
 
 /// The surfaces whose callbacks and feedback follow the frames of one monitor: those it
@@ -48,30 +49,53 @@ impl Scope {
     }
 }
 
-impl State {
+/// Views frame behaviour of the compositor.
+pub(crate) trait ViewsFrameState: Sized {
     /// The part of the desktop this frame draws: everything with one monitor.
-    pub(crate) fn drawn_area(&self) -> Rect {
+    fn drawn_area(&self) -> Rect;
+    /// `rect` of the desktop in pixels of the monitor this frame is for.
+    fn on_monitor(&self, rect: Rect) -> Rect;
+    /// `rect` of the monitor this frame is for in pixels of the desktop.
+    fn on_desktop(&self, rect: Rect) -> Rect;
+    /// The output this frame is for: the primary one unless several monitors are drawn.
+    fn drawn_output(&self) -> &Output;
+    /// Whether anything of `surface` can be on the monitor this frame is for.
+    fn reaches_drawn(&self, surface: &Surface) -> bool;
+    /// Runs `act` with the parts of the monitor that shows surface `index`.
+    fn in_view_of<T>(&mut self, index: usize, act: impl FnOnce(&mut Self) -> T) -> T;
+    /// The fullscreen window of the monitor this frame is for; with one monitor it counts
+    /// while it has the focus.
+    fn drawn_fullscreen(&self) -> Option<u32>;
+    /// The fullscreen windows on the monitor this frame is for.
+    fn fullscreen_windows(&self) -> impl Iterator<Item = &Surface>;
+    /// Which surfaces the frame at hand is for.
+    fn frame_scope(&self) -> Scope;
+    /// The areas of monitors whose latest frame is not in `State.frame` as the scene is
+    /// now: a client buffer is scanned out, or damage waits without a fresh GPU capture
+    /// for the current capture epoch.
+    fn stale_areas(&mut self) -> Vec<Rect>;
+}
+
+impl ViewsFrameState for State {
+    fn drawn_area(&self) -> Rect {
         self.views
             .entered
             .map_or_else(|| self.bounds(), |index| self.views.list[index].area)
     }
 
-    /// `rect` of the desktop in pixels of the monitor this frame is for.
-    pub(crate) fn on_monitor(&self, rect: Rect) -> Rect {
+    fn on_monitor(&self, rect: Rect) -> Rect {
         let area = self.drawn_area();
 
         Rect::new(rect.x - area.x, rect.y - area.y, rect.w, rect.h)
     }
 
-    /// `rect` of the monitor this frame is for in pixels of the desktop.
-    pub(crate) fn on_desktop(&self, rect: Rect) -> Rect {
+    fn on_desktop(&self, rect: Rect) -> Rect {
         let area = self.drawn_area();
 
         Rect::new(rect.x + area.x, rect.y + area.y, rect.w, rect.h)
     }
 
-    /// The output this frame is for: the primary one unless several monitors are drawn.
-    pub(crate) fn drawn_output(&self) -> &Output {
+    fn drawn_output(&self) -> &Output {
         self.views
             .entered
             .map(|index| self.views.list[index].output)
@@ -79,8 +103,7 @@ impl State {
             .unwrap_or(&self.outputs[0])
     }
 
-    /// Whether anything of `surface` can be on the monitor this frame is for.
-    pub(crate) fn reaches_drawn(&self, surface: &Surface) -> bool {
+    fn reaches_drawn(&self, surface: &Surface) -> bool {
         let Some(index) = self.views.entered else {
             return true;
         };
@@ -96,17 +119,14 @@ impl State {
         painted.iter().any(|rect| !rect.clip(area).is_empty())
     }
 
-    /// Runs `act` with the parts of the monitor that shows surface `index`.
-    pub(crate) fn in_view_of<T>(&mut self, index: usize, act: impl FnOnce(&mut Self) -> T) -> T {
+    fn in_view_of<T>(&mut self, index: usize, act: impl FnOnce(&mut Self) -> T) -> T {
         match self.surfaces[index].output {
             Some(output) => self.in_view(output, act),
             None => act(self),
         }
     }
 
-    /// The fullscreen window of the monitor this frame is for; with one monitor it counts
-    /// while it has the focus.
-    pub(crate) fn drawn_fullscreen(&self) -> Option<u32> {
+    fn drawn_fullscreen(&self) -> Option<u32> {
         if !self.views.several() {
             let current = self.model.current();
             return current.filter(|id| self.model.fullscreen(*id));
@@ -115,7 +135,6 @@ impl State {
         self.fullscreen_windows().next().map(|surface| surface.id)
     }
 
-    /// The fullscreen windows on the monitor this frame is for.
     fn fullscreen_windows(&self) -> impl Iterator<Item = &Surface> {
         let fullscreen = self.model.has_fullscreen();
 
@@ -127,8 +146,7 @@ impl State {
         })
     }
 
-    /// Which surfaces the frame at hand is for.
-    pub(crate) fn frame_scope(&self) -> Scope {
+    fn frame_scope(&self) -> Scope {
         let Some(index) = self.views.entered else {
             return Scope::default();
         };
@@ -140,10 +158,7 @@ impl State {
         }
     }
 
-    /// The areas of monitors whose latest frame is not in `State.frame` as the scene is
-    /// now: a client buffer is scanned out, or damage waits without a fresh GPU capture
-    /// for the current capture epoch.
-    pub(crate) fn stale_areas(&mut self) -> Vec<Rect> {
+    fn stale_areas(&mut self) -> Vec<Rect> {
         let root_dirty = !self.dirty.is_empty();
         let stale = |state: &mut Self| {
             let dirty = root_dirty || !state.dirty.is_empty();

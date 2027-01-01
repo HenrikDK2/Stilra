@@ -1,9 +1,36 @@
 use super::*;
 use crate::state::Configure;
 
-impl State {
+/// Arrange behaviour of the compositor.
+pub trait ArrangeState {
     /// Places layer surfaces and picks who should hold keyboard focus: the lock
     /// surface while locked, else an exclusive layer surface, else the current window.
+    fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32>;
+    /// `mapped_layer` is `Some(exclusive_keyboard)` when a layer surface just
+    /// mapped. An exclusive one ends popup grabs so the first press reaches it.
+    fn arrange_after_commit(&mut self, mapped_layer: Option<bool>);
+    fn arrange(&mut self);
+    /// Size and role changes are not activation requests. A focused X11
+    /// transient lives outside the desktop model, but still owns the keyboard.
+    fn arrange_after_hint(&mut self);
+    fn prepare_arrange_scratch(&self, scratch: &mut parents::ArrangeScratch);
+    /// Lightweight focus-only update when hover-focus switches between two
+    /// mapped non-floating, non-fullscreen windows whose geometry did not
+    /// change. Avoids full `arrange_windows()`, layer re-layout, XWayland sync
+    /// for native Wayland windows, and unrelated-surface dirtying.
+    /// Returns `false` if a full `arrange()` is required.
+    fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool;
+    fn arrange_windows(&mut self, transient: Option<u32>);
+    /// Resolve child placement and focus after every root has its final tile.
+    fn finish_arrangement(&mut self, raised: Option<u32>, focus: Option<u32>, locked: bool);
+    /// A newly focused float can rise without moving. Repaint its drawn
+    /// surface group, including children and popups outside the window rect.
+    fn damage_raised_window(&mut self, raised: Option<u32>);
+    /// The topmost visible popup holding a grab.
+    fn grabbed_popup(&self) -> Option<u32>;
+}
+
+impl ArrangeState for State {
     fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32> {
         let layer_focus = self.arrange_layers();
 
@@ -14,9 +41,7 @@ impl State {
         }
     }
 
-    /// `mapped_layer` is `Some(exclusive_keyboard)` when a layer surface just
-    /// mapped. An exclusive one ends popup grabs so the first press reaches it.
-    pub(crate) fn arrange_after_commit(&mut self, mapped_layer: Option<bool>) {
+    fn arrange_after_commit(&mut self, mapped_layer: Option<bool>) {
         if mapped_layer == Some(true) {
             self.release_popup_grabs();
         }
@@ -28,13 +53,12 @@ impl State {
         }
     }
 
-    pub fn arrange(&mut self) {
+    #[inline]
+    fn arrange(&mut self) {
         self.arrange_windows(None);
     }
 
-    /// Size and role changes are not activation requests. A focused X11
-    /// transient lives outside the desktop model, but still owns the keyboard.
-    pub(crate) fn arrange_after_hint(&mut self) {
+    fn arrange_after_hint(&mut self) {
         let transient = self
             .surfaces
             .iter()
@@ -64,12 +88,7 @@ impl State {
         }
     }
 
-    /// Lightweight focus-only update when hover-focus switches between two
-    /// mapped non-floating, non-fullscreen windows whose geometry did not
-    /// change. Avoids full `arrange_windows()`, layer re-layout, XWayland sync
-    /// for native Wayland windows, and unrelated-surface dirtying.
-    /// Returns `false` if a full `arrange()` is required.
-    pub(crate) fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool {
+    fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool {
         if self.session.lock.locked()
             || self.drag.is_some()
             || self.render.anim.overview.visible()
@@ -273,7 +292,6 @@ impl State {
         self.finish_arrangement(raised, focus, locked);
     }
 
-    /// Resolve child placement and focus after every root has its final tile.
     fn finish_arrangement(&mut self, raised: Option<u32>, focus: Option<u32>, locked: bool) {
         self.update_stack_roots();
         self.position_children();
@@ -290,8 +308,6 @@ impl State {
         self.refresh_tile_preview();
     }
 
-    /// A newly focused float can rise without moving. Repaint its drawn
-    /// surface group, including children and popups outside the window rect.
     fn damage_raised_window(&mut self, raised: Option<u32>) {
         let Some(id) = raised else { return };
 
@@ -304,7 +320,6 @@ impl State {
         }
     }
 
-    /// The topmost visible popup holding a grab.
     fn grabbed_popup(&self) -> Option<u32> {
         self.surfaces
             .iter()
@@ -320,4 +335,4 @@ impl State {
     }
 }
 
-mod configure;
+pub(crate) mod configure;

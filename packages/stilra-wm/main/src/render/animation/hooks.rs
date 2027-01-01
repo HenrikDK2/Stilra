@@ -6,6 +6,7 @@ use super::{
 };
 
 use crate::{
+    prelude::*,
     render::Damage,
     state::{State, Surface},
     trace::Event,
@@ -258,9 +259,16 @@ impl Animations {
     }
 }
 
-impl State {
+/// Animation hooks behaviour of the compositor.
+pub(crate) trait AnimationHooksState {
     /// Drop all desktop visuals before drawing the first locked frame.
-    pub(crate) fn cancel_animations_for_lock(&mut self) {
+    fn cancel_animations_for_lock(&mut self);
+    /// Starts the open animation at a window's first buffer.
+    fn animate_open(&mut self, id: u32);
+}
+
+impl AnimationHooksState for State {
+    fn cancel_animations_for_lock(&mut self) {
         self.render.anim.tracks.clear();
         self.render.anim.ghosts.clear();
         self.render.anim.session.clear();
@@ -276,8 +284,7 @@ impl State {
         }
     }
 
-    /// Starts the open animation at a window's first buffer.
-    pub(crate) fn animate_open(&mut self, id: u32) {
+    fn animate_open(&mut self, id: u32) {
         if self.session.lock.locked() || self.model.fullscreen(id) {
             return;
         }
@@ -306,4 +313,4 @@ impl State {
     }
 }
 
-mod close;
+pub(crate) mod close;

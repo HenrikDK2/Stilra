@@ -2,6 +2,8 @@
 
 use super::scene::{area, blit, border, solid, visible};
 use crate::animation::Ghost;
+#[cfg(feature = "unit-tests")]
+use crate::prelude::*;
 use crate::render::animated::Placement;
 use crate::state::State;
 use std::io::Result;

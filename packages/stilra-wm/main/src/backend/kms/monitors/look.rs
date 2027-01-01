@@ -1,11 +1,16 @@
 //! Compares the monitors that are connected with the ones that are lit.
-use super::{find::New, light::Ready};
+use super::find::New;
+use super::light::Ready;
+use crate::backend::kms::Head;
+use crate::backend::kms::Options;
+use crate::backend::kms::Plan;
+use crate::backend::kms::Session;
+use crate::backend::kms::devices::Devices;
+use crate::backend::kms::plan::Result;
+use crate::output::hotplug::Connected;
 use crate::output::hotplug::monitors_connected;
-use crate::{
-    backend::kms::{Head, Options, Plan, Session, devices::Devices, plan::Result},
-    output::hotplug::Connected,
-    state::State,
-};
+use crate::prelude::*;
+use crate::state::State;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;

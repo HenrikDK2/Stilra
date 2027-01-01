@@ -1,10 +1,10 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
-use wayland_protocols_wlr::output_power_management::v1::server::{
-    zwlr_output_power_manager_v1 as manager, zwlr_output_power_v1 as power,
-};
+use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_manager_v1 as manager;
+use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1 as power;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, Data(()));
@@ -71,18 +71,16 @@ pub(crate) fn forget_output_power(state: &mut State, id: u32) {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::testing::{PassHarness, peer};
+    use crate::testing::PassHarness;
+    use crate::testing::peer;
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;
     use wayland_client::protocol::wl_output::WlOutput;
-    use wayland_protocols::ext::session_lock::v1::client::{
-        ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
-        ext_session_lock_v1::ExtSessionLockV1 as Lock,
-    };
-    use wayland_protocols_wlr::output_power_management::v1::client::{
-        zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1 as ClientManager,
-        zwlr_output_power_v1::{Mode, ZwlrOutputPowerV1 as ClientPower},
-    };
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
+    use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_v1::ExtSessionLockV1 as Lock;
+    use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1 as ClientManager;
+    use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::Mode;
+    use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::ZwlrOutputPowerV1 as ClientPower;
 
     #[derive(Default)]
     struct Probe {

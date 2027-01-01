@@ -1,4 +1,10 @@
-use super::{CursorImage, Event, Rect, Slot, State, request};
+use super::CursorImage;
+use super::Event;
+use super::Rect;
+use super::Slot;
+use super::State;
+use super::request;
+use crate::prelude::*;
 
 /// The cursor sprite of fake-device frames.
 pub(super) fn fake_cursor(state: &State) -> CursorImage {

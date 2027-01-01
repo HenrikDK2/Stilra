@@ -14,10 +14,10 @@
 //! `org_kde_kwin_blur_manager.create`/`unset`) mark it in their handler with
 //! [`mark`]. The test below keeps both rules complete for new extensions.
 
-use crate::commit::dmabuf;
 use crate::handlers::shell::{positioner::Positioner, toplevel::toplevel_surface};
 use crate::state::State;
 use crate::user_data::Data;
+use crate::{commit::dmabuf, prelude::*};
 use stilra_scale::Region;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_protocols::ext::workspace::v1::server::ext_workspace_manager_v1 as ext_manager;

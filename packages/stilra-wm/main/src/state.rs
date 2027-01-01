@@ -1,10 +1,10 @@
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
-mod access;
-mod arrange;
+pub(crate) mod access;
+pub(crate) mod arrange;
 mod geometry;
-mod init;
+pub(crate) mod init;
 pub(crate) mod layers;
 pub(crate) mod lifecycle;
 pub use crate::output::outputs::Output;
@@ -12,18 +12,19 @@ mod id_index;
 mod parents;
 pub(crate) use id_index::IdLookups;
 pub(crate) use parents::{MAX_NESTING_DEPTH, NestingError, SurfaceIndex, check_nesting};
-mod pass;
+pub(crate) mod pass;
 mod surface;
-mod surface_outputs;
+pub(crate) mod surface_outputs;
 pub(crate) use surface_outputs::output_bit;
-mod surface_scale;
+pub(crate) mod surface_scale;
 pub use surface::Surface;
 pub(crate) use surface::{Configure, Decoration, FocusIndicator, InputRegionUpdate, Material};
 pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) mod time_scale;
-mod window;
+pub(crate) mod window;
 
 use crate::{
+    prelude::*,
     render::Damage,
     spawn::Programs,
     trace::{Event, Trace},

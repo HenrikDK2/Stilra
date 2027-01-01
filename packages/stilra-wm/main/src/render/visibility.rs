@@ -1,6 +1,6 @@
 use super::image_rect;
 use super::{Damage, Surface};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_core::layout::Rect;
 
 /// Part of `area` that `surface` fully supplies with opaque pixels, if any:

@@ -1,5 +1,6 @@
 use super::State;
 use crate::capture::WindowIntake as _;
+use crate::prelude::*;
 use crate::xwayland::XSurface;
 
 /// An X11 dialog can need launch feedback even when the desktop model

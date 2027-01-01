@@ -9,6 +9,7 @@ use crate::handlers::session_lock::presented::lock_outputs_changed;
 use crate::output::hotplug::take_output;
 use crate::output::output_scale::{follow_cursor_scale, sync_output_gap_scales};
 use crate::output::outputs::trace_outputs;
+use crate::prelude::*;
 use crate::render::Damage;
 use crate::state::{PixelStorage, State};
 use wm_core::focus::ConnectedMonitor;

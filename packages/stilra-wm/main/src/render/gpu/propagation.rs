@@ -1,8 +1,11 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
 use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
-use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
+use crate::{
+    effects::{GeometryMode, Grid, History, Scene},
+    prelude::*,
+};
 use std::collections::HashSet;
 use wm_core::layout::Rect;
 

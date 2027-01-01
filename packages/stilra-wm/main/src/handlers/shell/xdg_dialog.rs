@@ -5,9 +5,9 @@
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
-use crate::handlers::*;
 use crate::state::{Surface, SurfaceIndex, check_nesting};
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::Relaxed;
 use wayland_protocols::xdg::dialog::v1::server::{

@@ -6,7 +6,7 @@
 //! while a KMS plane shows them, have no CPU view: leaving the plane imports them
 //! through the Vulkan copier (`State::restore_lease`).
 use super::direct::PresentPath;
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_buffer::shm::Buffer;
 pub(crate) use wm_commit_model::direct::BufferInfo;
 #[cfg(feature = "unit-tests")]

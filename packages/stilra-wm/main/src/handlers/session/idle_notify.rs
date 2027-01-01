@@ -1,9 +1,9 @@
 //! `ext_idle_notifier_v1`: clients learn when the user has been idle for a timeout. Version 2
 //! adds input-only idle notifications that ignore inhibitors.
 
-use crate::handlers::*;
 use crate::session::idle::Watch;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use wayland_protocols::ext::idle_notify::v1::server::{
     ext_idle_notification_v1 as notification, ext_idle_notifier_v1 as notifier,
 };

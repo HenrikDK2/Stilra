@@ -1,12 +1,24 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
-use std::{fs::File, os::fd::OwnedFd, sync::Arc};
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
 
-use stilra_x11::{Event, wm::Atoms};
-use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
+use stilra_x11::Event;
+use stilra_x11::wm::Atoms;
+use wm_xwayland::CursorImage;
+use wm_xwayland::Launch;
+use wm_xwayland::Placement;
+use wm_xwayland::Reconcile;
+use wm_xwayland::XState;
+use wm_xwayland::XwmHost;
 
-use crate::handlers::{ClipboardData, OwnerData};
-use crate::{cursor_theme::Theme, scale::Scale, state::State};
+use crate::cursor_theme::Theme;
+use crate::handlers::ClipboardData;
+use crate::handlers::OwnerData;
+use crate::prelude::*;
+use crate::scale::Scale;
+use crate::state::State;
 
 /// Xcursor names of the default arrow, as for Wayland clients' `default` shape.
 const ARROW: &[&str] = &["default", "left_ptr"];

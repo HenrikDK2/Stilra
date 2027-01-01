@@ -1,14 +1,19 @@
 //! Pool allocation capture-epoch invalidation tests.
-use super::super::{
-    protocol::{wm_share_pool_v1::WmSharePoolV1, wm_share_session_v1::WmShareSessionV1},
-    session::{PoolData, SessionData},
-};
+use super::super::protocol::wm_share_pool_v1::WmSharePoolV1;
+use super::super::protocol::wm_share_session_v1::WmShareSessionV1;
+use super::super::session::PoolData;
+use super::super::session::SessionData;
 use crate::capture::ShareStreams as _;
-use crate::{
-    capture::{Stream, hdr_stream::XR30, ring::Ring, source::ShareSource, stream::XRGB8888},
-    state::State,
-};
-use wayland_server::{Client, DisplayHandle, Resource};
+use crate::capture::Stream;
+use crate::capture::hdr_stream::XR30;
+use crate::capture::ring::Ring;
+use crate::capture::source::ShareSource;
+use crate::capture::stream::XRGB8888;
+use crate::prelude::*;
+use crate::state::State;
+use wayland_server::Client;
+use wayland_server::DisplayHandle;
+use wayland_server::Resource;
 
 fn allocate_pool(state: &mut State, display: &DisplayHandle, client: &Client, fourcc: u32) {
     let pool = client

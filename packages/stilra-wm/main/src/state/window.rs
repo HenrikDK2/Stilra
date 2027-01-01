@@ -1,8 +1,57 @@
 use super::*;
 
-impl Surface {
+/// Window behaviour of the surface.
+pub trait WindowSurface {
     /// Configured border color for a focus state.
-    pub fn outline_color(&self, active: bool) -> [u8; 4] {
+    fn outline_color(&self, active: bool) -> [u8; 4];
+    /// Handle bar color for a focus state: the active color while marked, else clear.
+    fn handle_target(&self, active: bool) -> [u8; 4];
+    /// The client destroyed the surface or its role; cleanup drops it.
+    fn gone(&self) -> bool;
+    fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool;
+    /// Applies current theme colors to the border.
+    fn set_outline(&mut self, outline: wm_core::config::Outline);
+    /// What app rules match this window by.
+    fn window(&self) -> wm_core::config::Window<'_>;
+    fn placement<'a>(&self, apps: &'a [wm_core::config::App]) -> Option<&'a wm_core::config::App>;
+    fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool;
+    fn prefers_float(
+        &self,
+        apps: &[wm_core::config::App],
+        model: &Desktop,
+        workspace: usize,
+    ) -> bool;
+    /// Whether the surface has an assigned role (excluding an unparented `popups.pending`).
+    fn has_assigned_role(&self) -> bool;
+    /// Whether the surface plays a role: toplevel, popup (including unparented
+    /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
+    /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
+    fn has_role(&self) -> bool;
+    /// The tile drawn for this window when wm wants it at `rect`. A bordered
+    /// floating toplevel hugs its committed buffer, since the client picks its
+    /// final size (size increments, min and max); the edges a resize drag holds
+    /// still stay put. Other windows fill `rect`.
+    fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect;
+    fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect;
+    /// Late roles and constraints are placement hints, not activation
+    /// requests. Never undo a manual return to tiling.
+    fn float_from_hint(
+        &mut self,
+        model: &mut Desktop,
+        apps: &[wm_core::config::App],
+        trace: &mut Trace,
+    ) -> bool;
+    fn map_window(
+        &mut self,
+        model: &mut Desktop,
+        apps: &[wm_core::config::App],
+        bounds: Rect,
+        trace: &mut Trace,
+    );
+}
+
+impl WindowSurface for Surface {
+    fn outline_color(&self, active: bool) -> [u8; 4] {
         if active && self.decoration.indicator.marked && !self.decoration.indicator.handle {
             self.decoration.outline.active
         } else if self.decoration.indicator.handle {
@@ -15,8 +64,7 @@ impl Surface {
         }
     }
 
-    /// Handle bar color for a focus state: the active color while marked, else clear.
-    pub fn handle_target(&self, active: bool) -> [u8; 4] {
+    fn handle_target(&self, active: bool) -> [u8; 4] {
         let [r, g, b, a] = self.decoration.outline.active;
 
         if active && self.decoration.indicator.marked && self.decoration.indicator.handle {
@@ -26,15 +74,14 @@ impl Surface {
         }
     }
 
-    /// The client destroyed the surface or its role; cleanup drops it.
-    pub(crate) fn gone(&self) -> bool {
+    fn gone(&self) -> bool {
         self.obj
             .handle()
             .upgrade()
             .is_none_or(|handle| self.gone_on(&handle))
     }
 
-    pub(super) fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool {
+    fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool {
         let dead = |id| handle.object_info(id).is_err();
 
         dead(self.obj.id())
@@ -50,29 +97,25 @@ impl Surface {
             || self.lock.as_ref().is_some_and(|o| !o.is_alive())
     }
 
-    /// Applies current theme colors to the border.
-    pub(crate) fn set_outline(&mut self, outline: wm_core::config::Outline) {
+    fn set_outline(&mut self, outline: wm_core::config::Outline) {
         self.decoration.outline = outline;
         self.decoration.border_color = self.outline_color(self.active);
         self.decoration.indicator.handle_color = self.handle_target(self.active);
     }
 
-    /// What app rules match this window by.
-    pub(crate) fn window(&self) -> wm_core::config::Window<'_> {
+    fn window(&self) -> wm_core::config::Window<'_> {
         wm_core::config::Window {
             app_id: self.window.app_id.as_deref(),
             tag: self.window.tag.as_deref(),
         }
     }
 
-    pub(crate) fn placement<'a>(
-        &self,
-        apps: &'a [wm_core::config::App],
-    ) -> Option<&'a wm_core::config::App> {
+    #[inline]
+    fn placement<'a>(&self, apps: &'a [wm_core::config::App]) -> Option<&'a wm_core::config::App> {
         wm_core::config::App::placement(apps, self.window())
     }
 
-    pub(crate) fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool {
+    fn starts_floating(&self, apps: &[wm_core::config::App], model: &Desktop) -> bool {
         let target = self
             .placement(apps)
             .and_then(|rule| rule.workspace)
@@ -100,8 +143,7 @@ impl Surface {
             })
     }
 
-    /// Whether the surface has an assigned role (excluding an unparented `popups.pending`).
-    pub(crate) fn has_assigned_role(&self) -> bool {
+    fn has_assigned_role(&self) -> bool {
         self.drag.role
             || self.window.toplevel.is_some()
             || self.xwayland.role
@@ -113,10 +155,7 @@ impl Surface {
             || self.popups.input_method.is_some()
     }
 
-    /// Whether the surface plays a role: toplevel, popup (including unparented
-    /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
-    /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
-    pub(crate) fn has_role(&self) -> bool {
+    fn has_role(&self) -> bool {
         self.has_assigned_role()
             || self
                 .popups
@@ -125,11 +164,7 @@ impl Surface {
                 .is_some_and(wayland_server::Resource::is_alive)
     }
 
-    /// The tile drawn for this window when wm wants it at `rect`. A bordered
-    /// floating toplevel hugs its committed buffer, since the client picks its
-    /// final size (size increments, min and max); the edges a resize drag holds
-    /// still stay put. Other windows fill `rect`.
-    pub fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect {
+    fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect {
         let hugs = floating
             && border
             && self.window.toplevel.is_some()
@@ -176,9 +211,7 @@ impl Surface {
         wm_core::floating::keep_corner(rect, area, area)
     }
 
-    /// Late roles and constraints are placement hints, not activation
-    /// requests. Never undo a manual return to tiling.
-    pub(crate) fn float_from_hint(
+    fn float_from_hint(
         &mut self,
         model: &mut Desktop,
         apps: &[wm_core::config::App],
@@ -205,7 +238,7 @@ impl Surface {
         true
     }
 
-    pub fn map_window(
+    fn map_window(
         &mut self,
         model: &mut Desktop,
         apps: &[wm_core::config::App],
@@ -238,10 +271,19 @@ impl Surface {
     }
 }
 
-impl State {
+/// Window behaviour of the compositor.
+pub(crate) trait WindowState {
     /// An unmaximize request cannot override an explicit tiling rule. User
     /// actions (including Mod+T and interactive moves) still take precedence.
-    pub(crate) fn client_set_floating(&mut self, id: u32, on: bool) {
+    fn client_set_floating(&mut self, id: u32, on: bool);
+    fn minimized(&self, surface: &Surface) -> bool;
+    fn change_minimized(&mut self, id: u32, minimized: bool) -> bool;
+    fn restore_minimized(&mut self, id: u32);
+    fn set_minimized(&mut self, id: u32, minimized: bool);
+}
+
+impl WindowState for State {
+    fn client_set_floating(&mut self, id: u32, on: bool) {
         if on
             && self.surfaces.iter().find(|s| s.id == id).is_some_and(|s| {
                 wm_core::config::App::float_rule(&self.style.apps, s.window()) == Some(false)
@@ -252,7 +294,8 @@ impl State {
         self.set_floating(id, on, None);
     }
 
-    pub(crate) fn minimized(&self, surface: &Surface) -> bool {
+    #[inline]
+    fn minimized(&self, surface: &Surface) -> bool {
         surface.x.transient_minimized || self.model.minimized(surface.id)
     }
 
@@ -277,11 +320,12 @@ impl State {
         self.model.set_minimized(id, minimized)
     }
 
-    pub(crate) fn restore_minimized(&mut self, id: u32) {
+    #[inline]
+    fn restore_minimized(&mut self, id: u32) {
         self.change_minimized(id, false);
     }
 
-    pub(crate) fn set_minimized(&mut self, id: u32, minimized: bool) {
+    fn set_minimized(&mut self, id: u32, minimized: bool) {
         let releases_focus = minimized && self.model.current() == Some(id);
 
         if !self.change_minimized(id, minimized) {

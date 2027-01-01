@@ -1,13 +1,13 @@
 pub(crate) mod autostart;
 pub(crate) mod idle;
-mod notice;
+pub(crate) mod notice;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 mod state;
 pub(crate) use state::SessionState;
 pub(crate) use wm_session_api::{greeter, latency};
 
-use crate::xwayland::XwmState;
+use crate::{prelude::*, xwayland::XwmState};
 use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},

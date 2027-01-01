@@ -1,12 +1,13 @@
 //! The composed frame on the primary plane: a GPU target image waiting on its render
 //! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
-use super::{CursorImage, Device};
+use super::CursorImage;
+use super::Device;
 
-use crate::{
-    backend::kms::gpu_target::{self, GpuTargets},
-    render::planes::Slot,
-    state::State,
-};
+use crate::backend::kms::gpu_target::GpuTargets;
+use crate::backend::kms::gpu_target::{self};
+use crate::prelude::*;
+use crate::render::planes::Slot;
+use crate::state::State;
 
 use std::os::fd::BorrowedFd;
 use stilra_sys_vulkan::vk::Canvas;
@@ -14,16 +15,22 @@ use wm_core::layout::Rect;
 use wm_profile_report::gauges::scanout;
 
 mod adapt;
+#[cfg(feature = "unit-tests")]
+use super::Scanout;
+#[cfg(feature = "unit-tests")]
+use super::request::Assignment;
+#[cfg(feature = "unit-tests")]
+use super::request::Prop;
+#[cfg(feature = "unit-tests")]
+use super::request::Shown;
+#[cfg(feature = "unit-tests")]
+use super::request::{self};
+#[cfg(feature = "unit-tests")]
+use crate::render::planes::Format;
+#[cfg(feature = "unit-tests")]
+use crate::render::planes::PlaneModel;
 use adapt::ComposedGrow;
 pub(crate) use wm_scanout_model::composed::Composed;
-#[cfg(feature = "unit-tests")]
-use {
-    super::{
-        Scanout,
-        request::{self, Assignment, Prop, Shown},
-    },
-    crate::render::planes::{Format, PlaneModel},
-};
 pub(crate) mod fake;
 
 #[cfg(feature = "unit-tests")]

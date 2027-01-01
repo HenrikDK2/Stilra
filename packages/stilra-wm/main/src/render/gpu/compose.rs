@@ -1,16 +1,31 @@
 mod downscale;
 mod surface;
 
-use super::profile_jobs::{self, Job};
+use super::Renderer;
+use super::color;
+use super::cursor;
+use super::effects;
+use super::ghost;
+use super::hdr;
+use super::hdr_scene;
+use super::lost;
+use super::overview;
+use super::profile_jobs::Job;
+use super::profile_jobs::{self};
 use super::profile_probe::Probe;
-use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
+use super::scene;
 use crate::output::output_scale::mixed_hdr;
 
-use crate::diagnostics::{Frames, VulkanStages};
-use crate::state::{State, Surface};
-use std::{io::Result, os::fd::OwnedFd};
+use crate::diagnostics::Frames;
+use crate::diagnostics::VulkanStages;
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
+use std::io::Result;
+use std::os::fd::OwnedFd;
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::{HdrSceneParams, Uploads};
+use stilra_sys_vulkan::vk::HdrSceneParams;
+use stilra_sys_vulkan::vk::Uploads;
 
 impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.

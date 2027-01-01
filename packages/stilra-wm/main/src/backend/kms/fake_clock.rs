@@ -9,19 +9,26 @@ mod refresh;
 mod seat;
 mod sim_gpu;
 
-use super::{Options, Phase, plan::vrr, timing};
+use super::Options;
+use super::Phase;
+use super::plan::vrr;
+use super::timing;
 use crate::backend::kms::cursor::cursor_motion_needs_frame;
-use crate::backend::kms::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
+use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
+use crate::backend::kms::scanout::fake_cursor::move_fake_cursor_plane;
 use pause::note_pause;
 
-use crate::{state::State, trace::Event};
-use std::{io, time::Duration};
-use stilra_sys::{
-    event::{Poll, Timer},
-    time::monotonic_ns,
-};
+use crate::prelude::*;
+use crate::state::State;
+use crate::trace::Event;
+use std::io;
+use std::time::Duration;
+use stilra_sys::event::Poll;
+use stilra_sys::event::Timer;
+use stilra_sys::time::monotonic_ns;
 
-pub(crate) use controls::{NODES, POINTER};
+pub(crate) use controls::NODES;
+pub(crate) use controls::POINTER;
 pub(crate) const CALLBACK_VBLANK: u64 = (1 << 55) + 4;
 
 enum Wake {

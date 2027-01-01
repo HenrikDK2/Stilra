@@ -11,9 +11,11 @@
 
 use super::sdr_output::SdrOutput;
 use crate::output::output_scale::mixed_hdr;
+use crate::prelude::*;
 use crate::state::State;
 pub(crate) use wm_kms::sdr_lut::Caps;
-pub(crate) use wm_view_model::sdr_stage::{Pending, SdrHardware};
+pub(crate) use wm_view_model::sdr_stage::Pending;
+pub(crate) use wm_view_model::sdr_stage::SdrHardware;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

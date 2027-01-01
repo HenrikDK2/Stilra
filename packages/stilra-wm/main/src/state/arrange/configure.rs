@@ -4,10 +4,15 @@ use crate::state::*;
 /// `xdg_toplevel` version that has the `suspended` state.
 const SUSPENDED_SINCE: u32 = 6;
 
-impl State {
+/// Arrange configure behaviour of the compositor.
+pub trait ArrangeConfigureState {
     /// The generated xdg API consumes an owned state array. Serialize it once
     /// after dispatch, coalescing changes to the same toplevel within a batch.
-    pub fn flush_configures(&mut self) {
+    fn flush_configures(&mut self);
+}
+
+impl ArrangeConfigureState for State {
+    fn flush_configures(&mut self) {
         let overview = self.render.anim.overview.visible();
         let any_capture = self.capture.has_window_capture();
         let any_anim_shows = self.render.anim.has_shown();
@@ -112,10 +117,23 @@ impl State {
     }
 }
 
-impl Surface {
+/// Arrange configure behaviour of the surface.
+pub(crate) trait ArrangeConfigureSurface {
     /// A mapped toplevel nothing shows: off every workspace or minimized, and not in an
     /// overview, a capture, a preview or a slide or swipe into view. Callbacks wait for it
     /// (`State::callbacks`), and `suspended` tells the client to stop drawing.
+    fn should_suspend(&self, overview: bool) -> bool;
+    fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool);
+    /// Tell a minimized toplevel that it is no longer active; its size stays.
+    fn queue_minimized_toplevel(&mut self);
+    /// Asks the client for a new image without changing anything it was told: a layer
+    /// surface gets its size again now, a toplevel gets `flush_configures` to resend.
+    /// Whether the surface has a role that can be asked.
+    fn request_repaint(&mut self, serial: &mut u32) -> bool;
+    fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32);
+}
+
+impl ArrangeConfigureSurface for Surface {
     fn should_suspend(&self, overview: bool) -> bool {
         self.window.toplevel.is_some()
             && self.mapped
@@ -124,7 +142,7 @@ impl Surface {
             && !overview
     }
 
-    pub(crate) fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool) {
+    fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool) {
         if self.window.toplevel.is_none() {
             return;
         }
@@ -143,8 +161,7 @@ impl Surface {
         });
     }
 
-    /// Tell a minimized toplevel that it is no longer active; its size stays.
-    pub(super) fn queue_minimized_toplevel(&mut self) {
+    fn queue_minimized_toplevel(&mut self) {
         if self.window.toplevel.is_some()
             && let Some(last) = self.configures.next.or(self.configures.sent)
         {
@@ -155,10 +172,7 @@ impl Surface {
         }
     }
 
-    /// Asks the client for a new image without changing anything it was told: a layer
-    /// surface gets its size again now, a toplevel gets `flush_configures` to resend.
-    /// Whether the surface has a role that can be asked.
-    pub(crate) fn request_repaint(&mut self, serial: &mut u32) -> bool {
+    fn request_repaint(&mut self, serial: &mut u32) -> bool {
         match (&self.layer_shell.role, self.configures.sent) {
             (Some(role), Some(Configure { w, h, .. })) => {
                 *serial = serial.wrapping_add(1);
@@ -172,7 +186,7 @@ impl Surface {
         true
     }
 
-    pub(super) fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
+    fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
         let (Some(role), Some(rect)) = (&self.layer_shell.role, rect) else {
             return;
         };

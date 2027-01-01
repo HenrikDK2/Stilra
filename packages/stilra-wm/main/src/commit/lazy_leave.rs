@@ -1,8 +1,13 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
-use super::{PixelStorage, Rect, State, Surface};
+use super::PixelStorage;
+use super::Rect;
+use super::State;
+use super::Surface;
 use crate::capture::WindowQueries as _;
-use crate::profile::storage::{self, Read};
+use crate::prelude::*;
+use crate::profile::storage::Read;
+use crate::profile::storage::{self};
 use wm_buffer::shm::Buffer;
 
 impl Surface {
@@ -165,7 +170,8 @@ mod tests {
     fn failed_texture_readback_requires_full_pixels_at_the_next_commit() {
         use crate::profile::storage::Read;
         use std::os::unix::fs::FileExt;
-        use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+        use wayland_server::Resource;
+        use wayland_server::protocol::wl_buffer::WlBuffer;
         use wm_buffer::shm::Buffer;
 
         let (display, mut state, _client) = crate::backend::kms::cursor_state();

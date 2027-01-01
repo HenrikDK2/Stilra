@@ -4,8 +4,11 @@
 
 use crate::output::output_scale::follow_cursor_scale;
 use crate::output::outputs::output_at;
-use crate::state::{State, Surface};
-use stilra_sys::{event::Timer, time::monotonic_ns};
+use crate::prelude::*;
+use crate::state::State;
+use crate::state::Surface;
+use stilra_sys::event::Timer;
+use stilra_sys::time::monotonic_ns;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 /// Poll token of the hover-focus dwell timer.
@@ -191,6 +194,7 @@ mod tests {
 
     use crate::output::outputs::output_at;
 
+    use crate::prelude::*;
     #[stilra_unit::test]
     fn leaving_windows_clears_an_armed_hover_before_a_flush() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();

@@ -3,6 +3,7 @@
 use super::{add_toplevel, rule, update};
 use crate::{
     capture::{Content, Session, damage::FrameDamage, session::InFlight},
+    prelude::*,
     render::Damage,
 };
 use wm_core::{config::ExcludeMode, layout::Rect};

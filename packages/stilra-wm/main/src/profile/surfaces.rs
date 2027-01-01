@@ -191,25 +191,33 @@ pub(crate) fn attachment(surface: &Surface) {
     );
 }
 
-impl crate::state::State {
+/// Profile surfaces behaviour of the compositor.
+pub(crate) trait ProfileSurfacesState {
     /// Sets the window drag; its `window-grab` span (arg0 window, arg1 0 move/1 resize,
     /// arg2 surface) stays open until `take_drag`.
-    pub(crate) fn set_drag(&mut self, drag: crate::drag::Drag) {
+    fn set_drag(&mut self, drag: crate::drag::Drag);
+    /// Ends the window drag and its `window-grab` span.
+    fn take_drag(&mut self) -> Option<crate::drag::Drag>;
+    /// `focus-change` instant: arg0 previous surface, arg1 new surface, arg2 cause
+    /// (0 keyboard held, 1 pointer button held, 2 other). Ids are 0 for no surface.
+    fn profile_focus_change(&self, next: Option<u32>);
+}
+
+impl ProfileSurfacesState for crate::state::State {
+    fn set_drag(&mut self, drag: crate::drag::Drag) {
         let id = u64::from(drag.id);
         self.diagnostics.capture.grab =
             stilra_trace::profile::span!("window-grab", [id, u64::from(drag.resize), id, 0]);
         self.drag = Some(drag);
     }
 
-    /// Ends the window drag and its `window-grab` span.
-    pub(crate) fn take_drag(&mut self) -> Option<crate::drag::Drag> {
+    #[inline]
+    fn take_drag(&mut self) -> Option<crate::drag::Drag> {
         self.diagnostics.capture.grab = None;
         self.drag.take()
     }
 
-    /// `focus-change` instant: arg0 previous surface, arg1 new surface, arg2 cause
-    /// (0 keyboard held, 1 pointer button held, 2 other). Ids are 0 for no surface.
-    pub(crate) fn profile_focus_change(&self, next: Option<u32>) {
+    fn profile_focus_change(&self, next: Option<u32>) {
         stilra_trace::profile::instant!("focus-change", {
             let previous = self
                 .focused

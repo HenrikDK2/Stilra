@@ -1,5 +1,5 @@
-use crate::handlers::*;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 global!(wl_seat::WlSeat, |_s, obj| {
     obj.capabilities(
         wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer | wl_seat::Capability::Touch,

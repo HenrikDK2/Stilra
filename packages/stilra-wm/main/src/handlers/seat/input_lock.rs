@@ -11,8 +11,8 @@ mod geometry_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use crate::handlers::*;
 use crate::state::Surface;
+use crate::{handlers::*, prelude::*};
 use wm_core::layout::Rect;
 
 /// A confinement has no usable position when its content rectangle is empty.

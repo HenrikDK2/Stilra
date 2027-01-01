@@ -6,12 +6,12 @@ pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 pub(crate) mod animated;
-mod brightness_white;
+pub(crate) mod brightness_white;
 pub(crate) mod color_control;
-mod damage;
+pub(crate) mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
-mod entry;
+pub(crate) mod entry;
 pub(crate) mod frame_callbacks;
 use wm_view_model::hdr_icc;
 use wm_view_model::hdr_white;
@@ -31,13 +31,13 @@ pub(crate) mod views;
 pub(crate) mod white_ease;
 pub use damage::Damage;
 pub use renderer::Renderer;
-mod fill;
+pub(crate) mod fill;
 pub(crate) use wm_core::layout::strips;
 
 pub(crate) mod corner_key;
 pub(crate) mod outline;
 pub(crate) mod overview;
-mod pad;
+pub(crate) mod pad;
 pub(crate) mod tile_preview;
 
 /// The part of `surface`'s buffer inside its content area.
