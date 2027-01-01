@@ -13,6 +13,7 @@ unit-tests = ["testing"]
 
 [dependencies]
 stilra-log.workspace = true
+stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-vulkan-canvas.workspace = true
 stilra-color.workspace = true
@@ -30,3 +31,6 @@ wayland-server = "0.31"
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-sys = { workspace = true, features = ["test-switches"] }

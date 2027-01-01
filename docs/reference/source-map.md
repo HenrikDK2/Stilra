@@ -28,7 +28,7 @@ packages/<component>/<crate>/
     commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source, the committed and HDR images and per-surface frame state, surface scale and downscale pacing, the dma-buf commit queue and subsurface trees; no State
     gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters, banner, LUT and pointer-sprite texture records; no State
     seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, session state, session lock and its surface role, pointer motion coalescing, hit cache, hover-focus state, the input lock, pointer state, gesture, input-source, virtual-input, shortcut-recorder, tablet and drag-grab records and the seat's handler parts (`SeatHandlers`); no State
-    scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, composed targets, dumb buffers, cursor plane, retired framebuffers and the per-monitor views; no State
+    scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, primary-plane damage clips, composed targets, dumb buffers, cursor plane, retired framebuffers and the per-monitor views; no State
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State

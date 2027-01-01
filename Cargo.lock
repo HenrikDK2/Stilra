@@ -3535,6 +3535,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-log",
+ "stilra-sys",
  "stilra-sys-display",
  "stilra-sys-vulkan-canvas",
  "wayland-server",

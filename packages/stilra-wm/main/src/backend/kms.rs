@@ -3,7 +3,7 @@ mod buffer;
 mod connectors;
 mod crtc_color;
 mod cursor;
-mod damage_clips;
+use wm_scanout_model::damage_clips;
 pub(crate) mod devices;
 mod diagnostics;
 mod dispatch;

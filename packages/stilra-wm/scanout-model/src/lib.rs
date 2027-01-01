@@ -8,6 +8,7 @@
 pub mod buffer;
 pub mod composed;
 pub mod cursor;
+pub mod damage_clips;
 pub mod direct;
 pub mod dumb_gauge;
 pub mod imports;

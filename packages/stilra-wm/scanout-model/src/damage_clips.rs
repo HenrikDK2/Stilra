@@ -2,7 +2,7 @@
 //! the framebuffer on screen. Drivers that copy the framebuffer (virtio, USB
 //! DisplayLink, some panel self refresh) then move only those rectangles.
 use stilra_sys_display::drm;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// More rectangles than this are not worth a blob; the flip goes without clips.
 const MAX_RECTS: usize = 64;
@@ -12,14 +12,14 @@ const RECT_BYTES: usize = 16;
 
 /// Which framebuffer source produced the primary plane's damage clips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ClipSource {
+pub enum ClipSource {
     Dumb,
     Gpu,
     Direct,
 }
 
 #[derive(Default)]
-pub(super) struct Clips {
+pub struct Clips {
     /// `FB_DAMAGE_CLIPS` of the primary plane, looked up once (`None`: unsupported).
     prop: Option<drm::ScalarProperty>,
     looked_up: bool,
@@ -62,32 +62,36 @@ fn encode(rects: &[Rect], bounds: Rect) -> Option<Vec<u8>> {
 
 impl Clips {
     /// A new frame starts: nothing is known about its damage yet.
-    pub(super) fn begin(&mut self) {
+    #[inline]
+    pub fn begin(&mut self) {
         self.frame.clear();
         self.frame_source = None;
     }
 
     /// Mutable scratch buffer for paths (GPU targets) that collect damage before clearing `dirty`.
-    pub(super) fn scratch(&mut self) -> &mut Vec<Rect> {
+    #[inline]
+    pub fn scratch(&mut self) -> &mut Vec<Rect> {
         self.frame.clear();
         self.frame_source = None;
         &mut self.frame
     }
 
     /// Marks damage written into `scratch()` as this frame's clips from `source`.
-    pub(super) fn commit_scratch(&mut self, source: ClipSource) {
+    #[inline]
+    pub fn commit_scratch(&mut self, source: ClipSource) {
         self.frame_source = Some(source);
     }
 
     /// Records the primary plane's damage for this frame (dumb, GPU target, or direct scanout).
-    pub(super) fn record(&mut self, source: ClipSource, damage: impl Iterator<Item = Rect>) {
+    #[inline]
+    pub fn record(&mut self, source: ClipSource, damage: impl Iterator<Item = Rect>) {
         self.frame.clear();
         self.frame.extend(damage);
         self.frame_source = Some(source);
     }
 
     /// Sets the plane's clips in `request`, or resets them for a frame without.
-    pub(super) fn attach(
+    pub fn attach(
         &mut self,
         card: &drm::Card,
         (plane, bounds): (u32, Rect),
@@ -101,7 +105,7 @@ impl Clips {
 
         // A frame that returned before its commit left its blob behind.
         if let Some(stale) = self.blob.take() {
-            let _ = card.destroy_blob(stale);
+            card.destroy_blob(stale).ok();
         }
 
         if !self.looked_up {
@@ -163,9 +167,9 @@ impl Clips {
 
     /// The request was committed or refused: free its blob and remember which
     /// primary-plane source now backs the screen.
-    pub(super) fn committed(&mut self, card: &drm::Card, landed: bool) {
+    pub fn committed(&mut self, card: &drm::Card, landed: bool) {
         self.committed_with(landed, |blob| {
-            let _ = card.destroy_blob(blob);
+            card.destroy_blob(blob).ok();
         });
     }
 
@@ -178,9 +182,9 @@ impl Clips {
     }
 
     /// Drops cached property and flip state when `Session::install` replaces `self.flip`.
-    pub(super) fn reset(&mut self, card: &drm::Card) {
+    pub fn reset(&mut self, card: &drm::Card) {
         if let Some(blob) = self.blob.take() {
-            let _ = card.destroy_blob(blob);
+            card.destroy_blob(blob).ok();
         }
 
         self.prop = None;
@@ -192,24 +196,28 @@ impl Clips {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn word(bytes: &[u8], index: usize) -> i32 {
-        i32::from_ne_bytes(bytes[index * 4..index * 4 + 4].try_into().unwrap())
+        i32::from_ne_bytes(
+            bytes[index * 4..index * 4 + 4]
+                .try_into()
+                .expect("four bytes per word"),
+        )
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn partial_damage_encodes_corner_pairs() {
         let bounds = Rect::new(0, 0, 100, 50);
-        let bytes = encode(&[Rect::new(10, 5, 20, 8)], bounds).unwrap();
+        let bytes = encode(&[Rect::new(10, 5, 20, 8)], bounds).expect("partial damage has clips");
 
         assert_eq!(bytes.len(), RECT_BYTES);
         assert_eq!([0, 1, 2, 3].map(|i| word(&bytes, i)), [10, 5, 30, 13]);
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn full_empty_and_many_rects_send_no_clips() {
         let bounds = Rect::new(0, 0, 100, 50);
 
@@ -221,7 +229,7 @@ mod tests {
         assert!(encode(&many, bounds).is_none());
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn modeset_does_not_disarm_reused_flip_damage_clips() {
         let bounds = Rect::new(0, 0, 100, 50);
         let mut clips = Clips {
@@ -244,7 +252,7 @@ mod tests {
                     Ok(())
                 },
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         assert_eq!(flip_sets, [42]);
         assert!(clips.armed);
         clips.committed_with(true, |blob| destroyed.push(blob));
@@ -259,7 +267,7 @@ mod tests {
                 |_| panic!("modeset must not create damage clips"),
                 |_| panic!("modeset must not clear flip armed state"),
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         assert!(clips.armed);
         clips.committed_with(true, |_| {});
 
@@ -275,12 +283,12 @@ mod tests {
                     Ok(())
                 },
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         assert_eq!(flip_sets, [42, 0]);
         assert!(!clips.armed);
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn failed_attach_set_preserves_armed_and_retains_blob_for_cleanup() {
         let bounds = Rect::new(0, 0, 100, 50);
         let mut clips = Clips {
@@ -296,7 +304,7 @@ mod tests {
                 |_| Some(77),
                 |_| Err(std::io::Error::other("set failed")),
             )
-            .unwrap_err();
+            .expect_err("the failing set is returned");
         assert_eq!(err.to_string(), "set failed");
         assert!(!clips.armed);
         assert_eq!(clips.blob, Some(77));
@@ -306,7 +314,7 @@ mod tests {
         assert_eq!(destroyed, [77]);
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn source_transition_disarms_clips_until_next_steady_frame() {
         let bounds = Rect::new(0, 0, 100, 50);
         let mut clips = Clips {
@@ -329,7 +337,7 @@ mod tests {
                     Ok(())
                 },
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         clips.committed_with(true, |_| {});
         assert_eq!(sets, [99]);
         assert!(clips.armed);
@@ -347,7 +355,7 @@ mod tests {
                     Ok(())
                 },
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         clips.committed_with(true, |_| {});
         assert_eq!(sets, [99, 0]);
         assert!(!clips.armed);
@@ -365,7 +373,7 @@ mod tests {
                     Ok(())
                 },
             )
-            .unwrap();
+            .expect("the fake set succeeds");
         assert_eq!(sets, [99, 0, 100]);
     }
 }
