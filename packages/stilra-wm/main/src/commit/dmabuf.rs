@@ -9,6 +9,7 @@ pub(crate) mod half;
 pub(crate) mod held;
 pub(crate) mod import;
 pub(crate) mod lease;
+pub(crate) mod renderer_damage;
 pub(crate) use wm_commit_dmabuf::release;
 use wm_commit_model::readback;
 pub(crate) mod scanout;

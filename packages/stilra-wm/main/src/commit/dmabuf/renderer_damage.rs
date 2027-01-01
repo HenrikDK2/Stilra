@@ -1,6 +1,46 @@
-use super::Renderer;
-use crate::render::gpu::propagation::PropagationTrack as _;
-use crate::{commit::scaled::gpu::ScaledGpuSurfaceOps as _, state::Surface};
+//! Records committed damage for the renderer: its upload damage and what propagation spreads.
+use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::gpu::Renderer;
+use crate::state::Surface;
+use wm_gpu::visible;
+use wm_gpu_model::propagation::Propagation;
+
+/// Tracking of committed changes in `Propagation`.
+pub(crate) trait PropagationCommit {
+    /// Records the committed damage of `surface`.
+    fn commit(&mut self, surface: &Surface);
+    /// Records a full-surface pixel change without reading pending commit damage.
+    fn commit_full(&mut self, surface: &Surface);
+}
+
+impl PropagationCommit for Propagation {
+    fn commit(&mut self, surface: &Surface) {
+        if surface.rect.is_none() {
+            if surface.damage.is_empty() {
+                return;
+            }
+            if let Err(index) = self.unplaced.binary_search(&surface.id) {
+                self.unplaced.insert(index, surface.id);
+            }
+            return;
+        }
+
+        crate::render::animated::project_damage(surface, |rect| {
+            self.changes.push((surface.id, rect));
+        });
+    }
+
+    fn commit_full(&mut self, surface: &Surface) {
+        if let Some(place) = crate::render::animated::Placement::of(surface) {
+            let area = place.image.clip(place.content.clip(place.tile));
+            if visible(area) {
+                self.changes.push((surface.id, area));
+            }
+        } else if let Err(index) = self.unplaced.binary_search(&surface.id) {
+            self.unplaced.insert(index, surface.id);
+        }
+    }
+}
 
 /// Gpu damage behaviour of the renderer.
 pub trait GpuDamageRenderer {

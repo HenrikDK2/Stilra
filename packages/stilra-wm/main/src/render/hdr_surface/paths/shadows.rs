@@ -1,7 +1,7 @@
 //! SDR shadow lifecycle and synchronous mirroring for HDR surfaces that fall back
 //! to the SDR scene or feed per-window CPU captures.
 use super::super::{Path, Shadow, hdr_content, mirror};
-use crate::render::gpu::damage::GpuDamageRenderer;
+use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 

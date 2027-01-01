@@ -17,7 +17,6 @@ pub(crate) use capture::CAPTURE;
 mod color;
 mod compose;
 mod cursor;
-pub(crate) mod damage;
 mod display;
 pub(crate) mod dumb;
 pub(crate) mod dump;
