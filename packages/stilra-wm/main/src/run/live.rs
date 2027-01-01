@@ -294,20 +294,24 @@ impl Live<'_, '_> {
             config::commands(c, terminal, launcher, Some(search))
         };
 
+        let mut parts = Parts::new(
+            self.devices.as_ref(),
+            self.kms,
+            self.poll,
+            self.watchdog.as_ref(),
+        );
+        let options = &mut *self.kms_options;
+
         config::apply_saved(
             self.reload.as_mut().unwrap(),
             self.state,
             &commands,
             self.starts,
             self.xserver.as_mut(),
-            config::KmsReload {
-                parts: Parts::new(
-                    self.devices.as_ref(),
-                    self.kms,
-                    self.poll,
-                    self.watchdog.as_ref(),
-                ),
-                options: self.kms_options,
+            &mut |state, config| {
+                if let Some(parts) = &mut parts {
+                    crate::backend::kms::hdr_switch::reload(parts, options, state, config);
+                }
             },
         )?;
 

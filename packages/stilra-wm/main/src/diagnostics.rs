@@ -41,28 +41,6 @@ pub(crate) fn run(
     }
 }
 
-pub(crate) fn outputs(state: &crate::State) {
-    stilra_log::info!(
-        "output",
-        count = state.outputs.len(),
-        "output configuration"
-    );
-
-    for output in &state.outputs {
-        let (width, height) = output.native_size();
-        stilra_log::info!(
-            "output",
-            name = output.name,
-            width = width,
-            height = height,
-            refresh_mhz = output.refresh_mhz,
-            scale_120 = output.scale.units_120(),
-            hdr = output.hdr || state.render.output_color.is_some(),
-            "output ready"
-        );
-    }
-}
-
 #[cfg(debug_assertions)]
 pub(crate) fn test_logging() {
     match stilra_sys::test_string!("WM_TEST_LOG").as_deref() {

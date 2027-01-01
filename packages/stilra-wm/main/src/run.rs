@@ -148,7 +148,7 @@ fn first_frame(
     // Captures that waited for the initial frame were answered with it.
     state.flush_client_events(display)?;
     diagnostics::phase("initial-frame");
-    diagnostics::outputs(state);
+    crate::output::outputs::log_outputs(state);
 
     Ok(())
 }

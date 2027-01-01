@@ -38,9 +38,32 @@ pub fn add_outputs(state: &mut crate::state::State, count: usize) {
     }
 }
 
+/// The log records of the output configuration.
+pub(crate) fn log_outputs(state: &crate::state::State) {
+    stilra_log::info!(
+        "output",
+        count = state.outputs.len(),
+        "output configuration"
+    );
+
+    for output in &state.outputs {
+        let (width, height) = output.native_size();
+        stilra_log::info!(
+            "output",
+            name = output.name,
+            width = width,
+            height = height,
+            refresh_mhz = output.refresh_mhz,
+            scale_120 = output.scale.units_120(),
+            hdr = output.hdr || state.render.output_color.is_some(),
+            "output ready"
+        );
+    }
+}
+
 /// One trace line per output: canvas and logical rectangles and scale.
 pub(super) fn trace_outputs(state: &mut crate::state::State) {
-    crate::diagnostics::outputs(state);
+    log_outputs(state);
 
     for output in &state.outputs {
         let canvas = output.canvas;

@@ -10,7 +10,6 @@ use crate::input::layouts::LayoutState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::render::views::ViewsState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
-use crate::session::notice::SessionNoticeState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
 use companions::default_launcher;
@@ -21,7 +20,6 @@ use crate::output::output_scale::set_named_hdr;
 use crate::output::settings::reload_outputs;
 use crate::state::State;
 use std::io;
-use std::path::Path;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
 pub(crate) use wm_view_model::overlay;
@@ -31,10 +29,8 @@ pub(crate) mod startup;
 
 pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
-pub struct KmsReload<'a, 'b> {
-    pub parts: Option<crate::backend::kms::hdr_switch::Parts<'a, 'b>>,
-    pub options: &'a mut crate::backend::kms::Options,
-}
+/// Re-plans the KMS output properties for a reloaded config.
+pub type KmsReload<'a> = &'a mut dyn FnMut(&mut State, &Config);
 
 pub fn apply_saved(
     reload: &mut Reload,
@@ -42,7 +38,7 @@ pub fn apply_saved(
     commands: &impl Fn(&Config, &mut ExecutableSearch) -> (String, String),
     starts: &mut crate::autostart::Autostart,
     xserver: Option<&mut crate::xwayland::Server>,
-    kms: KmsReload<'_, '_>,
+    kms: KmsReload<'_>,
 ) -> io::Result<()> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
         stilra_sys_profiling::heap_profile::Subsystem::Config,
@@ -81,9 +77,7 @@ pub fn apply_saved(
             state.diagnostics.capture.config_saved();
 
             // KMS re-plans `hdr`, peak, min and `hdr-metadata` before the color settings apply.
-            if let Some(mut parts) = kms.parts {
-                crate::backend::kms::hdr_switch::reload(&mut parts, kms.options, state, &c);
-            }
+            kms(state, &c);
 
             state.reload(c);
             problems.extend(state.displays.dark_outputs());

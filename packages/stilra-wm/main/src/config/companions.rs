@@ -1,6 +1,9 @@
 //! The companion programs a config starts: launcher, wallpaper, notifications and panel.
 
-use super::*;
+use crate::session::notice::SessionNoticeState as _;
+use crate::state::State;
+use std::io;
+use std::path::Path;
 
 pub(super) fn default_launcher() -> String {
     const SEEK: &str = "stilra-seek";
