@@ -3,13 +3,14 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::animation::login::AnimationLoginState as _;
-use crate::{State, args, autostart, backend, config, ctl, diagnostics, profile, session};
+use crate::{State, args, autostart, backend, config, ctl, diagnostics, session};
 use wayland_server::Display;
 
 mod boot;
 mod entry;
 mod live;
 pub(crate) mod wake;
+mod wakeups;
 
 pub(crate) use entry::entry;
 
@@ -50,7 +51,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
     let name = name.as_str();
 
     let poll = s.sync.poll.clone();
-    let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
+    let mut profile = wakeups::profile_control(runtime.as_ref(), name, &s, restricted, &backend)?;
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
     let mut reload = config::Reload::for_watch(watch, &poll)?;
     let control = ctl::Endpoint::open(&runtime, name, restricted, &poll);
