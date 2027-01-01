@@ -2,6 +2,7 @@
 //! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
 use super::{CursorImage, Device};
 use crate::backend::kms::scanout::KmsScanoutState;
+#[cfg(feature = "unit-tests")]
 use crate::render::views::frame::ViewsFrameState as _;
 
 use crate::{
@@ -13,6 +14,7 @@ use crate::{
 };
 
 use stilra_sys_vulkan::vk::Canvas;
+#[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
 use wm_profile_report::gauges::scanout;
 
