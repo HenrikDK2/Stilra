@@ -1,7 +1,7 @@
 use super::data_control::OwnerData;
 use super::dnd::source;
-use crate::handlers::*;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
 use wm_shell_model::selection::Source;

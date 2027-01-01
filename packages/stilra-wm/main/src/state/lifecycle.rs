@@ -1,4 +1,4 @@
-mod cleanup;
+pub(crate) mod cleanup;
 pub(crate) mod quiet;
 
 use super::*;
@@ -6,17 +6,33 @@ use super::*;
 /// Largest buffer side a surface tracks damage for, as for resampled buffers.
 const SURFACE_DAMAGE_SIDE: i32 = 8192;
 
-impl State {
+/// Lifecycle behaviour of the compositor.
+pub trait LifecycleState {
     /// The client may immediately reuse this wl_surface in the same dispatch.
     /// The backend still considers the role live during its destroy request.
-    pub(crate) fn destroy_subsurface(&mut self, surface: &WlSurface) {
+    fn destroy_subsurface(&mut self, surface: &WlSurface);
+    fn new_surface(&mut self, obj: WlSurface);
+    fn track_xclient(&mut self, obj: &WlSurface) -> Option<wayland_server::backend::ClientId>;
+    /// Whether `obj` already holds a live role; `prepare` must not run then,
+    /// since it resets the pixels of a mapped surface.
+    fn role_taken(&mut self, obj: &WlSurface) -> bool;
+    /// Resets `obj` for a new role after dropping what its last one left behind.
+    fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface>;
+    /// `prepare` for a handler that just asked `role_taken`, which cleaned up already.
+    fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface>;
+    /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
+    fn unmap_surface(&mut self, index: usize) -> bool;
+}
+
+impl LifecycleState for State {
+    fn destroy_subsurface(&mut self, surface: &WlSurface) {
         if self.remove_matching_surfaces(|s| &s.obj == surface) {
             self.invalidate_hit_cache();
             self.position_children();
         }
     }
 
-    pub fn new_surface(&mut self, obj: WlSurface) {
+    fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1).max(1);
         self.scratch.children.reserve(self.surfaces.len() + 1);
@@ -107,9 +123,7 @@ impl State {
         Some(client.id())
     }
 
-    /// Whether `obj` already holds a live role; `prepare` must not run then,
-    /// since it resets the pixels of a mapped surface.
-    pub fn role_taken(&mut self, obj: &WlSurface) -> bool {
+    fn role_taken(&mut self, obj: &WlSurface) -> bool {
         self.cleanup();
 
         self.surface_mut(obj).is_some_and(|surface| {
@@ -123,14 +137,12 @@ impl State {
         })
     }
 
-    /// Resets `obj` for a new role after dropping what its last one left behind.
-    pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+    fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.cleanup();
         self.reset_for_role(obj)
     }
 
-    /// `prepare` for a handler that just asked `role_taken`, which cleaned up already.
-    pub(crate) fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+    fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.shell.links.forget_child(obj);
         let surface = self.surface_mut(obj)?;
         surface.window.limits = Default::default();
@@ -152,8 +164,7 @@ impl State {
         Some(surface)
     }
 
-    /// Applies a null buffer commit. Returns whether a mapped surface was unmapped.
-    pub(crate) fn unmap_surface(&mut self, index: usize) -> bool {
+    fn unmap_surface(&mut self, index: usize) -> bool {
         if self.surfaces[index].mapped {
             self.animate_close(index);
         }
@@ -209,9 +220,14 @@ impl State {
     }
 }
 
-impl Surface {
+/// Lifecycle behaviour of the surface.
+trait LifecycleSurface {
     /// After any close snapshot has taken its pixels, forget both the displayed
     /// image and its scaling sources. Viewport requests belong to the surface.
+    fn discard_image(&mut self);
+}
+
+impl LifecycleSurface for Surface {
     fn discard_image(&mut self) {
         if !self.image.pixels.is_empty() {
             self.image.pixels = PixelStorage::default();

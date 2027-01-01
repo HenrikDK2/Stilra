@@ -62,6 +62,8 @@ pub(crate) use crate::state::arrange::configure::ArrangeConfigureSurface as _;
 pub(crate) use crate::state::init::InitState as _;
 pub(crate) use crate::state::layers::LayersState as _;
 pub(crate) use crate::state::layers::LayersSurface as _;
+pub(crate) use crate::state::lifecycle::LifecycleState as _;
+pub(crate) use crate::state::lifecycle::cleanup::LifecycleCleanupState as _;
 pub(crate) use crate::state::pass::PassState as _;
 pub(crate) use crate::state::surface_outputs::SurfaceOutputsState as _;
 pub(crate) use crate::state::surface_scale::SurfaceScaleState as _;
