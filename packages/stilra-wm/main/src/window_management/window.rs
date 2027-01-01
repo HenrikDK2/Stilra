@@ -23,12 +23,6 @@ pub trait WindowSurface {
         model: &Desktop,
         workspace: usize,
     ) -> bool;
-    /// Whether the surface has an assigned role (excluding an unparented `popups.pending`).
-    fn has_assigned_role(&self) -> bool;
-    /// Whether the surface plays a role: toplevel, popup (including unparented
-    /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
-    /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
-    fn has_role(&self) -> bool;
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect;
     /// Late roles and constraints are placement hints, not activation
     /// requests. Never undo a manual return to tiling.
@@ -115,27 +109,6 @@ impl WindowSurface for Surface {
                     self.x.preferred.is_some() || self.window.dialog != Dialog::None,
                 )
             })
-    }
-
-    fn has_assigned_role(&self) -> bool {
-        self.drag.role
-            || self.window.toplevel.is_some()
-            || self.xwayland.role
-            || self.x.window.is_some()
-            || self.layer_shell.role.is_some()
-            || self.lock.is_some()
-            || self.sub.is_some()
-            || self.popups.xdg.is_some()
-            || self.popups.input_method.is_some()
-    }
-
-    fn has_role(&self) -> bool {
-        self.has_assigned_role()
-            || self
-                .popups
-                .pending
-                .as_ref()
-                .is_some_and(wayland_server::Resource::is_alive)
     }
 
     fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect {

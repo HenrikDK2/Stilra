@@ -15,7 +15,6 @@ use crate::commit::fast::digest::FastDigestStateOps as _;
 use crate::commit::subsurfaces::SubsurfacesStateOps as _;
 use crate::output::output_scale::OutputScaleState as _;
 use crate::window_management::surface_scale::{SurfaceScaleState as _, SurfaceScaleSurface as _};
-use crate::window_management::window::WindowSurface as _;
 pub(crate) mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;

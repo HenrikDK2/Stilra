@@ -18,7 +18,6 @@ use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::trace::Event;
-use crate::window_management::window::WindowSurface as _;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::{

@@ -10,6 +10,7 @@ const MAX_PARENT_DEPTH: usize = 16;
 
 impl Surface {
     /// Configured border color for a focus state.
+    #[inline]
     pub fn outline_color(&self, active: bool) -> [u8; 4] {
         let decoration = &self.decoration;
 
@@ -85,6 +86,37 @@ impl Surface {
             && self.mapped
             && self.material.effects.blur == 0
             && self.material.effects.frost == 0
+    }
+
+    /// Whether the surface has an assigned role (excluding an unparented `popups.pending`).
+    pub fn has_assigned_role(&self) -> bool {
+        self.drag.role
+            || self.window.toplevel.is_some()
+            || self.xwayland.role
+            || self.x.window.is_some()
+            || self.layer_shell.role.is_some()
+            || self.lock.is_some()
+            || self.sub.is_some()
+            || self.popups.xdg.is_some()
+            || self.popups.input_method.is_some()
+    }
+
+    /// Whether the surface plays a role: toplevel, popup (including unparented
+    /// `xdg_popup`), layer, subsurface, X11 window or input method popup.
+    /// The Xwayland client's cursor surface has no X role, so it stays a cursor candidate.
+    #[inline]
+    pub fn has_role(&self) -> bool {
+        self.has_assigned_role()
+            || self
+                .popups
+                .pending
+                .as_ref()
+                .is_some_and(wayland_server::Resource::is_alive)
+    }
+
+    #[inline]
+    pub fn is_wallpaper(&self) -> bool {
+        self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
     }
 
     /// The strongest exclude rule matching this surface or any surface of `all` it

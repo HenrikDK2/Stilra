@@ -9,7 +9,6 @@ pub(crate) trait LayersSurface {
     fn layer_exclusive(&self) -> Option<bool>;
     fn exclusive_keyboard(&self) -> bool;
     fn is_notification(&self) -> bool;
-    fn is_wallpaper(&self) -> bool;
     fn arranged_layer_rect(&self) -> Rect;
 }
 
@@ -29,11 +28,6 @@ impl LayersSurface for Surface {
     fn is_notification(&self) -> bool {
         self.layer_shell.role.is_some()
             && self.layer_shell.namespace == wm_core::config::NOTIFICATIONS_LAYER
-    }
-
-    #[inline]
-    fn is_wallpaper(&self) -> bool {
-        self.layer_shell.role.is_some() && self.layer_shell.namespace == "wallpaper"
     }
 
     fn arranged_layer_rect(&self) -> Rect {

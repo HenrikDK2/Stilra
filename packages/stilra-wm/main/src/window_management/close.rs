@@ -105,6 +105,7 @@ impl WindowCloseState for State {
             self.materialize_pixels(index, crate::profile::storage::Read::Close);
             self.surfaces[index].materialize_scaled_pixels();
         }
+
         // The animation starts once the snapshot exists: reading a textured-only
         // window's pixels back takes time that must not come out of its close animation.
         let now = stilra_sys::time::monotonic_ns();

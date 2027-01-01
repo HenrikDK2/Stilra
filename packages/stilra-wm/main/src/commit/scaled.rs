@@ -5,7 +5,6 @@ use crate::commit::scaled::downscale::ScaledDownscaleStateOps as _;
 use crate::commit::scaled::gpu::{ScaledGpuStateOps as _, ScaledGpuSurfaceOps as _};
 use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureStateOps as _;
-use crate::window_management::window::WindowSurface as _;
 pub(crate) mod crop;
 pub(crate) mod downscale;
 use wm_commit_model::placement_error::post_placement_error;

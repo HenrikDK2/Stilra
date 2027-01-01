@@ -17,7 +17,6 @@ use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::shm::ShmSurfaceOps as _;
 use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
-use crate::window_management::layers::LayersSurface as _;
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 use wayland_server::Resource;

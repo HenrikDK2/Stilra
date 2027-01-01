@@ -2,7 +2,6 @@
 
 use crate::cursor_theme::Image;
 use crate::state::Surface;
-use crate::window_management::window::WindowSurface as _;
 use std::rc::Rc;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
