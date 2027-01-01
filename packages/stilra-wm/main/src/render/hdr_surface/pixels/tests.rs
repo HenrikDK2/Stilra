@@ -3,16 +3,14 @@ mod outputs;
 use super::*;
 use crate::{
     render::{
-        hdr_surface::{
-            Image,
-            mirror::{Shadow, mirror},
-        },
+        hdr_surface::Image,
         output_color::{Settings, start_with_target},
     },
     state::PixelStorage,
 };
 use stilra_color::{Luminance, Primaries, Transfer, pq_decode, pq_encode};
 use wm_core::{layout::Rect, pixels::Pixels};
+use wm_scene::mirror::{Shadow, mirror};
 
 fn pq_description() -> ColorDescription {
     ColorDescription {

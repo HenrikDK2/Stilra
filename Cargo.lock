@@ -2845,6 +2845,7 @@ dependencies = [
  "wm-profile-report",
  "wm-profile-report-api",
  "wm-scanout-model",
+ "wm-scene",
  "wm-seat-model",
  "wm-session",
  "wm-session-api",
@@ -3677,6 +3678,27 @@ dependencies = [
  "wm-kms-scanout",
  "wm-settings",
  "wm-trace-model",
+ "wm-view-model",
+]
+
+[[package]]
+name = "wm-scene"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-sys-dmabuf",
+ "stilra-sys-pixels",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-effects",
+ "wm-settings",
+ "wm-state",
+ "wm-surface-model",
  "wm-view-model",
 ]
 

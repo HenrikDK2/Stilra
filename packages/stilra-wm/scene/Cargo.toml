@@ -1,0 +1,30 @@
+[package]
+name = "wm-scene"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-commit/unit-tests", "wm-commit-model/unit-tests", "wm-state/unit-tests"]
+
+[dependencies]
+stilra-color.workspace = true
+stilra-sys-dmabuf.workspace = true
+stilra-sys-pixels.workspace = true
+wm-capture.workspace = true
+wm-capture-model.workspace = true
+wm-commit.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-model.workspace = true
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-effects.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-surface-model.workspace = true
+wm-view-model.workspace = true
+
+[lib]
+doctest = false

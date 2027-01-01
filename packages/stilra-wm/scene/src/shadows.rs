@@ -1,11 +1,13 @@
 //! SDR shadow lifecycle and synchronous mirroring for HDR surfaces that fall back
 //! to the SDR scene or feed per-window CPU captures.
-use super::super::{Path, Shadow, hdr_content, mirror};
-use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
-use crate::state::{State, Surface};
-use wm_core::layout::Rect;
+use crate::mirror::{Shadow, mirror};
+use crate::pixels::{hdr_content, shadow_white};
+use wm_commit_dmabuf::renderer_damage::GpuDamageRenderer;
+use wm_commit_model::hdr_image::Path;
+use wm_core_api::layout::Rect;
+use wm_state::{State, Surface};
 
-pub(super) fn has_captured_hdr(state: &State) -> bool {
+pub fn has_captured_hdr(state: &State) -> bool {
     state.surfaces.iter().any(|surface| {
         surface.captured
             && surface
@@ -18,12 +20,8 @@ pub(super) fn has_captured_hdr(state: &State) -> bool {
 
 /// Ensures a captured HDR surface keeps its SDR shadow marked active and
 /// mirrored synchronously, even before the next display compose runs.
-pub(crate) fn ensure_shadow(state: &mut State, index: usize) {
-    let Some(white) = state
-        .surfaces
-        .get(index)
-        .map(|w| super::super::shadow_white(state, w))
-    else {
+pub fn ensure_shadow(state: &mut State, index: usize) {
+    let Some(white) = state.surfaces.get(index).map(|w| shadow_white(state, w)) else {
         return;
     };
 
@@ -54,7 +52,7 @@ pub(crate) fn ensure_shadow(state: &mut State, index: usize) {
 
 /// Drops capture-only shadow retention when an off-screen HDR surface stops
 /// being captured; on-screen surfaces recompute `shadow` on the next `plan`.
-pub(crate) fn release_shadow(state: &mut State, index: usize) {
+pub fn release_shadow(state: &mut State, index: usize) {
     let Some(w) = state.surfaces.get(index) else {
         return;
     };
@@ -89,9 +87,9 @@ fn mirror_full(w: &mut Surface, white: f32, pool: Option<&stilra_sys_dmabuf::poo
 
 /// Clears the SDR rows under HDR overlays and redraws the SDR copy of HDR images that
 /// fall back to it or feed a window capture.
-pub(super) fn prepare_shadows(
+pub fn prepare_shadows(
     state: &mut State,
-    mut gpu: Option<&mut crate::gpu::Renderer>,
+    mut gpu: Option<&mut wm_state::GpuRenderer>,
     unified_hdr: bool,
 ) -> bool {
     prepare_shadows_with(state, unified_hdr, |state_gpu, w| {
@@ -101,15 +99,15 @@ pub(super) fn prepare_shadows(
     })
 }
 
-pub(super) fn prepare_shadows_with(
+pub fn prepare_shadows_with(
     state: &mut State,
     unified_hdr: bool,
-    mut on_mirror: impl FnMut(&mut Option<crate::gpu::Renderer>, &Surface),
+    mut on_mirror: impl FnMut(&mut Option<wm_state::GpuRenderer>, &Surface),
 ) -> bool {
     let mut captured_hdr = false;
 
     for index in 0..state.surfaces.len() {
-        let white = super::super::shadow_white(state, &state.surfaces[index]);
+        let white = shadow_white(state, &state.surfaces[index]);
         let pool = state.shm.pool.as_ref();
         let w = &mut state.surfaces[index];
 

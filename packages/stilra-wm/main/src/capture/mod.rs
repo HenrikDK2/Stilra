@@ -24,7 +24,7 @@ pub(crate) mod share;
 pub(crate) mod source;
 pub(crate) use wm_capture_model::stream;
 use wm_capture_model::trace;
-pub(crate) mod underlay;
+pub(crate) use wm_scene::underlay;
 mod window;
 
 use wm_capture::{copy, damage, frame, overlay, target};

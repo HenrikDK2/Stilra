@@ -5,7 +5,6 @@ use crate::{
     render::{fill::FillState as _, views::frame::ViewsFrameState as _},
     session::idle::veil::IdleVeilState as _,
 };
-mod shadows;
 
 use super::{Path, foreground, hdr_content};
 use crate::{
@@ -18,11 +17,11 @@ use crate::{
     state::{State, Surface},
     trace::Event,
 };
-#[cfg(feature = "unit-tests")]
-use shadows::prepare_shadows_with;
-pub(crate) use shadows::{ensure_shadow, release_shadow};
-use shadows::{has_captured_hdr, prepare_shadows};
 use wm_core::layout::Rect;
+#[cfg(feature = "unit-tests")]
+use wm_scene::shadows::prepare_shadows_with;
+pub(crate) use wm_scene::shadows::{ensure_shadow, release_shadow};
+use wm_scene::shadows::{has_captured_hdr, prepare_shadows};
 
 thread_local! {
     static ORDER: std::cell::Cell<Vec<&'static Surface>> = Default::default();

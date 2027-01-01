@@ -1,11 +1,12 @@
 //! The desktop fill pixel.
 
 /// Fill behaviour of the compositor.
-pub(crate) trait FillState {
+pub trait FillState {
     fn desktop_pixel(&self) -> [u8; 4];
 }
 
-impl FillState for crate::state::State {
+impl FillState for wm_state::State {
+    #[inline]
     fn desktop_pixel(&self) -> [u8; 4] {
         let [blue, green, red, _] = self
             .style

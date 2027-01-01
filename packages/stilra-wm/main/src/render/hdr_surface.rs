@@ -8,9 +8,9 @@ pub(crate) use foreground::Foregrounds;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
-mod mirror;
-pub(crate) use pixels::hdr_content;
+pub(crate) use wm_scene::pixels::{hdr_content, sdr_description, shadow_white};
 mod paths;
+#[cfg(feature = "unit-tests")]
 mod pixels;
 pub(crate) mod shown;
 use super::image_rect;
@@ -18,14 +18,13 @@ use crate::state::{PixelStorage, State, Surface};
 
 use gpu::reread_stale_half_floats;
 pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
-use mirror::{Shadow, mirror};
 #[cfg(feature = "unit-tests")]
 pub(crate) use paths::plan_unified;
 pub(crate) use paths::{ensure_shadow, plan, release_shadow};
-pub(crate) use pixels::{sdr_description, shadow_white};
 use stilra_color::ColorDescription;
 use stilra_sys_dmabuf::pool::Pool;
 use wm_core::layout::Rect;
+use wm_scene::mirror::{Shadow, mirror};
 
 pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};
 

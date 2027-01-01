@@ -7,13 +7,12 @@
 //! not change since their last save, and layout changes damage every
 //! affected rectangle.
 
-use super::exclude::Scene;
-use crate::{capture::ApplyExclusions as _, render::fill::FillState as _};
+use crate::exclude::{ApplyExclusions as _, Scene};
+use crate::fill::FillState as _;
+pub use wm_capture_model::underlay::overlay;
+use wm_state::State;
 
-use crate::state::State;
-pub(crate) use wm_capture_model::underlay::overlay;
-
-pub(crate) trait UnderlayState {
+pub trait UnderlayState {
     /// Before drawing: refresh excluded content while a capture reads the
     /// output, so this compose saves what hidden content covers.
     fn prepare_capture(&mut self);

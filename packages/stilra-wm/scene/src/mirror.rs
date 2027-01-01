@@ -1,26 +1,26 @@
 //! SDR shadow of an HDR surface image, painted by the fallback composite.
-use super::Image;
-use crate::state::PixelStorage;
 use stilra_sys_dmabuf::pool::Pool;
 use stilra_sys_pixels::color_hdr::{words, words_mut};
-use wm_core::layout::Rect;
+use wm_commit_model::hdr_image::Image;
+use wm_core_api::layout::Rect;
+use wm_core_api::pixels::PixelStorage;
 
 /// Surface buffers and format the SDR shadow is written into.
-pub(super) struct Shadow<'a> {
-    pub(super) pixels: &'a mut PixelStorage,
-    pub(super) solid_rows: &'a mut [Option<[u8; 4]>],
+pub struct Shadow<'a> {
+    pub pixels: &'a mut PixelStorage,
+    pub solid_rows: &'a mut [Option<[u8; 4]>],
     /// Pixels per image row.
-    pub(super) stride: usize,
-    pub(super) ten_bit: bool,
-    pub(super) alpha: bool,
+    pub stride: usize,
+    pub ten_bit: bool,
+    pub alpha: bool,
     /// Destination SDR reference white in cd/m².
-    pub(super) white: f32,
+    pub white: f32,
 }
 
 /// Convert the native image inside `area` to SDR pixels, splitting rows across
 /// `pool` workers when the area is large enough. A converted dma-buf has no
 /// native pixels: the renderer draws its shadow (`gpu::dmabuf::shadow`).
-pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&Pool>) {
+pub fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&Pool>) {
     if area.w == 0 || area.h == 0 || image.gpu {
         return;
     }
@@ -33,7 +33,7 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
         alpha,
         white,
     } = shadow;
-    let white = super::pixels::sdr_description(white)
+    let white = crate::pixels::sdr_description(white)
         .luminance
         .reference_white;
     let bits = white.to_bits();
@@ -45,7 +45,7 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
         image.fallback = Some((
             ten_bit,
             bits,
-            super::pixels::sdr_rows(&image.source, ten_bit, white),
+            crate::pixels::sdr_rows(&image.source, ten_bit, white),
         ));
     }
 
@@ -93,7 +93,7 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
 
     let band = &mut pixels[first_row * row_bytes..end_row * row_bytes];
 
-    match pool.zip(super::super::parallel::min_rows(area)) {
+    match pool.zip(wm_view_model::parallel::min_rows(area)) {
         Some((pool, min_rows)) => pool.run_rows_mut(band, row_bytes, min_rows, convert_band),
         None => convert_band(0, band),
     }
