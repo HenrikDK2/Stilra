@@ -3,6 +3,7 @@
 
 pub(crate) use wm_capture::jobs::*;
 
+use crate::capture::ApplyExclusions as _;
 use super::{StopReason, handoff, pace};
 use crate::{state::State, trace::Event};
 

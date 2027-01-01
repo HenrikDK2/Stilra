@@ -1,15 +1,23 @@
 //! Main-thread frame copy and the session bookkeeping around a delivery.
 
-use super::{CaptureEvent, Session, copy, cursor, flush::Delivery, handoff, session::Residency};
+use super::{
+    CaptureEvent, Session, copy,
+    copy::Source,
+    cursor,
+    handoff::{self, Lender},
+    overlay::{self, Overlay},
+    session::Residency,
+};
 
-use crate::trace::{Event, Trace};
+use stilra_sys::event::Poll;
+use wm_trace_model::{Event, Trace};
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Copy on the main thread: cursor sessions and copies drawing excluded content.
-pub(super) fn copy_here(
+pub fn copy_here(
     session: &mut Session,
     job: &handoff::Job,
     mut delivery: Delivery<'_>,
@@ -27,7 +35,7 @@ pub(super) fn copy_here(
 
     let copied = match delivery.overlay {
         _ if delivery.masked => copy::run_then(delivery.source, &[], target, |target| {
-            super::overlay::black(target, damage.rects())
+            overlay::black(target, damage.rects())
         }),
         Some(overlay) => {
             copy::run_redacted(delivery.source, damage.rects(), overlay, target, |target| {
@@ -91,7 +99,7 @@ pub(super) fn copy_here(
     Ok(())
 }
 
-pub(super) fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut Trace) {
+pub fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut Trace) {
     let slot = &session.slots[index];
     let kind = slot.target.kind();
     let fourcc = if slot.hdr {
@@ -113,7 +121,7 @@ pub(super) fn trace_format(session: &mut Session, index: usize, bounds: Rect, tr
     }));
 }
 
-pub(super) fn trace_idle(session: &mut Session, trace: &mut Trace) {
+pub fn trace_idle(session: &mut Session, trace: &mut Trace) {
     let Some(frame) = &mut session.frame else {
         return;
     };
@@ -124,8 +132,43 @@ pub(super) fn trace_idle(session: &mut Session, trace: &mut Trace) {
     }
 }
 
-pub(super) fn fail(session: &mut Session, reason: FailureReason) {
+pub fn fail(session: &mut Session, reason: FailureReason) {
     if let Some(frame) = session.frame.take() {
         frame.object.fail(reason);
+    }
+}
+/// Main-loop context one session needs to deliver a frame.
+pub struct Delivery<'a> {
+    pub source: &'a Source<'a>,
+    pub bounds: Rect,
+    /// Where the embedded cursor sprite goes, in source coordinates, unclipped;
+    /// `None` without it.
+    pub cursor: Option<cursor::Placed>,
+    /// Excluded content drawn over the copy; `None` without exclusions.
+    pub overlay: Option<&'a Overlay<'a>>,
+    /// Fill the damaged pixels with black without reading the source.
+    pub masked: bool,
+    /// The presentation time to report.
+    pub shown_ns: u64,
+    /// Time spent preparing the source image (window composite), reported with the copy.
+    pub prepare_ns: u64,
+    pub trace: &'a mut Trace,
+    pub poll: &'a Poll,
+    /// Hands the copy to the capture worker; `None` copies here.
+    pub lender: Option<Lender<'a>>,
+    /// The output's PQ pixels for XRGB2101010 buffers; `None` when unavailable.
+    pub hdr: Option<&'a Source<'a>>,
+}
+
+impl<'a> Delivery<'a> {
+    /// XRGB2101010 receives PQ pixels without a sprite, overlay or worker copy.
+    #[inline]
+    pub fn use_hdr(&mut self) -> Option<()> {
+        self.source = self.hdr?;
+        self.cursor = None;
+        self.overlay = None;
+        self.lender = None;
+
+        Some(())
     }
 }

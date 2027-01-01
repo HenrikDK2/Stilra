@@ -4,7 +4,7 @@
 //! `handlers/share/session.rs`, frame delivery in `pace.rs`.
 
 mod negotiate;
-pub(crate) use negotiate::{LINEAR, XRGB8888};
+pub use negotiate::{LINEAR, XRGB8888};
 
 use super::{
     pace::StreamCopy,
@@ -20,21 +20,23 @@ use stilra_protocols::server::share::{
 
 use std::{os::fd::OwnedFd, sync::Arc};
 use wayland_server::backend::ClientId;
-pub(crate) use wm_capture::placement::Placement;
-use wm_core::{config::StreamSize, layout::Rect};
+pub use wm_capture::placement::Placement;
+use wm_core_api::layout::Rect;
+use wm_capture::stream_cursor::Mode;
+use wm_settings::config::{ExcludeMode, StreamSize};
 
 /// `stream-size = 1080p`: streams fit inside this.
 const FHD: (i32, i32) = (1920, 1080);
 
 /// Largest stream side a portal may request; keeps every slot size within `u32`.
-pub(super) const MAX_STREAM_SIDE: u32 = 8192;
+pub const MAX_STREAM_SIDE: u32 = 8192;
 
 /// Sources wider than this stream at half size under `stream-size = auto`.
 const AUTO_HALF_ABOVE: i32 = 3840;
 
 /// Which consumer a stream feeds; thumbnails and stills have no trace rows or capture ring.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Purpose {
+pub enum Purpose {
     Stream,
     Thumbnail,
     Preview,
@@ -45,57 +47,57 @@ pub(crate) enum Purpose {
     clippy::struct_excessive_bools,
     reason = "independent stream flags: size mode, pause, renegotiation, idle trace, protected copy"
 )]
-pub(crate) struct Stream {
-    pub(crate) id: u32,
-    pub(crate) object: WmShareSessionV1,
-    pub(crate) owner: ClientId,
-    pub(crate) purpose: Purpose,
-    pub(crate) source: ShareSource,
-    pub(crate) resolved: Resolved,
-    pub(super) window_exclusion: Option<wm_core::config::ExcludeMode>,
-    pub(crate) window: Option<Box<super::window::Window>>,
+pub struct Stream {
+    pub id: u32,
+    pub object: WmShareSessionV1,
+    pub owner: ClientId,
+    pub purpose: Purpose,
+    pub source: ShareSource,
+    pub resolved: Resolved,
+    pub window_exclusion: Option<wm_settings::config::ExcludeMode>,
+    pub window: Option<Box<crate::window::Window>>,
     /// `fit`: fixed stream size, content scaled down and centered; otherwise `resize`.
-    pub(crate) fit: bool,
+    pub fit: bool,
     /// Content area size negotiated at creation; kept across retargets.
-    pub(crate) size: (i32, i32),
+    pub size: (i32, i32),
     /// Largest content of the size mode (`constraints` max).
-    pub(crate) max: (i32, i32),
+    pub max: (i32, i32),
     /// Resize mode keeps the creation scale: content = source * size / initial source.
-    pub(super) scale: ((i32, i32), (i32, i32)),
-    pub(crate) placement: Option<Placement>,
+    pub scale: ((i32, i32), (i32, i32)),
+    pub placement: Option<Placement>,
     /// Shared with a running worker copy.
-    pub(crate) scaler: Arc<Scaler>,
-    pub(crate) serial: u32,
-    pub(crate) paused: bool,
+    pub scaler: Arc<Scaler>,
+    pub serial: u32,
+    pub paused: bool,
     /// Effective state last sent with `state`.
-    pub(crate) shown: Shown,
-    pub(crate) ring: Option<Ring>,
-    pub(crate) pool: Option<WmSharePoolV1>,
+    pub shown: Shown,
+    pub ring: Option<Ring>,
+    pub pool: Option<WmSharePoolV1>,
     /// A requested pool whose ring the capture worker is still allocating.
-    pub(crate) allocating: Option<WmSharePoolV1>,
+    pub allocating: Option<WmSharePoolV1>,
     /// Renegotiation sent for the current pool after resize content outgrew it.
-    pub(crate) renegotiated: bool,
+    pub renegotiated: bool,
     /// Frames delivered (`ready` seq).
-    pub(crate) seq: u32,
+    pub seq: u32,
     /// `capture-idle` traced for the pending capture.
-    pub(crate) idle_traced: bool,
+    pub idle_traced: bool,
     /// The portal app's `share-dmabuf`: pools may add udmabuf dma-bufs while `/dev/udmabuf` opens.
-    pub(crate) dmabuf: bool,
+    pub dmabuf: bool,
     /// Whether the last constraints included XRGB2101010.
-    pub(crate) pq_offered: bool,
+    pub pq_offered: bool,
     /// Copy running on the capture worker; the next slot waits until it finishes.
-    pub(crate) copying: Option<StreamCopy>,
+    pub copying: Option<StreamCopy>,
     /// Consumers still read the oldest armed dma-buf slot; delivery waits for
     /// this sync_file, watched on the capture token.
-    pub(crate) fence: Option<OwnedFd>,
+    pub fence: Option<OwnedFd>,
     /// The last worker copy stopped early: the next runs to the end.
-    pub(crate) protect: bool,
+    pub protect: bool,
     /// Pointer mode and what the stream last showed of it.
-    pub(crate) cursor: super::stream_cursor::StreamCursor,
+    pub cursor: super::stream_cursor::StreamCursor,
 }
 
 /// Size a new stream requests: the portal's choice, or `setting` applied to the source.
-pub(crate) fn stream_size(
+pub fn stream_size(
     source: &ShareSource,
     area: Rect,
     requested: (u32, u32),
@@ -157,7 +159,7 @@ impl Stream {
         clippy::too_many_arguments,
         reason = "one constructor for the create_session arguments"
     )]
-    pub(crate) fn new(
+    pub fn new(
         id: u32,
         object: WmShareSessionV1,
         owner: ClientId,
@@ -181,7 +183,7 @@ impl Stream {
             window_exclusion: None,
             window: source
                 .window()
-                .map(|key| Box::new(super::window::Window::new(key, area))),
+                .map(|key| Box::new(crate::window::Window::new(key, area))),
             source,
             resolved: Resolved::Area(area),
             fit,
@@ -211,19 +213,20 @@ impl Stream {
         stream
     }
 
-    pub(crate) fn traced(&self) -> bool {
+    #[inline]
+    pub fn traced(&self) -> bool {
         self.purpose == Purpose::Stream
     }
 
     /// Switch to another source at the kept size, in fit mode.
-    pub(crate) fn retarget(&mut self, source: ShareSource, resolved: Resolved) {
+    pub fn retarget(&mut self, source: ShareSource, resolved: Resolved) {
         self.window = source
             .window()
             .zip(match resolved {
                 Resolved::Area(area) => Some(area),
                 Resolved::Gone => None,
             })
-            .map(|(key, area)| Box::new(super::window::Window::new(key, area)));
+            .map(|(key, area)| Box::new(crate::window::Window::new(key, area)));
         self.window_exclusion = None;
         self.source = source;
 
@@ -238,7 +241,7 @@ impl Stream {
     }
 
     /// Apply a new resolution of the same source (pinned region moved, output back).
-    pub(crate) fn update(&mut self, resolved: Resolved) {
+    pub fn update(&mut self, resolved: Resolved) {
         if resolved == self.resolved {
             return;
         }
@@ -253,7 +256,8 @@ impl Stream {
     }
 
     /// Resize-mode content no longer fits the pool, so the portal needs a bigger one.
-    pub(crate) fn outgrown(&self) -> bool {
+    #[inline]
+    pub fn outgrown(&self) -> bool {
         let (Some(placement), Some(ring)) = (self.placement, &self.ring) else {
             return false;
         };
@@ -262,7 +266,8 @@ impl Stream {
     }
 
     /// Add composed damage of `State.frame` to every slot, while live.
-    pub(crate) fn damage(&mut self, rect: Rect) {
+    #[inline]
+    pub fn damage(&mut self, rect: Rect) {
         if self.shown != Shown::Live {
             return;
         }
@@ -274,14 +279,15 @@ impl Stream {
         }
     }
 
-    pub(crate) fn damage_all(&mut self) {
+    #[inline]
+    pub fn damage_all(&mut self) {
         if let Some(ring) = &mut self.ring {
             ring.damage_all();
         }
     }
 
     /// Effective state: private, source gone, paused, live.
-    pub(crate) fn effective(&self, private: bool) -> Shown {
+    pub fn effective(&self, private: bool) -> Shown {
         if private {
             Shown::Private
         } else if !matches!(self.resolved, Resolved::Area(_)) {
@@ -297,7 +303,8 @@ impl Stream {
     ///
     /// Never larger than the pool: a smaller pool than the stream size, or resize
     /// content that outgrew the pool until the portal replaces it, stays cropped.
-    pub(crate) fn crop(&self) -> Rect {
+    #[inline]
+    pub fn crop(&self) -> Rect {
         let crop = match self.placement {
             Some(placement) if !self.fit || self.purpose == Purpose::Preview => placement.content,
             _ => Rect::new(0, 0, self.size.0, self.size.1),
@@ -340,5 +347,61 @@ impl Stream {
         // A worker copy may still hold the old tables; it keeps them.
         Arc::make_mut(&mut self.scaler).prepare((source.w, source.h), (content.w, content.h));
         self.placement = Some(Placement { source, content });
+    }
+}
+
+impl Stream {
+    #[inline]
+    pub fn window_armed(&self) -> bool {
+        self.copying.is_none()
+            && self.fence.is_none()
+            && self
+                .ring
+                .as_ref()
+                .and_then(|ring| ring.oldest_armed())
+                .is_some()
+            && self.shown == Shown::Live
+    }
+
+    #[inline]
+    pub fn update_window_exclusion(&mut self, exclusion: Option<ExcludeMode>) {
+        if exclusion != self.window_exclusion {
+            self.window_exclusion = exclusion;
+
+            if let Some(ring) = &mut self.ring {
+                ring.damage_all();
+            }
+        }
+    }
+
+    #[inline]
+    pub fn shows_window_cursor(&self) -> bool {
+        self.cursor.mode != Mode::Hidden
+            && self.shown == Shown::Live
+            && self.window_exclusion.is_none()
+    }
+
+    /// Resize-mode window streams advertise the new buffer geometry.
+    pub fn resize_toplevel(&mut self, area: Rect) {
+        let ((width, height), (original_width, original_height)) = self.scale;
+        let scaled = |size, numerator, denominator| {
+            (i64::from(size) * i64::from(numerator) / i64::from(denominator))
+                .clamp(1, i64::from(MAX_STREAM_SIDE)) as i32
+        };
+
+        self.size = (
+            scaled(area.w, width, original_width),
+            scaled(area.h, height, original_height),
+        );
+        self.max = self.size;
+    }
+}
+
+impl Stream {
+    #[inline]
+    pub fn offers_pq(&self, readable: bool) -> bool {
+        readable
+            && self.cursor.mode != Mode::Embedded
+            && matches!(self.source, ShareSource::Output { .. })
     }
 }

@@ -1,11 +1,12 @@
 //! What one slot write shows, read from its stream.
 
 use super::Delivery;
-use crate::capture::{cursor::Draw, stream::Stream};
+use crate::{cursor::Draw, stream::Stream};
 use wm_capture::slot::{self, Picture, covered};
-use wm_core::{config::ExcludeMode, layout::Rect};
+use wm_core_api::layout::Rect;
+use wm_settings::config::ExcludeMode;
 
-pub(super) fn picture(
+pub fn picture(
     stream: &Stream,
     delivery: &Delivery<'_>,
     bounds: Rect,

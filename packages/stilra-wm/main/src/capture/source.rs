@@ -7,60 +7,9 @@
 use crate::state::Output;
 use stilra_scale::Scale;
 pub(crate) use wm_capture::trace::Label;
+pub(crate) use wm_capture_model::source::{Part, Pin, Resolved, ShareSource};
 use wm_core::layout::Rect;
 
-/// Part of a wide output an ultrawide source shows.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Part {
-    Center,
-    Left,
-    Right,
-}
-
-/// A region kept at a fixed offset from a toplevel's top-left corner.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Pin {
-    pub(crate) handle: u32,
-    pub(crate) dx: i32,
-    pub(crate) dy: i32,
-}
-
-/// One `wm_share_source_v1` descriptor. Immutable once created.
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) enum ShareSource {
-    Output {
-        output: String,
-    },
-    Region {
-        output: String,
-        rect: Rect,
-        pin: Option<Pin>,
-    },
-    Ultrawide {
-        output: String,
-        part: Part,
-    },
-    Toplevel {
-        handle: u32,
-        generation: Option<u64>,
-    },
-    Switchable(Box<ShareSource>),
-    Thumbnail {
-        inner: Box<ShareSource>,
-        max_width: u32,
-        max_height: u32,
-    },
-    Still(Box<ShareSource>),
-}
-
-/// Where a source's pixels are, resolved against the current desktop.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Resolved {
-    /// Rectangle of `State.frame` in buffer pixels, never empty.
-    Area(Rect),
-    /// Output removed or toplevel gone: the closed card.
-    Gone,
-}
 
 /// Facts about the desktop a source resolves against.
 pub(crate) struct Desktop<'a> {
@@ -82,40 +31,14 @@ impl Desktop<'_> {
     }
 }
 
-impl ShareSource {
-    /// Wrappers (switchable, thumbnail, still) cannot wrap one another.
-    pub(crate) fn is_wrapper(&self) -> bool {
-        matches!(
-            self,
-            Self::Switchable(_) | Self::Thumbnail { .. } | Self::Still(_)
-        )
-    }
+pub(crate) trait ResolveSource {
+    fn resolve(&self, desktop: &Desktop<'_>) -> Resolved;
+    /// The `src=` value of the `capture-session` trace row.
+    fn label(&self, desktop: &Desktop<'_>) -> Label;
+}
 
-    /// A region that follows a toplevel, so it must be re-resolved every frame.
-    pub(crate) fn pinned(&self) -> bool {
-        matches!(self, Self::Region { pin: Some(_), .. })
-    }
-
-    /// The source a wrapper shows; plain sources are their own content.
-    pub(crate) fn content(&self) -> &Self {
-        match self {
-            Self::Switchable(inner) | Self::Still(inner) => inner,
-            Self::Thumbnail { inner, .. } => inner,
-            plain => plain,
-        }
-    }
-
-    pub(crate) fn window(&self) -> Option<(u32, u64)> {
-        match self.content() {
-            Self::Toplevel {
-                handle,
-                generation: Some(generation),
-            } => Some((*handle, *generation)),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn resolve(&self, desktop: &Desktop<'_>) -> Resolved {
+impl ResolveSource for ShareSource {
+    fn resolve(&self, desktop: &Desktop<'_>) -> Resolved {
         let area = match self.content() {
             Self::Output { output: name } => desktop.output(name).map(|output| output.canvas),
             Self::Region {
@@ -161,8 +84,7 @@ impl ShareSource {
         }
     }
 
-    /// The `src=` value of the `capture-session` trace row.
-    pub(crate) fn label(&self, desktop: &Desktop<'_>) -> Label {
+    fn label(&self, desktop: &Desktop<'_>) -> Label {
         match (self.content(), self.resolve(desktop)) {
             (Self::Output { output }, _) => Label::Output(output.clone()),
             (Self::Toplevel { handle, .. }, _) => Label::Toplevel(*handle),

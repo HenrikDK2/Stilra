@@ -7,7 +7,7 @@
 
 mod idle_pages;
 
-pub(super) use idle_pages::{IdlePages, defer_page_release, release_idle_pages};
+pub use idle_pages::{IdlePages, defer_page_release, release_idle_pages};
 
 use super::{
     CaptureEvent, Kind, Session,
@@ -19,42 +19,40 @@ use super::{
     session::{InFlight, Residency},
 };
 
-use crate::{
-    state::PixelStorage,
-    trace::{Event, Trace},
-};
+use wm_core_api::pixels::PixelStorage;
+use wm_trace_model::{Event, Trace};
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
 use stilra_sys::{event::Poll, time::monotonic_ns};
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// What lets a delivery run on the worker: the queue and the pixels to lend.
-pub(super) struct Lender<'a> {
-    pub(super) jobs: &'a mut Jobs,
-    pub(super) idle_pages: &'a mut IdlePages,
+pub struct Lender<'a> {
+    pub jobs: &'a mut Jobs,
+    pub idle_pages: &'a mut IdlePages,
     /// The composed frame, a toplevel's buffer or a window's staging image.
-    pub(super) frame: &'a PixelStorage,
+    pub frame: &'a PixelStorage,
     /// Byte offset of the copy's source origin in `frame`.
-    pub(super) offset: usize,
+    pub offset: usize,
 }
 
 /// One output or window copy, decided on the main thread.
-pub(super) struct Job {
-    pub(super) index: usize,
-    pub(super) damage: FrameDamage,
+pub struct Job {
+    pub index: usize,
+    pub damage: FrameDamage,
     /// Write black without borrowing the window pixels.
-    pub(super) masked: bool,
+    pub masked: bool,
     /// Cursor image and the part of it inside the buffer.
-    pub(super) draw: Option<cursor::Draw>,
-    pub(super) stride: usize,
-    pub(super) shown_ns: u64,
+    pub draw: Option<cursor::Draw>,
+    pub stride: usize,
+    pub shown_ns: u64,
     /// Main-thread time spent preparing the source (window composite).
-    pub(super) prepare_ns: u64,
+    pub prepare_ns: u64,
 }
 
 /// Start `job` on the worker. `Err` means the session must stop.
-pub(super) fn submit(
+pub fn submit(
     session: &mut Session,
     job: Job,
     lender: Lender<'_>,
@@ -155,7 +153,7 @@ pub(super) fn submit(
 
 /// Finish the session's worker copy. `Err` means the session must stop: the
 /// copy failed, typically because the client truncated its buffer.
-pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Result<(), ()> {
+pub fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Result<(), ()> {
     let Some(copy) = session.copying.take() else {
         return Ok(());
     };

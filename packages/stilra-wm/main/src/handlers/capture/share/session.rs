@@ -1,5 +1,6 @@
 //! `wm_share_session_v1` and `wm_share_pool_v1`: negotiation, pools, arming, retarget.
 
+use crate::capture::ResolveSource as _;
 use super::{
     pool::PoolRequest,
     protocol::{

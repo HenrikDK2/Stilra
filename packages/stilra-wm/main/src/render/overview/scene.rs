@@ -1,3 +1,4 @@
+use crate::capture::ApplyExclusions as _;
 use super::{Overview, Rect};
 use crate::{
     animation::Visual,

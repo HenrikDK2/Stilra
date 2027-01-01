@@ -1,6 +1,6 @@
-pub(crate) use wm_capture::trace::*;
+pub use wm_capture::trace::*;
 
-pub(super) fn profile_ready(stream: &super::stream::Stream, pts: u64) {
+pub fn profile_ready(stream: &super::stream::Stream, pts: u64) {
     stilra_trace::profile::mark(false, || {
         use wayland_server::Resource;
 

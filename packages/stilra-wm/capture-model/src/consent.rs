@@ -1,36 +1,34 @@
 //! A consent dialog the portal has not answered, and what waits for it.
 
-use crate::capture::{
-    Source,
-    policy::{Grant, List},
-};
+use crate::Source;
+use wm_capture::policy::{Grant, List};
 use stilra_protocols::server::share::{
     wm_share_consent_v1::WmShareConsentV1, wm_share_v1::SourceKind,
 };
 use wayland_server::Client;
 
 /// What waits for an answer.
-pub(crate) enum Held {
+pub enum Held {
     Session(u32),
     List(List),
 }
 
 /// One consent dialog: every session and list of one client waiting on it.
-pub(crate) struct Pending {
-    pub(super) consent: WmShareConsentV1,
-    pub(super) client: Client,
-    pub(super) exe: String,
+pub struct Pending {
+    pub consent: WmShareConsentV1,
+    pub client: Client,
+    pub exe: String,
     /// What the dialog authorizes, independent of its display label.
-    pub(super) permission: Permission,
-    pub(super) sessions: Vec<u32>,
-    pub(super) lists: Vec<List>,
+    pub permission: Permission,
+    pub sessions: Vec<u32>,
+    pub lists: Vec<List>,
 }
 
 /// Most gated lists tracked per consent dialog.
-pub(super) const MAX_PENDING_LISTS: usize = 32;
+pub const MAX_PENDING_LISTS: usize = 32;
 
 impl Pending {
-    pub(super) fn add(&mut self, held: Held) -> bool {
+    pub fn add(&mut self, held: Held) -> bool {
         match held {
             Held::Session(id) => {
                 self.sessions.push(id);
@@ -52,7 +50,7 @@ impl Pending {
 
 /// A capture source or independent permission named by a consent dialog.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Permission {
+pub enum Permission {
     Source(Source),
     Cursor,
     List,
@@ -60,7 +58,7 @@ pub(crate) enum Permission {
 
 impl Permission {
     /// What answering this dialog may allow beyond the held requests.
-    pub(super) fn grant(self) -> Grant {
+    pub fn grant(self) -> Grant {
         match self {
             Self::Source(_) => Grant::Capture,
             Self::Cursor => Grant::Cursor,
@@ -70,8 +68,8 @@ impl Permission {
 }
 
 /// The permission being requested and its display label.
-pub(crate) struct Subject<'a> {
-    pub(crate) permission: Permission,
-    pub(crate) kind: SourceKind,
-    pub(crate) label: &'a str,
+pub struct Subject<'a> {
+    pub permission: Permission,
+    pub kind: SourceKind,
+    pub label: &'a str,
 }

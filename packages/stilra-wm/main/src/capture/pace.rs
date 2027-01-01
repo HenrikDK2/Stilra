@@ -13,13 +13,16 @@ mod copy;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
+use crate::capture::ComposeWindow as _;
+use crate::capture::ResolveSource as _;
+use crate::capture::ApplyExclusions as _;
 use super::{
     StopReason,
     cursor::{self, Placed},
     exclude::Exclusions,
     hdr_stream::XR30,
     source::{Desktop, Resolved},
-    stream::{MAX_STREAM_SIDE, Placement, Stream},
+    stream::{Placement, Stream},
     stream_cursor::{self, Mode},
     window,
 };
@@ -30,7 +33,8 @@ use crate::{
 };
 
 use copy::{Delivery, deliver};
-pub(super) use copy::{StreamCopy, finish};
+pub(super) use copy::finish;
+
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use stilra_sys::memory::PixelLease;
 use wm_core::{config::ExcludeMode, layout::Rect};
@@ -38,18 +42,12 @@ use wm_input::cursor::Cursor;
 
 const BYTES_PER_PIXEL: usize = 4;
 
-impl Stream {
-    fn window_armed(&self) -> bool {
-        self.copying.is_none()
-            && self.fence.is_none()
-            && self
-                .ring
-                .as_ref()
-                .and_then(|ring| ring.oldest_armed())
-                .is_some()
-            && self.shown == Shown::Live
-    }
+trait ShownStream {
+    fn shows_any(&self, areas: &[Rect], surfaces: &[crate::state::Surface]) -> bool;
+    fn report_cursor(&mut self, pointer: Option<&Placed>);
+}
 
+impl ShownStream for Stream {
     /// Whether the stream shows part of the desktop in `areas`. A window on no monitor and a
     /// source that is gone show none.
     fn shows_any(&self, areas: &[Rect], surfaces: &[crate::state::Surface]) -> bool {
@@ -70,37 +68,6 @@ impl Stream {
             let crop = self.crop();
             self.cursor.report(&self.object, pointer.as_ref(), crop);
         }
-    }
-
-    fn update_window_exclusion(&mut self, exclusion: Option<ExcludeMode>) {
-        if exclusion != self.window_exclusion {
-            self.window_exclusion = exclusion;
-
-            if let Some(ring) = &mut self.ring {
-                ring.damage_all();
-            }
-        }
-    }
-
-    fn shows_window_cursor(&self) -> bool {
-        self.cursor.mode != Mode::Hidden
-            && self.shown == Shown::Live
-            && self.window_exclusion.is_none()
-    }
-
-    /// Resize-mode window streams advertise the new buffer geometry.
-    fn resize_toplevel(&mut self, area: Rect) {
-        let ((width, height), (original_width, original_height)) = self.scale;
-        let scaled = |size, numerator, denominator| {
-            (i64::from(size) * i64::from(numerator) / i64::from(denominator))
-                .clamp(1, i64::from(MAX_STREAM_SIDE)) as i32
-        };
-
-        self.size = (
-            scaled(area.w, width, original_width),
-            scaled(area.h, height, original_height),
-        );
-        self.max = self.size;
     }
 }
 

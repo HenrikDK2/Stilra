@@ -1,5 +1,6 @@
 //! Consent answers release only requests for the selected source or permission.
-use super::{pending::MAX_PENDING_LISTS, *};
+use super::*;
+use wm_capture_model::consent::MAX_PENDING_LISTS;
 use crate::capture::{Content, Source, share::Bind};
 use std::{
     os::unix::net::UnixStream,

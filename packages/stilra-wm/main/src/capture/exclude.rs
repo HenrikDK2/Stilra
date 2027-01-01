@@ -13,86 +13,17 @@ mod anim_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 use wm_core::{
-    config::{ExcludeMode, ExcludeRule},
+    config::ExcludeMode,
     layout::Rect,
 };
 
-/// Id of the wm overlay banner (config errors, notices) among hidden content.
-pub(crate) const BANNER: u32 = u32::MAX;
 
-pub(crate) use wm_capture::overlay::{Covered, Piece};
+pub(crate) use wm_capture::overlay::Covered;
+pub(crate) use wm_capture_model::exclusions::{BANNER, Exclusions};
 
 /// Surfaces walked up from a subsurface or popup to its toplevel or layer surface.
 const MAX_PARENT_DEPTH: usize = 16;
 
-/// Where excluded content is on the output, bottom to top.
-#[derive(Default, PartialEq)]
-pub(crate) struct Layout {
-    /// Ids of hidden content: topmost excluded surfaces and [`BANNER`].
-    hidden: Vec<u32>,
-    /// Rectangles restored from the underlay. Each pixel belongs to the lowest
-    /// hidden content over it, whose pixels it saves before that content draws.
-    pub(crate) restored: Vec<Piece>,
-    pub(crate) covered: Vec<Covered>,
-    /// Overview covers an output while excluded content exists (any workspace) or
-    /// the banner overlaps Overview; the GPU capture patch redacts Overview itself.
-    overview_redacted: bool,
-}
-
-impl Layout {
-    fn clear(&mut self) {
-        self.hidden.clear();
-        self.restored.clear();
-        self.covered.clear();
-        self.overview_redacted = false;
-    }
-
-    /// Cover all of `rect` with `mode`, or nothing for `None`; `true` when that changed.
-    ///
-    /// A window capture shows only its own tree: when a rule matches the
-    /// toplevel, nothing is left to restore, so the whole image is covered.
-    pub(crate) fn cover_all(&mut self, rect: Rect, mode: Option<ExcludeMode>) -> bool {
-        let unchanged = match (mode, self.covered.as_slice()) {
-            (None, []) => true,
-            (Some(mode), [only]) => only.rect == rect && only.mode == mode,
-            _ => false,
-        };
-
-        if unchanged {
-            return false;
-        }
-
-        self.covered.clear();
-        self.covered.extend(mode.map(|mode| Covered { rect, mode }));
-
-        true
-    }
-
-    fn rects(&self) -> impl Iterator<Item = Rect> + '_ {
-        let restored = self.restored.iter().map(|piece| piece.rect);
-        let covered = self.covered.iter().map(|covered| covered.rect);
-
-        restored.chain(covered)
-    }
-}
-
-/// Exclude rules and the current layout of excluded content.
-#[derive(Default)]
-pub(crate) struct Exclusions {
-    rules: Vec<ExcludeRule>,
-    pub(crate) layout: Layout,
-    /// Next layout, built beside the current one to keep both allocations.
-    next: Layout,
-    /// Visible surfaces bottom to top, as `State.surfaces` indices with their
-    /// rule mode; kept for its allocation.
-    order: Vec<(usize, Option<ExcludeMode>)>,
-    /// Surface id -> index map for `sort`, kept for its allocation.
-    indices: std::collections::HashMap<u32, usize>,
-    /// Rectangle lists for subtraction, kept for their allocations.
-    cuts: Vec<Rect>,
-    pieces: Vec<Rect>,
-    remainder: Vec<Rect>,
-}
 
 /// Visible content the layout is built from.
 pub(crate) struct Scene<'a> {
@@ -105,54 +36,30 @@ pub(crate) struct Scene<'a> {
     pub(crate) background: [u8; 4],
 }
 
-impl Exclusions {
-    pub(crate) fn set_rules(&mut self, rules: Vec<ExcludeRule>) {
-        self.rules = rules;
-    }
-
-    /// Ids of hidden content; damage under it must not be culled.
-    pub(crate) fn hidden(&self) -> &[u32] {
-        &self.layout.hidden
-    }
-
-    /// Whether `id` is hidden content, so compose must draw everything under it.
-    pub(crate) fn hides(&self, id: u32) -> bool {
-        self.layout.hidden.contains(&id)
-    }
-
-    /// True only when no capture redaction (desktop or overview) is active.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.layout.hidden.is_empty()
-            && self.layout.covered.is_empty()
-            && !self.layout.overview_redacted
-    }
-
-    /// Whether CPU capture copies need an underlay/covered overlay pass.
-    pub(crate) fn has_overlay(&self) -> bool {
-        !self.layout.restored.is_empty() || !self.layout.covered.is_empty()
-    }
-
-    /// Whether Overview's GPU capture patch must redact excluded content.
-    pub(crate) fn overview_redacted(&self) -> bool {
-        self.layout.overview_redacted
-    }
-
+/// The layout of excluded content, read from the surfaces.
+pub(crate) trait ApplyExclusions {
     /// Whether any mapped surface on any workspace matches an exclude rule.
-    pub(crate) fn any_excluded(&self, surfaces: &[Surface]) -> bool {
+    fn any_excluded(&self, surfaces: &[Surface]) -> bool;
+    /// Rebuild the layout; a change damages old and new rectangles in `dirty`
+    /// and returns `true`.
+    fn update(&mut self, scene: &Scene<'_>, dirty: &mut Damage) -> bool;
+    /// Fill `order` with the visible surfaces and their modes.
+    fn sort(&mut self, scene: &Scene<'_>);
+    /// The rule mode for `surface`: the strongest rule matching it or any
+    /// surface it belongs to (subsurface and popup parents, transient parents,
+    /// up to its toplevel or layer surface). Mask wins over blur.
+    fn mode(&self, surface: &Surface, all: &[Surface]) -> Option<ExcludeMode>;
+}
+
+impl ApplyExclusions for Exclusions {
+    fn any_excluded(&self, surfaces: &[Surface]) -> bool {
         !self.rules.is_empty()
             && surfaces
                 .iter()
                 .any(|surface| surface.mapped && self.mode(surface, surfaces).is_some())
     }
 
-    /// Forget the layout once no capture reads the output.
-    pub(crate) fn clear(&mut self) {
-        self.layout.clear();
-    }
-
-    /// Rebuild the layout; a change damages old and new rectangles in `dirty`
-    /// and returns `true`.
-    pub(crate) fn update(&mut self, scene: &Scene<'_>, dirty: &mut Damage) -> bool {
+    fn update(&mut self, scene: &Scene<'_>, dirty: &mut Damage) -> bool {
         self.next.clear();
         self.order.clear();
 
@@ -245,7 +152,6 @@ impl Exclusions {
         true
     }
 
-    /// Fill `order` with the visible surfaces and their modes.
     fn sort(&mut self, scene: &Scene<'_>) {
         let ordered = crate::effects::Scene {
             surfaces: scene.surfaces,
@@ -271,10 +177,7 @@ impl Exclusions {
         }
     }
 
-    /// The rule mode for `surface`: the strongest rule matching it or any
-    /// surface it belongs to (subsurface and popup parents, transient parents,
-    /// up to its toplevel or layer surface). Mask wins over blur.
-    pub(crate) fn mode(&self, surface: &Surface, all: &[Surface]) -> Option<ExcludeMode> {
+    fn mode(&self, surface: &Surface, all: &[Surface]) -> Option<ExcludeMode> {
         if self.rules.is_empty() {
             return None;
         }
@@ -308,38 +211,6 @@ impl Exclusions {
         }
 
         strongest
-    }
-
-    /// Add hidden content at `rect`, owning the part no lower hidden content owns.
-    fn hide(&mut self, id: u32, rect: Rect) {
-        if rect.is_empty() {
-            return;
-        }
-
-        if !self.next.hidden.contains(&id) {
-            self.next.hidden.push(id);
-        }
-        self.pieces.clear();
-        self.pieces.push(rect);
-
-        for index in 0..self.next.restored.len() {
-            let cut = self.next.restored[index].rect;
-            self.subtract(cut);
-        }
-
-        let owned = self.pieces.iter().map(|&rect| Piece { id, rect });
-        self.next.restored.extend(owned);
-    }
-
-    fn subtract(&mut self, cut: Rect) {
-        self.remainder.clear();
-
-        for piece in &self.pieces {
-            self.remainder
-                .extend_from_slice(piece.subtract(cut).as_slice());
-        }
-
-        std::mem::swap(&mut self.pieces, &mut self.remainder);
     }
 }
 

@@ -1,5 +1,6 @@
 //! Commit damage intake for window sessions and the `Surface.captured` flags.
 
+use crate::capture::ComposeWindow as _;
 use super::tree::{self, root_of};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
@@ -132,7 +133,7 @@ impl State {
         }
     }
 
-    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
+    fn captures_toplevel(&self, toplevel: &Surface) -> bool {
         self.capture.captures_toplevel(toplevel)
     }
 }
@@ -153,12 +154,17 @@ impl Surface {
     }
 }
 
-impl crate::capture::Capture {
-    pub(crate) fn has_window_capture(&self) -> bool {
+pub(crate) trait WindowCaptures {
+    fn has_window_capture(&self) -> bool;
+    fn captures_toplevel(&self, toplevel: &Surface) -> bool;
+}
+
+impl WindowCaptures for crate::capture::Capture {
+    fn has_window_capture(&self) -> bool {
         !self.sessions.is_empty() || !self.streams.is_empty()
     }
 
-    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
+    fn captures_toplevel(&self, toplevel: &Surface) -> bool {
         self.sessions
             .iter()
             .filter_map(|session| session.window.as_deref())
@@ -187,7 +193,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use crate::{
-        capture::{Content, Session, StopReason, window::Window},
+        capture::{ComposeWindow as _, Content, Session, StopReason, window::Window},
         commit::viewport::Swapped,
         scale::Scale,
         state::PixelStorage,

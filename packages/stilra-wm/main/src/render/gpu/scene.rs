@@ -2,6 +2,7 @@ mod backdrop;
 pub(super) use backdrop::{opaque_wallpaper, paint_below};
 mod draw;
 mod primitives;
+use crate::capture::ApplyExclusions as _;
 use super::effects::{self, Backdrops};
 use super::ghost;
 use crate::render::animated::Placement;

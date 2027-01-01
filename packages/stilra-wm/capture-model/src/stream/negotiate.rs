@@ -1,17 +1,17 @@
 //! The formats and sizes a stream offers the portal.
 
 use super::Stream;
-use crate::capture::{hdr_stream::XR30, ring};
+use crate::{XR30, ring};
 
 /// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
-pub(crate) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+pub const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
 /// DRM_FORMAT_MOD_LINEAR, the only modifier of udmabuf slots.
-pub(crate) const LINEAR: u64 = 0;
+pub const LINEAR: u64 = 0;
 
 impl Stream {
     /// Send constraints, format, modifier, policy and done with the next serial.
-    pub(crate) fn negotiate(&mut self, keepalive_ms: u32) {
+    pub fn negotiate(&mut self, keepalive_ms: u32) {
         let object = &self.object;
         object.constraints(
             self.size.0 as u32,

@@ -1,16 +1,17 @@
 //! Register one match rule per shortcut. Only registration needs to examine
 //! concrete chords for conflicts with the compositor's exact bindings.
-use wm_core::{config::Combo, keymap::Mods};
+use wm_core_api::keymap::Mods;
+use wm_settings::config::Combo;
 
 #[derive(Clone, Copy)]
-pub(super) struct Policy {
+pub struct Policy {
     required: Combo,
     optional: Mods,
-    pub(super) num: bool,
+    pub num: bool,
 }
 
 impl Policy {
-    pub(super) fn parse(text: &str, binding: Mods) -> Option<Self> {
+    pub fn parse(text: &str, binding: Mods) -> Option<Self> {
         let mut parts = text.split('+');
         let key = parts.next_back()?;
         let mut chord = Vec::new();
@@ -56,12 +57,12 @@ impl Policy {
         })
     }
 
-    pub(super) fn matches(self, input: Combo) -> bool {
+    pub fn matches(self, input: Combo) -> bool {
         self.required.key == input.key
             && input.modifiers.xkb() & !self.optional.xkb() == self.required.modifiers.xkb()
     }
 
-    pub(super) fn overlaps(self, other: Self) -> bool {
+    pub fn overlaps(self, other: Self) -> bool {
         // The smallest possible common chord must include both required sets.
         let union = Combo {
             key: self.required.key,
@@ -70,7 +71,7 @@ impl Policy {
         self.matches(union) && other.matches(union)
     }
 
-    pub(super) fn conflicts(self, mut reserved: impl FnMut(Combo) -> bool) -> bool {
+    pub fn conflicts(self, mut reserved: impl FnMut(Combo) -> bool) -> bool {
         let mask = self.optional.xkb();
         let mut subset = mask;
         loop {
@@ -88,14 +89,14 @@ impl Policy {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
     fn rule(text: &str) -> Policy {
         Policy::parse(text, Mods::SUPER).unwrap()
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn all_modifier_subsets_and_required_bits() {
         for bits in 0..16 {
             let mut modifiers = Mods::NONE;
@@ -123,7 +124,7 @@ mod tests {
         }
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn overlap_and_reserved_combinations() {
         let a = rule("ctrl+?shift+btn_side");
         assert!(a.overlaps(rule("shift+?ctrl+btn_side")));

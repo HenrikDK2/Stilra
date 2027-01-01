@@ -1,7 +1,7 @@
 //! Completion and Wayland `ready` delivery for an armed share stream slot write.
 
 use super::StreamCopy;
-use crate::capture::{
+use crate::{
     CaptureEvent,
     jobs::{Finished, Outcome},
     stream::Stream,
@@ -10,7 +10,7 @@ use std::sync::Arc;
 use stilra_sys::time::monotonic_ns;
 
 /// Finish the stream's worker write: `ready` for the slot. `Err` means the stream must stop.
-pub(in crate::capture) fn finish(
+pub fn finish(
     stream: &mut Stream,
     done: &Finished,
 ) -> Result<Option<CaptureEvent>, ()> {
@@ -21,7 +21,7 @@ pub(in crate::capture) fn finish(
     complete(stream, copy, done.outcome, done.worker_ns)
 }
 
-pub(super) fn complete(
+pub fn complete(
     stream: &mut Stream,
     copy: StreamCopy,
     outcome: Outcome,
@@ -80,7 +80,7 @@ pub(super) fn complete(
 
     stream.idle_traced = false;
 
-    crate::capture::trace::profile_ready(stream, pts);
+    crate::trace::profile_ready(stream, pts);
 
     let event = start
         .zip(copy.submit_ns)

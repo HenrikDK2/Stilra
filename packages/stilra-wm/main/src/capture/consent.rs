@@ -18,8 +18,8 @@ use stilra_protocols::server::share::{
 
 use wayland_server::{Client, DisplayHandle, Resource};
 
-mod pending;
-pub(crate) use pending::{Held, Pending, Permission, Subject};
+
+pub(crate) use wm_capture_model::consent::{Held, Pending, Permission, Subject};
 
 /// Who may capture the screen: the owner's choices and the open share pickers.
 pub(crate) struct Consent {

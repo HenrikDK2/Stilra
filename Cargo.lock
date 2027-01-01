@@ -2800,6 +2800,7 @@ dependencies = [
  "wayland-server",
  "wm-buffer",
  "wm-capture",
+ "wm-capture-model",
  "wm-core",
  "wm-ctl",
  "wm-effects",
@@ -3097,6 +3098,25 @@ dependencies = [
  "wm-buffer",
  "wm-core-api",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-capture-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-config",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-core-api",
+ "wm-settings",
+ "wm-trace-model",
 ]
 
 [[package]]

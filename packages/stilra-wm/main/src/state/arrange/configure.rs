@@ -1,3 +1,4 @@
+use crate::capture::WindowCaptures as _;
 use crate::state::*;
 
 /// `xdg_toplevel` version that has the `suspended` state.

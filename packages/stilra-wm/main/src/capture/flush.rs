@@ -1,18 +1,19 @@
+pub(super) use wm_capture_model::main_copy::Delivery;
 use super::{
     CaptureEvent, Content, Session, TOKEN,
     copy::Source,
     cursor,
     damage::FrameDamage,
     handoff::{self, Lender},
+
     main_copy::{copy_here, fail, trace_format, trace_idle},
-    overlay::Overlay,
     target::Refused,
     underlay,
 };
 
 use crate::{
     state::{Output, State},
-    trace::{Event, Trace},
+    trace::Event,
 };
 
 use ext::ext_image_copy_capture_frame_v1::FailureReason;
@@ -21,7 +22,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 
 use wayland_server::Resource;
 
-use stilra_sys::event::Poll;
 use wm_core::layout::Rect;
 
 impl State {
@@ -197,41 +197,6 @@ fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option
         .iter()
         .find(|output| output.id == id && output.canvas == canvas)
         .map(|output| (canvas, output.hdr))
-}
-
-/// Main-loop context one session needs to deliver a frame.
-pub(super) struct Delivery<'a> {
-    pub(super) source: &'a Source<'a>,
-    pub(super) bounds: Rect,
-    /// Where the embedded cursor sprite goes, in source coordinates, unclipped;
-    /// `None` without it.
-    pub(super) cursor: Option<cursor::Placed>,
-    /// Excluded content drawn over the copy; `None` without exclusions.
-    pub(super) overlay: Option<&'a Overlay<'a>>,
-    /// Fill the damaged pixels with black without reading the source.
-    pub(super) masked: bool,
-    /// The presentation time to report.
-    pub(super) shown_ns: u64,
-    /// Time spent preparing the source image (window composite), reported with the copy.
-    pub(super) prepare_ns: u64,
-    pub(super) trace: &'a mut Trace,
-    pub(super) poll: &'a Poll,
-    /// Hands the copy to the capture worker; `None` copies here.
-    pub(super) lender: Option<Lender<'a>>,
-    /// The output's PQ pixels for XRGB2101010 buffers; `None` when unavailable.
-    pub(super) hdr: Option<&'a Source<'a>>,
-}
-
-impl<'a> Delivery<'a> {
-    /// XRGB2101010 receives PQ pixels without a sprite, overlay or worker copy.
-    fn use_hdr(&mut self) -> Option<()> {
-        self.source = self.hdr?;
-        self.cursor = None;
-        self.overlay = None;
-        self.lender = None;
-
-        Some(())
-    }
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.

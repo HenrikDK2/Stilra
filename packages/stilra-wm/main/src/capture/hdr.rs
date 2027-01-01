@@ -6,9 +6,8 @@
 //! the default for every other buffer. Cursor sprites and exclusion masks are
 //! SDR drawing operations, so exclusion rules turn the offer off.
 
-use super::{Formats, Session};
+
 use crate::state::State;
-use wayland_server::Resource;
 use wm_core::pixels::Pixels;
 
 #[cfg(feature = "unit-tests")]
@@ -61,18 +60,5 @@ impl State {
         }
 
         true
-    }
-}
-
-impl Session {
-    /// The pending frame's buffer asks for HDR pixels.
-    pub(crate) fn wants_hdr(&self) -> bool {
-        self.formats == Formats::SdrAndHdr
-            && self
-                .frame
-                .as_ref()
-                .and_then(|frame| frame.buffer.as_ref())
-                .and_then(|buffer| buffer.data::<wm_buffer::shm::Buffer>())
-                .is_some_and(|shm| shm.ten_bit)
     }
 }

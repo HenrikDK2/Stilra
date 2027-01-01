@@ -32,7 +32,7 @@ pub(crate) mod white_ease;
 pub use damage::Damage;
 pub use renderer::Renderer;
 mod fill;
-pub(crate) use fill::strips;
+pub(crate) use wm_core::layout::strips;
 
 pub(crate) mod corner_key;
 pub(crate) mod outline;

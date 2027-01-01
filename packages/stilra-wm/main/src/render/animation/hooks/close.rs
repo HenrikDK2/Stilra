@@ -1,3 +1,4 @@
+use crate::capture::ApplyExclusions as _;
 use super::{Event, Ghost, State, window};
 use crate::animation::Visual;
 
