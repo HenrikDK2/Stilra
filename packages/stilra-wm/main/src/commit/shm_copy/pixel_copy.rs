@@ -86,7 +86,7 @@ impl ShmCopyPixelCopyStateOps for State {
     ) -> Option<Ticket> {
         let wake = Wake {
             poll: &self.sync.poll,
-            token: crate::commit::dmabuf::fence::TOKEN,
+            token: wm_commit_model::readback::TOKEN,
         };
         let ticket = self
             .shm

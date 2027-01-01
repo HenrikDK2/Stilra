@@ -2,15 +2,13 @@ use super::{PixelStorage, Rect, State, Surface};
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::shm::holds::{GpuShmHoldsRenderer, MIN_PINNED_BYTES};
 use crate::commit::shm_gpu::ShmGpuStateOps as _;
-use crate::{
-    commit::{
-        lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,
-        shm_restore::ShmRestoreSurfaceOps as _,
-    },
-    render::direct::DirectPresent,
+use crate::commit::{
+    lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,
+    shm_restore::ShmRestoreSurfaceOps as _,
 };
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
+use wm_commit_model::direct::DirectPresent;
 
 /// Pools at least this large drop their compositor PTEs immediately after an
 /// infrequent CPU read or hash completes so large unsealed/fallback SHM surfaces

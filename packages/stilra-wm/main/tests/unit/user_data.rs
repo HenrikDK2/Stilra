@@ -83,17 +83,10 @@ fn every_user_data_lookup_names_declared_data() {
     let mut errors = Vec::new();
     let mut lookups = 0;
 
-    // Crates above and beside main read user data of State's objects too.
+    // Every compositor crate beside main is scanned, so moved lookups stay covered.
     for (file, text) in sources("src")
         .into_iter()
-        .chain(sources("../capture/src"))
-        .chain(sources("../capture-model/src"))
-        .chain(sources("../commit-model/src"))
-        .chain(sources("../gpu-model/src"))
-        .chain(sources("../commit/src"))
-        .chain(sources("../commit-dmabuf/src"))
-        .chain(sources("../commit-intake/src"))
-        .chain(sources("../profile-glue/src"))
+        .chain(sibling_sources().iter().flat_map(|dir| sources(dir)))
     {
         // Test sources look up client proxies too.
         if file.contains("/tests") || file.contains("test_client") {
@@ -217,6 +210,24 @@ fn handlers() -> Vec<Handler> {
     {
         scan(&file, &text, &mut found);
     }
+
+    found
+}
+
+/// The `src` directory of every other crate of the compositor's component.
+fn sibling_sources() -> Vec<String> {
+    let component = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let found: Vec<String> = std::fs::read_dir(component)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        // The portal programs are Wayland clients with user data of their own.
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            name != "main" && !name.starts_with("portal") && entry.path().join("src").is_dir()
+        })
+        .map(|entry| format!("../{}/src", entry.file_name().to_string_lossy()))
+        .collect();
+    assert!(found.len() > 40, "found only {} crates", found.len());
 
     found
 }
