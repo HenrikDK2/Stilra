@@ -24,18 +24,18 @@ wm-commit-shm.workspace = true
 wm-core-api.workspace = true
 wm-gpu = { workspace = true }
 wm-gpu-model = { workspace = true }
-wm-gpu-paint.workspace = true
 wm-input = { workspace = true }
 wm-links.workspace = true
 wm-ops-base.workspace = true
 wm-output.workspace = true
 wm-settings.workspace = true
+wm-render.workspace = true
 wm-state.workspace = true
 wm-trace-model = { workspace = true }
 wm-window.workspace = true
 
 [features]
-unit-tests = ["wm-capture-model/unit-tests", "wm-commit/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit-model/unit-tests", "wm-gpu-paint/unit-tests", "wm-links/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+unit-tests = ["wm-capture-model/unit-tests", "wm-commit/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
 
 [lib]
 doctest = false

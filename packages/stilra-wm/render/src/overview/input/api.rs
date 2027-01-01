@@ -3,7 +3,7 @@
 use super::*;
 
 /// The overview's cards and fades.
-pub(crate) trait OverviewInputState {
+pub trait OverviewInputState {
     /// Fades the scene out and the cursor back, after the session was taken.
     fn close_overview(&mut self, now: u64, enabled: bool);
     /// Lets a session opened during a grab take the pointer; `true` when it just did.

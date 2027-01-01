@@ -2847,6 +2847,7 @@ dependencies = [
  "wm-profile-probe",
  "wm-profile-report",
  "wm-profile-report-api",
+ "wm-render",
  "wm-scanout-model",
  "wm-scene",
  "wm-seat-model",
@@ -3233,11 +3234,11 @@ dependencies = [
  "wm-core-api",
  "wm-gpu",
  "wm-gpu-model",
- "wm-gpu-paint",
  "wm-input",
  "wm-links",
  "wm-ops-base",
  "wm-output",
+ "wm-render",
  "wm-settings",
  "wm-state",
  "wm-trace-model",
@@ -3442,6 +3443,7 @@ dependencies = [
  "wm-kms-plan",
  "wm-kms-scanout",
  "wm-links",
+ "wm-render",
  "wm-scanout-model",
  "wm-settings",
  "wm-state",
@@ -3737,6 +3739,40 @@ version = "0.1.0"
 dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
+]
+
+[[package]]
+name = "wm-render"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-trace",
+ "stilra-ui-core",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-anim",
+ "wm-buffer",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-gpu",
+ "wm-input",
+ "wm-kms-scanout",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-scanout-model",
+ "wm-scene",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
 ]
 
 [[package]]

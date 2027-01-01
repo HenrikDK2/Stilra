@@ -26,5 +26,7 @@ pub use path::Visual;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::anim::Clock;
-pub(crate) use wm_state::anim::{Animations, Fade, HOLD_NS, Track};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_state::anim::{HOLD_NS, Track};
+#[cfg(feature = "unit-tests")]
 use wm_view_model::animation_path::Path;

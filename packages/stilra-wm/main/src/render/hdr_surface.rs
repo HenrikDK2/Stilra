@@ -13,7 +13,7 @@ mod paths;
 mod pixels;
 use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
-pub(crate) use wm_gpu_paint::shown;
+pub(crate) use wm_render::hdr_shown as shown;
 
 use gpu::reread_stale_half_floats;
 pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};

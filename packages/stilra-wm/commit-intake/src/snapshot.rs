@@ -1,8 +1,8 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
 use wm_commit::viewport::Swapped;
-use wm_gpu_paint::shown::HdrShownState;
 use wm_output::scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER};
+use wm_render::hdr_shown::HdrShownState;
 use wm_state::{State, Surface};
 
 /// `Surface` operations of this module.

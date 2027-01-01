@@ -1,5 +1,5 @@
-//! Per-monitor renderer images live in `wm_gpu_paint::view`.
-pub(crate) use wm_gpu_paint::view::GpuViewRenderer;
+//! Views of the GPU renderer live in `wm_render::gpu_view`; their tests need the whole
+//! compositor.
 
 #[cfg(feature = "unit-tests")]
 mod tests;

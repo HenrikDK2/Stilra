@@ -82,7 +82,7 @@ pub(super) const CASES: &[Case] = &[
         "frame-callback-rate",
         cases::frame_callbacks,
         Some("frame-callback-rate"),
-        Some("render/frame_callbacks.rs::callbacks"),
+        Some("render/src/frame_callbacks.rs::callbacks"),
         None,
     ),
     case(

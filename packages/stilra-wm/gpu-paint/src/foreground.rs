@@ -1,11 +1,11 @@
 //! Textured SDR above translucent HDR can use its own texture in the light
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
-use crate::shown::HdrShownState;
 use wm_anim::preview::AnimationPreviewState as _;
 use wm_commit::hints::HintsSurfaceOps as _;
 use wm_core_api::layout::Rect;
 use wm_links::contracts::SessionSystemBellState as _;
+use wm_render::hdr_shown::HdrShownState;
 use wm_state::{State, Surface};
 use wm_view_model::coverage::Coverage;
 

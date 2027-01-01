@@ -26,6 +26,7 @@ wm-kms-scanout = { workspace = true }
 wm-links.workspace = true
 wm-scanout-model = { workspace = true }
 wm-settings.workspace = true
+wm-render.workspace = true
 wm-state.workspace = true
 wm-view-model = { workspace = true }
 wm-window.workspace = true
