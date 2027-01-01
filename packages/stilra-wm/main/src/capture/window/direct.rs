@@ -219,7 +219,11 @@ impl DirectWindowCapture for State {
         let prepare_ns = stilra_sys::time::monotonic_ns() - start;
         let staging = std::mem::take(&mut window.staging);
         let exclusion = std::mem::take(&mut window.exclusion);
-        let (pixels, offset, stride) = image.pixels(toplevel, &staging);
+        let wm_capture_window::composite::ImagePixels {
+            pixels,
+            offset,
+            stride,
+        } = image.pixels(toplevel, &staging);
 
         let frame = if locked { &[] } else { &pixels[offset..] };
 

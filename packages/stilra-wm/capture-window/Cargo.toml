@@ -1,0 +1,27 @@
+[package]
+name = "wm-capture-window"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`stilra-wm/testing`); never in product builds.
+testing = ["wm-capture-model/testing"]
+# The helpers only the compositor's unit tests call.
+unit-tests = ["testing"]
+
+[dependencies]
+stilra-scale = { workspace = true }
+stilra-sys-pixels = { workspace = true }
+wm-capture = { workspace = true }
+wm-capture-model = { workspace = true }
+wm-commit-model = { workspace = true }
+wm-core-api.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-state.workspace = true
+
+[lib]
+doctest = false

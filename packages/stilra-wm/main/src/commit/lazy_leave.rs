@@ -1,5 +1,6 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_state::root_of;
 
 use super::{PixelStorage, Rect, State, Surface};
 use crate::commit::lazy::renderer::GpuLazyRenderer;
@@ -251,26 +252,6 @@ mod tests {
 
 /// Index of the toplevel at the root of surface `index`'s subsurface and popup tree.
 // perf-ok: one walk for one surface; loops use `root_in`.
-pub(crate) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
-    let mut current = index;
-
-    // Bounded walk, so a parent cycle cannot hang the compositor.
-    for _ in 0..surfaces.len() {
-        let surface = &surfaces[current];
-
-        let parent = match (&surface.sub, &surface.popups.xdg) {
-            (Some(sub), _) => &sub.parent,
-            (None, Some(popup)) => &popup.parent,
-            (None, None) => return Some(current),
-        };
-
-        // perf-ok: small bounded `surfaces`; linear scan beats building an index
-        current = surfaces.iter().position(|other| other.obj == *parent)?;
-    }
-
-    None
-}
-
 /// Whether a preview stream reads the window that surface `index` is part of.
 #[inline]
 fn preview_reader(state: &State, index: usize) -> bool {

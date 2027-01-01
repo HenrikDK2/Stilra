@@ -77,3 +77,24 @@ impl State {
 pub fn output_bit(id: u32) -> u32 {
     1 << (id % 32)
 }
+
+/// The toplevel whose tree holds surface `index`; `None` for an orphan.
+pub fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
+    let mut current = index;
+
+    // Bounded walk, so a parent cycle cannot hang the compositor.
+    for _ in 0..surfaces.len() {
+        let surface = &surfaces[current];
+
+        let parent = match (&surface.sub, &surface.popups.xdg) {
+            (Some(sub), _) => &sub.parent,
+            (None, Some(popup)) => &popup.parent,
+            (None, None) => return Some(current),
+        };
+
+        // perf-ok: small bounded `surfaces`; linear scan beats building an index
+        current = surfaces.iter().position(|other| other.obj == *parent)?;
+    }
+
+    None
+}

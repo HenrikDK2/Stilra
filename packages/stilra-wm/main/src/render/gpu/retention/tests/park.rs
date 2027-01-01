@@ -1,6 +1,5 @@
 use super::*;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::retention::snapshot::RetentionSnapshot as _;
 use crate::{
@@ -10,6 +9,7 @@ use crate::{
     session::idle::evaluate::IdleEvaluateState as _,
 };
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_ops_base::pixels::PhysicalPixels as _;
 
 const BUFFER: (i32, i32) = (2048, 1536);
 const TARGET: (i32, i32) = (1024, 768);

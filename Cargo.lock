@@ -2820,6 +2820,7 @@ dependencies = [
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
+ "wm-capture-window",
  "wm-commit",
  "wm-commit-dmabuf",
  "wm-commit-model",
@@ -3173,6 +3174,21 @@ dependencies = [
  "wm-core-api",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-capture-window"
+version = "0.1.0"
+dependencies = [
+ "stilra-scale",
+ "stilra-sys-pixels",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-ops-base",
+ "wm-output",
+ "wm-state",
 ]
 
 [[package]]

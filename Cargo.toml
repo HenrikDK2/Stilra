@@ -244,6 +244,7 @@ wm-view-model = { path = "packages/stilra-wm/view-model" }
 wm-desktop-model = { path = "packages/stilra-wm/desktop-model" }
 wm-surface-model = { path = "packages/stilra-wm/surface-model" }
 wm-capture-model = { path = "packages/stilra-wm/capture-model" }
+wm-capture-window = { path = "packages/stilra-wm/capture-window" }
 wm-commit-model = { path = "packages/stilra-wm/commit-model" }
 wm-gpu-model = { path = "packages/stilra-wm/gpu-model" }
 wm-seat-model = { path = "packages/stilra-wm/seat-model" }
@@ -374,6 +375,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-gpu-model]
+opt-level = 1
+
+[profile.dev.package.wm-capture-window]
 opt-level = 1
 
 [profile.dev.package.wm-capture-model]

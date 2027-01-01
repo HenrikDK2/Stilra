@@ -27,7 +27,6 @@ wm-core-api.workspace = true
 wm-desktop-model.workspace = true
 wm-gpu.workspace = true
 wm-input.workspace = true
-wm-links.workspace = true
 wm-kms-scanout.workspace = true
 wm-links.workspace = true
 wm-ops-base.workspace = true

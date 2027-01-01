@@ -10,14 +10,12 @@ use crate::{
     },
     gpu::Renderer,
     render::corner_key::{corner_key_supported, has_pixel_corners},
-    scale::{
-        resample::{Source, resample},
-        surface::Placement,
-    },
+    scale::surface::Placement,
     state::{PixelStorage, State, Surface},
 };
 use wm_buffer::dmabuf::Image;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_ops_base::pixels::PhysicalPixels as _;
 
 use wayland_server::Resource;
 
@@ -76,8 +74,6 @@ pub(crate) trait ScaledGpuSurfaceOps {
     fn can_sample_native(&self, placement: Placement) -> bool;
 
     fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement);
-
-    fn physical_pixels(&self) -> &PixelStorage;
 
     fn materialize_scaled_pixels(&mut self);
 }
@@ -144,38 +140,6 @@ impl ScaledGpuSurfaceOps for Surface {
             self.enter_lazy();
             self.drop_native_pixels();
         }
-    }
-
-    fn physical_pixels(&self) -> &PixelStorage {
-        // A textured-only surface has no pixels until `State::materialize_pixels`.
-        if let Some(cache) = &self.scaling.gpu_pixels
-            && let Some(native) = &self.scaling.other
-            && self.image.pixels.is_empty()
-            && !self.image.upload.lazy
-        {
-            return cache.get_or_init(|| {
-                let source = Source {
-                    pixels: &native.pixels,
-                    width: native.width,
-                    height: native.height,
-                    ten_bit: false,
-                };
-
-                let placement = self.scaling.placement.as_ref().unwrap();
-                let _scale = crate::profile::pixels::scaling(
-                    self,
-                    *placement,
-                    4,
-                    (native.width, native.height),
-                );
-                let (width, height) = placement.physical;
-                let mut pixels = PixelStorage::new(width as usize * height as usize * 4);
-                resample(&source, placement, &mut pixels, (0, 0, width, height));
-                pixels
-            });
-        }
-
-        &self.image.pixels
     }
 
     fn materialize_scaled_pixels(&mut self) {

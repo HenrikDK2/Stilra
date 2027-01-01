@@ -176,11 +176,12 @@ mod tests {
             CaptureLifecycle as _, ComposeWindow as _, Content, Session, StopReason,
             WindowIntake as _, window::Window,
         },
-        commit::{scaled::gpu::ScaledGpuSurfaceOps as _, viewport::Swapped},
+        commit::viewport::Swapped,
         scale::Scale,
         state::PixelStorage,
     };
     use wm_core::layout::Rect;
+    use wm_ops_base::pixels::PhysicalPixels as _;
 
     #[stilra_unit::test]
     fn last_window_capture_releases_the_native_scaled_reader_copy() {
@@ -221,7 +222,7 @@ mod tests {
         let window = state.capture.sessions[0].window.as_deref_mut().unwrap();
         let tree = window.members(&state.surfaces, 1);
         let image = window.prepare(&state.surfaces, &tree, 1, false);
-        let (pixels, _, _) = image.pixels(&state.surfaces[1], window.staging());
+        let pixels = image.pixels(&state.surfaces[1], window.staging()).pixels;
         let original = pixels.to_vec();
         assert_eq!(original.len(), 2_116_000);
         state.end_capture(1, StopReason::User);

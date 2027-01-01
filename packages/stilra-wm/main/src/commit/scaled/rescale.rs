@@ -135,10 +135,9 @@ impl ScaledRescaleStateLocal for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use crate::{
-        commit::scaled::{gpu::ScaledGpuSurfaceOps as _, rescale::ScaledRescaleStateOps as _},
-        scale::Scale,
-        state::PixelStorage,
+        commit::scaled::rescale::ScaledRescaleStateOps as _, scale::Scale, state::PixelStorage,
     };
+    use wm_ops_base::pixels::PhysicalPixels as _;
 
     #[stilra_unit::test]
     fn hidden_downscale_keeps_logical_size_until_the_client_recommits() {
