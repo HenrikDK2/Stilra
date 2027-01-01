@@ -295,7 +295,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - 6.1b (serial, a large step of its own): user-data wrappers and `pending` (rules 3–5), one handler area per commit, each with its lookups.
   - 6.1c (parallel): remaining orphan fixes (inherent impls), one worker each for `handlers/`, `commit/`, `render/`, `xwayland/`.
   - 6.1d: remove the upward calls, lowest crate first (rules 6 and 7). Workers may run in parallel when neither the source nor the destination files overlap.
-- `[ ]` **6.2 Model crates**, in this order; each takes the pure files and the type definitions of the `State` closure.
+- `[~]` **6.2 Model crates**, in this order; each takes the pure files and the type definitions of the `State` closure. So far `wm-view-model`, `wm-surface-model` and `wm-capture-model` hold only files that name nothing above them; the type definitions wait on the 6.1c/6.1d cuts.
   - 6.2a: `wm-commit-model` (`ShmState`, `BufferSync`, `WarmPools`, `Release`, `ReadbackRetry`, `DirectPresent`, timing, hints, representation and subsurface types, `syncobj::SurfaceSync`, fence `Pending`) and `wm-gpu-model` (GPU `Renderer` and its caches, imports and holds).
   - 6.2b: `wm-scanout-model` (the closure's KMS types), `wm-view-model`, `wm-capture-model`, `wm-surface-model`, `wm-seat-model`. Their order among themselves is set by the closure, not assumed.
   - 6.2c: the renderer slice. `render/renderer.rs` holds the GPU `Renderer` and the dma-buf `Copier`, so it follows 6.2a and 6.2b.
@@ -387,7 +387,7 @@ Each cluster converts its inherent impls (6.1c) and cuts its upward calls (6.1d)
 
 1. **Model crates (6.2).** First the files without a `State` closure or upward calls: `wm-surface-model`, then the pure files of `wm-seat-model`, `wm-view-model` (`config/{overlay,style}` done) and `wm-capture-model`. These can run in parallel: no calls among them. `wm-commit-model` and `wm-gpu-model` come next and each cuts calls into `wm-commit-dmabuf` or `wm-scanout`.
 2. **`wm-state`, then `wm-dispatch-base` (6.3).** Serial; everything below waits.
-3. **Behaviour, O0 to O6 in order.** O0, O1, O2, O4 and O5 are one crate each. O3 calls both ways: cut `wm-scene-color` → `wm-scanout` (2 functions below), then extract `wm-scene-color` before `wm-scanout`. In O6 `wm-commit` leaves before `wm-gpu-effects`; `wm-profile-glue` is independent.
+3. **Behaviour, O0 to O6 in order.** O0, O1, O2, O4 and O5 are one crate each. O3 calls both ways: cut `wm-scene-color` → `wm-scanout` (2 functions below; done), then extract `wm-scene-color` before `wm-scanout`. In O6 `wm-commit` leaves before `wm-gpu-effects`; `wm-profile-glue` is independent.
 4. **O7:** `wm-gpu-imports` and `wm-capture-ops` in parallel. **O8:** `wm-capture-window` before `wm-gpu-frame`; `wm-focus` in parallel. **O9** calls both ways: cut `wm-window` → `wm-seat`, then extract `wm-window` before `wm-seat`.
 5. **O10 to O14.** O10, O11 and O13 are one crate each. O12: `wm-input-route` before `wm-lifecycle`. O14: `wm-lock` before `wm-capture-proto`, which calls it.
 6. Backend, harness and root as in 6.4 to 6.6.

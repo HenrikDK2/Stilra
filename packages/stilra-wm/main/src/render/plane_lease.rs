@@ -56,27 +56,6 @@ impl State {
         }
     }
 
-    /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
-    pub(crate) fn overlay_shows(&self, id: u32) -> bool {
-        self.plane_overlays()
-            .any(|overlay| overlay.is_some_and(|layer| layer.id == id))
-    }
-
-    /// The layers of this frame's overlay planes; empty unless KMS shows them.
-    fn plane_overlays(&self) -> impl Iterator<Item = Option<&crate::render::planes::Layer>> {
-        let planner = self
-            .direct
-            .planes
-            .as_ref()
-            .filter(|_| self.direct.scanout.is_some() && !self.capture.blocks_direct());
-        let plan = planner.and_then(|planner| planner.current());
-
-        plan.into_iter()
-            .flat_map(|plan| plan.overlays)
-            .flatten()
-            .map(move |overlay| planner.and_then(|planner| planner.layer(overlay.surface)))
-    }
-
     /// Ends direct present for surface `index`. A readable lease is copied into surface
     /// pixels now (true when that copied a dma-buf); a GPU lease starts an asynchronous
     /// Vulkan import that `State::ready_dma` applies, so the main thread never waits.

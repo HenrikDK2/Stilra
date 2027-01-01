@@ -182,22 +182,6 @@ impl State {
         }
     }
 
-    pub(super) fn hdr_output_copy(
-        &self,
-        surface: &Surface,
-        source: &ColorDescription,
-        opaque: bool,
-    ) -> bool {
-        opaque
-            && surface.image.ten_bit
-            && self.model.fullscreen(surface.id)
-            && self
-                .render
-                .output_color
-                .as_ref()
-                .is_some_and(|output| output.description == *source)
-    }
-
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let Some(buffer) = surface.staged.buffer.as_set() else {

@@ -7,6 +7,7 @@ mod gpu_tests;
 mod mirror;
 mod paths;
 mod pixels;
+mod shown;
 use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
 
