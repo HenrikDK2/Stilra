@@ -7,16 +7,7 @@ mod float;
 mod tests;
 mod tile;
 
-#[derive(Clone, Copy)]
-pub struct Drag {
-    pub id: u32,
-    button: u32,
-    consumed: bool,
-    pub(crate) resize: bool,
-    pub geometry: Grab,
-    pub edge: crate::xwayland::interactive::FixedAxis,
-    placement: tile::Placement,
-}
+pub use wm_seat_model::drag::Drag;
 
 impl State {
     pub(crate) fn cancel_unmapped_window_drag(&mut self) {
@@ -99,7 +90,7 @@ impl State {
         self.dirty.add(old);
         self.arrange();
         let geometry = Grab::new((x, y), old, self.model.rect(id).unwrap());
-        let placement = tile::Placement::new(self.tile_key_held());
+        let placement = wm_seat_model::drag::Placement::new(self.tile_key_held());
         self.set_drag(Drag {
             id,
             button,

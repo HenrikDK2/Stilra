@@ -1,23 +1,6 @@
 use super::{Drag, State};
 use crate::trace::Event;
-use wm_core::{focus::TileDrop, keymap::SHIFT, layout::Rect};
-
-#[derive(Clone, Copy)]
-pub(super) struct Placement {
-    target: Option<TileDrop>,
-    enabled: bool,
-    key_held: bool,
-}
-
-impl Placement {
-    pub(super) fn new(key_held: bool) -> Self {
-        Self {
-            target: None,
-            enabled: key_held,
-            key_held,
-        }
-    }
-}
+use wm_core::{keymap::SHIFT, layout::Rect};
 
 impl State {
     pub(super) fn tile_key_held(&self) -> bool {

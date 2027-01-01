@@ -3517,6 +3517,8 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
+ "wm-core-api",
+ "wm-desktop-model",
  "wm-session-api",
  "wm-settings",
 ]
