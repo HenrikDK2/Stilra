@@ -94,6 +94,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-ctl",
             "wm-capture",
             "wm-session-api",
+            "wm-spawn",
             "wm-session",
             "wm-profile-probe",
             "wm-profile-report-api",

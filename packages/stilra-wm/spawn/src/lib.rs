@@ -1,3 +1,11 @@
+//! The programs a session runs: resolving, starting, respawning and reaping the terminal,
+//! launcher, `spawn` bindings, bell, layout indicators, companions, polkit agent,
+//! `wm-portal` and screenshot tool, with their environment and activation tokens.
+//! `wm-session` re-exports this crate as `spawn`.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
+
 mod activation;
 mod companion;
 mod polkit;

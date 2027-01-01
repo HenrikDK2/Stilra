@@ -3532,17 +3532,14 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "stilra-dbus",
- "stilra-desktop",
  "stilra-log",
  "stilra-login",
  "stilra-microbench",
  "stilra-os",
  "stilra-sys",
  "stilra-test",
- "wayland-server",
- "wm-core-api",
  "wm-session-api",
- "wm-settings",
+ "wm-spawn",
 ]
 
 [[package]]
@@ -3566,6 +3563,19 @@ dependencies = [
  "stilra-log",
  "stilra-scale",
  "wm-core-api",
+]
+
+[[package]]
+name = "wm-spawn"
+version = "0.1.0"
+dependencies = [
+ "stilra-desktop",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-test",
+ "wayland-server",
+ "wm-core-api",
+ "wm-settings",
 ]
 
 [[package]]
