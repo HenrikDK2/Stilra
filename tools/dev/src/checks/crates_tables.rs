@@ -115,6 +115,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-state",
             "wm-ops-base",
             "wm-anim",
+            "wm-commit-dmabuf",
             "profile-base",
             "profile-symbols",
             "profile-proc",

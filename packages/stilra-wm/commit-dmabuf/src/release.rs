@@ -1,10 +1,10 @@
-use super::held;
-use crate::state::State;
+use crate::held;
+use wm_state::State;
 
-pub(crate) use wm_commit_model::release::Release;
+pub use wm_commit_model::release::Release;
 
 /// `State` operations of this module.
-pub(crate) trait DmabufReleaseStateOps {
+pub trait DmabufReleaseStateOps {
     /// Releases what the next frame would, while the display is off or another session has
     /// it: no frame comes, and a program without a free buffer stops until one does.
     fn release_without_frame(&mut self);
