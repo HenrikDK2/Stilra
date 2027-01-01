@@ -1,0 +1,16 @@
+[package]
+name = "wm-shell-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-server = "0.31"
+wm-capture.workspace = true
+
+[lib]
+doctest = false
