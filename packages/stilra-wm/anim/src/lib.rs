@@ -3,3 +3,4 @@
 pub mod peek;
 pub mod preview;
 pub mod tile_preview;
+pub mod workspace_swipe;

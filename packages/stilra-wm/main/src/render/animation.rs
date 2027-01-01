@@ -19,7 +19,7 @@ pub(crate) use wm_anim::preview;
 pub(crate) mod session;
 pub(crate) mod workspace_swipe;
 pub(crate) use preview::Zone;
-pub(crate) use workspace_swipe::PreviewEnd;
+pub(crate) use wm_state::anim::swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
