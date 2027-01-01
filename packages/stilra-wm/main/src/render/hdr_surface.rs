@@ -1,6 +1,4 @@
-use crate::commit::color::{ColorStateOps as _, ColorSurfaceOps as _};
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
+use crate::commit::color::ColorStateOps as _;
 use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
 pub(crate) use foreground::Foregrounds;
 use wm_gpu_paint::foreground;
@@ -12,18 +10,22 @@ mod paths;
 #[cfg(feature = "unit-tests")]
 mod pixels;
 use super::image_rect;
-use crate::state::{PixelStorage, State, Surface};
+#[cfg(feature = "unit-tests")]
+use crate::state::PixelStorage;
+use crate::state::State;
 pub(crate) use wm_render::hdr_shown as shown;
 
+pub(crate) use gpu::invalidate_shadows;
 use gpu::reread_stale_half_floats;
-pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
 #[cfg(feature = "unit-tests")]
 pub(crate) use paths::plan_unified;
 pub(crate) use paths::{ensure_shadow, plan, release_shadow};
+#[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;
-use stilra_sys_dmabuf::pool::Pool;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_pixels::hdr_import::sampled_with as mark_gpu_sampled;
+pub(crate) use wm_commit_pixels::hdr_import::{begin, import, import_with};
 use wm_core::layout::Rect;
-use wm_scene::mirror::{Shadow, mirror};
 
 pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};
 
@@ -63,168 +65,4 @@ impl HdrState for State {
                     .is_some_and(|image| hdr_content(&image.source))
         });
     }
-}
-
-pub(crate) fn import(state: &mut State, index: usize) {
-    import_with(state, index, ReadWhite::Clear);
-}
-
-pub(crate) fn import_with(state: &mut State, index: usize, read_white: ReadWhite) {
-    let w = &state.surfaces[index];
-
-    if crate::commit::dmabuf::sampled::samples_current(&state.render.gpu, w) {
-        gpu::sampled(state, index);
-        return;
-    }
-
-    // The default sRGB description (Firefox, GTK) is no description: nothing to convert.
-    let default = w.x.client.is_some() || *w.current_color() == ColorDescription::default();
-
-    if w.image.hdr.is_none() && !w.image.ten_bit && default {
-        return;
-    }
-
-    // The conversion below reads `Surface::pixels`; a textured-only surface has none.
-    if w.image.upload.lazy {
-        state.materialize_pixels(index, crate::profile::storage::Read::Hdr);
-    }
-
-    let w = &state.surfaces[index];
-
-    let src = if w.x.client.is_some() {
-        ColorDescription::default()
-    } else {
-        // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
-        *crate::commit::dmabuf::half_float::pixels_color(w)
-    };
-
-    let white = shadow_white(state, w);
-    let pool = state.shm.pool.as_ref();
-    let surface = &mut state.surfaces[index];
-    surface.materialize_scaled_pixels();
-    surface.scaling.gpu_pixels = None;
-    finish(surface, src, white, read_white, &mut state.hdr.active, pool);
-}
-
-// Restore the native image before shm applies possibly partial damage.
-pub(crate) fn begin(surface: &mut Surface) {
-    if let Some(h) = &mut surface.image.hdr {
-        if h.is_gpu() {
-            return;
-        }
-
-        h.swap(&mut surface.image.pixels, &mut surface.image.solid_rows);
-    }
-}
-
-/// A resampled surface just got its buffer-size image back for importers. Leave it
-/// there through `begin` and make the native physical image the resample target,
-/// so the shadow never reaches importers or the resampled native image.
-pub(crate) fn park(surface: &mut Surface) {
-    let Some(h) = &mut surface.image.hdr else {
-        return;
-    };
-    let native = std::mem::take(&mut h.raw);
-    let shadow = match surface.scaling.other.as_deref_mut() {
-        Some(target) if target.pixels.len() == native.len() => {
-            std::mem::replace(&mut target.pixels, native)
-        }
-        _ => PixelStorage::default(),
-    };
-
-    h.raw = std::mem::replace(&mut surface.image.pixels, shadow);
-    std::mem::swap(&mut h.raw_rows, &mut surface.image.solid_rows);
-}
-
-fn finish(
-    surface: &mut Surface,
-    src: ColorDescription,
-    white: f32,
-    read_white: ReadWhite,
-    active: &mut bool,
-    pool: Option<&Pool>,
-) {
-    if !surface.mapped {
-        surface.image.hdr = None;
-        return;
-    }
-
-    let full = Rect::new(0, 0, surface.image.w, surface.image.h);
-
-    if !surface.image.ten_bit && src == ColorDescription::default() {
-        if surface.image.hdr.take().is_some() {
-            surface.damage.add(full);
-        }
-
-        return;
-    }
-
-    let was_gpu = surface.image.hdr.as_ref().is_some_and(|image| image.gpu);
-    let image = surface.image.hdr.get_or_insert_with(|| {
-        surface.damage.add(full);
-        Box::new(Image::new(src))
-    });
-    // Pixels read back from a buffer the renderer converted until now.
-    image.gpu = false;
-    match read_white {
-        ReadWhite::Clear => image.read_white = None,
-        ReadWhite::Preserve if was_gpu => image.read_white = None,
-        ReadWhite::Preserve => {}
-        ReadWhite::Baked(baked) => image.note_read_white(baked),
-    }
-
-    if image.source != src {
-        if !hdr_content(&src) {
-            image.path.set(None);
-        }
-
-        image.source = src;
-        image.fallback = None;
-        surface.damage.add(full);
-    }
-
-    image.swap(&mut surface.image.pixels, &mut surface.image.solid_rows);
-    let stride = surface.image.w as usize;
-
-    if surface.image.pixels.len() != image.raw.len() {
-        surface.image.pixels = PixelStorage::new(image.raw.len());
-        surface.damage.add(full);
-    }
-
-    surface.image.solid_rows.resize(image.raw_rows.len(), None);
-    let white = image.shadow_white_for(white);
-
-    if !hdr_content(&src) || image.shadow.get() || surface.captured {
-        if image.stale || image.shadow_mismatch(surface.image.ten_bit, white) {
-            let shadow = Shadow {
-                pixels: &mut surface.image.pixels,
-                solid_rows: &mut surface.image.solid_rows,
-                stride,
-                ten_bit: surface.image.ten_bit,
-                alpha: surface.image.alpha,
-                white,
-            };
-
-            mirror(image, shadow, full, pool);
-            image.stale = false;
-            surface.damage.add(full);
-        } else {
-            for area in surface.damage.iter() {
-                let shadow = Shadow {
-                    pixels: &mut surface.image.pixels,
-                    solid_rows: &mut surface.image.solid_rows,
-                    stride,
-                    ten_bit: surface.image.ten_bit,
-                    alpha: surface.image.alpha,
-                    white,
-                };
-
-                mirror(image, shadow, area.clip(full), pool);
-            }
-        }
-    } else if !surface.damage.is_empty() {
-        image.stale = true;
-    }
-
-    *active |= hdr_content(&src);
 }

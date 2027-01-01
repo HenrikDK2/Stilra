@@ -264,6 +264,7 @@ wm-links = { path = "packages/stilra-wm/links" }
 wm-gpu-paint = { path = "packages/stilra-wm/gpu-paint" }
 wm-commit-intake = { path = "packages/stilra-wm/commit-intake" }
 wm-compose = { path = "packages/stilra-wm/compose" }
+wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
@@ -441,6 +442,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-idle]
+opt-level = 1
+
+[profile.dev.package.wm-commit-pixels]
 opt-level = 1
 
 [profile.dev.package.wm-links]
