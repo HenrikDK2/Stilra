@@ -1,8 +1,8 @@
 //! KMS facts for `stilra hdr report`: live property values and the committed metadata.
 
 use super::Head;
-use crate::ctl::report::{Facts, hex};
 use stilra_sys_display::drm::{self, Properties};
+use wm_kms_api::report::{Facts, hex};
 
 fn rows(card: &drm::Card, props: &Properties) -> Vec<String> {
     props

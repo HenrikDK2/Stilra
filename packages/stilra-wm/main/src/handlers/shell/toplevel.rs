@@ -1,4 +1,3 @@
-use super::positioner::Positioner;
 use crate::drag::DragState as _;
 use crate::drag::float::DragFloatState as _;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
@@ -13,6 +12,7 @@ use crate::window_management::toplevel::ToplevelSurface as _;
 use crate::window_management::window::{WindowState as _, WindowSurface as _};
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
+use wm_shell_model::positioner::Positioner;
 use wm_surface_model::roles::Opening;
 
 pub(in crate::handlers) struct Toplevel {

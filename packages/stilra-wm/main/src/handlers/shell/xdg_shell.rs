@@ -13,11 +13,11 @@ mod role_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::positioner::Positioner;
 use crate::handlers::*;
 use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
+use wm_shell_model::positioner::Positioner;
 
 pub use wm_shell_model::popup::Popup;
 

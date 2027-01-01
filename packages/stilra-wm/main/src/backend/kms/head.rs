@@ -74,7 +74,7 @@ pub(super) struct Head<'a> {
     pub shown: scanout::session::Shown,
     pub power: power::Power,
     /// How often its link was trained lately.
-    pub training: super::monitors::Pauses,
+    pub training: wm_kms_heads::rest::Pauses,
     /// The level of what goes wrong with a frame; the first refusal is the one to tell.
     pub warn_level: stilra_log::Level,
     /// CRTC color tables carrying the SDR stage (`kms-hw-gamma`).

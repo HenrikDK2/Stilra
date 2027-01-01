@@ -1,7 +1,4 @@
-use crate::{
-    capture::share::ShareActions as _, session::notice::SessionNoticeState as _, state::State,
-    trace::Event,
-};
+use crate::{capture::share::ShareActions as _, state::State, trace::Event};
 use std::{
     collections::BTreeSet,
     io,
@@ -9,6 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 use stilra_sys::event::{Poll, Timer};
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);

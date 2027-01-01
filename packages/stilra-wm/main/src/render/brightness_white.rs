@@ -6,8 +6,8 @@
 //! Each request restarts the 300 ms ease from the current white, so a drag is continuous.
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
 //! signal is raised once. The stored white takes precedence over the EDID estimate.
-use super::white_ease::{EASE_NS, Ease};
 use crate::render::color_control::retune;
+use wm_view_model::white_ease::{EASE_NS, Ease};
 
 use crate::{state::State, trace::Event};
 use wm_view_model::color_control::range;
@@ -73,7 +73,7 @@ impl BrightnessWhiteState for State {
             return;
         };
 
-        if let Err(error) = super::super::ctl::persist::update(&id, |state| {
+        if let Err(error) = wm_kms::persist::update(&id, |state| {
             state.white = Some(white);
             state.brightness = Some(percent);
         }) {

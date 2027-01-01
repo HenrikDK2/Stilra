@@ -244,7 +244,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     Ok(())
 }
 
-pub use shell::xdg_shell::Popup;
+pub use wm_shell_model::popup::Popup;
 
 #[cfg(feature = "unit-tests")]
 mod permission_tests;

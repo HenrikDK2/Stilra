@@ -6,7 +6,6 @@ use crate::{
         start::PreparedPlanes,
     },
     render::views::ViewsState as _,
-    session::notice::SessionNoticeState as _,
     state::State,
 };
 use std::cell::RefCell;
@@ -16,6 +15,7 @@ use wm_kms::{
     heads::routes::Route,
     plan::{Wanted, configured},
 };
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 impl Session<'_> {
     /// Brings the lit monitors in line with the outputs the desktop has and their settings.

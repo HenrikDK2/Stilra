@@ -5,7 +5,6 @@ use crate::session::spawn::SessionSpawnState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 pub(crate) mod autostart;
 pub(crate) mod idle;
-pub(crate) use wm_ops_base::session::notice;
 pub(crate) use wm_ops_base::session::socket;
 pub(crate) mod spawn;
 pub(crate) use wm_session_api::{greeter, latency};

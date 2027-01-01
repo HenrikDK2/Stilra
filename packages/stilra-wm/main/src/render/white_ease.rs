@@ -10,7 +10,6 @@ use crate::{
     },
     state::State,
 };
-pub(super) use wm_view_model::white_ease::{EASE_NS, Ease};
 
 /// White ease behaviour of the compositor.
 pub(crate) trait WhiteEaseState {

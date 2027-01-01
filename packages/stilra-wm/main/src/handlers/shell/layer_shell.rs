@@ -120,7 +120,10 @@ fn adopt_popup(
     };
 
     let Data((child, placement)) = popup
-        .data::<Data<(wl_surface::WlSurface, super::positioner::Positioner)>>()
+        .data::<Data<(
+            wl_surface::WlSurface,
+            wm_shell_model::positioner::Positioner,
+        )>>()
         .unwrap();
     if child == parent
         || state.surface_mut(child).is_some_and(|w| {
