@@ -58,7 +58,7 @@ impl DmabufFenceStateOps for State {
         };
 
         // A large shm commit copies off the event loop and waits here like a fence.
-        let shm_copy = self.start_shm_copy(index, plain);
+        let shm_copy = self.start_shm_copy(index, plain, State::retain_candidate);
         let surface = &mut self.surfaces[index];
         let image = surface
             .staged

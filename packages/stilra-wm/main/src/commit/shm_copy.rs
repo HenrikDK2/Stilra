@@ -15,7 +15,6 @@ use super::{Rect, State};
 use crate::commit::lazy::LazyStateOps as _;
 use crate::commit::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
 use crate::commit::shm_gpu::ShmGpuStateOps as _;
-use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::trace::Event;
 use wayland_server::Resource;
@@ -31,7 +30,13 @@ pub(crate) trait ShmCopyStateOps {
     /// Starts the off-loop copy of surface `index`'s pending shm commit when it is
     /// large and will apply to the texture; `plain` when the commit has no timing
     /// constraint and no tree. May add a superseded commit's damage to the pending one.
-    fn start_shm_copy(&mut self, index: usize, plain: bool) -> Option<Ticket>;
+    /// `scans_out` is whether the buffer may be retained for direct scanout.
+    fn start_shm_copy(
+        &mut self,
+        index: usize,
+        plain: bool,
+        scans_out: impl Fn(&State, usize) -> bool,
+    ) -> Option<Ticket>;
 
     /// Copies whose commit went with a destroyed surface give their staging back.
     fn sweep_shm_copies(&mut self);
@@ -42,7 +47,13 @@ pub(crate) trait ShmCopyStateOps {
 }
 
 impl ShmCopyStateOps for State {
-    fn start_shm_copy(&mut self, index: usize, plain: bool) -> Option<Ticket> {
+    #[inline]
+    fn start_shm_copy(
+        &mut self,
+        index: usize,
+        plain: bool,
+        scans_out: impl Fn(&State, usize) -> bool,
+    ) -> Option<Ticket> {
         if !enabled() {
             return None;
         }
@@ -53,7 +64,7 @@ impl ShmCopyStateOps for State {
         let buffer = resource.data::<Buffer>()?;
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
 
-        if !surface.has_role() || self.in_view_of(index, |state| state.retain_candidate(index)) {
+        if !surface.has_role() || self.in_view_of(index, |state| scans_out(state, index)) {
             return None;
         }
 
