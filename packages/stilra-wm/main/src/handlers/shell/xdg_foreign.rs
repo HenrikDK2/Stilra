@@ -7,6 +7,7 @@
 //! export, or the exported surface, ends the parenting.
 use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
+use crate::state::contracts::ForeignLinkState;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
@@ -106,11 +107,6 @@ requests!(
         }
     }
 );
-
-pub(crate) trait ForeignLinkState {
-    /// Invalidate dead handles before cleanup removes their surfaces.
-    fn cleanup_foreign_links(&mut self);
-}
 
 impl ForeignLinkState for State {
     fn cleanup_foreign_links(&mut self) {

@@ -124,3 +124,9 @@ pub(crate) trait ArrangeRequestState {
     /// The focus-only update; `false` if a full arrange is required.
     fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
 }
+
+/// What surface cleanup asks of `handlers` (shell/xdg_foreign); implemented there.
+pub(crate) trait ForeignLinkState {
+    /// Invalidate dead handles before cleanup removes their surfaces.
+    fn cleanup_foreign_links(&mut self);
+}
