@@ -1,6 +1,7 @@
 use super::{PixelStorage, Rect, State, Surface};
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::shm::holds::{GpuShmHoldsRenderer, MIN_PINNED_BYTES};
+use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::{
     commit::{
         lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,

@@ -16,13 +16,8 @@ use crate::commit::scaled::kept_size;
 use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
 
-use std::io;
-use std::os::fd::{AsFd, OwnedFd};
-
 use wayland_server::Resource;
 
-use stilra_sys::event::{Poll, Timer};
-use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
 pub(crate) use wm_commit_model::readback::TOKEN;
 
 /// Fenced GPU commits one client may keep queued across its surfaces.

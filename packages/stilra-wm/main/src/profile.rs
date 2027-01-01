@@ -83,7 +83,11 @@ impl Control {
         let poll: &Poll = &state.sync.poll;
         let socket = profile::Endpoint::bind(path.clone())?;
         profile::resources::set_component_socket(path.clone());
-        evidence::name_wakeups();
+        evidence::name_wakeups([
+            (TOKEN, "profile control"),
+            (BISECT_TIMER, "profile bisect timer"),
+            (issue::TOKEN, "issue report"),
+        ]);
         let control = Self {
             socket,
             path,

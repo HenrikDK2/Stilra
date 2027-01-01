@@ -57,7 +57,7 @@ pub(super) fn stop_recording() {
 }
 
 /// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
-pub(super) fn name_wakeups() {
+pub(super) fn name_wakeups(own: impl IntoIterator<Item = (u64, &'static str)>) {
     use stilra_sys::event::name_wakeup;
 
     for (token, name) in [
@@ -80,9 +80,6 @@ pub(super) fn name_wakeups() {
         (crate::xwayland::WIRE, "xwayland wire"),
         (8, "config saved"),
         (10, "overlay timer"),
-        (super::TOKEN, "profile control"),
-        (super::BISECT_TIMER, "profile bisect timer"),
-        (super::issue::TOKEN, "issue report"),
         (crate::commit::dmabuf::fence::TOKEN, "dma-buf fence"),
         (crate::commit::timing::TOKEN, "commit timing"),
         (crate::diagnostics::MAP_TIMEOUT, "map timeout"),
@@ -94,7 +91,10 @@ pub(super) fn name_wakeups() {
         (crate::config::RELOAD_TOKEN, "config reload"),
         (crate::render::night_light::TOKEN, "night light timer"),
         (crate::session::autostart::TOKEN, "autostart"),
-    ] {
+    ]
+    .into_iter()
+    .chain(own)
+    {
         name_wakeup(token, name);
     }
 }
@@ -237,8 +237,6 @@ pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> 
 
     out.write_all(b"]}\n")
 }
-
-pub(super) use super::memory::write_snapshot as memory_snapshot;
 
 /// `profiler.json`: what the profiler itself costs.
 /// `rings` is `profile::ring_bytes()`, read on the control thread that owns private lanes.

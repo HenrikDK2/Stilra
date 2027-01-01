@@ -1,7 +1,7 @@
 mod submit;
 use super::overview::OverviewLayers as _;
-use crate::commit::lazy::LazyStateOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
+use crate::commit::lazy::{LazyStateOps as _, LazySurfaceOps as _};
 use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
 use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
 use crate::diagnostics::frames::DiagnosticsFramesState as _;
@@ -233,7 +233,7 @@ impl GpuCompose for Renderer {
         let mut seeded = None;
         for (index, surf) in state.surfaces.iter().enumerate() {
             if seeded.is_none()
-                && let Some(place) = state.snapshot_target(surf)
+                && let Some(place) = seed_target(state, surf)
                 && !parts.holds.holds(surf.id)
             {
                 parts.seed_snapshot(&mut uploads, surf, place)?;
@@ -299,6 +299,7 @@ impl GpuCompose for Renderer {
             let size = (place.physical.0 as u32, place.physical.1 as u32);
             if self.core.canvas.downscale_target_matches(surface.id, size) {
                 surface.adopt_snapshot_target(place);
+                surface.enter_lazy();
             }
         }
 
@@ -308,4 +309,13 @@ impl GpuCompose for Renderer {
             stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
         }
     }
+}
+
+/// Where `surf`'s physical snapshot can seed its render target, if the texture gate lets it.
+fn seed_target(
+    state: &State,
+    surf: &crate::state::Surface,
+) -> Option<crate::scale::surface::Placement> {
+    let place = state.snapshot_target(surf)?;
+    (state.texture_gate_with_upload(surf, true) == 0).then_some(place)
 }

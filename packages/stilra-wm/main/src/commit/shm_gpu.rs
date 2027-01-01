@@ -2,10 +2,15 @@
 use super::{Rect, State};
 use crate::commit::shm::holds::GpuShmHoldsRenderer;
 use crate::{
-    commit::{lazy::LazySurfaceOps as _, shm::ShmSurfaceOps as _},
+    commit::{
+        lazy::{LazyStateOps as _, LazySurfaceOps as _},
+        lazy_leave::LazyLeaveStateOps as _,
+        shm::{ShmStateOps as _, ShmSurfaceOps as _},
+    },
     render::direct::DirectPresent,
 };
 use stilra_sys_dmabuf::shm_route::Cause;
+use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_gpu_model::holds::Miss;
 
@@ -79,6 +84,10 @@ pub(crate) trait ShmGpuStateOps {
         attachment: &DirectPresent,
         bounds: Rect,
     ) -> std::io::Result<bool>;
+
+    /// Commit only the imported extent. Source rows still use the client's stride.
+    fn import_shm_lazily(&mut self, index: usize, attachment: &DirectPresent, bounds: Rect)
+    -> bool;
 }
 
 impl ShmGpuStateOps for State {
@@ -188,5 +197,34 @@ impl ShmGpuStateOps for State {
         surface.image.upload.rows.uploaded(&damage);
 
         Ok(true)
+    }
+
+    fn import_shm_lazily(
+        &mut self,
+        index: usize,
+        attachment: &DirectPresent,
+        bounds: Rect,
+    ) -> bool {
+        let buffer = attachment.shm();
+        self.surfaces[index].set_shm_image(bounds, buffer);
+
+        // The GPU copies the damage from the client's pages when it can.
+        match self.commit_from_client_pages(index, attachment, bounds) {
+            Ok(true) => return true,
+            Ok(false) if self.commit_lazily(index, buffer, bounds) => return true,
+            Ok(false) => {}
+            Err(error) => {
+                stilra_log::warn!("renderer", "stage held SHM damage before commit: {error}");
+                self.drop_lazy(index);
+                self.surfaces[index].image.upload.lost = true;
+                return self.import_shm_image(index, attachment, false);
+            }
+        }
+
+        self.surfaces[index]
+            .obj
+            .post_error(0u32, "unreadable shm buffer");
+
+        false
     }
 }

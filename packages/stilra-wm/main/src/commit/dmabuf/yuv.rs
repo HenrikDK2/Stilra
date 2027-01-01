@@ -1,7 +1,7 @@
 //! Shows Y'CbCr buffers under the color representation of their surface.
 use super::Image;
 use crate::{
-    commit::dmabuf::{half::DmabufHalfSurfaceOps as _, lease::DmabufLeaseStateOps as _},
+    commit::dmabuf::{import::DmabufImportSurfaceOps as _, lease::DmabufLeaseStateOps as _},
     state::{State, Surface},
 };
 use wayland_server::Resource;

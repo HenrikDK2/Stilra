@@ -1,35 +1,17 @@
-use super::Image;
 use crate::{
-    commit::dmabuf::{import::DmabufImportSurfaceOps as _, lease::DmabufLeaseStateOps as _},
+    commit::dmabuf::lease::DmabufLeaseStateOps as _,
     state::{PixelStorage, Surface},
 };
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_core::layout::Rect;
 
-/// `Surface` operations of this module.
 pub(crate) trait DmabufHalfSurfaceOps {
-    /// Shows `image`, `w` by `h` pixels of it, through the CPU path; `new_image` replaces
-    /// every pixel. False when client memory is unreadable.
-    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool;
-}
-
-impl DmabufHalfSurfaceOps for Surface {
-    fn import(&mut self, image: &Image, w: i32, h: i32, new_image: bool) -> bool {
-        if image.half_float() {
-            return self.import_placeholder((w, h));
-        }
-
-        self.import_cpu(image, w, h, new_image)
-    }
-}
-
-trait DmabufHalfSurfaceLocal {
     /// Eight-byte pixels have no CPU reader: the surface keeps a transparent
     /// ten-bit placeholder until the renderer samples the buffer.
     fn import_placeholder(&mut self, _: (i32, i32)) -> bool;
 }
 
-impl DmabufHalfSurfaceLocal for Surface {
+impl DmabufHalfSurfaceOps for Surface {
     fn import_placeholder(&mut self, (w, h): (i32, i32)) -> bool {
         let stride = w as usize * 4;
         if self.image.pixels.len() != stride * h as usize {
@@ -47,24 +29,40 @@ pub(crate) trait DmabufHalfStateOps {
     /// Shows `pixels`, the renderer's ten-bit PQ copy (`gpu::dmabuf::pq_read`) of
     /// `buffer`, the half-float attachment surface `index` still shows, through the
     /// CPU path as a landed lease import does. A newer attachment drops them.
-    fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8], white: f32);
+    fn land_half_float(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        pixels: &[u8],
+        white: f32,
+        captured: impl FnOnce(&mut Self, usize),
+    );
 
+    /// [`Self::land_half_float`] with both hooks: capture intake and reread.
     fn land_half_float_with(
         &mut self,
         index: usize,
         buffer: &WlBuffer,
         pixels: &[u8],
         white: f32,
-        on_reread: impl FnOnce(&mut Self, usize),
+        hooks: (impl FnOnce(&mut Self, usize), impl FnOnce(&mut Self, usize)),
     );
 }
 
 impl DmabufHalfStateOps for crate::state::State {
     #[inline]
-    fn land_half_float(&mut self, index: usize, buffer: &WlBuffer, pixels: &[u8], white: f32) {
-        self.land_half_float_with(index, buffer, pixels, white, |state, index| {
+    fn land_half_float(
+        &mut self,
+        index: usize,
+        buffer: &WlBuffer,
+        pixels: &[u8],
+        white: f32,
+        captured: impl FnOnce(&mut Self, usize),
+    ) {
+        let reread = |state: &mut Self, index| {
             crate::commit::dmabuf::sampled::half_float::reread_half_float(state, index);
-        });
+        };
+        self.land_half_float_with(index, buffer, pixels, white, (captured, reread));
     }
 
     fn land_half_float_with(
@@ -73,7 +71,7 @@ impl DmabufHalfStateOps for crate::state::State {
         buffer: &WlBuffer,
         pixels: &[u8],
         white: f32,
-        on_reread: impl FnOnce(&mut Self, usize),
+        (captured, on_reread): (impl FnOnce(&mut Self, usize), impl FnOnce(&mut Self, usize)),
     ) {
         let surface = &mut self.surfaces[index];
 
@@ -95,11 +93,17 @@ impl DmabufHalfStateOps for crate::state::State {
             crate::render::hdr_surface::ReadWhite::Clear
         };
 
-        self.apply_restored(index, buffer, read_white, |_, surface, w, h, _| {
-            surface.dma.replace_placeholder(false);
-            surface.damage.add(Rect::new(0, 0, w, h));
-            true
-        });
+        self.apply_restored(
+            index,
+            buffer,
+            read_white,
+            |_, surface, w, h, _| {
+                surface.dma.replace_placeholder(false);
+                surface.damage.add(Rect::new(0, 0, w, h));
+                true
+            },
+            captured,
+        );
 
         let current_white = crate::render::hdr_surface::shadow_white(self, &self.surfaces[index]);
         let surface = &self.surfaces[index];

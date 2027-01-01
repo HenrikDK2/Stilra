@@ -110,7 +110,7 @@ fn dump(
         let (before_copy, maps) = kernel
             .get()
             .ok_or_else(|| io::Error::other("no kernel reads"))?;
-        evidence::memory_snapshot(
+        super::memory::write_snapshot(
             out,
             snapshot.get(),
             maps,
