@@ -7,7 +7,6 @@
 use super::{Image, fence::gate_passed, readback::Readback};
 use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 use crate::{
-    capture::WindowIntake as _,
     commit::{
         dmabuf::{
             half::DmabufHalfSurfaceOps as _, lease::recovery::DmabufLeaseRecoveryStateOps as _,
@@ -37,7 +36,12 @@ pub(crate) trait DmabufLeaseStateOps {
 
     /// Applies surface `index`'s finished lease import. True while it is still running:
     /// later commits of the surface wait behind it.
-    fn finish_lease_import(&mut self, index: usize) -> bool;
+    /// `captured` takes the damage of a restored surface that a capture shows.
+    fn finish_lease_import(
+        &mut self,
+        index: usize,
+        captured: impl FnOnce(&mut Self, usize),
+    ) -> bool;
 
     /// Shows the restored pixels of `buffer`, surface `index`'s current attachment,
     /// written by `import`, through the CPU path; true while a recovery copy runs.
@@ -47,6 +51,7 @@ pub(crate) trait DmabufLeaseStateOps {
         buffer: &WlBuffer,
         read_white: crate::render::hdr_surface::ReadWhite,
         import: impl FnOnce(&Image, &mut crate::state::Surface, i32, i32, bool) -> bool,
+        captured: impl FnOnce(&mut Self, usize),
     ) -> bool;
 }
 
@@ -126,7 +131,11 @@ impl DmabufLeaseStateOps for State {
         Some(pixels)
     }
 
-    fn finish_lease_import(&mut self, index: usize) -> bool {
+    fn finish_lease_import(
+        &mut self,
+        index: usize,
+        captured: impl FnOnce(&mut Self, usize),
+    ) -> bool {
         let surface = &mut self.surfaces[index];
 
         if !surface.dma.restoring {
@@ -165,6 +174,7 @@ impl DmabufLeaseStateOps for State {
                 surface.dma.spare = surface.dma.active_copy.take().and_then(Readback::recycle);
                 imported
             },
+            captured,
         )
     }
 
@@ -174,6 +184,7 @@ impl DmabufLeaseStateOps for State {
         buffer: &WlBuffer,
         read_white: crate::render::hdr_surface::ReadWhite,
         import: impl FnOnce(&Image, &mut crate::state::Surface, i32, i32, bool) -> bool,
+        captured: impl FnOnce(&mut Self, usize),
     ) -> bool {
         let surface = &mut self.surfaces[index];
         let image = buffer.data::<Image>().expect("leases hold dma-bufs");
@@ -217,7 +228,7 @@ impl DmabufLeaseStateOps for State {
         crate::render::hdr_surface::import_with(self, index, read_white);
 
         if self.surfaces[index].captured {
-            self.capture_commit(index);
+            captured(self, index);
         }
 
         let surface = &mut self.surfaces[index];

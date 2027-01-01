@@ -1,4 +1,5 @@
 use super::*;
+use crate::capture::WindowIntake as _;
 use crate::commit::drain::DrainStateOps as _;
 use crate::render::direct::DirectState;
 use crate::{
@@ -274,7 +275,7 @@ fn finishing_a_lease_import_preserves_uncommitted_client_damage() {
         }
         surface.dma.restoring = true;
 
-        assert!(!state.finish_lease_import(1));
+        assert!(!state.finish_lease_import(1, State::capture_commit));
 
         let surface = &state.surfaces[1];
         assert!(!surface.dma.restoring);

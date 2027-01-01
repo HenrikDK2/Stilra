@@ -3,6 +3,7 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, shadow};
+use crate::capture::WindowIntake as _;
 #[cfg(feature = "unit-tests")]
 pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
 pub(crate) use crate::commit::dmabuf::sampled::half_float::{
@@ -152,7 +153,7 @@ pub(crate) fn land_reads(state: &mut State) {
         let half_float = buffer.data::<Image>().is_some_and(Image::half_float);
 
         if let Some(index) = index.filter(|_| half_float) {
-            state.land_half_float(index, &buffer, &pixels, white);
+            state.land_half_float(index, &buffer, &pixels, white, State::capture_commit);
         }
     }
 }

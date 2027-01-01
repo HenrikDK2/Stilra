@@ -1,5 +1,6 @@
 //! Readiness of deferred surface commits, and applying those whose turn has come.
 
+use crate::capture::WindowIntake as _;
 use crate::commit::dmabuf::commit::{CopyState, swap_commit};
 use crate::commit::dmabuf::fence::gate_passed;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
@@ -107,7 +108,7 @@ trait DrainStateLocal {
 
 impl DrainStateLocal for State {
     fn drain_commits(&mut self, index: usize) -> bool {
-        if self.finish_lease_import(index) {
+        if self.finish_lease_import(index, Self::capture_commit) {
             return false;
         }
 

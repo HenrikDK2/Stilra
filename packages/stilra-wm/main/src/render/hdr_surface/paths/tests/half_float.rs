@@ -69,7 +69,7 @@ fn bufferless_commit_preserves_landed_scrgb_read_white_and_shadow() {
 
     // 0.5 linear scRGB anchored at 604 nits = 302 nits -> mid-gray (~188) in SDR sRGB.
     let pq_302 = pq_ten_bit_pixels((8, 8), 302.);
-    state.land_half_float(1, &buffer, &pq_302, 604.);
+    state.land_half_float(1, &buffer, &pq_302, 604., State::capture_commit);
     let at_604 = state.surfaces[1].image.pixels[0..4].to_vec();
     assert!(
         (175..=200).contains(&at_604[0]),
@@ -120,22 +120,29 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
     let mut reread = Vec::new();
     let mut shadow_at_capture = Vec::new();
 
-    state.land_half_float_with(1, &buffer, &pq_302, 604., |state, index| {
-        reread.push(index);
-        shadow_at_capture = state.surfaces[index].image.pixels[0..4].to_vec();
-        assert_eq!(
-            state.surfaces[index]
-                .image
-                .hdr
-                .as_ref()
-                .unwrap()
-                .read_white(),
-            Some(604.)
-        );
-        assert!(pq_read::reread_half_float_with(state, index, |_, _, _| {
-            true
-        }));
-    });
+    state.land_half_float_with(
+        1,
+        &buffer,
+        &pq_302,
+        604.,
+        State::capture_commit,
+        |state, index| {
+            reread.push(index);
+            shadow_at_capture = state.surfaces[index].image.pixels[0..4].to_vec();
+            assert_eq!(
+                state.surfaces[index]
+                    .image
+                    .hdr
+                    .as_ref()
+                    .unwrap()
+                    .read_white(),
+                Some(604.)
+            );
+            assert!(pq_read::reread_half_float_with(state, index, |_, _, _| {
+                true
+            }));
+        },
+    );
 
     assert_eq!(reread, [1]);
     assert!(
@@ -152,7 +159,14 @@ fn land_half_float_inflight_white_mismatch_captures_baked_brightness_and_resched
     // Landing with matching output white (203 on 203) records read_white without rescheduling.
     let pq_101 = pq_ten_bit_pixels((8, 8), 101.5);
     reread.clear();
-    state.land_half_float_with(1, &buffer, &pq_101, 203., |_, index| reread.push(index));
+    state.land_half_float_with(
+        1,
+        &buffer,
+        &pq_101,
+        203.,
+        State::capture_commit,
+        |_, index| reread.push(index),
+    );
     assert!(reread.is_empty());
     let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();
     assert!(!hdr.is_gpu());
@@ -167,7 +181,7 @@ fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu()
     let half_buf = setup_scrgb_half_float(&display, &mut state, 1, rect);
     let xrgb_buf = dmabuf_resource(&display, &state, 1, (8, 8), *b"XR24");
     let pq_302 = pq_ten_bit_pixels((8, 8), 302.);
-    state.land_half_float(1, &half_buf, &pq_302, 604.);
+    state.land_half_float(1, &half_buf, &pq_302, 604., State::capture_commit);
 
     // Non-half-float or missing buffer is rejected without calling adopt.
     state.surfaces[1].dma.current = Some(xrgb_buf);
