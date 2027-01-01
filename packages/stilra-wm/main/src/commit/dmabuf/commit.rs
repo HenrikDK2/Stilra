@@ -93,7 +93,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
         .deadline(&surface.frames.timing, surface.rect.is_some())
 }
 
-pub(super) use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
+pub(crate) use wm_commit_model::queue::{AcquireFlags, Color, Commit, CopyState};
 
 pub(super) fn snapshot_commit(
     surface: &mut Surface,
@@ -171,7 +171,7 @@ pub(super) fn enqueue_commit(mut commit: Commit, surface: &mut Surface, schedule
 
 // Exchange just the state owned by this commit. Requests received while its
 // fence is pending stay on the surface for the next commit.
-pub(super) fn swap_commit(commit: &mut Commit, surface: &mut Surface) {
+pub(crate) fn swap_commit(commit: &mut Commit, surface: &mut Surface) {
     std::mem::swap(
         &mut commit.profile_received_ns,
         &mut surface.trace.received_ns,

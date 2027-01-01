@@ -1,4 +1,5 @@
 //! Uploads one surface's pixels for the frame: texture, commits or damaged rects.
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 
 use super::{
     super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds},
@@ -7,10 +8,7 @@ use super::{
 use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::hdr::NativeUpload as _;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{
-    commit::scaled::{downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _},
-    profile::surfaces,
-};
+use crate::{commit::scaled::downscale::ScaledDownscaleSurfaceOps as _, profile::surfaces};
 use lazy::upload_commits;
 use std::{collections::HashMap, io::Result};
 use stilra_sys_vulkan::vk::Uploads;

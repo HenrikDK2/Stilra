@@ -2,15 +2,6 @@
 use super::*;
 
 pub(in crate::render::gpu) trait ImportsSample {
-    /// Imports `buffer` on first use, and a Y'CbCr buffer again when its
-    /// conversion `key` changed. Returns whether the renderer samples it.
-    fn sample(
-        &mut self,
-        canvas: &Canvas,
-        buffer: (&WlBuffer, &Image),
-        surface: u32,
-        key: Option<Key>,
-    ) -> bool;
     /// Moves import outcomes since the last compose to `trace`.
     fn begin_compose(&mut self, trace: &mut Trace);
     /// Binds the import `surface` shows for this frame. Returns false when it
@@ -25,54 +16,6 @@ pub(in crate::render::gpu) trait ImportsSample {
 }
 
 impl ImportsSample for Imports {
-    fn sample(
-        &mut self,
-        canvas: &Canvas,
-        (buffer, image): (&WlBuffer, &Image),
-        surface: u32,
-        key: Option<Key>,
-    ) -> bool {
-        if let Some((texture, held)) = self.buffers.get(buffer)
-            && *held == key
-        {
-            let sampled = texture.is_some();
-            if sampled {
-                stilra_trace::profile::instant!("surface-cached-import", [surface.into(), 0, 0, 0]);
-            }
-
-            self.touch(buffer, stilra_sys::time::monotonic_ns());
-            return sampled;
-        }
-
-        if stilra_trace::profile::enabled() && self.buffers.contains_key(buffer) {
-            stilra_trace::profile::instant!("surface-reimport", [surface.into(), 0, 0, 0]);
-        }
-
-        let _import = stilra_trace::profile::span!("surface-import", [surface.into(), 0, 0, 0]);
-        let texture = lost::check(lost::Point::Import)
-            .and_then(|_| import(canvas, image, key))
-            .map_err(|error| self.lost |= lost::is_lost(&error))
-            .ok();
-
-        let event = if texture.is_some() {
-            "dmabuf-gpu-texture"
-        } else {
-            "dmabuf-gpu-texture-failed"
-        };
-
-        self.events.push((event, surface));
-
-        if texture.is_none() {
-            stilra_trace::profile::instant!("surface-import-failed", [surface.into(), 0, 0, 0]);
-        }
-
-        let sampled = texture.is_some();
-        self.buffers.insert(buffer.clone(), (texture, key));
-        self.note_import(buffer, stilra_sys::time::monotonic_ns());
-
-        sampled
-    }
-
     fn begin_compose(&mut self, trace: &mut Trace) {
         self.composed = true;
 
@@ -161,30 +104,4 @@ impl ImportsSample for Imports {
         stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);
         Ok(true)
     }
-}
-
-fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<DmabufTexture> {
-    let planes: Vec<Plane<'_>> = image
-        .memory_planes()
-        .map(|(fd, offset, stride)| Plane {
-            fd,
-            offset: offset.into(),
-            stride,
-        })
-        .collect();
-
-    let size = ImageSize {
-        width: image.width as u32,
-        height: image.height as u32,
-    };
-
-    let format = copier::format(image.format);
-
-    if let Some(key) = key.filter(|key| key.siting().y == stilra_color::ChromaOffset::End) {
-        return canvas.import_bottom_sited(size, format, image.modifier, &planes, key.vulkan());
-    }
-
-    let ycbcr = key.map(Key::vulkan);
-
-    canvas.import_dmabuf(size, format, image.modifier, &planes, ycbcr)
 }

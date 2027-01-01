@@ -9,6 +9,7 @@ use crate::window_management::window::WindowSurface as _;
 pub(crate) mod crop;
 pub(crate) mod downscale;
 use wm_commit_model::placement_error::post_placement_error;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::sampling;
 use wm_commit_model::sampling::MAX_SIDE;
 pub(crate) mod gpu;
@@ -71,7 +72,7 @@ impl ScaledStateOps for State {
         let changed = surface.scaling.commit();
 
         if surface.staged.buffer.is_preserved()
-            && crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
+            && crate::commit::dmabuf::sampled::samples_current(&self.render.gpu, surface)
         {
             if changed {
                 return self.restore_dma_placement(index);
@@ -213,7 +214,7 @@ impl ScaledStateOps for State {
             return;
         };
 
-        if crate::gpu::dmabuf::samples_current(&self.render.gpu, surface) {
+        if crate::commit::dmabuf::sampled::samples_current(&self.render.gpu, surface) {
             let _scale = crate::profile::pixels::scaling(
                 surface,
                 placement,

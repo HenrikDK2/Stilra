@@ -1,6 +1,6 @@
 //! Which rects of a texture-only commit get staged, and the inline copy of their rows.
 use super::{COMMIT_LIMIT, Damage, Rect};
-use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use wm_buffer::shm::{
     Buffer,
     copies::{Prepared, clipped_rects},

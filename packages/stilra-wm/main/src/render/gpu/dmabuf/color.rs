@@ -1,3 +1,6 @@
+#[cfg(feature = "unit-tests")]
+use crate::commit::dmabuf::sampled::mode::decide;
+use crate::commit::dmabuf::sampled::mode::sampling;
 use crate::render::gpu::dmabuf::ImportsPlacement as _;
 use crate::{
     commit::{color::ColorSurfaceOps as _, dmabuf::lease::DmabufLeaseStateOps as _},
@@ -7,53 +10,10 @@ use stilra_color::ColorDescription;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
 use wm_core::layout::Rect;
+#[cfg(feature = "unit-tests")]
+use wm_gpu_model::dmabuf::Sampling;
 
 use super::samples_current;
-
-pub(crate) use wm_gpu_model::dmabuf::Sampling;
-
-/// `Gain` where `signal_gain` allows it; `Convert` for other packed RGB buffers:
-/// ten-bit buffers and those whose description needs a color transform.
-pub(super) fn sampling(image: &Image, color: &ColorDescription, adjust: bool) -> Option<Sampling> {
-    decide(&image.format, image.yuv.is_some(), color, adjust)
-}
-
-/// `sampling` for a buffer of DRM `format`, Y'CbCr or not.
-pub(super) fn decide(
-    format: &[u8; 4],
-    yuv: bool,
-    color: &ColorDescription,
-    adjust: bool,
-) -> Option<Sampling> {
-    let packed = !yuv
-        && matches!(
-            format,
-            b"AR24" | b"XR24" | b"AB24" | b"XB24" | b"AR30" | b"XR30" | b"AB30" | b"XB30"
-        );
-    let ten_bit = !yuv && format[2] == b'3';
-
-    // Half-float RGB is light, never a signal the renderer scales: always converted.
-    if !yuv && wm_buffer::dmabuf::is_half_float(format) {
-        return Some(Sampling::Convert);
-    }
-
-    match signal_gain(format, color, adjust) {
-        Some(gain) if !ten_bit => Some(Sampling::Gain(gain)),
-        _ if packed => Some(Sampling::Convert),
-        _ => None,
-    }
-}
-
-fn signal_gain(format: &[u8; 4], color: &ColorDescription, adjust: bool) -> Option<f32> {
-    if *color == ColorDescription::default() {
-        return Some(1.);
-    }
-
-    match format {
-        b"AB24" | b"XB24" | b"AR24" | b"XR24" if adjust && color.is_sdr_passthrough() => Some(1.),
-        _ => None,
-    }
-}
 
 /// Repaint an unchanged attachment under its new color description.
 pub(crate) fn refresh_color(state: &mut State, index: usize) {

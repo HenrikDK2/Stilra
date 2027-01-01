@@ -238,7 +238,8 @@ impl DmabufImportStateOps for State {
 
         let retain_pixels = std::mem::take(&mut surface.dma.retain_pixels);
 
-        let sampled = !retain && crate::gpu::dmabuf::sampled(&mut self.render.gpu, surface, buffer);
+        let sampled = !retain
+            && crate::commit::dmabuf::sampled::sampled(&mut self.render.gpu, surface, buffer);
 
         if old_image != (surface.image.w, surface.image.h, alpha, ten_bit)
             && let Some(rect) = surface.rect
@@ -247,7 +248,7 @@ impl DmabufImportStateOps for State {
         }
 
         if retain {
-            crate::gpu::dmabuf::stop_sampling(&mut self.render.gpu, surface.id);
+            crate::commit::dmabuf::sampled::stop_sampling(&mut self.render.gpu, surface.id);
             self.hold_dma(index, buffer, new_image);
         } else if sampled {
             surface.dma.replace_placeholder(false);

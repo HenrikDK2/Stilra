@@ -70,7 +70,7 @@ impl DmabufYuvStateOps for State {
             self.dirty.add(rect);
         }
 
-        if crate::gpu::dmabuf::sampled(&mut self.render.gpu, surface, &buffer) {
+        if crate::commit::dmabuf::sampled::sampled(&mut self.render.gpu, surface, &buffer) {
             return;
         }
 

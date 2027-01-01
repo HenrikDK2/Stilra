@@ -14,7 +14,7 @@ mod tree;
 mod direct;
 pub(crate) use direct::DirectWindowCapture;
 pub(in crate::capture) use hidden::HiddenWindowCapture;
-pub(crate) use intake::{WindowIntake, WindowQueries};
+pub(crate) use intake::WindowIntake;
 
 use super::damage::FrameDamage;
 use crate::state::PixelStorage;

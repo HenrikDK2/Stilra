@@ -7,9 +7,9 @@
 //! pass and a transient source texture as large as its damage, so surfaces
 //! committing every frame (games, video) and newly mapped surfaces keep the
 //! buffer-size texture.
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::commit::lazy::LazyStateOps as _;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::scale::surface::Placement;
 use crate::state::{State, Surface};

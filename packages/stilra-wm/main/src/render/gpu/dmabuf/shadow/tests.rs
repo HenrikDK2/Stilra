@@ -4,8 +4,9 @@
 mod scaled;
 
 use super::super::Sampling;
-use super::super::color::decide;
-use super::{Drawn, places, transform};
+use super::{Drawn, transform};
+use crate::commit::dmabuf::sampled::mode::decide;
+use crate::commit::dmabuf::sampled::mode::places;
 use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};

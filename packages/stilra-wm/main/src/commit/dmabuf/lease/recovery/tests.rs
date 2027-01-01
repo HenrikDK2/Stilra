@@ -1,9 +1,10 @@
 use super::*;
+use crate::commit::drain::DrainStateOps as _;
 use crate::render::direct::DirectState;
 use crate::{
     commit::dmabuf::{
         commit::{CopyState, enqueue_commit, snapshot_commit},
-        fence::{DmabufFenceSurfaceOps as _, ready::DmabufFenceReadyStateOps as _},
+        fence::DmabufFenceSurfaceOps as _,
         half::DmabufHalfSurfaceOps as _,
         import::DmabufImportStateOps as _,
     },

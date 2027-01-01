@@ -1,17 +1,16 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 
 use super::{PixelStorage, Rect, State, Surface};
-use crate::capture::WindowQueries as _;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::scaled::downscale::{
     ScaledDownscaleStateOps as _, ScaledDownscaleSurfaceOps as _,
 };
-use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::commit::scaled::texture::ScaledTextureSurfaceOps as _;
 use crate::commit::shm_restore::{ShmRestoreStateOps as _, ShmRestoreSurfaceOps as _};
 use crate::profile::storage::{
     Read, {self},
 };
-use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use wm_buffer::shm::Buffer;
 
@@ -76,7 +75,7 @@ impl LazyLeaveStateOps for State {
 
         let cause = if matches!(cause, Read::Capture)
             && stilra_trace::profile::enabled()
-            && self.preview_reader(index)
+            && preview_reader(self, index)
         {
             Read::Preview
         } else {
@@ -248,4 +247,39 @@ mod tests {
         assert!(!surface.mapped);
         assert!(surface.image.upload.rows.hashes().is_empty());
     }
+}
+
+/// Index of the toplevel at the root of surface `index`'s subsurface and popup tree.
+// perf-ok: one walk for one surface; loops use `root_in`.
+pub(crate) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
+    let mut current = index;
+
+    // Bounded walk, so a parent cycle cannot hang the compositor.
+    for _ in 0..surfaces.len() {
+        let surface = &surfaces[current];
+
+        let parent = match (&surface.sub, &surface.popups.xdg) {
+            (Some(sub), _) => &sub.parent,
+            (None, Some(popup)) => &popup.parent,
+            (None, None) => return Some(current),
+        };
+
+        // perf-ok: small bounded `surfaces`; linear scan beats building an index
+        current = surfaces.iter().position(|other| other.obj == *parent)?;
+    }
+
+    None
+}
+
+/// Whether a preview stream reads the window that surface `index` is part of.
+#[inline]
+fn preview_reader(state: &State, index: usize) -> bool {
+    root_of(&state.surfaces, index).is_some_and(|root| {
+        state.capture.streams.iter().any(|s| {
+            s.purpose == wm_capture_model::stream::Purpose::Preview
+                && s.window.as_ref().is_some_and(|w| {
+                    w.shows(state.surfaces[root].id, state.surfaces[root].map_generation)
+                })
+        })
+    })
 }

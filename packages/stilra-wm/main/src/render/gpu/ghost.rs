@@ -2,6 +2,7 @@
 
 use super::scene::{area, blit, border, solid, visible};
 use crate::animation::Ghost;
+pub(super) use crate::commit::lazy::renderer::ghost_texture;
 use crate::render::animated::Placement;
 use crate::state::State;
 #[cfg(feature = "unit-tests")]
@@ -9,14 +10,6 @@ use crate::window_management::lifecycle::LifecycleState as _;
 use std::io::Result;
 use stilra_sys_vulkan::vk::{Paint, Uploads};
 use wm_core::layout::Rect;
-
-/// High bit of a closing snapshot texture id; surface ids count up from 1.
-const GHOST_TEXTURE: u32 = 1 << 31;
-
-/// Texture id of a closing snapshot, apart from every surface id.
-pub(super) fn ghost_texture(id: u32) -> u32 {
-    id | GHOST_TEXTURE
-}
 
 /// Whether texture `id` holds a closing snapshot still animating.
 pub(super) fn ghost_shown(state: &State, id: u32) -> bool {

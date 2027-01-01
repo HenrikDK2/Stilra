@@ -1,6 +1,8 @@
 //! Real synchronized surfaces with queued offsets and a stacking-order change.
 use super::*;
+use crate::commit::dmabuf::fence::acquire::set_export_supported;
 use crate::{commit::subsurfaces::SubsurfacesStateOps as _, state::PixelStorage};
+use std::io;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::{Display, protocol::wl_surface::WlSurface};

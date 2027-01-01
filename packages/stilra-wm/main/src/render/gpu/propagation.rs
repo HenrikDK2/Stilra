@@ -1,6 +1,8 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
 use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
+#[cfg(feature = "unit-tests")]
+use crate::commit::dmabuf::renderer_damage::PropagationCommit as _;
 use crate::effects::{GeometryMode, Grid, Scene};
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
@@ -33,10 +35,6 @@ pub(super) use wm_gpu_model::propagation::Propagation;
 
 /// Tracking and spreading of changes through `Propagation`.
 pub(super) trait PropagationTrack {
-    /// Records the committed damage of `surface`.
-    fn commit(&mut self, surface: &Surface);
-    /// Records a full-surface pixel change without reading pending commit damage.
-    fn commit_full(&mut self, surface: &Surface);
     fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode);
     fn prepare_unplaced(&mut self, state: &State, mode: GeometryMode) -> Option<bool>;
     fn fully_covered(
@@ -53,33 +51,6 @@ pub(super) trait PropagationTrack {
 }
 
 impl PropagationTrack for Propagation {
-    fn commit(&mut self, surface: &Surface) {
-        if surface.rect.is_none() {
-            if surface.damage.is_empty() {
-                return;
-            }
-            if let Err(index) = self.unplaced.binary_search(&surface.id) {
-                self.unplaced.insert(index, surface.id);
-            }
-            return;
-        }
-
-        crate::render::animated::project_damage(surface, |rect| {
-            self.changes.push((surface.id, rect));
-        });
-    }
-
-    fn commit_full(&mut self, surface: &Surface) {
-        if let Some(place) = crate::render::animated::Placement::of(surface) {
-            let area = place.image.clip(place.content.clip(place.tile));
-            if visible(area) {
-                self.changes.push((surface.id, area));
-            }
-        } else if let Err(index) = self.unplaced.binary_search(&surface.id) {
-            self.unplaced.insert(index, surface.id);
-        }
-    }
-
     fn resolve_unplaced(&mut self, state: &State, mode: GeometryMode) {
         if self.unplaced.is_empty() {
             return;

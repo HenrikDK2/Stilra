@@ -1,9 +1,7 @@
 use super::{Rect, State, Surface};
+use crate::commit::dmabuf::sampled::surface::SampledSurfaceOps as _;
 use crate::render::popup_place::PopupPlaceState as _;
-use crate::{
-    commit::scaled::gpu::ScaledGpuSurfaceOps as _, render::corner_key::detect_corners,
-    scale::resample::Source,
-};
+use crate::{render::corner_key::detect_corners, scale::resample::Source};
 use wm_buffer::shm::Buffer;
 
 /// Behaviour of [`State`] for this module.

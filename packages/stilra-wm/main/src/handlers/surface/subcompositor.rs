@@ -1,5 +1,5 @@
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
+use crate::commit::fast::settled::SettledState as _;
 use crate::commit::subsurfaces::{Subsurface, SubsurfacesStateOps as _};
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;

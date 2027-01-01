@@ -1,5 +1,6 @@
 //! State a synchronized subsurface commits, kept until its parent commits.
 use super::{Resource, State, Surface, Tree, WlSurface};
+use crate::commit::fast::settled::SettledState as _;
 use crate::{
     commit::{
         representation::RepresentationSurfaceOps as _, subsurfaces::SubsurfacesStateOps as _,
@@ -12,8 +13,6 @@ use wayland_server::protocol::wl_buffer;
 
 /// `State` operations of this module.
 pub(crate) trait SubsurfacesCacheStateOps {
-    fn synchronized(&self, obj: &WlSurface) -> bool;
-
     /// Caches or applies the pending state of `obj`.
     fn commit_staged(&mut self, obj: &WlSurface);
 
@@ -21,26 +20,6 @@ pub(crate) trait SubsurfacesCacheStateOps {
 }
 
 impl SubsurfacesCacheStateOps for State {
-    fn synchronized(&self, obj: &WlSurface) -> bool {
-        let mut current = obj;
-
-        // perf-ok: one ancestor walk for one surface, per commit.
-        while let Some(sub) = self
-            .surfaces
-            .iter()
-            .find(|s| &s.obj == current)
-            .and_then(|s| s.sub.as_ref())
-        {
-            if sub.sync {
-                return true;
-            }
-
-            current = &sub.parent;
-        }
-
-        false
-    }
-
     fn commit_staged(&mut self, obj: &WlSurface) {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;

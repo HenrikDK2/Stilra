@@ -20,8 +20,8 @@ use wm_buffer::dmabuf;
 use wm_input::cursor::Source;
 
 mod pixels;
+pub(crate) use pixels::CursorPixels;
 use pixels::read_cursor;
-pub(crate) use pixels::{CursorPixels, candidate};
 
 /// A fully transparent pixel: the cursor a client hides with a null surface.
 fn transparent() -> Image {
