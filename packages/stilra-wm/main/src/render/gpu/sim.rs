@@ -61,7 +61,7 @@ mod tests {
     }
 
     /// What this thread recorded under a `wanted` name: other tests draw while the profiler is on.
-    fn own<'a>(recording: &'a Snapshot, wanted: impl Fn(&str) -> bool) -> Vec<&'a Sample> {
+    fn own(recording: &Snapshot, wanted: impl Fn(&str) -> bool) -> Vec<&Sample> {
         let samples = recording.samples().iter();
         let marker = samples.clone().find(|s| s.name == "sim-test-thread");
         let thread = marker.expect("the thread marker").thread;
