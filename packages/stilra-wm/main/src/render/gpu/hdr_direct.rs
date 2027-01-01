@@ -4,7 +4,9 @@
 use super::hdr::shader;
 use super::scene::{area, visible};
 use crate::effects::Scene;
+use crate::output::output_scale::mixed_hdr;
 use crate::render::hdr_surface::Path;
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::render::output_color::OutputColor;
 use crate::state::State;
 use stilra_sys_vulkan::shaders::Color;
@@ -53,7 +55,7 @@ impl HdrScratch {
     /// Collects PQ damage rects and builds the visible output-space HDR layer list once.
     pub(super) fn prepare(&mut self, state: &State, scene: &Scene<'_>, output: &OutputColor) {
         self.pq_areas.clear();
-        if !state.mixed_hdr() {
+        if !mixed_hdr(state) {
             self.pq_areas.push(state.drawn_area());
         } else {
             self.pq_areas.extend(
@@ -81,7 +83,7 @@ impl HdrScratch {
         }
 
         for surface in scene.ordered() {
-            if state.overlay_shows(surface.id) {
+            if overlay_shows(state, surface.id) {
                 continue;
             }
 
@@ -159,7 +161,7 @@ impl HdrScratch {
     pub(super) fn prepare_sdr(&mut self, state: &State) {
         self.sdr_areas.clear();
         self.sdr_damage.clear();
-        if state.mixed_hdr() {
+        if mixed_hdr(state) {
             self.sdr_areas.extend(
                 state
                     .outputs

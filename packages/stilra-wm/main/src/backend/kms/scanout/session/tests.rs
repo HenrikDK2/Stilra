@@ -1,6 +1,8 @@
 //! Regression tests for C6: stale scanout requests and closed fences across modesets.
 
 use super::{apply_with, reset_for_modeset};
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::{
     backend::kms::scanout::{
         FakeDevice, Key, MAX_PLANES, Scanout, device,
@@ -171,8 +173,8 @@ fn a_cursor_refused_on_the_second_monitor_uses_local_coordinates_and_detaches() 
 
     let (harness, _client) = crate::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
-    state.add_outputs(1);
-    state.display_replaced(1, (128, 96), 60_000);
+    add_outputs(&mut state, 1);
+    display_replaced(&mut state, 1, (128, 96), 60_000);
     let ids = [state.outputs[0].id, state.outputs[1].id];
     let area = state.outputs[1].canvas;
     state.split_views(&ids);

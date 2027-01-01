@@ -6,6 +6,7 @@ use super::effects::{self, Backdrops};
 use super::ghost;
 use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Placement;
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::render::tile_preview::paint_zone;
 use crate::state::{State, Surface};
 pub(super) use primitives::{blit, border, solid};
@@ -307,7 +308,7 @@ fn paint_rects(
 
                 covered = false;
                 let pieces = visibility.of(index);
-                if pieces.is_empty() || state.overlay_shows(surface.id) {
+                if pieces.is_empty() || overlay_shows(state, surface.id) {
                     continue;
                 }
 

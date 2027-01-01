@@ -1,5 +1,6 @@
 //! A locked session shows no output, region or screencopy capture anything but black,
 //! SDR or HDR, and never reads PQ pixels.
+use crate::output::output_size::frame_bytes;
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
@@ -40,7 +41,7 @@ impl LockedCapture {
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
         let (w, h) = (state.w, state.h);
-        let len = state.frame_bytes();
+        let len = frame_bytes(&state);
         state.frame.resize_for_full_overwrite(len);
         state.frame.fill(SHOWN);
         state.dirty.clear();
@@ -126,7 +127,7 @@ fn locked_output_capture_delivers_black_instead_of_the_screen() {
 #[stilra_unit::test]
 fn locked_hdr_capture_reads_no_pq_pixels_and_delivers_black() {
     let mut case = LockedCapture::new(true);
-    let words = vec![0x3FF0_0FFC_u32; case.state.frame_bytes() / 4];
+    let words = vec![0x3FF0_0FFC_u32; frame_bytes(&case.state) / 4];
     let settings = Settings {
         white: Some(203),
         frame_average: None,

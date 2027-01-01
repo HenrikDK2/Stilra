@@ -1,9 +1,13 @@
+use crate::output::outputs::add_outputs;
+
+use crate::output::output_scale::set_output_scales;
+
 #[stilra_unit::test]
 fn a_tile_on_the_monitor_without_focus_can_be_dragged() {
     let mut scene = crate::testing::scene::Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
-    state.set_output_scales(None, &[], Default::default(), true);
+    add_outputs(state, 1);
+    set_output_scales(state, None, &[], Default::default(), true);
     let index = scene.surface(0, 4);
     let state = &mut scene.state;
     let id = state.surfaces[index].id;
@@ -27,10 +31,8 @@ fn a_tile_on_the_monitor_without_focus_can_be_dragged() {
 #[stilra_unit::test]
 fn a_window_follows_the_pointer_onto_another_monitor() {
     let mut scene = crate::testing::scene::Scene::new(1);
-    scene.state.add_outputs(1);
-    scene
-        .state
-        .set_output_scales(None, &[], Default::default(), true);
+    add_outputs(&mut scene.state, 1);
+    set_output_scales(&mut scene.state, None, &[], Default::default(), true);
     let index = scene.surface(0, 4);
     let state = &mut scene.state;
     let id = state.surfaces[index].id;

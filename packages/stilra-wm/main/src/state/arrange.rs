@@ -1,5 +1,6 @@
 use super::*;
 use crate::handlers::session_lock::surface::lock_surface_id;
+use crate::render::hdr_surface::note_hdr_visibility;
 use crate::state::Configure;
 
 impl State {
@@ -283,7 +284,7 @@ impl State {
         self.position_input_popups();
         self.peek_validate();
         self.sync_surface_outputs();
-        self.note_hdr_visibility();
+        note_hdr_visibility(self);
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
         self.change_focus(popup.or(focus));

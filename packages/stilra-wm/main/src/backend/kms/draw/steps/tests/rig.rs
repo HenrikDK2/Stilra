@@ -3,6 +3,7 @@
 //! a driver was chosen: then they fail.
 
 use super::super::held_by_login;
+use crate::output::output_size::display_replaced;
 use crate::{
     backend::kms::pacing::Pace,
     state::State,
@@ -112,7 +113,7 @@ impl Rig {
         let (harness, stream) = PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         state.outputs[0].scale = wm_output::scale::Scale::from_120(scale);
-        state.display_replaced(1, SIZE, 60_000);
+        display_replaced(&mut state, 1, SIZE, 60_000);
         let renderer = vulkan((state.w, state.h))?;
         state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
         state.session.greeter = greeter;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::output::output_size::display_replaced;
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
 use wm_buffer::staged::Update;
@@ -11,7 +12,7 @@ mod pq_scanout;
 fn entering_headless_direct_presentation_leaves_no_repaint_pending() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let size = (64, 32);
-    state.display_replaced(1, size, 60_000);
+    display_replaced(&mut state, 1, size, 60_000);
     let Some(renderer) =
         crate::gpu::test_vulkan::renderer_with_selection(crate::gpu::Selection::Software, size)
     else {
@@ -247,7 +248,7 @@ fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
     use wm_buffer::dmabuf::Image;
 
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
-    state.display_replaced(1, (8, 4), 60_000);
+    display_replaced(&mut state, 1, (8, 4), 60_000);
     let bounds = state.bounds();
     let model: PlaneModel = "default".parse().unwrap();
     state.direct.scanout = Some(Scanout::fake("default".parse().unwrap(), &model));

@@ -1,3 +1,4 @@
+use crate::handlers::output::globals::output_by_id;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::Mutex;
@@ -143,7 +144,7 @@ impl State {
         self.hdr.per_output.is_some()
             && self.render.output_color.is_some()
             && id
-                .and_then(|id| self.output_by_id(id))
+                .and_then(|id| output_by_id(self, id))
                 .is_some_and(|output| !output.hdr)
     }
 

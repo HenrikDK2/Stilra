@@ -1,4 +1,5 @@
 use super::{Rect, fill_solid_rows, post_placement_error};
+use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
 use crate::{
     commit::viewport::Swapped,
     gpu::Renderer,
@@ -122,7 +123,7 @@ impl Surface {
             || self.captured
             || self.image.solid_pixel.is_some()
             || self.held.is_some()
-            || (self.image.alpha && self.has_pixel_corners() && !self.corner_key_supported());
+            || (self.image.alpha && has_pixel_corners(self) && !corner_key_supported(self));
         if !needs_cpu && gpu.takes_commits(self) {
             self.enter_lazy();
             self.drop_native_pixels();

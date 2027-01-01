@@ -7,6 +7,7 @@
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
 //! signal is raised once. The stored white takes precedence over the EDID estimate.
 use super::white_ease::{EASE_NS, Ease};
+use crate::render::color_control::retune;
 
 use crate::{state::State, trace::Event};
 use wm_view_model::color_control::range;
@@ -48,7 +49,7 @@ impl State {
             base.monitor.state.brightness = Some(percent);
         }
         self.render.color_control.monitor.white = Some(white);
-        self.retune();
+        retune(self);
         self.render.color_control.monitor.eased.signal = Some(white);
         self.trace
             .push(Event::Number("brightness-white", u64::from(white)));

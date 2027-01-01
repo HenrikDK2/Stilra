@@ -2,6 +2,7 @@
 mod scanout;
 use crate::handlers::session_lock::presented::lock_composing;
 use crate::handlers::system_bell::bell_flash_rect;
+use crate::render::hdr_surface::shown::{hdr_output_copy, overlay_shows};
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
@@ -123,7 +124,8 @@ impl State {
         match self.render.output_color.as_deref() {
             None => *source == ColorDescription::default(),
             Some(output) => {
-                let copy = self.hdr_output_copy(
+                let copy = hdr_output_copy(
+                    self,
                     surface,
                     source,
                     visibility::opaque_image(surface, image_rect(surface)),
@@ -153,7 +155,7 @@ impl State {
         // KMS overlay planes show dma-bufs as they are; the planner checked the colour.
         let dmabuf = buffer.data::<wm_buffer::dmabuf::Image>().is_some();
 
-        if dmabuf && surface.mapped && self.overlay_shows(surface.id) {
+        if dmabuf && surface.mapped && overlay_shows(self, surface.id) {
             return true;
         }
 

@@ -2,8 +2,10 @@
 //! for pure HDR GPU outputs: mode selection, native HDR surface quads, post-capture
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
+use crate::output::output_scale::mixed_hdr;
 use crate::render::animated::Placement;
 use crate::render::hdr_surface;
+use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::render::output_color::SceneColor;
 use crate::state::{State, Surface};
 use std::io::Result;
@@ -26,7 +28,7 @@ pub(crate) fn shader_color(
 /// Whether this output supports the unified 10-bpc Gamma 2.2 HDR scene pass
 /// (a pure HDR output, not a legacy single-canvas mixed HDR+SDR desktop).
 pub(crate) fn supports_unified_hdr(state: &State) -> bool {
-    state.render.output_color.is_some() && !state.mixed_hdr() && state.render.sdr_output.is_none()
+    state.render.output_color.is_some() && !mixed_hdr(state) && state.render.sdr_output.is_none()
 }
 
 /// Whether this frame on a pure HDR output should composite in the unified
@@ -35,7 +37,7 @@ pub(crate) fn use_unified_hdr_scene(state: &State) -> bool {
     let Some(output) = state.render.output_color.as_deref() else {
         return false;
     };
-    if state.mixed_hdr() || state.render.sdr_output.is_some() {
+    if mixed_hdr(state) || state.render.sdr_output.is_some() {
         return false;
     }
 
@@ -148,7 +150,7 @@ pub(super) fn draw_native_surface(
         || (surface.visual.is_none()
             && place.image == surface.buffer_rect()
             && crate::render::visibility::opaque_image(surface, scissor));
-    let copy = state.hdr_output_copy(surface, source, opaque);
+    let copy = hdr_output_copy(state, surface, source, opaque);
 
     let mut color = output.hdr_quad_color(source, copy, opaque);
     let viewport = if image.is_gpu() {

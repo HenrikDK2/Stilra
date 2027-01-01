@@ -4,6 +4,7 @@
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
+use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
@@ -175,9 +176,7 @@ impl State {
             // Rounded-corner detection reads alpha pixels of windows and popups; it follows
             // the client buffer's corner blocks (`corner_key`) unless a transform hides them.
             (
-                surface.image.alpha
-                    && surface.has_pixel_corners()
-                    && !surface.corner_key_supported(),
+                surface.image.alpha && has_pixel_corners(surface) && !corner_key_supported(surface),
                 gate::CORNERS,
             ),
             (

@@ -15,6 +15,7 @@ mod digest;
 #[cfg(feature = "unit-tests")]
 mod tests;
 use super::{State, Surface};
+use crate::output::output_scale::xscale;
 use std::sync::OnceLock;
 use wayland_server::protocol::wl_surface::WlSurface;
 
@@ -70,7 +71,7 @@ impl State {
         let surface = &self.surfaces[index];
 
         let scale = if surface.x.client.is_some() {
-            self.xscale()
+            xscale(self)
         } else {
             decoration
         };

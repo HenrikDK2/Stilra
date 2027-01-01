@@ -1,12 +1,14 @@
 //! Capture freshness isolation for uninitialized multi-monitor views.
 use super::*;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 
 #[stilra_unit::test]
 fn uninitialized_secondary_view_has_no_gpu_state() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.add_outputs(1);
-    state.display_replaced(1, LEFT, 60_000);
+    add_outputs(state, 1);
+    display_replaced(state, 1, LEFT, 60_000);
 
     // Single-monitor / unentered state always uses State's own GPU state.
     assert!(state.views.entered_has_gpu());

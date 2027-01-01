@@ -1,6 +1,7 @@
 use super::dnd_offer::DragOffer;
 use super::toplevel_drag::AttachedSurface;
 use crate::handlers::*;
+use crate::output::outputs::drop_on_output;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
@@ -276,7 +277,7 @@ impl State {
             self.take_drag();
 
             if drop {
-                self.drop_on_output(id);
+                drop_on_output(self, id);
             }
         }
 

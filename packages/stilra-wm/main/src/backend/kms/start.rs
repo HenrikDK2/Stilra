@@ -1,6 +1,7 @@
 //! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
 //! output color on `State` from a discovered plan, and runs `--dry-run`.
 use super::{Options, Pixels, Plan, plan::Result, scanout::Scanout};
+use crate::output::output_scale::set_named_hdr;
 use crate::{
     render::output_color::{self, Settings},
     render::planes::{PlaneModel, Planner},
@@ -182,7 +183,7 @@ impl Start for Options {
         ));
 
         state.hdr.per_output = Some(self.hdr);
-        state.set_named_hdr(&self.named, self.hdr_global, &settings);
+        set_named_hdr(state, &self.named, self.hdr_global, &settings);
 
         if state.render.output_color.is_none() {
             output_color::start_sdr(state, settings);

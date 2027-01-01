@@ -1,5 +1,6 @@
 use super::image_rect;
 use super::{Damage, Surface};
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::state::State;
 use wm_core::layout::Rect;
 
@@ -30,7 +31,7 @@ fn opaque_border(surface: &Surface, effects: bool) -> bool {
 
 fn covers(state: &State, surface: &Surface, area: Rect, effects: bool) -> bool {
     // Pixels under content hidden from captures must be composed.
-    if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
+    if state.capture.exclude.hides(surface.id) || overlay_shows(state, surface.id) {
         return false;
     }
 

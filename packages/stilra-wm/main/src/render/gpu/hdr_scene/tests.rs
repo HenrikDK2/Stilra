@@ -6,6 +6,9 @@ mod capture;
 use super::*;
 use crate::capture::{Stream, ring::Ring, source::ShareSource, stream::XRGB8888};
 use crate::commit::color::SurfaceColor;
+use crate::output::output_scale::reapply_hdr;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::render::hdr_surface::{self, Path};
 use crate::render::output_color::SceneColor;
 use crate::render::output_color::{self, Settings, start_with_target};
@@ -160,7 +163,7 @@ fn hdr_scene_params_matches_frame_transform_across_tuning_and_white_above_peak()
 #[stilra_unit::test]
 fn seek_over_t3_code_uses_unified_hdr_scene_and_stays_shadowless() {
     let (_display, mut state, _client) = hdr_state(hdr_settings(604, 1000., 0));
-    state.display_replaced(1, (1920, 1080), 60_000);
+    display_replaced(&mut state, 1, (1920, 1080), 60_000);
     state.render.effects_enabled = true;
 
     let t3_rect = Rect::new(0, 0, 1920, 1080);
@@ -245,15 +248,15 @@ fn sdr_only_and_mixed_hdr_do_not_use_unified_hdr_scene() {
     assert!(!supports_unified_hdr(&state));
     assert!(!use_unified_hdr_scene(&state));
 
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.outputs[0].canvas = Rect::new(0, 0, 16, 16);
     state.outputs[1].canvas = Rect::new(16, 0, 16, 16);
     state.hdr.per_output = Some(true);
     let left = state.outputs[0].name.clone();
     state.hdr.overrides.push((left, HdrMode::Off));
-    state.reapply_hdr(&hdr_settings(203, 1000., 0));
+    reapply_hdr(&mut state, &hdr_settings(203, 1000., 0));
 
-    assert!(state.mixed_hdr());
+    assert!(mixed_hdr(&state));
     assert!(!supports_unified_hdr(&state));
     assert!(!use_unified_hdr_scene(&state));
 }

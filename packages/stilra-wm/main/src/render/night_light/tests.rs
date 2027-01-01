@@ -39,7 +39,7 @@ fn night_fade_requests_no_frames() {
     assert!(!state.any_animation_active());
 
     let now = down().start_ns + 10 * MINUTE_NS;
-    state.advance_night(now);
+    advance_night(&mut state, now);
     assert_eq!(state.render.night.kelvin, down().shown(3400., now));
     assert!(!state.dirty.is_empty(), "a step damages the screen");
 }
@@ -58,13 +58,13 @@ fn neutral_night_light_leaves_no_sdr_stage() {
     crate::render::sdr_output::configure(&mut state, &tuning);
     assert!(state.render.sdr_output.is_none(), "configured but neutral");
 
-    state.set_night_kelvin(3400.);
+    set_night_kelvin(&mut state, 3400.);
     assert!(
         state.render.sdr_output.is_some(),
         "night light shows a tint"
     );
 
-    state.set_night_kelvin(NEUTRAL_KELVIN);
+    set_night_kelvin(&mut state, NEUTRAL_KELVIN);
     assert!(
         state.render.sdr_output.is_none(),
         "back to neutral drops the stage"

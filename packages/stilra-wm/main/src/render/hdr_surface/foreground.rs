@@ -3,6 +3,7 @@
 //! even across several native images.
 use super::coverage::Coverage;
 use crate::handlers::system_bell::bell_flash_rect;
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
@@ -64,7 +65,7 @@ pub(super) fn stack<'a>(
         };
 
         let overlap = place.tile.clip(area);
-        if overlap.is_empty() || state.overlay_shows(upper.id) {
+        if overlap.is_empty() || overlay_shows(state, upper.id) {
             continue;
         }
 

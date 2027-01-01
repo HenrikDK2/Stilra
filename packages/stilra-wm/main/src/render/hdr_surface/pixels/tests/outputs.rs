@@ -1,4 +1,5 @@
 use super::*;
+use crate::output::outputs::add_outputs;
 
 #[stilra_unit::test]
 fn mixed_hdr_shadow_white_follows_surface_output() {
@@ -6,7 +7,7 @@ fn mixed_hdr_shadow_white_follows_surface_output() {
     let default_white = ColorDescription::default().luminance.reference_white;
     assert_eq!(shadow_white(&state, &state.surfaces[1]), default_white);
 
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.hdr.per_output = Some(true);
     state.outputs[0].hdr = true;
     state.outputs[0].canvas = Rect::new(0, 0, 1920, 1080);
@@ -25,7 +26,7 @@ fn mixed_hdr_shadow_white_follows_surface_output() {
         monitor: Default::default(),
     };
     start_with_target(&mut state, settings, Pixels::Pending);
-    assert!(state.mixed_hdr());
+    assert!(mixed_hdr(&state));
 
     let surface = &mut state.surfaces[1];
     surface.image.w = 100;
@@ -74,7 +75,7 @@ fn mixed_hdr_shadow_white_follows_surface_output() {
 fn multi_monitor_views_shadow_white_follows_owning_monitor_across_views() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let default_white = ColorDescription::default().luminance.reference_white;
-    state.add_outputs(1);
+    add_outputs(&mut state, 1);
     state.outputs[0].canvas = Rect::new(0, 0, 1920, 1080);
     state.outputs[1].canvas = Rect::new(1920, 0, 1920, 1080);
     let ids = [state.outputs[0].id, state.outputs[1].id];

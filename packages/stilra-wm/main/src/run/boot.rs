@@ -1,5 +1,6 @@
 //! Booting the compositor from command-line options up to a configured `State`.
 
+use crate::output::hotplug::start_outputs;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -221,7 +222,7 @@ fn configure_state(
         state.outputs[0].description.clone_from(&plan.description);
     }
 
-    state.start_outputs(handle, refresh_mhz, outputs, &config, backend);
+    start_outputs(state, handle, refresh_mhz, outputs, &config, backend);
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, state, term, launch, config_path);
     stilra_trace::profile::instant!("wm-startup", [2, 0, 0, 0]);

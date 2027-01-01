@@ -1,5 +1,6 @@
 //! Compares the monitors that are connected with the ones that are lit.
 use super::{find::New, light::Ready};
+use crate::output::hotplug::monitors_connected;
 use crate::{
     backend::kms::{Head, Options, Plan, Session, devices::Devices, plan::Result},
     output::hotplug::Connected,
@@ -232,7 +233,7 @@ impl Session<'_> {
         let lit = self.heads().map(|head| connected(head.output, &head.plan));
         let monitors: Vec<_> = lit.chain(waiting).filter(|_| !gone).collect();
 
-        state.monitors_connected(&monitors);
+        monitors_connected(state, &monitors);
 
         self.divide_desktop(state);
     }

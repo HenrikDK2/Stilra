@@ -1,6 +1,7 @@
 //! Callback eligibility uses real Wayland resources without a renderer.
 
 use super::*;
+use crate::output::outputs::add_outputs;
 use crate::state::output_bit;
 use wm_core::layout::Rect;
 
@@ -244,7 +245,7 @@ fn each_output_tick_releases_only_its_own_callbacks() {
     wire.callback(1, 2);
     wire.commit(1);
     wire.commit(0);
-    wire.state.add_outputs(1);
+    add_outputs(&mut wire.state, 1);
     wire.state.outputs[1].refresh_mhz = 144_000;
     let primary = wire.state.outputs[0].id;
     let secondary = wire.state.outputs[1].id;

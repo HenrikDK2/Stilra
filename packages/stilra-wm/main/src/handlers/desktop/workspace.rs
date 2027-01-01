@@ -1,3 +1,4 @@
+use crate::handlers::output::globals::output_by_id;
 use crate::handlers::*;
 use crate::user_data::Data;
 use wayland_protocols::ext::workspace::v1::server::{
@@ -102,11 +103,7 @@ impl Announce for Subscription {
                 continue;
             };
             let output = state.model.monitor_of_workspace(index).map_or_else(
-                || {
-                    state
-                        .output_by_id(workspace.output)
-                        .map_or(fallback, |output| output.id)
-                },
+                || output_by_id(state, workspace.output).map_or(fallback, |output| output.id),
                 |monitor| {
                     state
                         .outputs
@@ -139,7 +136,7 @@ impl Announce for Subscription {
         }
 
         self.groups.retain(|group| {
-            if state.output_by_id(group.id).is_some() {
+            if output_by_id(state, group.id).is_some() {
                 return true;
             }
 

@@ -1,5 +1,6 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::handlers::*;
+use crate::output::outputs::output_at;
 use crate::trace::Event;
 use crate::user_data::Data;
 use stilra_sys::{event::Timer, time::monotonic_ns};
@@ -40,10 +41,13 @@ fn flash_bell(state: &mut State, surface: Option<u32>) -> std::io::Result<()> {
         .map_or_else(
             || state.model.focused_monitor(),
             |rect| {
-                state.output_at((
-                    f64::from(rect.x + rect.w / 2),
-                    f64::from(rect.y + rect.h / 2),
-                ))
+                output_at(
+                    state,
+                    (
+                        f64::from(rect.x + rect.w / 2),
+                        f64::from(rect.y + rect.h / 2),
+                    ),
+                )
             },
         );
     let Some(output) = state.outputs.get(monitor) else {

@@ -1,5 +1,6 @@
 use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
+use crate::output::output_scale::xscale;
 use crate::output::outputs::output_id;
 use crate::state::Output;
 use crate::user_data::Data;
@@ -15,7 +16,7 @@ pub fn register(display: &DisplayHandle, state: &mut State) {
     display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, Data(()));
 
     for index in 0..state.outputs.len() {
-        state.register_output(display, index);
+        register_output(state, display, index);
     }
 }
 
@@ -100,7 +101,7 @@ fn client_output(state: &State, output: &Output, object: &wl_output::WlOutput) -
         .client()
         .is_some_and(|client| client.get_data::<crate::xwayland::Peer>().is_some())
     {
-        let scale = state.xscale();
+        let scale = xscale(state);
         let canvas = output.canvas;
         let (x, y) = scale.size_to_logical((canvas.x, canvas.y));
         let (right, bottom) = scale.size_to_logical((canvas.x + canvas.w, canvas.y + canvas.h));
@@ -198,7 +199,7 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bo
         return;
     };
 
-    let Some(output) = state.output_by_id(output_id(wl)) else {
+    let Some(output) = output_by_id(state, output_id(wl)) else {
         return;
     };
 
@@ -214,51 +215,49 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bo
     }
 }
 
-impl State {
-    /// Creates the `wl_output` global of output `index`.
-    pub fn register_output(&mut self, display: &DisplayHandle, index: usize) {
-        let id = self.outputs[index].id;
-        let global = display.create_global::<State, wl_output::WlOutput, _>(4, Data(id));
-        self.outputs[index].global = Some(global);
+/// Creates the `wl_output` global of output `index`.
+pub fn register_output(state: &mut State, display: &DisplayHandle, index: usize) {
+    let id = state.outputs[index].id;
+    let global = display.create_global::<State, wl_output::WlOutput, _>(4, Data(id));
+    state.outputs[index].global = Some(global);
+}
+
+pub fn output_by_id(state: &State, id: u32) -> Option<&Output> {
+    state.outputs.iter().find(|output| output.id == id)
+}
+
+/// Resends output geometry, scale, mode and logical size after the
+/// layout or a scale changed. Surfaces get their preferred scale on the
+/// next arrange (`State::assign_surface_scales`).
+pub fn announce_scale(state: &mut State) {
+    state.displays.xdg.retain(Resource::is_alive);
+    state.displays.wl.retain(Resource::is_alive);
+
+    for object in &state.displays.wl {
+        let Some(output) = output_by_id(state, output_id(object)) else {
+            continue;
+        };
+
+        let client_output = client_output(state, output, object);
+        send_geometry(output, object, client_output.position);
+        send_mode(output, object);
+
+        if object.version() >= 2 {
+            object.scale(client_output.scale.integer_ceil());
+        }
     }
 
-    pub fn output_by_id(&self, id: u32) -> Option<&Output> {
-        self.outputs.iter().find(|output| output.id == id)
+    for object in &state.displays.xdg {
+        send_xdg_output(state, object, false);
+
+        if object.version() < 3 {
+            object.done();
+        }
     }
 
-    /// Resends output geometry, scale, mode and logical size after the
-    /// layout or a scale changed. Surfaces get their preferred scale on the
-    /// next arrange (`State::assign_surface_scales`).
-    pub fn announce_scale(&mut self) {
-        self.displays.xdg.retain(Resource::is_alive);
-        self.displays.wl.retain(Resource::is_alive);
-
-        for object in &self.displays.wl {
-            let Some(output) = self.output_by_id(output_id(object)) else {
-                continue;
-            };
-
-            let client_output = client_output(self, output, object);
-            send_geometry(output, object, client_output.position);
-            send_mode(output, object);
-
-            if object.version() >= 2 {
-                object.scale(client_output.scale.integer_ceil());
-            }
-        }
-
-        for object in &self.displays.xdg {
-            send_xdg_output(self, object, false);
-
-            if object.version() < 3 {
-                object.done();
-            }
-        }
-
-        for output in &self.displays.wl {
-            if output.version() >= 2 {
-                output.done();
-            }
+    for output in &state.displays.wl {
+        if output.version() >= 2 {
+            output.done();
         }
     }
 }

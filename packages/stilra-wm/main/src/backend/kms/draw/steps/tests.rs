@@ -8,6 +8,7 @@ mod rig;
 
 use super::held_by_login;
 use crate::handlers::session_lock::presented::display_unlit;
+use crate::output::hotplug::monitors_connected;
 use crate::{
     backend::kms::{Pixels, pacing::Pace},
     output::hotplug::Connected,
@@ -108,7 +109,7 @@ fn replugging_the_only_monitor_at_the_login_screen_does_not_stall() {
 
     // As the KMS session reports it: dark with its output kept, then another monitor.
     display_unlit(&mut rig.state);
-    rig.state.monitors_connected(&[]);
+    monitors_connected(&mut rig.state, &[]);
     let monitor = Connected {
         id: 2,
         name: "DP-2".into(),
@@ -116,7 +117,7 @@ fn replugging_the_only_monitor_at_the_login_screen_does_not_stall() {
         size: SIZE,
         refresh_mhz: 60_000,
     };
-    rig.state.monitors_connected(&[monitor]);
+    monitors_connected(&mut rig.state, &[monitor]);
     rig.state.display_returned();
     rig.pump();
 

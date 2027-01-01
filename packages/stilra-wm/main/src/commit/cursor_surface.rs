@@ -7,6 +7,7 @@
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
 use crate::cursor_theme::Image;
+use crate::output::output_scale::xscale;
 use crate::state::{State, Surface};
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
@@ -92,7 +93,7 @@ impl State {
                 };
 
                 let scale = if xwayland {
-                    self.xscale()
+                    xscale(self)
                 } else {
                     self.pointer.cursor.scale()
                 };

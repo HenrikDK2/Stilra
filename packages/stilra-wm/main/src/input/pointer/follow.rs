@@ -2,6 +2,8 @@
 //! window under the pointer. The hit test is the one `route_pointer` already
 //! ran for `wl_pointer.enter`; this module only decides what to do with it.
 
+use crate::output::output_scale::follow_cursor_scale;
+use crate::output::outputs::output_at;
 use crate::state::{State, Surface};
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
@@ -139,9 +141,9 @@ impl State {
         }
 
         // Cursor images follow the scale of the output under the pointer.
-        self.follow_cursor_scale();
+        follow_cursor_scale(self);
 
-        let index = self.output_at(position);
+        let index = output_at(self, position);
 
         if !self.seat.pointer_focus.follows_mouse
             || index == self.model.focused_monitor()
@@ -183,6 +185,12 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::output::outputs::add_outputs;
+
+    use crate::output::output_size::sync_output_monitors;
+
+    use crate::output::outputs::output_at;
+
     #[stilra_unit::test]
     fn leaving_windows_clears_an_armed_hover_before_a_flush() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -197,12 +205,12 @@ mod tests {
     #[stilra_unit::test]
     fn crossing_outputs_respects_focus_policy_and_button_grab() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-        state.add_outputs(1);
+        add_outputs(&mut state, 1);
         state.outputs[1].canvas.x = state.outputs[0].canvas.w;
-        state.sync_output_monitors();
+        sync_output_monitors(&mut state);
         let position = (state.outputs[1].canvas.x as f64 + 1.0, 1.0);
         state.pointer.hover.position = position;
-        assert_eq!(state.output_at(position), 1);
+        assert_eq!(output_at(&state, position), 1);
         state.seat.pointer_focus.follows_mouse = false;
         state.follow_output(position);
         assert_eq!(state.model.focused_monitor(), 0);

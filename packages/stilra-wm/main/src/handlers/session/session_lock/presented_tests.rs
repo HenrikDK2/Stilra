@@ -1,6 +1,8 @@
 //! `locked` follows the presentation of the first frame composed while locked.
 use crate::handlers::session_lock::lock_presented;
 use crate::handlers::session_lock::presented::lock_frame_shown;
+use crate::output::hotplug::apply_output_states;
+use crate::output::outputs::add_outputs;
 use crate::testing::pass::session_lock::LockPeer;
 use wm_core::config::NamedOutput;
 
@@ -47,17 +49,17 @@ fn unlock_before_locked_is_a_protocol_error_and_stays_locked() {
 #[stilra_unit::test]
 fn output_change_during_the_wait_needs_a_later_frame() {
     let mut peer = LockPeer::new();
-    peer.state.add_outputs(1);
+    add_outputs(&mut peer.state, 1);
     let second = peer.state.outputs[1].name.clone();
     peer.lock();
     let before = peer.compose();
     let mut off = NamedOutput::new(&second);
     off.enabled = Some(false);
-    assert!(peer.state.apply_output_states(&[off]));
+    assert!(apply_output_states(&mut peer.state, &[off]));
     lock_frame_shown(&mut peer.state, before);
     peer.pump();
     assert_eq!(peer.events.locked, 0, "frame predates the output change");
-    assert!(peer.state.apply_output_states(&[]), "plugged back");
+    assert!(apply_output_states(&mut peer.state, &[]), "plugged back");
     let after = peer.compose();
     lock_frame_shown(&mut peer.state, after);
     peer.pump();

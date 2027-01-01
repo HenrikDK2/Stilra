@@ -1,3 +1,4 @@
+use crate::output::output_size::frame_bytes;
 use crate::{
     backend::kms::Pixels,
     capture::{
@@ -140,7 +141,7 @@ fn unused_hdr_release_waits_behind_busy_capture_work() {
 #[stilra_unit::test]
 fn resumed_readable_hdr_fill_replaces_every_pixel() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let words: Vec<u32> = (0..state.frame_bytes() / 4)
+    let words: Vec<u32> = (0..frame_bytes(&state) / 4)
         .map(|index| 0x1550_0300 + index as u32)
         .collect();
     let settings = Settings {

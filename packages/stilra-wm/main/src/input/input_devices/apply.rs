@@ -4,6 +4,7 @@ use super::{Devices, Spec};
 use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
 use crate::output::outputs;
+use crate::output::outputs::output_at;
 use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
@@ -178,7 +179,7 @@ impl State {
         unaccelerated: (f64, f64),
         source: Option<u64>,
     ) {
-        let output = self.output_at(self.pointer.hover.position);
+        let output = output_at(self, self.pointer.hover.position);
         let transform = self.outputs[output].transform;
         self.pointer_relative(
             time,

@@ -1,5 +1,7 @@
 pub(crate) mod notice;
 use crate::handlers::system_bell::configure_bell_flash;
+use crate::output::output_scale::set_named_hdr;
+use crate::output::settings::reload_outputs;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
@@ -157,11 +159,11 @@ impl State {
         };
 
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
-        self.reload_outputs(&config);
+        reload_outputs(self, &config);
         self.model
             .replace_layouts(std::mem::take(&mut config.layouts));
         let first = color(&config, self.render.color_control.base());
-        self.set_named_hdr(&config.named_outputs, config.hdr, &first);
+        set_named_hdr(self, &config.named_outputs, config.hdr, &first);
         crate::render::output_color::reload(self, |base| color(&config, base));
         let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;
 

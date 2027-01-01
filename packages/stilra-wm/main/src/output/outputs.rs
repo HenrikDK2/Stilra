@@ -12,91 +12,89 @@ pub(crate) fn output_id(object: &WlOutput) -> u32 {
     object.data::<Data<u32>>().map(|d| d.0).unwrap_or(0)
 }
 
-impl crate::state::State {
-    /// Adds `count` outputs the size of the primary output right of it.
-    /// Startup only: their globals are registered with the first one.
-    pub fn add_outputs(&mut self, count: usize) {
-        if count == 0 {
-            return;
-        }
-
-        let primary = &self.outputs[0];
-        let (w, h) = primary.native_size();
-        let refresh = primary.refresh_mhz;
-
-        for _ in 0..count {
-            let id = self
-                .outputs
-                .iter()
-                .map(|output| output.id)
-                .max()
-                .unwrap_or(0)
-                + 1;
-            let mut output = Output::new(id, w, h);
-            output.refresh_mhz = refresh;
-            self.outputs.push(output);
-        }
+/// Adds `count` outputs the size of the primary output right of it.
+/// Startup only: their globals are registered with the first one.
+pub fn add_outputs(state: &mut crate::state::State, count: usize) {
+    if count == 0 {
+        return;
     }
 
-    /// One trace line per output: canvas and logical rectangles and scale.
-    pub(super) fn trace_outputs(&mut self) {
-        crate::diagnostics::outputs(self);
+    let primary = &state.outputs[0];
+    let (w, h) = primary.native_size();
+    let refresh = primary.refresh_mhz;
 
-        for output in &self.outputs {
-            let canvas = output.canvas;
-            let (x, y) = output.position;
-            let text = format!(
-                "output {} canvas {},{} {}x{} logical {x},{y} scale {}",
-                output.name,
-                canvas.x,
-                canvas.y,
-                canvas.w,
-                canvas.h,
-                output.scale.label(),
-            );
-            self.trace.push(crate::trace::Event::Text(text.into()));
-
-            if output.transform != Transform::Normal {
-                let text = format!(
-                    "output-transform {} {}",
-                    output.name,
-                    output.transform.label()
-                );
-                self.trace.push(crate::trace::Event::Text(text.into()));
-            }
-        }
+    for _ in 0..count {
+        let id = state
+            .outputs
+            .iter()
+            .map(|output| output.id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut output = Output::new(id, w, h);
+        output.refresh_mhz = refresh;
+        state.outputs.push(output);
     }
+}
 
-    /// Index of the output whose canvas rectangle holds the point, else the
-    /// nearest one.
-    pub fn output_at(&self, point: (f64, f64)) -> usize {
-        index_at(&self.outputs, point)
-    }
+/// One trace line per output: canvas and logical rectangles and scale.
+pub(super) fn trace_outputs(state: &mut crate::state::State) {
+    crate::diagnostics::outputs(state);
 
-    /// A floating window dropped with its center on another output joins
-    /// the workspace shown there.
-    pub(crate) fn drop_on_output(&mut self, id: u32) {
-        if self.outputs.len() < 2 {
-            return;
-        }
-
-        let Some(rect) = self.model.rect(id) else {
-            return;
-        };
-
-        let center = (
-            f64::from(rect.x + rect.w / 2),
-            f64::from(rect.y + rect.h / 2),
+    for output in &state.outputs {
+        let canvas = output.canvas;
+        let (x, y) = output.position;
+        let text = format!(
+            "output {} canvas {},{} {}x{} logical {x},{y} scale {}",
+            output.name,
+            canvas.x,
+            canvas.y,
+            canvas.w,
+            canvas.h,
+            output.scale.label(),
         );
-        let target = self.output_at(center);
+        state.trace.push(crate::trace::Event::Text(text.into()));
 
-        if self.model.window_monitor(id) == Some(target) || !self.model.floating(id) {
-            return;
+        if output.transform != Transform::Normal {
+            let text = format!(
+                "output-transform {} {}",
+                output.name,
+                output.transform.label()
+            );
+            state.trace.push(crate::trace::Event::Text(text.into()));
         }
-
-        self.model.adopt(id, target);
-        let text = format!("output-move {id} {}", self.outputs[target].name);
-        self.trace.push(crate::trace::Event::Text(text.into()));
-        self.arrange();
     }
+}
+
+/// Index of the output whose canvas rectangle holds the point, else the
+/// nearest one.
+pub fn output_at(state: &crate::state::State, point: (f64, f64)) -> usize {
+    index_at(&state.outputs, point)
+}
+
+/// A floating window dropped with its center on another output joins
+/// the workspace shown there.
+pub(crate) fn drop_on_output(state: &mut crate::state::State, id: u32) {
+    if state.outputs.len() < 2 {
+        return;
+    }
+
+    let Some(rect) = state.model.rect(id) else {
+        return;
+    };
+
+    let center = (
+        f64::from(rect.x + rect.w / 2),
+        f64::from(rect.y + rect.h / 2),
+    );
+    let target = output_at(state, center);
+
+    if state.model.window_monitor(id) == Some(target) || !state.model.floating(id) {
+        return;
+    }
+
+    state.model.adopt(id, target);
+    let text = format!("output-move {id} {}", state.outputs[target].name);
+    state.trace.push(crate::trace::Event::Text(text.into()));
+    state.arrange();
 }

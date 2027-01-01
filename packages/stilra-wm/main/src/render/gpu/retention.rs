@@ -2,6 +2,7 @@
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
 use super::{banner, color, cursor, ghost, hdr, overview};
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::state::{State, Surface};
 use stilra_sys_vulkan::vk::Canvas;
 use wayland_server::Resource;
@@ -101,7 +102,7 @@ pub(super) fn surface_shown(state: &State, surface: &Surface) -> bool {
         || surface.visual.is_some()
         || surface.captured
         || state.render.anim.overview.visible()
-        || state.overlay_shows(surface.id)
+        || overlay_shows(state, surface.id)
 }
 
 /// Whether an active Vulkan-sampled dma-buf makes the ordinary `Texture` slot redundant.
@@ -152,7 +153,7 @@ fn keep_texture(state: &State, surface: &Surface) -> bool {
         || surface.visual.is_some()
         || surface.captured
         || state.render.anim.overview.visible()
-        || state.overlay_shows(surface.id)
+        || overlay_shows(state, surface.id)
     {
         return true;
     }

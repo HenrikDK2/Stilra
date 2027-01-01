@@ -1,6 +1,7 @@
 //! Size limits a client sets in logical pixels, on an output whose scale changes.
 
 use super::super::Client;
+use crate::output::output_scale::set_output_scales;
 use crate::{scale::Scale, state::State, testing::PassHarness};
 
 const RULE: &str = "app limited {\n floating = yes\n}\n";
@@ -43,7 +44,7 @@ fn size_limits_follow_a_scale_change() {
         (180, ((452, 302), (752, 0))),
         (120, ((301, 201), (501, 0))),
     ] {
-        state.set_output_scales(Some(scale_120), &[], Default::default(), false);
+        set_output_scales(&mut state, Some(scale_120), &[], Default::default(), false);
         pump(&mut client, &mut state);
         assert_eq!(state.surfaces[0].scale, Scale::from_120(scale_120));
         assert_eq!(limits(&state), expected, "at {scale_120} 120ths");

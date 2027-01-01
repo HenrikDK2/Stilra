@@ -1,5 +1,6 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
+use crate::output::output_scale::xscale;
 use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 
 use stilra_x11::{Event, wm::Atoms};
@@ -66,7 +67,7 @@ impl XwmHost for XwmState<'_> {
     }
 
     fn xscale(&self) -> Scale {
-        State::xscale(self.0)
+        xscale(self.0)
     }
 
     fn apply_client_cursor(&mut self) {

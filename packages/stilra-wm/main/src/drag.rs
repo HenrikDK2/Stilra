@@ -1,3 +1,4 @@
+use crate::output::outputs::{drop_on_output, output_at};
 use crate::state::{State, Surface};
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
@@ -45,7 +46,7 @@ impl State {
             && let Some(drag) = self.drag
             && self.model.switch_with_move(
                 target,
-                self.output_at(self.pointer.hover.position),
+                output_at(self, self.pointer.hover.position),
                 drag.id,
             )
         {
@@ -162,7 +163,7 @@ impl State {
                 self.show_tile_preview(None);
 
                 if !d.resize && !self.finish_tile_drop(d) {
-                    self.drop_on_output(d.id);
+                    drop_on_output(self, d.id);
                 }
 
                 if d.consumed {

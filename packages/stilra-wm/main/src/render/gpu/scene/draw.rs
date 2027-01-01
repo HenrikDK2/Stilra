@@ -4,6 +4,7 @@ mod overlays;
 use super::super::lazy;
 use super::effects::Backdrops;
 use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use overlays::draw_padding;
@@ -29,7 +30,7 @@ pub(super) fn draw(
     let Placed { surface, place } = target;
 
     // Animated windows draw at their animated rectangle and opacity.
-    if state.overlay_shows(surface.id) {
+    if overlay_shows(state, surface.id) {
         return Ok(());
     }
 

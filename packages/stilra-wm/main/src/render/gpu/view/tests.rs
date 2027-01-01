@@ -1,3 +1,5 @@
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::{state::State, testing::scene::Scene};
 use stilra_sys::{event::Poll, eventfd::EventFd};
 use wm_core::layout::Rect;
@@ -8,8 +10,8 @@ use wm_core::layout::Rect;
 fn a_monitor_waits_for_the_running_frame_of_another() {
     let mut scene = Scene::new(0);
     let state = &mut scene.state;
-    state.add_outputs(1);
-    state.display_replaced(1, (64, 48), 60_000);
+    add_outputs(state, 1);
+    display_replaced(state, 1, (64, 48), 60_000);
     let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
         return eprintln!("skipped: no Vulkan device");
     };
@@ -162,9 +164,9 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
 
     let mut scene = Scene::new(0);
     let state = &mut scene.state;
-    state.add_outputs(1);
+    add_outputs(state, 1);
     state.outputs[1].set_native_size((64, 48));
-    state.display_replaced(1, (64, 48), 60_000);
+    display_replaced(state, 1, (64, 48), 60_000);
     assert_eq!(state.outputs[0].canvas, Rect::new(0, 0, 64, 48));
     assert_eq!(state.outputs[1].canvas, Rect::new(64, 0, 64, 48));
     let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {

@@ -1,6 +1,8 @@
 //! A locked session on several monitors.
 use super::*;
 use crate::handlers::session_lock::presented::{display_unlit, lock_frame_shown, lock_presented};
+use crate::output::hotplug::monitors_connected;
+use crate::output::output_size::display_replaced;
 
 /// Whether every pixel is the plain background.
 fn blank(state: &State, image: &[u8]) -> bool {
@@ -25,7 +27,7 @@ pub(super) fn connected(id: u32, size: (i32, i32)) -> crate::output::hotplug::Co
 
 /// Plugs in a second monitor and returns the images of both after their first frame.
 fn plug(state: &mut State) -> Vec<Vec<u8>> {
-    state.monitors_connected(&[connected(1, LEFT), connected(2, RIGHT)]);
+    monitors_connected(state, &[connected(1, LEFT), connected(2, RIGHT)]);
     state.split_views(&[1, 2]);
     draw(state)
 }
@@ -36,7 +38,7 @@ fn a_monitor_plugged_in_while_locked_shows_nothing_of_the_desktop() {
     for locked in [false, true] {
         let mut scene = Scene::new(1);
         let state = &mut scene.state;
-        state.display_replaced(1, LEFT, 60_000);
+        display_replaced(state, 1, LEFT, 60_000);
         let size = (state.w, state.h);
         let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", size) else {
             return eprintln!("skipped: no Vulkan device");
@@ -74,7 +76,7 @@ fn a_monitor_plugged_in_while_locked_shows_nothing_of_the_desktop() {
 fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
     let mut scene = Scene::new(1);
     let state = &mut scene.state;
-    state.monitors_connected(&[connected(1, LEFT), connected(2, RIGHT)]);
+    monitors_connected(state, &[connected(1, LEFT), connected(2, RIGHT)]);
     state.split_views(&[1, 2]);
     let queued = state.clock.seq;
     state.session.lock.set_locked(true);
@@ -110,7 +112,7 @@ fn a_lock_waits_for_the_locked_frame_of_every_monitor() {
 fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
     for (locked_first, off) in [(false, true), (true, true), (false, false)] {
         let mut scene = Scene::new(1);
-        scene.state.monitors_connected(&[connected(1, LEFT)]);
+        monitors_connected(&mut scene.state, &[connected(1, LEFT)]);
         let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", LEFT) else {
             return eprintln!("skipped: no Vulkan device");
         };
@@ -145,7 +147,7 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
             assert!(lock_presented(state));
         }
 
-        state.monitors_connected(&[]);
+        monitors_connected(state, &[]);
         state.display_left();
 
         if !locked_first {
@@ -162,8 +164,8 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
 
         assert_eq!(lock_presented(state), off);
 
-        state.display_replaced(1, LEFT, 60_000);
-        state.monitors_connected(&[connected(1, LEFT)]);
+        display_replaced(state, 1, LEFT, 60_000);
+        monitors_connected(state, &[connected(1, LEFT)]);
         state.display_returned();
         state.dirty.add(state.bounds());
         let image = frame(state);

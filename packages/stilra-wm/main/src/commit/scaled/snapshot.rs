@@ -1,6 +1,7 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
 use crate::commit::viewport::Swapped;
+use crate::render::hdr_surface::shown::overlay_shows;
 use crate::scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER};
 use crate::state::{State, Surface};
 
@@ -78,7 +79,7 @@ impl State {
             || !(surface.rect.is_some()
                 || surface.visual.is_some()
                 || self.render.anim.overview.visible())
-            || self.overlay_shows(surface.id)
+            || overlay_shows(self, surface.id)
             || self.texture_gate_with_upload(surface, true) != 0
         {
             return None;

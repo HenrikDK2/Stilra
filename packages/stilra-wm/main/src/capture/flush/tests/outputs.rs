@@ -2,6 +2,10 @@
 
 use super::{LockedCapture, SHOWN, STALE};
 use crate::capture::source::{Resolved, ShareSource};
+use crate::output::hotplug::apply_output_states;
+use crate::output::output_scale::set_output_scales;
+use crate::output::output_size::frame_bytes;
+use crate::output::outputs::add_outputs;
 use crate::state::State;
 use wm_core::config::NamedOutput;
 
@@ -10,8 +14,8 @@ fn capture_of_the_second() -> LockedCapture {
     let mut capture = LockedCapture::new(false);
     let state = &mut capture.state;
     let mut session = state.capture.sessions.pop().unwrap();
-    state.add_outputs(1);
-    state.set_output_scales(None, &[], Default::default(), true);
+    add_outputs(state, 1);
+    set_output_scales(state, None, &[], Default::default(), true);
     let second = &state.outputs[1];
     let (id, canvas) = (second.id, second.canvas);
     session.output = Some((id, canvas));
@@ -23,14 +27,14 @@ fn capture_of_the_second() -> LockedCapture {
 fn unplug(state: &mut State, index: usize) {
     let mut settings = NamedOutput::new(&state.outputs[index].name);
     settings.enabled = Some(false);
-    assert!(state.apply_output_states(&[settings]));
+    assert!(apply_output_states(state, &[settings]));
 }
 
 /// Paints the canvas: `SHOWN` on the output at `index`, something else on the others.
 fn paint(state: &mut State, index: usize) {
     let shown = state.outputs[index].canvas;
     let width = state.w as usize;
-    let len = state.frame_bytes();
+    let len = frame_bytes(state);
     state.frame.resize_for_full_overwrite(len);
     state.frame.fill(0x11);
     for y in 0..shown.h as usize {
@@ -54,7 +58,7 @@ fn a_capture_goes_on_when_another_output_goes_and_returns() {
         "its own output, now at the left edge"
     );
 
-    assert!(capture.state.apply_output_states(&[]));
+    assert!(apply_output_states(&mut capture.state, &[]));
     let session = &capture.state.capture.sessions[0];
     let second = &capture.state.outputs[1];
     assert_eq!(session.id, id);
@@ -85,12 +89,12 @@ fn a_share_follows_its_output_and_waits_while_that_is_away() {
 
     unplug(state, 0);
     assert_eq!(left(state), Some(0));
-    assert!(state.apply_output_states(&[]));
+    assert!(apply_output_states(state, &[]));
     assert_eq!(left(state), Some(width));
 
     unplug(state, 1);
     assert_eq!(left(state), None);
-    assert!(state.apply_output_states(&[]));
+    assert!(apply_output_states(state, &[]));
     assert_eq!(left(state), Some(width));
 }
 

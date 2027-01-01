@@ -1,5 +1,6 @@
 use super::workspace::Announce;
 use crate::handlers::*;
+use crate::render::color_control::{set_brightness, set_night_light};
 use crate::user_data::Data;
 use ::wayland_server;
 use wm_core::action::Action;
@@ -228,9 +229,9 @@ impl Dispatch<WmPanelV1, Data<()>> for State {
                 state.panel_stop_viewer(session, viewer);
             }
             wm_panel_v1::Request::RevokeGrant { id } => state.panel_revoke_grant(id),
-            wm_panel_v1::Request::SetBrightness { percent } => state.set_brightness(percent),
+            wm_panel_v1::Request::SetBrightness { percent } => set_brightness(state, percent),
             wm_panel_v1::Request::SetNightLight { on, kelvin } => {
-                state.set_night_light(on != 0, kelvin);
+                set_night_light(state, on != 0, kelvin);
             }
             wm_panel_v1::Request::NextKeyboardLayout => state.next_keyboard_layout(),
             wm_panel_v1::Request::RunSessionAction {

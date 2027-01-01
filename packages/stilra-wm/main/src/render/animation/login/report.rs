@@ -4,6 +4,7 @@
 //! its first frames had a wallpaper.
 
 use super::Screen;
+use crate::handlers::output::globals::output_by_id;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 pub(crate) use wm_view_model::login_note::{HoldEnd, Note, Wait};
@@ -141,7 +142,7 @@ impl State {
             return;
         }
 
-        let Some(canvas) = self.output_by_id(output).map(|output| output.canvas) else {
+        let Some(canvas) = output_by_id(self, output).map(|output| output.canvas) else {
             return;
         };
         let shown = self.surfaces.iter().find(|s| is_wallpaper(s, canvas));

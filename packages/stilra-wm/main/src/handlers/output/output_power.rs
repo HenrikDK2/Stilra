@@ -1,5 +1,6 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
+use crate::handlers::output::globals::output_by_id;
 use crate::handlers::*;
 use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
@@ -20,7 +21,7 @@ requests!(
             let output = crate::output::outputs::output_id(&output);
             let object = init.init(id, Data(output));
 
-            if state.output_by_id(output).is_none() {
+            if output_by_id(state, output).is_none() {
                 object.failed();
                 return;
             }
@@ -56,18 +57,16 @@ tracked_requests!(
     }
 );
 
-impl State {
-    pub(crate) fn forget_output_power(&mut self, id: u32) {
-        self.session.idle.outputs_off.retain(|held| *held != id);
-        self.session.idle.power_objects.retain(|object| {
-            if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
-                object.failed();
-                return false;
-            }
+pub(crate) fn forget_output_power(state: &mut State, id: u32) {
+    state.session.idle.outputs_off.retain(|held| *held != id);
+    state.session.idle.power_objects.retain(|object| {
+        if object.data::<Data<u32>>().map(|d| d.0) == Some(id) {
+            object.failed();
+            return false;
+        }
 
-            object.is_alive()
-        });
-    }
+        object.is_alive()
+    });
 }
 
 #[cfg(feature = "unit-tests")]
