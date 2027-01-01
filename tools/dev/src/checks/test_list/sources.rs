@@ -182,14 +182,17 @@ fn listed(
 
         let parent: Vec<_> = parent.split('/').map(str::to_string).collect();
         let kind = target.kinds.first().map_or("", String::as_str);
-        // The WM library registers its tests in the separate unit executable.
+        // The WM registers its tests in the separate unit executable.
         let key = match (
             function.registered,
             package.name.as_str(),
             kind,
             target.name.as_str(),
         ) {
-            (true, "stilra-wm", "lib", "wm") => ("stilra-wm", "test", "unit"),
+            // The library's and those of the executable's own modules.
+            (true, "stilra-wm", "lib", "wm") | (true, "stilra-wm", "test", "unit") => {
+                ("stilra-wm", "test", "unit")
+            }
             (true, ..) => return false,
             (false, package, kind, name) => (package, kind, name),
         };

@@ -4,7 +4,7 @@
 //! `State` or its surfaces stays in `stilra-wm` (`capture/`).
 
 #![forbid(unsafe_code)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub mod consent;
 pub mod cursor_session;
