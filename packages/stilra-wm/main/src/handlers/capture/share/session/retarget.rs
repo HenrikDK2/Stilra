@@ -1,5 +1,6 @@
 //! Switch sources while preserving stream ownership and output initialization.
 use super::{ShareSource, State, WmShareSessionV1, WmShareSourceV1, session};
+use crate::capture::WindowIntake as _;
 use crate::user_data::Data;
 use wayland_server::Resource;
 

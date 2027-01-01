@@ -9,6 +9,7 @@
 //! the main thread when it finishes. A stream has at most one write running.
 
 use crate::capture::HdrCapture as _;
+use crate::capture::HiddenWindowCapture as _;
 use crate::capture::hdr_stream::HdrStreams as _;
 mod copy;
 

@@ -3,6 +3,7 @@
 use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
 use crate::capture::CursorSessions as _;
 use crate::capture::HdrCapture as _;
+use crate::capture::WindowIntake as _;
 use crate::capture::consent::ConsentRequests as _;
 
 use crate::{state::State, trace::Event};

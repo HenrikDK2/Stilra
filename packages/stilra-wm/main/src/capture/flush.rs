@@ -1,6 +1,7 @@
 use super::{Content, Session, copy::Source, cursor, handoff::Lender, underlay};
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::CursorSessions as _;
+use crate::capture::DirectWindowCapture as _;
 use crate::capture::HdrCapture as _;
 use crate::capture::StreamPacing as _;
 use crate::capture::jobs::CaptureJobsDone as _;

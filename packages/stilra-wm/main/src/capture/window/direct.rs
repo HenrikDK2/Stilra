@@ -4,6 +4,8 @@ use super::{Window, buffer_bounds, find};
 use crate::capture::ApplyExclusions as _;
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::ComposeWindow as _;
+use crate::capture::HiddenWindowCapture as _;
+use crate::capture::WindowIntake as _;
 use crate::{
     capture::{
         CaptureEvent, Content, Session, StopReason,
@@ -23,15 +25,36 @@ use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 use wm_core::layout::Rect;
 
 /// What one pass over a window session found.
-enum Pass {
+pub(crate) enum Pass {
     Live,
     Gone,
     Failed,
 }
 
-impl State {
+pub(crate) trait DirectWindowCapture {
     /// Start a session on the toplevel `surface` mapped as `generation`; stop it if gone.
-    pub(crate) fn start_window_capture(
+    fn start_window_capture(
+        &mut self,
+        id: u32,
+        object: ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
+        toplevel: (u32, u64),
+        content: Content,
+    );
+
+    /// Deliver armed window frames with damage. Runs once per loop pass.
+    fn flush_window_capture(&mut self);
+
+    fn flush_window(&mut self, index: usize) -> Pass;
+
+    /// Re-advertise constraints when the toplevel's buffer size changed.
+    fn resize_window(&mut self, index: usize, root: usize);
+
+    /// Composite the tree's new damage and deliver the armed frame. `Ok(true)`: frame sent.
+    fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, Failed>;
+}
+
+impl DirectWindowCapture for State {
+    fn start_window_capture(
         &mut self,
         id: u32,
         object: ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
@@ -60,8 +83,8 @@ impl State {
         self.mark_captured();
     }
 
-    /// Deliver armed window frames with damage. Runs once per loop pass.
-    pub(crate) fn flush_window_capture(&mut self) {
+    #[inline]
+    fn flush_window_capture(&mut self) {
         let mut ended = Vec::new();
 
         for index in 0..self.capture.sessions.len() {
@@ -132,7 +155,6 @@ impl State {
         Pass::Live
     }
 
-    /// Re-advertise constraints when the toplevel's buffer size changed.
     fn resize_window(&mut self, index: usize, root: usize) {
         let toplevel = &self.surfaces[root];
         let bounds = Rect::new(0, 0, toplevel.image.w, toplevel.image.h);
@@ -161,7 +183,6 @@ impl State {
         }
     }
 
-    /// Composite the tree's new damage and deliver the armed frame. `Ok(true)`: frame sent.
     fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, Failed> {
         let mask = self.desktop_pixel();
         let session = &mut self.capture.sessions[index];

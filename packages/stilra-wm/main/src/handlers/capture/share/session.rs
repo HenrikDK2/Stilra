@@ -12,6 +12,7 @@ use super::{
 use crate::capture::HdrCapture as _;
 use crate::capture::ResolveSource as _;
 use crate::capture::StreamPacing as _;
+use crate::capture::WindowIntake as _;
 use crate::capture::share::picker::PickerFeed as _;
 
 use crate::capture::{

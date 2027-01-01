@@ -1,3 +1,4 @@
+use crate::capture::WindowIntake as _;
 mod capture;
 mod gpu_damage;
 mod half_float;

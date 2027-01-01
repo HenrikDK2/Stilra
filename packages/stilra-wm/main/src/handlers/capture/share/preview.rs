@@ -4,6 +4,7 @@ use super::{
     protocol::wm_share_session_v1::{Reason, WmShareSessionV1},
     session::SessionData,
 };
+use crate::capture::WindowIntake as _;
 
 use crate::{
     capture::{

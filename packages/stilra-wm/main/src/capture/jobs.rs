@@ -2,6 +2,7 @@
 //! lock overtakes.
 
 use crate::capture::CaptureLifecycle as _;
+use crate::capture::HiddenWindowCapture as _;
 use crate::capture::StreamPacing as _;
 pub(crate) use wm_capture::jobs::*;
 

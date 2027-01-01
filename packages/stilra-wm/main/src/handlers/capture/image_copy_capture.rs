@@ -5,6 +5,7 @@
 
 use crate::capture::CaptureLifecycle as _;
 use crate::capture::CursorSessions as _;
+use crate::capture::DirectWindowCapture as _;
 use crate::capture::consent::ConsentRequests as _;
 use crate::capture::policy::CapturePolicy as _;
 use crate::capture::{

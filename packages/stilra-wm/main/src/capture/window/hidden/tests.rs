@@ -1,5 +1,6 @@
 //! Real resources; the completed renderer watermark is injected without Vulkan.
 
+use crate::capture::HiddenWindowCapture as _;
 use crate::render::gpu::test_client::{Event, Wire};
 
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
