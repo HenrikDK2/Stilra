@@ -72,7 +72,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         14,
         "night light timer",
-        "packages/stilra-wm/main/src/render/night_light.rs",
+        "packages/stilra-wm/view-model/src/night_light.rs",
         Some("TOKEN"),
     ),
     (

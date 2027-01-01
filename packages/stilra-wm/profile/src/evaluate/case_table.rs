@@ -75,7 +75,7 @@ pub(super) const CASES: &[Case] = &[
         "idle-wakeups",
         cases::idle_wakeups,
         Some("idle-wakeups"),
-        Some("render/night_light.rs"),
+        Some("view-model/src/night_light.rs"),
         None,
     ),
     case(
