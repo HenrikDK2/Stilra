@@ -15,8 +15,11 @@ const OPEN_DEFAULT: Meta = Meta {
            application with the file, or Open With launches the wrong application",
     doc: "docs/usage/files.md#opening-files",
     paths: &[
-        "packages/stilra-files/main/src/app/open_with.rs",
-        "packages/stilra-files/main/src/app/menu",
+        "packages/stilra-files/app-ops/src/open_with.rs",
+        "packages/stilra-files/menu/src/open_with.rs",
+        "packages/stilra-files/menu/src",
+        "packages/stilra-files/app-ops/src/menu",
+        "packages/stilra-files/app-state/src/menu",
     ],
     replaces: "python journey files_launch.py verify_default launch half (case files-launch)",
     ..Meta::DEFAULT
@@ -176,7 +179,8 @@ const OPEN_ASSOCIATED: Meta = Meta {
     name: "open_associated",
     risk: "Open shows the chooser despite an available MIME handler or persists an inferred default",
     paths: &[
-        "packages/stilra-files/main/src/app/open_with.rs",
+        "packages/stilra-files/app-ops/src/open_with.rs",
+        "packages/stilra-files/menu/src/open_with.rs",
         "packages/stilra-files/ops/src/apps.rs",
         "libs/services/desktop/entries/src/associations.rs",
     ],
@@ -248,7 +252,8 @@ const OPEN_LITERAL: Meta = Meta {
     risk: "An escaped date format hides a document argument or drops an explicit empty option",
     paths: &[
         "libs/services/desktop/entries/src/exec.rs",
-        "packages/stilra-files/main/src/app/open_with.rs",
+        "packages/stilra-files/app-ops/src/open_with.rs",
+        "packages/stilra-files/menu/src/open_with.rs",
     ],
     replaces: "",
     ..OPEN_DEFAULT

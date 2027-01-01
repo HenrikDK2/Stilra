@@ -265,6 +265,7 @@ fn short_rail_overflows_dock_above_unified_grid() {
                 ids: vec![],
                 bookmarked: false,
                 installed: true,
+                missing: None,
             },
             AppGroup {
                 key: "a2".into(),
@@ -272,6 +273,7 @@ fn short_rail_overflows_dock_above_unified_grid() {
                 ids: vec![],
                 bookmarked: false,
                 installed: true,
+                missing: None,
             },
         ],
         ..Plan::default()

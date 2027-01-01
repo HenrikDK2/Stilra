@@ -12,6 +12,8 @@ Click to launch or switch. Drag to pin or reorder. Right-click an app and choose
 [Configure](configuration.md) entries, clock and appearance in `panel`.
 
 Icons bounce once, then every 800 ms until launch or 10 seconds.
+Pinning makes programs executable. Gone files dim.
+Pins work unwatched.
 
 ## Window previews
 

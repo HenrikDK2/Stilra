@@ -291,6 +291,19 @@ impl AppMenu {
 }
 
 fn launcher_rows(app: &AppGroup) -> Vec<MenuRow> {
+    if let Some(reason) = &app.missing {
+        return [&app.name, reason]
+            .map(|label| MenuRow {
+                label: label.clone(),
+                action: MenuAction::Launch(app.key.clone()),
+                enabled: false,
+                icon: None,
+                symbol: None,
+                separator: false,
+            })
+            .into();
+    }
+
     vec![
         MenuRow {
             label: app.name.clone(),

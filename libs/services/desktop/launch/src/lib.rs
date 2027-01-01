@@ -12,6 +12,7 @@ use stilra_desktop_api::ini;
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
+    os::unix::fs::FileExt,
     path::{Path, PathBuf},
 };
 use stilra_sys::fs::find_executable;
@@ -25,6 +26,50 @@ pub use stilra_sys::fs::is_executable;
 /// ```
 pub fn is_app_image(path: &Path) -> bool {
     path.extension() == Some(OsStr::new("AppImage"))
+}
+
+/// Recognizes an AppImage that may be started: a `.AppImage` file, or under any
+/// other name a regular executable carrying the type 1 or 2 header.
+/// Reads the file, so call it where blocking is acceptable.
+///
+/// ```no_run
+/// use std::path::Path;
+/// assert!(stilra_desktop_launch::is_app_image_file(Path::new("/home/me/Editor")));
+/// ```
+pub fn is_app_image_file(path: &Path) -> bool {
+    if is_app_image(path) {
+        path.is_file()
+    } else {
+        is_executable(path) && has_app_image_header(path)
+    }
+}
+
+/// Whether the file says it is an AppImage, by name or content, executable or not.
+/// Reads the file, so call it where blocking is acceptable.
+///
+/// ```no_run
+/// use std::path::Path;
+/// stilra_desktop_launch::looks_like_app_image(Path::new("/home/me/Editor"));
+/// ```
+pub fn looks_like_app_image(path: &Path) -> bool {
+    path.is_file() && (is_app_image(path) || has_app_image_header(path))
+}
+
+/// Tests the content for the type 1 or 2 AppImage header, executable or not.
+/// Follows links. Reads the file, so call it where blocking is acceptable.
+///
+/// ```no_run
+/// use std::path::Path;
+/// stilra_desktop_launch::has_app_image_header(Path::new("/home/me/Editor"));
+/// ```
+pub fn has_app_image_header(path: &Path) -> bool {
+    let mut header = [0; 11];
+
+    path.canonicalize()
+        .and_then(|path| stilra_sys::fs::open_regular(&path))
+        .is_ok_and(|file| file.read_exact_at(&mut header, 0).is_ok())
+        && header.starts_with(b"\x7fELF")
+        && matches!(&header[8..], b"AI\x01" | b"AI\x02")
 }
 
 /// Tests whether a regular file can be offered as a desktop launch.

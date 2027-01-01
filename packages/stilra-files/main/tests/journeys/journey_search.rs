@@ -7,7 +7,8 @@ const SEARCH: Meta = Meta {
     risk: "recursive results select an unrelated duplicate, drag moves a file across volumes, or navigation leaves stale results active",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &[
-        "packages/stilra-files/main/src/app/search.rs",
+        "packages/stilra-files/app-nav/src/search.rs",
+        "packages/stilra-files/view/src/search.rs",
         "packages/stilra-files/ops/src/lanes/search.rs",
     ],
     ..Meta::DEFAULT
@@ -18,8 +19,9 @@ const SEARCH_CLICKS: Meta = Meta {
     risk: "two clicks on the first row open a different folder across search transitions",
     doc: "docs/usage/files.md#selection-and-views",
     paths: &[
-        "packages/stilra-files/main/src/app/input/pointer.rs",
-        "packages/stilra-files/main/src/app/search.rs",
+        "packages/stilra-files/app-input/src/input/pointer.rs",
+        "packages/stilra-files/app-nav/src/search.rs",
+        "packages/stilra-files/view/src/search.rs",
     ],
     ..Meta::DEFAULT
 };

@@ -146,6 +146,7 @@ impl Costs {
                         bytes,
                     );
                 }
+
                 self.add(
                     event,
                     "storage",

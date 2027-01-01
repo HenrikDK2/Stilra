@@ -50,7 +50,6 @@ fn show_consumes_focused_output() {
 fn pin_menu_receives_writeback_availability() {
     let mut p = Panel::new();
     let mut content = Content::isolated();
-    let signals = stilra_sys::event::Signals::new().unwrap();
     for path in [None, Some(std::path::Path::new("panel.conf"))] {
         let screen = p.state.screens.get_mut(OUTPUT).unwrap();
         *screen = crate::tests::dock();
@@ -58,7 +57,7 @@ fn pin_menu_receives_writeback_availability() {
             index: 0,
             serial: 3,
         });
-        p.state.apply_rail_actions(&mut content, path, &signals);
+        p.state.apply_rail_actions(&mut content, path);
         let menu = p
             .state
             .screens

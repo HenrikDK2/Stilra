@@ -6,6 +6,7 @@
 pub mod app_menu;
 pub mod app_tip;
 pub mod pin;
+pub mod pin_watch;
 pub mod rail_actions;
 pub mod tray;
 pub mod widgets;

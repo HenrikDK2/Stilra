@@ -72,7 +72,7 @@ pub fn run() -> Result<()> {
     tooltip.cancel()?;
 
     watch_config(&mut runtime, config_path, events.clone())?;
-    watch_applications(&mut runtime, &content)?;
+    watch_applications(&mut runtime, &mut state, &content)?;
 
     runtime.run_with_idle(
         &mut state,
@@ -100,7 +100,7 @@ pub fn run() -> Result<()> {
             let preview = state.preview_hover_deadline(monotonic_now_ns);
             let scroll = state.preview_scroll_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
-            state.apply_rail_actions(&mut content, path.as_deref(), &signals);
+            state.apply_rail_actions(&mut content, path.as_deref());
             state.arm_tooltip(&tooltip)?;
             let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);
@@ -201,11 +201,16 @@ fn watch_config<'a>(
 
 fn watch_applications<'a>(
     runtime: &mut Runtime<'a, State>,
+    state: &mut State,
     content: &'a RefCell<Content>,
 ) -> Result<()> {
     runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
         let mut content = content.borrow_mut();
         content.dock.reload();
+        if let Some(pins) = &mut state.pins {
+            pins.stale = true;
+        }
+
         state.desktop.window_icons.changed = true;
         state.desktop.changed = true;
 
@@ -215,7 +220,9 @@ fn watch_applications<'a>(
         }
 
         Ok(())
-    })
+    })?;
+    // Last: a user out of inotify instances then loses only the pin watch.
+    state.watch_pins(runtime)
 }
 
 #[cfg(test)]

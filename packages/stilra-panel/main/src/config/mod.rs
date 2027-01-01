@@ -20,6 +20,9 @@ impl crate::State {
         }
 
         self.desktop.changed |= next.dock != content.config.dock;
+        if let Some(pins) = &mut self.pins {
+            pins.stale |= next.dock != content.config.dock;
+        }
 
         content
             .services
