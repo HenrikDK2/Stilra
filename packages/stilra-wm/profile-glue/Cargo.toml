@@ -1,0 +1,16 @@
+[package]
+name = "wm-profile-glue"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-buffer.workspace = true
+wm-state.workspace = true
+
+[lib]
+doctest = false

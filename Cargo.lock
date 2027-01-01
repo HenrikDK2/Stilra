@@ -2838,6 +2838,7 @@ dependencies = [
  "wm-kms-timing",
  "wm-ops-base",
  "wm-output",
+ "wm-profile-glue",
  "wm-profile-probe",
  "wm-profile-report",
  "wm-profile-report-api",
@@ -3561,6 +3562,16 @@ dependencies = [
  "wayland-server",
  "wm-portal-core",
  "wm-portal-picker",
+]
+
+[[package]]
+name = "wm-profile-glue"
+version = "0.1.0"
+dependencies = [
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-state",
 ]
 
 [[package]]

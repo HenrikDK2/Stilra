@@ -1,7 +1,7 @@
 use crate::commit::{shm::ShmStateOps as _, shm_restore::ShmRestoreStateOps as _};
-mod gauges;
+use wm_profile_glue::gauges;
 mod stats;
-mod surfaces;
+use wm_profile_glue::surfaces;
 
 pub(super) use stats::start as start_stats;
 pub(in crate::profile) use wm_profile_report::memory::{Window, observe_queued, write_snapshot};

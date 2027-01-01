@@ -3,15 +3,15 @@ use std::io::{self, Write};
 use stilra_trace::profile::json_string;
 
 #[derive(Clone, Copy)]
-pub(super) struct SurfaceIdentity {
+pub struct SurfaceIdentity {
     pub map_generation: u64,
     pub commit_generation: u64,
     pub mapped: bool,
     pub lazy: bool,
 }
 
-impl From<&crate::state::Surface> for SurfaceIdentity {
-    fn from(surface: &crate::state::Surface) -> Self {
+impl From<&wm_state::Surface> for SurfaceIdentity {
+    fn from(surface: &wm_state::Surface) -> Self {
         Self {
             map_generation: surface.map_generation,
             commit_generation: surface.commit_generation,
@@ -21,7 +21,7 @@ impl From<&crate::state::Surface> for SurfaceIdentity {
     }
 }
 
-pub(super) struct Gauge {
+pub struct Gauge {
     pub name: &'static str,
     pub basis: &'static str,
     pub owner: (&'static str, u32),

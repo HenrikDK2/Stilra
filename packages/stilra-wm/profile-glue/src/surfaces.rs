@@ -1,8 +1,8 @@
-use super::gauges::Gauge;
-use crate::state::Surface;
+use crate::gauges::Gauge;
 use wayland_server::Resource;
+use wm_state::Surface;
 
-pub(super) fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
+pub fn visit(surface: &Surface, emit: &mut impl FnMut(Gauge)) {
     let size = (surface.image.w, surface.image.h);
     // A row crop keeps the full buffer in the shown image's mapping.
     let size = if surface.image.pixels.backing_len() > surface.image.pixels.len() {

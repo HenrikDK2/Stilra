@@ -1,9 +1,9 @@
 //! `session.json`: renderer, outputs and recording loss.
-use crate::State;
 use std::io::{self, Write};
 use stilra_trace::profile;
+use wm_state::State;
 
-pub(super) fn metadata(
+pub fn metadata(
     out: &mut impl Write,
     state: &State,
     recording: &profile::Pending,
@@ -21,7 +21,7 @@ pub(super) fn metadata(
     )?;
     let shm_import = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
-        |gpu: &crate::gpu::Renderer| gpu.core.shm_import_report(),
+        |gpu: &wm_state::GpuRenderer| gpu.core.shm_import_report(),
     );
     out.write_all(br#""shm_import":"#)?;
     profile::json_string(out, &shm_import)?;

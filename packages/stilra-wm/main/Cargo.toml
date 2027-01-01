@@ -80,6 +80,7 @@ wm-ops-base.workspace = true
 wm-anim.workspace = true
 wm-commit-dmabuf.workspace = true
 wm-commit.workspace = true
+wm-profile-glue.workspace = true
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
