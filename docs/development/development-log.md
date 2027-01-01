@@ -30,7 +30,7 @@ Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines,
 
 [Trusted networks](../usage/samba-networks.md) pin keys. ZeroTier clips blur, sleeps closed; Rust imports directories.
 
-Apps share clipboard readiness, key symbols, menu sizing, configs. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
+Apps share clipboard readiness, key symbols, menu sizing, configs, link-watches. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
 Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps. WM tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
 

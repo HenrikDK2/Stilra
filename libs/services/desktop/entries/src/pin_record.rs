@@ -223,13 +223,15 @@ fn retarget(id: &str, text: &str, from: &Path, to: &Path) -> bool {
         return false;
     }
 
-    let mut text = text.replacen(&exec_line(old), &exec_line(new), 1);
+    let text = text.replacen(&exec_line(old), &exec_line(new), 1);
 
     // In the same write: a new path beside the old file's record would later be
-    // taken for a rename of that old file.
-    if let Some(file) = Identity::of(to) {
-        text = with_record(&text, file);
-    }
+    // taken for a rename of that old file. A target gone by now keeps the pin as it was.
+    let Some(file) = Identity::of(to) else {
+        return false;
+    };
+
+    let text = with_record(&text, file);
 
     let written = entry_path(id).and_then(|entry| AtomicWrite::new(entry).write(text.as_bytes()));
 
@@ -253,6 +255,19 @@ fn renamed_in(folder: &Path, identity: Identity) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vanished_target_is_not_followed() {
+        let text = format!("{}\n", exec_line("/gone/from"));
+
+        // No entry is written: this returns before the first write.
+        assert!(!retarget(
+            "stilra-pin-0",
+            &text,
+            Path::new("/gone/from"),
+            Path::new("/gone/to")
+        ));
+    }
 
     #[test]
     fn a_record_replaces_the_older_one_and_reads_back() {

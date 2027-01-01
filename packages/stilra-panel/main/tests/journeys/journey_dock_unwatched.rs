@@ -6,7 +6,7 @@ use stilra_journey::{BUTTON_LEFT, Journey, Meta, Options};
 const TILE: (i32, i32) = (36, 102);
 /// A user namespace with the instances the panel's other watches take, so none is left for
 /// the pins: one more watch, or a pin watch made before them, shows here.
-const LIMIT: &str = "echo 6 > /proc/sys/user/max_inotify_instances";
+const LIMIT: &str = "echo 5 > /proc/sys/user/max_inotify_instances";
 
 const DOCK_UNWATCHED: Meta = Meta {
     name: "dock_unwatched",
