@@ -1,8 +1,9 @@
-//! Seat, idle, client and cleanup values the compositor keeps. No `State`.
+//! Seat, resize-axis, idle, client and cleanup values the compositor keeps. No `State`.
 
 #![forbid(unsafe_code)]
 
 pub mod client;
+pub mod fixed_axis;
 pub mod idle;
 pub mod mimes;
 pub mod peer;

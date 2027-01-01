@@ -1,22 +1,5 @@
 use crate::state::State;
-
-#[derive(Clone, Copy, Default)]
-pub enum FixedAxis {
-    #[default]
-    None,
-    X(i32),
-    Y(i32),
-}
-
-impl FixedAxis {
-    pub fn point(self, x: i32, y: i32) -> (i32, i32) {
-        match self {
-            Self::None => (x, y),
-            Self::X(fixed) => (fixed, y),
-            Self::Y(fixed) => (x, fixed),
-        }
-    }
-}
+pub use wm_seat_model::fixed_axis::FixedAxis;
 
 pub(super) fn request(state: &mut State, id: u32, direction: u32, button: u32) {
     if state.session.lock.locked() {
