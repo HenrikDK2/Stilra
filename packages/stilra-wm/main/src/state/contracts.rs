@@ -2,7 +2,6 @@
 //! trait is declared here, below them, and implemented by the handler that owns it.
 
 use crate::state::Output;
-use stilra_input::Event as Input;
 use wayland_server::protocol::wl_pointer;
 use wm_core::layout::Rect;
 
@@ -98,9 +97,4 @@ pub(crate) trait ArrangeRequestState {
 pub(crate) trait ForeignLinkState {
     /// Invalidate dead handles before cleanup removes their surfaces.
     fn cleanup_foreign_links(&mut self);
-}
-
-/// What device removal and reset ask of event delivery (input_devices/apply); implemented there.
-pub(crate) trait DeviceApplyStateParent {
-    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Input, monotonic: bool);
 }
