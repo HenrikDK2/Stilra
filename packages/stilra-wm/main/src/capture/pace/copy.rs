@@ -1,11 +1,12 @@
 //! Share worker writes and completion for one armed slot.
 
-mod complete;
-mod picture;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-pub(in crate::capture) use complete::finish;
+use wm_capture_model::Failed;
+pub(super) use wm_capture_model::pace::Delivery;
+pub(in crate::capture) use wm_capture_model::pace::finish;
+use wm_capture_model::pace::{StreamCopy, complete, picture};
 
 use super::slot_pointer;
 use crate::capture::{
@@ -14,21 +15,17 @@ use crate::capture::{
     cursor::{self, Draw, Placed},
     damage::FrameDamage,
     hdr_stream::XR30,
-    jobs::{Jobs, Outcome},
+    jobs::Outcome,
     stream::{Placement, Purpose, Stream},
     stream_cursor::{self, Mode},
     target::Target,
 };
 
-use crate::state::PixelStorage;
-use std::{io, os::fd::AsFd, sync::Arc};
+use std::{io, os::fd::AsFd};
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
-use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
-use wm_capture::{
-    overlay::Covered,
-    slot::{self, Picture, StreamWrite, covered},
-};
+use stilra_sys::{memory::PixelLease, time::monotonic_ns};
+use wm_capture::slot::{self, Picture, StreamWrite, covered};
 use wm_core::layout::Rect;
 
 /// Bound the bytes and row writes performed on the compositor per dispatch.
@@ -48,47 +45,13 @@ fn embedded_cursor(
     let placed = slot_pointer(shown, placement, pointer, Mode::Embedded);
     stream_cursor::clipped(placed, placement?.content.clip(bounds))
 }
-
-/// What one stream's delivery reads, and the worker queue it hands the write to.
-pub(super) struct Delivery<'a> {
-    pub(super) frame: &'a PixelStorage,
-    pub(super) window_pixels: Option<PixelLease>,
-    pub(super) offset: usize,
-    pub(super) pq: Option<&'a Arc<Vec<u32>>>,
-    pub(super) stride: usize,
-    pub(super) pointer: Option<&'a Placed>,
-    pub(super) locked: bool,
-    pub(super) mask: [u8; 4],
-    pub(super) exclusion: Option<wm_core::config::ExcludeMode>,
-    pub(super) covered: &'a [Covered],
-    pub(super) composed_ns: u64,
-    pub(super) jobs: &'a mut Jobs,
-    pub(super) poll: &'a Poll,
-}
-
-/// A slot write running on the worker, and what `ready` reports once it lands.
-pub(crate) struct StreamCopy {
-    /// State or source changed while this slot was being written; discard its completion.
-    pub(in crate::capture) masked: bool,
-    pub(in crate::capture) live: bool,
-    index: usize,
-    /// The slot's target; a replaced pool makes the result stale.
-    target: Arc<Target>,
-    /// Rectangles the write fills; pending again if it stops early.
-    damage: FrameDamage,
-    crop: Rect,
-    composed_ns: u64,
-    /// Main-thread time spent submitting the write.
-    submit_ns: Option<u64>,
-}
-
 /// Start filling the stream's oldest armed slot if it has damage; returns the trace event.
 pub(super) fn deliver(
     stream: &mut Stream,
     delivery: Delivery<'_>,
     inline_bytes: &mut usize,
     trace: &crate::trace::Trace,
-) -> Result<Option<CaptureEvent>, ()> {
+) -> Result<Option<CaptureEvent>, Failed> {
     if stream.copying.is_some() || stream.fence.is_some() {
         return Ok(None);
     }
@@ -135,7 +98,10 @@ pub(super) fn deliver(
     // A consumer still reads the slot: its fence wakes the capture token, then
     // delivery retries without waiting for another compose.
     if let Some(fence) = ring.slots[index].busy() {
-        delivery.poll.watch(fence.as_fd(), TOKEN).map_err(|_| ())?;
+        delivery
+            .poll
+            .watch(fence.as_fd(), TOKEN)
+            .map_err(|_| Failed)?;
         stream.fence = Some(fence);
         let id = stream.id;
         return Ok(stream.traced().then_some(CaptureEvent::Busy { id }));
@@ -151,7 +117,7 @@ pub(super) fn deliver(
     let stride = ring.stride;
     let hdr = ring.fourcc == XR30;
 
-    let picture = picture::picture(stream, &delivery, bounds, stride, draw);
+    let picture = picture(stream, &delivery, bounds, stride, draw);
     if let Some(placement) = placement {
         covered::expand_damage(&mut damage, placement.content, bounds, &picture.covered);
     }
@@ -168,10 +134,10 @@ pub(super) fn deliver(
     };
 
     if !hdr && dmabuf.is_none() && picture.reserve_inline(&damage, inline_bytes) {
-        write_inline(&delivery, &target, &damage, &picture).map_err(|_| ())?;
+        write_inline(&delivery, &target, &damage, &picture).map_err(|_| Failed)?;
         stream.protect = false;
         copy.submit_ns = start.map(|start| monotonic_ns() - start);
-        return complete::complete(stream, copy, Outcome::Copied, 0);
+        return complete(stream, copy, Outcome::Copied, 0);
     }
 
     let pq = hdr.then(|| delivery.pq.cloned()).flatten();
@@ -196,7 +162,7 @@ pub(super) fn deliver(
     delivery
         .jobs
         .write_stream(delivery.poll, stream.id, write)
-        .map_err(|_| ())?;
+        .map_err(|_| Failed)?;
 
     copy.submit_ns = start.map(|start| monotonic_ns() - start);
     stream.copying = Some(copy);

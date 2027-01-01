@@ -1,3 +1,4 @@
+use crate::user_data::Data;
 // Blur region requests become surface state on commit.
 use super::compositor::RegionData;
 use crate::effects::Region;
@@ -13,8 +14,8 @@ use wayland_protocols::ext::background_effect::v1::server::{
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ExtBackgroundEffectManagerV1, _>(1, ());
-    display.create_global::<State, kde_manager::OrgKdeKwinBlurManager, _>(1, ());
+    display.create_global::<State, manager::ExtBackgroundEffectManagerV1, _>(1, Data(()));
+    display.create_global::<State, kde_manager::OrgKdeKwinBlurManager, _>(1, Data(()));
 }
 
 global!(manager::ExtBackgroundEffectManagerV1, |_state, object| {
@@ -31,7 +32,7 @@ surface_extension!(
 
 requests!(
     effect::ExtBackgroundEffectSurfaceV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource).filter(|_| resource.is_alive()) else {
             if matches!(req, effect::Request::SetBlurRegion { .. }) {
@@ -57,7 +58,7 @@ requests!(
 fn snapshot(region: Option<wl_region::WlRegion>) -> Option<Region> {
     region.and_then(|region| {
         region
-            .data::<RegionData>()
+            .data::<Data<RegionData>>()
             .map(|data| data.lock().unwrap().clone())
     })
 }
@@ -78,11 +79,11 @@ global!(kde_manager::OrgKdeKwinBlurManager);
 
 requests!(
     kde_manager::OrgKdeKwinBlurManager,
-    (),
+    Data<()>,
     |state, _object, request, _data, init| {
         match request {
             kde_manager::Request::Create { id, surface } => {
-                let blur = init.init(id, surface.clone());
+                let blur = init.init(id, Data(surface.clone()));
 
                 if let Some(surface) = state.surface_mut(&surface) {
                     // Some clients send both protocols for the same surface.
@@ -107,7 +108,7 @@ requests!(
 
 requests!(
     kde_effect::OrgKdeKwinBlur,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, object, request, data, _init| {
         let Some(surface) = state.surface_mut(data).filter(|_| data.is_alive()) else {
             return;

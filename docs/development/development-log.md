@@ -2,7 +2,7 @@
 
 ## Desktop
 
-[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. Pins follow files. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
+[Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions.
 
 WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`.
 
@@ -24,7 +24,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 [Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON.
 
-Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys split, `journey-wm`.
+Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-seat-model` splits, `journey-wm`.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 
@@ -38,7 +38,8 @@ Profile stages share retention; dump worker reads smaps; captures [spill](profil
 
 Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench` uses `stilra-fixtures`.
 
-Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md).
+Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
+
 
 ## CI performance
 

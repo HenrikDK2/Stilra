@@ -12,7 +12,7 @@ impl State {
     pub(super) fn show(
         &self,
         scanout: &mut Scanout,
-        device: &mut dyn Device,
+        device: &mut (impl Device + ?Sized),
         plane: &KmsPlane,
         id: u32,
     ) -> Result<Option<Shown>, Refused> {

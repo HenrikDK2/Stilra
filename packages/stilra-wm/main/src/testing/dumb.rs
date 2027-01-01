@@ -1,8 +1,8 @@
 //! Emulated KMS dumb buffers: a display that cannot scan out the renderer's images
 //! (lavapipe on a real card) shows Vulkan frames copied into CPU-mapped buffers.
 
-use super::emulated;
 use super::{Fixture, Frame};
+use crate::gpu::emulated;
 use std::time::Duration;
 
 impl Fixture {

@@ -9,6 +9,7 @@ use super::{
         wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
     },
 };
+use crate::capture::ResolveSource as _;
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,
@@ -73,7 +74,11 @@ impl State {
             return;
         }
 
-        let Some(source) = request.source.data::<ShareSource>().cloned() else {
+        let Some(source) = request
+            .source
+            .data::<Data<ShareSource>>()
+            .map(|d| d.0.clone())
+        else {
             return;
         };
 

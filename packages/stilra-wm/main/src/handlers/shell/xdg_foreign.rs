@@ -6,19 +6,19 @@
 //! centered on the exported window. Destroying the imported object, or the
 //! export, or the exported surface, ends the parenting.
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::hash::BuildHasher;
 use wayland_protocols::xdg::foreign::zv2::server::{
     zxdg_exported_v2 as exported, zxdg_exporter_v2 as exporter, zxdg_imported_v2 as imported,
     zxdg_importer_v2 as importer,
 };
 
-mod registry;
-pub use registry::Registry;
-use registry::{Export, Import};
+pub(crate) use wm_surface_model::foreign::Registry;
+use wm_surface_model::foreign::{Export, Import};
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, exporter::ZxdgExporterV2, _>(1, ());
-    display.create_global::<State, importer::ZxdgImporterV2, _>(1, ());
+    display.create_global::<State, exporter::ZxdgExporterV2, _>(1, Data(()));
+    display.create_global::<State, importer::ZxdgImporterV2, _>(1, Data(()));
 }
 
 global!(exporter::ZxdgExporterV2);
@@ -26,7 +26,7 @@ global!(importer::ZxdgImporterV2);
 
 requests!(
     exporter::ZxdgExporterV2,
-    (),
+    Data<()>,
     |state, object, req, _data, init| {
         let exporter::Request::ExportToplevel { id, surface } = req else {
             return;
@@ -46,7 +46,7 @@ requests!(
         let secret = registry.keys.hash_one((registry.count, surface.id()));
         let handle = format!("wm-fg-{secret:016x}-{}", registry.count);
 
-        let object = init.init(id, handle.clone());
+        let object = init.init(id, Data(handle.clone()));
         object.handle(handle.clone());
         registry.exports.push(Export {
             handle,
@@ -58,7 +58,7 @@ requests!(
 
 requests!(
     exported::ZxdgExportedV2,
-    String,
+    Data<String>,
     |state, _object, req, handle, _init| {
         if matches!(req, exported::Request::Destroy) {
             state.unexport(handle);
@@ -68,13 +68,13 @@ requests!(
 
 requests!(
     importer::ZxdgImporterV2,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         let importer::Request::ImportToplevel { id, handle } = req else {
             return;
         };
 
-        let object = init.init(id, handle.clone());
+        let object = init.init(id, Data(handle.clone()));
         let exists = state.shell.links.exports.iter().any(|export| {
             export.handle == handle && export.object.is_alive() && export.surface.is_alive()
         });
@@ -93,7 +93,7 @@ requests!(
 
 requests!(
     imported::ZxdgImportedV2,
-    String,
+    Data<String>,
     |state, object, req, handle, _init| {
         match req {
             imported::Request::SetParentOf { surface } => {

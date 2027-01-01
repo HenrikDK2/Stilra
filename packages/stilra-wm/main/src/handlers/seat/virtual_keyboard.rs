@@ -1,5 +1,6 @@
 use crate::capture::policy::access;
 use crate::handlers::*;
+use crate::user_data::Data;
 global_impl!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
     |_s, _obj| {},
@@ -7,16 +8,16 @@ global_impl!(
 );
 requests!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
-    (),
+    Data<()>,
     |_s, _obj, req, _ud, init| {
         if let zwp_virtual_keyboard_manager_v1::Request::CreateVirtualKeyboard { id, .. } = req {
-            init.init(id, ());
+            init.init(id, Data(()));
         }
     }
 );
 requests!(
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
-    (),
+    Data<()>,
     |s, keyboard, req, _data, _init| {
         use zwp_virtual_keyboard_v1::Request::*;
 

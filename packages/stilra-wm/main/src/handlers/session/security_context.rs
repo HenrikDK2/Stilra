@@ -9,6 +9,7 @@ use crate::capture::policy::{Origin, Sandbox};
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
+use crate::user_data::Data;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
@@ -53,15 +54,17 @@ struct Pending {
     committed: bool,
 }
 
+unbound!(std::sync::Mutex<Pending>);
+
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpSecurityContextManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpSecurityContextManagerV1, _>(1, Data(()));
 }
 
 restricted!(manager::WpSecurityContextManagerV1);
 
 requests!(
     manager::WpSecurityContextManagerV1,
-    (),
+    Data<()>,
     |_state, object, req, _data, init| {
         if let manager::Request::CreateListener {
             id,
@@ -70,7 +73,7 @@ requests!(
         } = req
         {
             if !stilra_sys_net::socket::is_unix_listener(&listen_fd).unwrap_or(false) {
-                init.init(id, Mutex::new(Pending::default()));
+                init.init(id, Data(Mutex::new(Pending::default())));
                 object.post_error(manager::Error::InvalidListenFd, "invalid listening socket");
                 return;
             }
@@ -80,14 +83,14 @@ requests!(
                 ..Pending::default()
             };
 
-            init.init(id, Mutex::new(pending));
+            init.init(id, Data(Mutex::new(pending)));
         }
     }
 );
 
 requests!(
     context::WpSecurityContextV1,
-    Mutex<Pending>,
+    Data<Mutex<Pending>>,
     |state, object, req, data, _init| {
         let mut pending = data.lock().unwrap_or_else(|e| e.into_inner());
 

@@ -13,35 +13,16 @@ mod tree;
 
 mod direct;
 
-use super::{FrameObject, damage::FrameDamage, exclude::Layout};
+use super::damage::FrameDamage;
 use crate::state::PixelStorage;
 
 pub(super) use composite::Image;
 use composite::{Canvas, single_image};
 use tree::Members;
+pub(crate) use wm_capture_model::window::Window;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
-
-/// Toplevel source state of one capture session.
-pub(crate) struct Window {
-    pub(super) surface: u32,
-    pub(super) generation: u64,
-    /// Window size at the origin, as last advertised by `buffer_size`.
-    bounds: Rect,
-    /// Placement fingerprint of the last composite (`Members::layout`).
-    layout: u64,
-    /// Tree damage not yet composited into `staging`.
-    fresh: FrameDamage,
-    /// Composited window image; allocated only when the tree is more than one opaque surface.
-    staging: PixelStorage,
-    /// `staging` holds the window everywhere outside `fresh`.
-    staged: bool,
-    /// Armed frame whose hidden-surface frame callbacks already fired without a delivery.
-    fired: Option<FrameObject>,
-    /// The whole image covered while an exclude rule matches the toplevel.
-    exclusion: Layout,
-}
 
 pub(in crate::capture) fn find(
     surfaces: &[crate::state::Surface],
@@ -71,38 +52,20 @@ impl Tree {
     }
 }
 
-impl Window {
-    pub(in crate::capture) fn new((surface, generation): (u32, u64), bounds: Rect) -> Self {
-        Self {
-            surface,
-            generation,
-            bounds,
-            layout: 0,
-            fresh: FrameDamage::full(bounds),
-            staging: PixelStorage::default(),
-            staged: false,
-            fired: None,
-            exclusion: Layout::default(),
-        }
-    }
+/// Compositing a window capture from its surface tree.
+pub(super) trait ComposeWindow {
+    fn members(&mut self, surfaces: &[crate::state::Surface], root: usize) -> Tree;
+    fn prepare(
+        &mut self,
+        surfaces: &[crate::state::Surface],
+        tree: &Tree,
+        root: usize,
+        masked: bool,
+    ) -> Image;
+}
 
-    pub(super) fn key(&self) -> (u32, u64) {
-        (self.surface, self.generation)
-    }
-
-    pub(super) fn resize(&mut self, bounds: Rect) -> PixelStorage {
-        self.bounds = bounds;
-        self.fresh = FrameDamage::full(bounds);
-
-        self.take_staging()
-    }
-
-    pub(super) fn take_staging(&mut self) -> PixelStorage {
-        self.staged = false;
-        std::mem::take(&mut self.staging)
-    }
-
-    pub(super) fn members(&mut self, surfaces: &[crate::state::Surface], root: usize) -> Tree {
+impl ComposeWindow for Window {
+    fn members(&mut self, surfaces: &[crate::state::Surface], root: usize) -> Tree {
         let members = Members::list(surfaces, root);
         let layout = members.layout(surfaces);
         let changed = layout != self.layout;
@@ -115,7 +78,7 @@ impl Window {
         Tree { members, changed }
     }
 
-    pub(super) fn prepare(
+    fn prepare(
         &mut self,
         surfaces: &[crate::state::Surface],
         tree: &Tree,
@@ -127,51 +90,38 @@ impl Window {
         if !matches!(image, Image::Staging) {
             self.staged = false;
         } else if !masked && (!self.staged || !self.fresh.is_empty()) {
-            self.composite(surfaces, &tree.members);
+            composite(self, surfaces, &tree.members);
         }
 
         image
     }
+}
 
-    pub(super) fn staging(&self) -> &PixelStorage {
-        &self.staging
+/// Bring `staging` up to date over `fresh`; the first pass paints the whole window.
+fn composite(window: &mut Window, surfaces: &[crate::state::Surface], members: &Members) {
+    let bytes = window.bounds.w as usize * window.bounds.h as usize * BYTES_PER_PIXEL;
+
+    // Sized once per window size; steady-state frames reuse it.
+    if window.staging.len() != bytes {
+        window.staging = PixelStorage::new(bytes);
+        window.staged = false;
     }
 
-    /// The window at the origin: frame crop and client damage bounds of its session.
-    pub(crate) fn bounds(&self) -> Rect {
-        self.bounds
+    if !window.staged {
+        window.fresh = FrameDamage::full(window.bounds);
+        window.staged = true;
     }
 
-    fn shows(&self, toplevel: &crate::state::Surface) -> bool {
-        toplevel.id == self.surface && toplevel.map_generation == self.generation
-    }
+    let mut canvas = Canvas {
+        pixels: &mut window.staging,
+        width: window.bounds.w,
+    };
 
-    /// Bring `staging` up to date over `fresh`; the first pass paints the whole window.
-    fn composite(&mut self, surfaces: &[crate::state::Surface], members: &Members) {
-        let bytes = self.bounds.w as usize * self.bounds.h as usize * BYTES_PER_PIXEL;
-
-        // Sized once per window size; steady-state frames reuse it.
-        if self.staging.len() != bytes {
-            self.staging = PixelStorage::new(bytes);
-            self.staged = false;
-        }
-
-        if !self.staged {
-            self.fresh = FrameDamage::full(self.bounds);
-            self.staged = true;
-        }
-
-        let mut canvas = Canvas {
-            pixels: &mut self.staging,
-            width: self.bounds.w,
-        };
-
-        composite::composite(
-            &mut canvas,
-            self.fresh.rects(),
-            surfaces,
-            members.as_slice(),
-        );
-        self.fresh.clear();
-    }
+    composite::composite(
+        &mut canvas,
+        window.fresh.rects(),
+        surfaces,
+        members.as_slice(),
+    );
+    window.fresh.clear();
 }

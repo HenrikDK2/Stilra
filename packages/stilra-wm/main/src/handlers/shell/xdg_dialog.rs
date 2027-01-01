@@ -7,6 +7,7 @@
 use super::toplevel::Toplevel;
 use crate::handlers::*;
 use crate::state::{Surface, SurfaceIndex, check_nesting};
+use crate::user_data::Data;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::Relaxed;
 use wayland_protocols::xdg::dialog::v1::server::{
@@ -14,20 +15,20 @@ use wayland_protocols::xdg::dialog::v1::server::{
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgWmDialogV1, _>(1, ());
+    display.create_global::<State, manager::XdgWmDialogV1, _>(1, Data(()));
 }
 
 global!(manager::XdgWmDialogV1);
 
 requests!(
     manager::XdgWmDialogV1,
-    (),
+    Data<()>,
     |state, object, req, _data, init| {
         let manager::Request::GetXdgDialog { id, toplevel } = req else {
             return;
         };
 
-        init.init(id, toplevel.clone());
+        init.init(id, Data(toplevel.clone()));
 
         let already = toplevel
             .data::<Toplevel>()
@@ -59,7 +60,7 @@ impl Surface {
 
 requests!(
     dialog::XdgDialogV1,
-    xdg_toplevel::XdgToplevel,
+    Data<xdg_toplevel::XdgToplevel>,
     |state, _object, req, toplevel, _init| {
         let modal = match req {
             dialog::Request::SetModal => true,

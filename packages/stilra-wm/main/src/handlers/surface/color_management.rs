@@ -1,4 +1,5 @@
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{
     wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
@@ -15,7 +16,7 @@ mod surface;
 use description::Image;
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpColorManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpColorManagerV1, _>(1, Data(()));
 }
 global!(manager::WpColorManagerV1, |_s, obj| {
     use manager::{Feature::*, RenderIntent};
@@ -55,40 +56,46 @@ fn client_count<R: Resource>(items: &[R], new: &R) -> usize {
         .count()
 }
 
-requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
-    use manager::Request::*;
+requests!(
+    manager::WpColorManagerV1,
+    Data<()>,
+    |s, obj, req, _ud, init| {
+        use manager::Request::*;
 
-    match req {
-        GetOutput { id, output } => {
-            let output = crate::output::outputs::output_id(&output);
-            s.displays.color.track_output(init.init(id, output));
-        }
-        GetSurface { id, surface } => {
-            init.init(id, surface.clone());
+        match req {
+            GetOutput { id, output } => {
+                let output = crate::output::outputs::output_id(&output);
+                s.displays.color.track_output(init.init(id, Data(output)));
+            }
+            GetSurface { id, surface } => {
+                init.init(id, Data(surface.clone()));
 
-            if let Some(w) = s.surface_mut(&surface) {
-                let color = w.hints.color.get_or_insert_with(Default::default);
+                if let Some(w) = s.surface_mut(&surface) {
+                    let color = w.hints.color.get_or_insert_with(Default::default);
 
-                if color.managed {
-                    obj.post_error(manager::Error::SurfaceExists, "surface already managed");
-                } else {
-                    color.managed = true;
+                    if color.managed {
+                        obj.post_error(manager::Error::SurfaceExists, "surface already managed");
+                    } else {
+                        color.managed = true;
+                    }
                 }
             }
+            GetSurfaceFeedback { id, surface } => {
+                s.displays
+                    .color
+                    .track_feedback(init.init(id, Data(surface)));
+            }
+            CreateParametricCreator { obj } => {
+                init.init(obj, Data(Mutex::new(creator::Params::default())));
+            }
+            Destroy => {}
+            _ => obj.post_error(
+                manager::Error::UnsupportedFeature,
+                "unsupported color feature",
+            ),
         }
-        GetSurfaceFeedback { id, surface } => {
-            s.displays.color.track_feedback(init.init(id, surface));
-        }
-        CreateParametricCreator { obj } => {
-            init.init(obj, Mutex::new(creator::Params::default()));
-        }
-        Destroy => {}
-        _ => obj.post_error(
-            manager::Error::UnsupportedFeature,
-            "unsupported color feature",
-        ),
     }
-});
+);
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -123,7 +130,10 @@ impl OutputColor {
     fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool {
         if self.feedback.len() >= MAX_FEEDBACK_PER_CLIENT {
             self.feedback.retain(|entry| {
-                entry.is_alive() && entry.data::<WlSurface>().is_some_and(Resource::is_alive)
+                entry.is_alive()
+                    && entry
+                        .data::<Data<WlSurface>>()
+                        .is_some_and(|surface| surface.is_alive())
             });
         }
         if self.feedback.len() >= MAX_TOTAL_FEEDBACK
@@ -214,8 +224,11 @@ impl OutputColor {
 
         self.flush_pending_done();
         self.outputs.retain(Resource::is_alive);
-        self.feedback
-            .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
+        self.feedback.retain(|f| {
+            f.is_alive()
+                && f.data::<Data<WlSurface>>()
+                    .is_some_and(|surface| surface.is_alive())
+        });
     }
 
     /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
@@ -233,7 +246,9 @@ impl OutputColor {
         };
 
         for feedback in &self.feedback {
-            if feedback.is_alive() && feedback.data::<WlSurface>() == Some(surface) {
+            if feedback.is_alive()
+                && feedback.data::<Data<WlSurface>>().map(|data| &data.0) == Some(surface)
+            {
                 feedback.preferred_changed(id);
             }
         }
@@ -273,8 +288,8 @@ impl State {
 
         for index in 0..self.displays.color.feedback.len() {
             let preferred = self.displays.color.feedback[index]
-                .data::<WlSurface>()
-                .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == *object))
+                .data::<Data<WlSurface>>()
+                .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == object.0))
                 .and_then(|surface| surface.output);
             let image = self.output_description(preferred).id;
             self.displays.color.feedback[index].preferred_changed(image);
@@ -301,17 +316,17 @@ impl State {
 }
 tracked_requests!(
     output::WpColorManagementOutputV1,
-    u32,
+    Data<u32>,
     |s, _obj, req, id, init| {
         if let output::Request::GetImageDescription { image_description } = req {
-            s.output_description(Some(*id))
+            s.output_description(Some(id.0))
                 .ready(image_description, init);
         }
     }
 );
 tracked_requests!(
     feedback::WpColorManagementSurfaceFeedbackV1,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, wl, init| {
         match req {
             feedback::Request::GetPreferred { image_description }
@@ -320,7 +335,7 @@ tracked_requests!(
                     let output = s
                         .surfaces
                         .iter()
-                        .find(|surface| surface.obj == *wl)
+                        .find(|surface| surface.obj == wl.0)
                         .and_then(|surface| surface.output);
                     s.output_description(output).ready(image_description, init);
                 } else {

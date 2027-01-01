@@ -34,7 +34,7 @@ impl State {
             }
 
             let suspended = s.should_suspend(overview)
-                && !(any_capture && self.capture.captures_toplevel(s))
+                && !(any_capture && self.capture.captures_toplevel(s.id, s.map_generation))
                 && !(any_anim_shows && self.render.anim.shows(s.id));
             let toggled = s.configures.resend || suspended != s.configures.suspended;
             if !toggled && s.configures.next.is_none() {

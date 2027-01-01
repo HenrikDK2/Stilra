@@ -1,5 +1,6 @@
 //! The X bridge uses the same native clipboard owner as Wayland offers.
 use super::*;
+use crate::xwayland::XwmState;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -59,7 +60,11 @@ impl ClipboardCase {
         let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
         let object = client
-            .create_resource::<WlDataSource, _, State>(&handle, 3, Mutex::new(Source::default()))
+            .create_resource::<WlDataSource, _, State>(
+                &handle,
+                3,
+                Data(Mutex::new(Source::default())),
+            )
             .unwrap();
         let owner = Arc::new(ControlText {
             object,
@@ -68,7 +73,7 @@ impl ClipboardCase {
             sent: Mutex::default(),
         });
         let surface = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, ())
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
             .unwrap();
         state.new_surface(surface.clone());
         state.surfaces[0].x.window = Some(42);
@@ -86,7 +91,7 @@ impl ClipboardCase {
     fn send(&mut self) -> Option<Vec<u8>> {
         let (writer, mut reader) = UnixStream::pair().unwrap();
         reader.set_nonblocking(true).unwrap();
-        let sent = self.state.send_native_text(writer.into());
+        let sent = XwmState(&mut self.state).send_native_text(writer.into());
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).unwrap();
         sent.then_some(bytes)
@@ -96,10 +101,10 @@ impl ClipboardCase {
 #[stilra_unit::test]
 fn control_text_is_announced_and_sent_to_the_focused_x_client() {
     let mut case = ClipboardCase::new(&["text/plain", "text/plain;charset=utf-8"]);
-    assert!(case.state.has_native_text());
-    assert!(case.state.take_native_changed());
-    case.state.announce_native_text();
-    assert!(case.state.take_native_changed());
+    assert!(XwmState(&mut case.state).has_native_text());
+    assert!(XwmState(&mut case.state).take_native_changed());
+    XwmState(&mut case.state).announce_native_text();
+    assert!(XwmState(&mut case.state).take_native_changed());
     assert_eq!(case.send().as_deref(), Some(TEXT));
     assert_eq!(
         *case.owner.sent.lock().unwrap(),
@@ -127,10 +132,11 @@ fn revoked_or_destroyed_control_text_is_not_exported() {
         } else {
             case.owner.allowed.store(false, Ordering::Relaxed);
         }
-        case.state.take_native_changed();
-        assert!(!case.state.has_native_text());
-        case.state.announce_native_text();
-        assert!(!case.state.take_native_changed());
+
+        XwmState(&mut case.state).take_native_changed();
+        assert!(!XwmState(&mut case.state).has_native_text());
+        XwmState(&mut case.state).announce_native_text();
+        assert!(!XwmState(&mut case.state).take_native_changed());
         assert_eq!(case.send(), None);
         assert!(case.owner.sent.lock().unwrap().is_empty());
     }
@@ -148,10 +154,10 @@ fn native_text_requires_x_focus_before_sending() {
 fn x_text_is_not_announced_or_sent_back_to_x() {
     let mut case = ClipboardCase::new(&["text/plain"]);
     State::set_x_text(&mut case.state, Some(Arc::from(TEXT)));
-    case.state.take_native_changed();
-    assert!(!case.state.has_native_text());
-    case.state.announce_native_text();
-    assert!(!case.state.take_native_changed());
+    XwmState(&mut case.state).take_native_changed();
+    assert!(!XwmState(&mut case.state).has_native_text());
+    XwmState(&mut case.state).announce_native_text();
+    assert!(!XwmState(&mut case.state).take_native_changed());
     assert_eq!(case.send(), None);
     assert!(case.state.selection.clipboard.writes.is_empty());
 }
@@ -162,7 +168,7 @@ fn ordinary_wayland_text_remains_available_to_x() {
     case.state.control_select(None);
     source(&case.owner.object).lock().unwrap().mimes = vec!["text/plain".to_owned()];
     case.state.selection.clipboard.source = Some(case.owner.object.clone());
-    assert!(case.state.has_native_text());
+    assert!(XwmState(&mut case.state).has_native_text());
     assert_eq!(
         case.state
             .selection

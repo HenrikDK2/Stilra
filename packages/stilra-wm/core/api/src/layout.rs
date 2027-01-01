@@ -3,6 +3,8 @@
 pub use stilra_scale::{Rect, Remainder};
 mod zones;
 pub use zones::Zones;
+mod strips;
+pub use strips::strips;
 
 /// Window border width in logical pixels on each side of a tile.
 pub const BORDER: i32 = 2;

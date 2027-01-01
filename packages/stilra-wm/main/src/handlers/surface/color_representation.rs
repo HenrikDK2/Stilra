@@ -1,6 +1,7 @@
 //! `wp_color_representation_v1`: stages a surface's representation (`commit/representation.rs`).
 use crate::commit::representation::PendingRepresentation;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
 };
@@ -20,7 +21,7 @@ const COEFFICIENTS: [Coefficients; 4] = [
 const RANGES: [Range; 2] = [Range::Full, Range::Limited];
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpColorRepresentationManagerV1, _>(1, Data(()));
 }
 
 global!(manager::WpColorRepresentationManagerV1, |_s, obj| {
@@ -39,10 +40,10 @@ global!(manager::WpColorRepresentationManagerV1, |_s, obj| {
 
 requests!(
     manager::WpColorRepresentationManagerV1,
-    (),
+    Data<()>,
     |s, obj, req, _data, init| {
         if let manager::Request::GetSurface { id, surface } = req {
-            let representation = init.init(id, surface.clone());
+            let representation = init.init(id, Data(surface.clone()));
 
             if let Some(w) = s.surface_mut(&surface) {
                 let state = w.hints.representation.get_or_insert_with(Default::default);
@@ -62,7 +63,7 @@ requests!(
 
 requests!(
     repr::WpColorRepresentationSurfaceV1,
-    WlSurface,
+    Data<WlSurface>,
     |s, obj, req, wl, _init| {
         use repr::Request::*;
 

@@ -85,13 +85,18 @@ impl State {
         }
     }
 
+    /// Call after every other file watch.
+    pub(crate) fn watch_pins(&mut self, runtime: &mut stilra_app::Runtime<'_, Self>) -> Result<()> {
+        self.pins = Some(Pins::watch(runtime, |state: &mut Self| &mut state.pins)?);
+        Ok(())
+    }
+
     pub(crate) fn setup_dock_drop(
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
         globals: &Globals,
         motion: Option<crate::config::DockMotion>,
     ) -> Result<()> {
-        self.pins = Some(Pins::watch(runtime, |state: &mut Self| &mut state.pins)?);
         let queue = runtime.queue();
         let Ok(manager) = globals.bind_range::<WlDataDeviceManager, _>(&queue, 3..=3) else {
             return Ok(());

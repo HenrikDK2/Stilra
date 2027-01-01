@@ -5,6 +5,7 @@
 //! method is activated with its state; the input method's preedit and commit go back to
 //! that text field.
 
+use crate::user_data::Data;
 mod grab;
 mod method;
 mod popup;
@@ -39,8 +40,8 @@ pub(crate) struct InputMethod {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ti_manager::ZwpTextInputManagerV3, _>(1, ());
-    display.create_global::<State, method_manager::ZwpInputMethodManagerV2, _>(1, ());
+    display.create_global::<State, ti_manager::ZwpTextInputManagerV3, _>(1, Data(()));
+    display.create_global::<State, method_manager::ZwpInputMethodManagerV2, _>(1, Data(()));
 }
 
 impl InputMethod {

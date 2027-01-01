@@ -3,6 +3,7 @@
 
 use super::WmPanelV1;
 use crate::handlers::*;
+use crate::user_data::Data;
 use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};
 
 /// First `wm_panel_v1` version with `primary_output`.
@@ -16,7 +17,7 @@ pub(super) struct Primary {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmMonitorsV1, _>(1, ());
+    display.create_global::<State, WmMonitorsV1, _>(1, Data(()));
 }
 
 impl State {
@@ -50,32 +51,32 @@ impl State {
     }
 }
 
-impl GlobalDispatch<WmMonitorsV1, ()> for State {
+impl GlobalDispatch<WmMonitorsV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         _: &DisplayHandle,
         _: &Client,
         new: New<WmMonitorsV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let screen = init.init(new, ());
+        let screen = init.init(new, Data(()));
         screen.primary(state.primary_output_name().to_owned());
         state.panel.primary.screens.push(screen);
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         security_context::unrestricted(&client)
     }
 }
 
-impl Dispatch<WmMonitorsV1, ()> for State {
+impl Dispatch<WmMonitorsV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &WmMonitorsV1,
         _: wm_monitors_v1::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -85,7 +86,7 @@ impl Dispatch<WmMonitorsV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         gone: &WmMonitorsV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.panel.primary.screens.retain(|screen| screen != gone);
     }

@@ -2,6 +2,7 @@
 //! feed (`picker.rs`), global shortcuts (`shortcuts.rs`) and the share key binds and
 //! scope requests (`actions.rs`). The protocol itself is `handlers/capture/share.rs`.
 
+use crate::user_data::Data;
 mod actions;
 pub(crate) mod picker;
 pub(crate) mod shortcuts;
@@ -79,7 +80,7 @@ impl State {
     /// The bind of a portal that sent `ready`, if any.
     pub(crate) fn ready_bind(&self) -> Option<&WmShareV1> {
         self.consent.share.binds.iter().find(|bind| {
-            bind.data::<Bind>()
+            bind.data::<Data<Bind>>()
                 .is_some_and(|data| data.ready.load(Ordering::Relaxed))
         })
     }

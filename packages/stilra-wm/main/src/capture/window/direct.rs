@@ -1,6 +1,8 @@
 //! Direct protocol sessions over the shared off-screen window image.
 
 use super::{Window, buffer_bounds, find};
+use crate::capture::ApplyExclusions as _;
+use crate::capture::ComposeWindow as _;
 use crate::{
     capture::{
         CaptureEvent, Content, Session, StopReason,
@@ -14,6 +16,7 @@ use crate::{
     state::State,
     trace::Event,
 };
+use wm_capture_model::Failed;
 
 use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 use wm_core::layout::Rect;
@@ -115,7 +118,7 @@ impl State {
 
         let delivered = match self.deliver_window(index, root) {
             Ok(delivered) => delivered,
-            Err(()) => return Pass::Failed,
+            Err(Failed) => return Pass::Failed,
         };
 
         // A busy target produced no frame; the fence-ready pass delivers and presents.
@@ -158,10 +161,10 @@ impl State {
     }
 
     /// Composite the tree's new damage and deliver the armed frame. `Ok(true)`: frame sent.
-    fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, ()> {
+    fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, Failed> {
         let mask = self.desktop_pixel();
         let session = &mut self.capture.sessions[index];
-        let window = session.window.as_deref_mut().ok_or(())?;
+        let window = session.window.as_deref_mut().ok_or(Failed)?;
         let bounds = window.bounds;
         let members = window.members(&self.surfaces, root);
 
@@ -182,7 +185,8 @@ impl State {
         } else {
             mode
         };
-        let window = session.window.as_deref_mut().ok_or(())?;
+
+        let window = session.window.as_deref_mut().ok_or(Failed)?;
 
         if window.exclusion.cover_all(bounds, mode) {
             session.damage(bounds);
@@ -192,7 +196,7 @@ impl State {
             return Ok(false);
         }
 
-        let window = session.window.as_deref_mut().ok_or(())?;
+        let window = session.window.as_deref_mut().ok_or(Failed)?;
         let toplevel = &self.surfaces[root];
         let start = stilra_sys::time::monotonic_ns();
         let image = window.prepare(&self.surfaces, &members, root, locked);

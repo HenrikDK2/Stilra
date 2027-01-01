@@ -338,7 +338,7 @@ fn software_cursor(
     (buffers, next, cursor, plan): (&mut [Buffer; 2], usize, Rect, &Plan),
 ) -> Result<()> {
     detach_cursor_plane(plane, requests)?;
-    state.direct.target = |_| PresentPath::Compose;
+    state.direct.shm_path = PresentPath::Compose;
     state.prepare_present();
     state.dirty.add(state.drawn_area());
     buffers[next].damage.fill();

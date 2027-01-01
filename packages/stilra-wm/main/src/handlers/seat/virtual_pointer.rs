@@ -1,5 +1,6 @@
 use crate::capture::policy::access;
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
 global_impl!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
@@ -8,16 +9,16 @@ global_impl!(
 );
 requests!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
-    (),
+    Data<()>,
     |_s, _o, req, _ud, init| {
         if let zwlr_virtual_pointer_manager_v1::Request::CreateVirtualPointer { id, .. } = req {
-            init.init(id, ());
+            init.init(id, Data(()));
         }
     }
 );
 requests!(
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
-    (),
+    Data<()>,
     |s, pointer, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
         if !access::can_inject(s, pointer) {
@@ -115,6 +116,6 @@ pub fn register(display: &DisplayHandle) {
     display
         .create_global::<State, zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1, _>(
             1,
-            (),
+            Data(()),
         );
 }

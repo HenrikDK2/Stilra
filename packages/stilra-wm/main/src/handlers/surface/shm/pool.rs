@@ -1,4 +1,5 @@
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
 use stilra_sys::memory::Mapping;
@@ -13,13 +14,15 @@ struct Pool {
     /// Charges the current mapping; buffers hold their own generation.
     map_lease: Option<Arc<budget::MapLease>>,
 }
+
+unbound!(std::sync::Mutex<Pool>);
 global!(wl_shm::WlShm, |_s, obj| {
     obj.format(wl_shm::Format::Argb8888);
     obj.format(wl_shm::Format::Xrgb8888);
     obj.format(wl_shm::Format::Xrgb2101010);
     obj.format(wl_shm::Format::Argb2101010);
 });
-requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
+requests!(wl_shm::WlShm, Data<()>, |s, obj, req, _ud, init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = req {
         let fd = Arc::new(File::from(fd));
 
@@ -73,13 +76,13 @@ requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
                 s.shm.warm.track(&map);
                 init.init(
                     id,
-                    Mutex::new(Pool {
+                    Data(Mutex::new(Pool {
                         fd,
                         map,
                         len: size as usize,
                         fd_lease,
                         map_lease: Some(map_lease),
-                    }),
+                    })),
                 );
             }
             Err(error) => {
@@ -91,7 +94,7 @@ requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
 });
 requests!(
     wl_shm_pool::WlShmPool,
-    Mutex<Pool>,
+    Data<Mutex<Pool>>,
     |s, obj, req, ud, init| {
         let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 

@@ -1,4 +1,5 @@
 use crate::state::State;
+use crate::user_data::Data;
 use wayland_protocols::xdg::{decoration::zv1::server::*, shell::server::*};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
@@ -7,25 +8,40 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
+/// Declares that requests on objects carrying these user data types leave no surface with
+/// pending state ([`pending::BoundSurface`]).
+macro_rules! unbound {
+    ($($data:ty),+ $(,)?) => {
+        $(impl $crate::handlers::pending::BoundSurface for $data {
+            #[inline]
+            fn bound_surface(&self) -> Option<::wayland_server::protocol::wl_surface::WlSurface> {
+                None
+            }
+        })+
+    };
+}
+
 /// Bind a unit-data global for `State`, with an optional visibility function and a bind
 /// hook that runs after the resource is initialized.
 macro_rules! global_impl {
     ($interface:ty, |$server:ident, $object:ident| $body:block $(, visible = $visible:path)? $(,)?) => {
-        impl ::wayland_server::GlobalDispatch<$interface, ()> for crate::state::State {
+        impl ::wayland_server::GlobalDispatch<$interface, $crate::user_data::Data<()>>
+            for $crate::state::State
+        {
             fn bind(
                 $server: &mut Self,
                 _: &::wayland_server::DisplayHandle,
                 _: &::wayland_server::Client,
                 new: ::wayland_server::New<$interface>,
-                _: &(),
+                _: &$crate::user_data::Data<()>,
                 init: &mut ::wayland_server::DataInit<'_, Self>,
             ) {
-                let $object = init.init(new, ());
+                let $object = init.init(new, $crate::user_data::Data(()));
                 $body
             }
 
             $(
-                fn can_view(client: ::wayland_server::Client, _: &()) -> bool {
+                fn can_view(client: ::wayland_server::Client, _: &$crate::user_data::Data<()>) -> bool {
                     $visible(&client)
                 }
             )?
@@ -48,14 +64,14 @@ macro_rules! restricted {
         global_impl!(
             $interface,
             |$state, $object| $body,
-            visible = crate::handlers::security_context::unrestricted,
+            visible = $crate::handlers::security_context::unrestricted,
         );
     };
     ($interface:ty) => {
         global_impl!(
             $interface,
             |_state, _object| {},
-            visible = crate::handlers::security_context::unrestricted,
+            visible = $crate::handlers::security_context::unrestricted,
         );
     };
 }
@@ -64,13 +80,17 @@ macro_rules! restricted {
 /// (`pending::note`).
 macro_rules! requests {
     ($interface:ty) => {
-        requests!($interface, (), |_state, _object, _request, _data, _init| {});
+        requests!(
+            $interface,
+            $crate::user_data::Data<()>,
+            |_state, _object, _request, _data, _init| {}
+        );
     };
     ($interface:ty, $data:ty,
         |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block
         $(, on_destroy = $destroy:ident)?
     ) => {
-        impl ::wayland_server::Dispatch<$interface, $data> for crate::state::State {
+        impl ::wayland_server::Dispatch<$interface, $data> for $crate::state::State {
             fn request(
                 $state: &mut Self,
                 _: &::wayland_server::Client,
@@ -80,7 +100,7 @@ macro_rules! requests {
                 _: &::wayland_server::DisplayHandle,
                 $init: &mut ::wayland_server::DataInit<'_, Self>,
             ) {
-                crate::handlers::pending::note($state, $object, $request.opcode());
+                $crate::handlers::pending::note($state, $object, $user_data, $request.opcode());
                 $body
             }
 
@@ -104,7 +124,7 @@ macro_rules! tracked_requests {
     ($interface:ty) => {
         requests!(
             $interface,
-            (),
+            $crate::user_data::Data<()>,
             |_state, _object, _request, _data, _init| {},
             on_destroy = note_resource_loss
         );
@@ -122,21 +142,21 @@ macro_rules! tracked_requests {
 macro_rules! surface_extension {
     ($module:ident::$iface:ident, $get:ident, |$surface:ident| $claim:expr,
      $duplicate:path, $message:literal $(,)?) => {
-        requests!($module::$iface, (), |state,
-                                        object,
-                                        request,
-                                        _data,
-                                        init| {
-            if let $module::Request::$get { id, surface } = request {
-                init.init(id, surface.clone());
+        requests!(
+            $module::$iface,
+            $crate::user_data::Data<()>,
+            |state, object, request, _data, init| {
+                if let $module::Request::$get { id, surface } = request {
+                    init.init(id, $crate::user_data::Data(surface.clone()));
 
-                if let Some($surface) = state.surface_mut(&surface)
-                    && !$claim
-                {
-                    object.post_error($duplicate, $message);
+                    if let Some($surface) = state.surface_mut(&surface)
+                        && !$claim
+                    {
+                        object.post_error($duplicate, $message);
+                    }
                 }
             }
-        });
+        );
     };
 }
 
@@ -228,7 +248,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 
     #[cfg(feature = "testing")]
     test_control::register(display);
-    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,());)*}}
+    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,Data(()));)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6,wl_shm::WlShm=>1,wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>6,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 
     Ok(())

@@ -20,7 +20,7 @@ pub(super) const TEXTURE: u32 = u32::MAX - 5;
 /// drawn by the GPU light pass, as on a plane-less KMS output.
 pub(super) fn frames_cursor() -> bool {
     #[cfg(feature = "testing")]
-    if crate::testing::frames_cursor() {
+    if super::emulated::FRAMES_CURSOR.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
     }
 

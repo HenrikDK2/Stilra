@@ -17,6 +17,8 @@ pub struct Positioner {
     adjust: u32,
 }
 
+unbound!(std::sync::Mutex<Positioner>);
+
 fn axis(edge: u32, horizontal: bool) -> i64 {
     if horizontal {
         match edge {
@@ -114,7 +116,7 @@ impl Positioner {
 }
 requests!(
     xdg_positioner::XdgPositioner,
-    Mutex<Positioner>,
+    Data<Mutex<Positioner>>,
     |_s, obj, req, data, _init| {
         use xdg_positioner::Request::*;
         let mut p = data

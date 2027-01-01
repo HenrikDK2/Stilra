@@ -8,22 +8,15 @@
 //! affected rectangle.
 
 use super::{
-    Capture,
     exclude::{Exclusions, Scene},
     overlay::Overlay,
 };
+use crate::capture::ApplyExclusions as _;
 
 use crate::state::State;
+pub(crate) use wm_capture_model::underlay::Underlay;
 
 const BYTES_PER_PIXEL: usize = 4;
-
-/// Marker for capture underlay state: Vulkan readback already carries the
-/// underlay in `frame`, and CPU copies fill zeroed pixels on the fly without
-/// retaining a full-screen 33 MiB buffer.
-#[derive(Default)]
-pub(crate) struct Underlay;
-
-impl Capture {}
 
 /// What captures draw over a copy of `frame`; `None` without exclusions. A
 /// Vulkan (`gpu`) readback in `frame` already holds the underlay (render/gpu/underlay.rs).

@@ -6,9 +6,9 @@
 //! case serves its wakeups as they arrive with [`Fixture::wait_external`].
 
 use super::{Control, Fixture, fixture::Result};
-use crate::xwayland::{self as x, Server};
+use crate::xwayland::XwmState;
+use crate::xwayland::{self as x, GLAMOR_STUB, Server};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Duration;
 
 /// Where an X client connects: the display's socket, its number and authority file.
@@ -61,14 +61,6 @@ pub struct Sprite {
     /// From a client cursor surface (Xwayland's `wl_pointer.set_cursor`), not the theme.
     pub client: bool,
     pub pixels: Vec<u32>,
-}
-
-/// `Xwayland` replacement for every later start in this process (a glamor that fails).
-static GLAMOR_STUB: OnceLock<PathBuf> = OnceLock::new();
-
-/// The program Xwayland starts as, while a case replaces it.
-pub(crate) fn glamor_stub() -> Option<&'static Path> {
-    GLAMOR_STUB.get().map(PathBuf::as_path)
 }
 
 /// A mapped X11 window: app id (the X class), rect and workspace.
@@ -141,7 +133,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
                 server.reject_pending();
             }
         }
-        x::READY => server.ready(&mut fixture.state, &fixture.poll)?,
+        x::READY => server.ready(&mut XwmState(&mut fixture.state), &fixture.poll)?,
         token if token == x::WIRE || token >= x::TRANSFER => {}
         _ => return Ok(false),
     }
@@ -152,8 +144,8 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
 /// The product loop's per-wakeup Xwayland step, plus the reap a SIGCHLD triggers there.
 pub(super) fn update(fixture: &mut Fixture, token: u64) -> Result<()> {
     if let Some(server) = fixture.xserver.as_mut() {
-        server.update(&mut fixture.state, &fixture.poll, token)?;
-        server.reap(&mut fixture.state, &fixture.poll)?;
+        server.update(&mut XwmState(&mut fixture.state), &fixture.poll, token)?;
+        server.reap(&mut XwmState(&mut fixture.state), &fixture.poll)?;
     }
 
     Ok(())

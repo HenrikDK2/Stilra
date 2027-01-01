@@ -4,6 +4,7 @@ mod draw;
 mod primitives;
 use super::effects::{self, Backdrops};
 use super::ghost;
+use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Placement;
 use crate::render::tile_preview::paint_zone;
 use crate::state::{State, Surface};

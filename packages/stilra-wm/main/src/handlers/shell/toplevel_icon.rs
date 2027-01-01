@@ -3,146 +3,24 @@
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
 //! client may release them at once.
 
-mod pixels;
+use crate::user_data::Data;
+pub(crate) use wm_surface_model::icon::{IconDraft, ToplevelIcon, ToplevelIcons};
+use wm_surface_model::icon::{MAX_CLIENT_ICON_BYTES, MAX_STORED_SIDE};
 
 use crate::handlers::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
-use std::{
-    collections::HashMap,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+use std::sync::{Arc, Mutex, atomic::Ordering};
 use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
 };
-use wayland_server::backend::ClientId;
 use wm_buffer::shm::Buffer;
 
 /// Icon sizes advertised to clients: the panel draws 32 px icons at scale 1 and 2.
 const PREFERRED_SIZES: [i32; 2] = [32, 64];
 
-/// Stored icon side and per-client budget.
-const MAX_STORED_SIDE: i32 = 64;
-const MAX_CLIENT_ICON_BYTES: usize = 1024 * 1024;
-
-/// One square image: premultiplied ARGB8888 rows, `size * size` long.
-pub struct IconImage {
-    pub size: i32,
-    /// Side of the client's buffer, larger than `size` when it was shrunk for storage.
-    buffer_size: i32,
-    pub scale: i32,
-    pub pixels: Vec<u32>,
-}
-
-/// An icon as the client set it. Releases its pixel charge back to its client's
-/// budget when the last `Arc<ToplevelIcon>` (both draft and toplevel) drops.
-#[derive(Default)]
-pub struct ToplevelIcon {
-    pub name: Option<String>,
-    pub images: Vec<IconImage>,
-    budget: Option<Arc<AtomicUsize>>,
-    charged_bytes: usize,
-}
-
-impl ToplevelIcon {
-    /// Adds a charged image; it replaces the one of the same buffer size and scale.
-    fn add(&mut self, image: IconImage) {
-        let same =
-            |old: &IconImage| (old.buffer_size, old.scale) == (image.buffer_size, image.scale);
-
-        let Some(old) = self.images.iter().position(same) else {
-            self.images.push(image);
-            return;
-        };
-        let replaced = std::mem::replace(&mut self.images[old], image);
-        let freed = replaced.pixels.len() * 4;
-        self.charged_bytes -= freed;
-
-        if let Some(budget) = &self.budget {
-            budget.fetch_sub(freed, Ordering::Relaxed);
-        }
-    }
-}
-
-impl Drop for ToplevelIcon {
-    fn drop(&mut self) {
-        if let Some(budget) = &self.budget {
-            budget.fetch_sub(self.charged_bytes, Ordering::Relaxed);
-        }
-    }
-}
-
-/// Icon under construction; frozen once a toplevel uses it.
-#[derive(Default)]
-pub struct IconDraft {
-    icon: Arc<ToplevelIcon>,
-    used: bool,
-    skipped_image: bool,
-    copy_attempts: usize,
-}
-
-/// Icons per toplevel surface id, plus per-client icon pixel byte counters.
-#[derive(Default)]
-pub struct ToplevelIcons {
-    icons: Vec<(u32, Arc<ToplevelIcon>)>,
-    client_bytes: HashMap<ClientId, Arc<AtomicUsize>>,
-}
-
-impl ToplevelIcons {
-    fn client_budget(&mut self, client: ClientId) -> Arc<AtomicUsize> {
-        self.client_bytes.retain(|_, counter| {
-            Arc::strong_count(counter) > 1 || counter.load(Ordering::Relaxed) > 0
-        });
-        self.client_bytes
-            .entry(client)
-            .or_insert_with(|| Arc::new(AtomicUsize::new(0)))
-            .clone()
-    }
-
-    fn remove(&mut self, surface: u32) -> bool {
-        let Some(index) = self.icons.iter().position(|(id, _)| *id == surface) else {
-            return false;
-        };
-
-        self.icons.swap_remove(index);
-
-        true
-    }
-
-    pub(crate) fn forget(&mut self, surface: u32, trace: &mut crate::trace::Trace) {
-        if self.remove(surface) {
-            trace.push(Event::Protocol(ProtocolEvent::ToplevelIcon {
-                surface,
-                name: None,
-                sizes: Vec::new(),
-            }));
-        }
-    }
-}
-
-impl ToplevelIcons {
-    /// Pixel bytes of every client-set toplevel icon, for the memory gauges.
-    pub fn retained_bytes(&self) -> usize {
-        self.icons
-            .iter()
-            .flat_map(|(_, icon)| &icon.images)
-            .map(|image| image.pixels.capacity() * 4)
-            .sum()
-    }
-
-    pub fn get(&self, surface: u32) -> Option<&Arc<ToplevelIcon>> {
-        self.icons
-            .iter()
-            .find(|(id, _)| *id == surface)
-            .map(|(_, icon)| icon)
-    }
-}
-
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelIconManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelIconManagerV1, |_state, object| {
@@ -155,18 +33,20 @@ global!(manager::XdgToplevelIconManagerV1, |_state, object| {
 
 requests!(
     manager::XdgToplevelIconManagerV1,
-    (),
+    Data<()>,
     |state, _object, req, _data, init| {
         match req {
             manager::Request::CreateIcon { id } => {
-                init.init(id, Mutex::new(IconDraft::default()));
+                init.init(id, Data(Mutex::new(IconDraft::default())));
             }
             manager::Request::SetIcon { toplevel, icon } => {
                 let Some(icon) = icon else {
                     state.set_toplevel_icon(&toplevel, None);
                     return;
                 };
-                let Some(mut draft) = icon.data::<Mutex<IconDraft>>().and_then(|d| d.lock().ok())
+                let Some(mut draft) = icon
+                    .data::<Data<Mutex<IconDraft>>>()
+                    .and_then(|d| d.lock().ok())
                 else {
                     return;
                 };
@@ -188,13 +68,13 @@ requests!(
     }
 );
 
-impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
+impl Dispatch<icon::XdgToplevelIconV1, Data<Mutex<IconDraft>>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         object: &icon::XdgToplevelIconV1,
         req: icon::Request,
-        data: &Mutex<IconDraft>,
+        data: &Data<Mutex<IconDraft>>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -242,7 +122,7 @@ impl Dispatch<icon::XdgToplevelIconV1, Mutex<IconDraft>> for State {
                 // Only the backing and shape are protocol requirements. Resource
                 // limits, unsupported formats and failed reads skip one variant.
                 match fits
-                    .then(|| pixels::read(shm, scale, &mut draft.copy_attempts))
+                    .then(|| wm_surface_model::icon::read(shm, scale, &mut draft.copy_attempts))
                     .flatten()
                 {
                     Some(image) => {

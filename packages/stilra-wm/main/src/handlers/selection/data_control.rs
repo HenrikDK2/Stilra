@@ -74,39 +74,43 @@ macro_rules! control_protocol {
             visible = access::clipboard
         );
 
-        requests!($manager::$Manager, (), |s, _obj, req, _ud, init| {
-            match req {
-                $manager::Request::CreateDataSource { id } => {
-                    init.init(id, SourceMimes::default());
-                }
-                $manager::Request::GetDataDevice { id, .. } => {
-                    let device = init.init(id, ());
-                    if !access::can_manage(&device) {
-                        if !device.client().as_ref().is_some_and(access::clipboard) {
-                            device.finished();
+        requests!(
+            $manager::$Manager,
+            $crate::user_data::Data<()>,
+            |s, _obj, req, _ud, init| {
+                match req {
+                    $manager::Request::CreateDataSource { id } => {
+                        init.init(id, SourceMimes::default());
+                    }
+                    $manager::Request::GetDataDevice { id, .. } => {
+                        let device = init.init(id, $crate::user_data::Data(()));
+                        if !access::can_manage(&device) {
+                            if !device.client().as_ref().is_some_and(access::clipboard) {
+                                device.finished();
+                            }
+                            return;
                         }
-                        return;
+                        if !super::data_control::accept_control_device(
+                            &mut s.selection.clipboard.controls,
+                            &device.id(),
+                        ) {
+                            device.finished();
+                            return;
+                        }
+                        device.announce(
+                            s.selection.clipboard.owner().as_ref(),
+                            s.selection.clipboard.control_generation,
+                        );
+                        device.announce_primary(
+                            s.selection.clipboard.primary.owner().as_ref(),
+                            s.selection.clipboard.primary.control_generation,
+                        );
+                        s.selection.clipboard.controls.push(Box::new(device));
                     }
-                    if !super::data_control::accept_control_device(
-                        &mut s.selection.clipboard.controls,
-                        &device.id(),
-                    ) {
-                        device.finished();
-                        return;
-                    }
-                    device.announce(
-                        s.selection.clipboard.owner().as_ref(),
-                        s.selection.clipboard.control_generation,
-                    );
-                    device.announce_primary(
-                        s.selection.clipboard.primary.owner().as_ref(),
-                        s.selection.clipboard.primary.control_generation,
-                    );
-                    s.selection.clipboard.controls.push(Box::new(device));
+                    _ => {}
                 }
-                _ => {}
             }
-        });
+        );
 
         tracked_requests!(
             $source::$Source,
@@ -120,29 +124,34 @@ macro_rules! control_protocol {
             }
         );
 
-        tracked_requests!($device::$Device, (), |s, device, req, _ud, _init| {
-            let manager = access::can_manage(device);
-            match req {
-                $device::Request::SetSelection { source } => {
-                    if !manager
-                        && !source.as_ref().is_some_and(|s| {
-                            access::can_publish(device, "image/png") && s.mimes() == ["image/png"]
-                        })
-                    {
-                        return;
+        tracked_requests!(
+            $device::$Device,
+            $crate::user_data::Data<()>,
+            |s, device, req, _ud, _init| {
+                let manager = access::can_manage(device);
+                match req {
+                    $device::Request::SetSelection { source } => {
+                        if !manager
+                            && !source.as_ref().is_some_and(|s| {
+                                access::can_publish(device, "image/png")
+                                    && s.mimes() == ["image/png"]
+                            })
+                        {
+                            return;
+                        }
+                        s.control_select(
+                            source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
+                        );
                     }
-                    s.control_select(
-                        source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
-                    );
+                    $device::Request::SetPrimarySelection { source } if manager => {
+                        s.control_select_primary(
+                            source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
+                        );
+                    }
+                    _ => {}
                 }
-                $device::Request::SetPrimarySelection { source } if manager => {
-                    s.control_select_primary(
-                        source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
-                    );
-                }
-                _ => {}
             }
-        });
+        );
 
         /// Creates an offer on `device` carrying `owner`'s mime types; `data_offer` goes first.
         fn make_offer(

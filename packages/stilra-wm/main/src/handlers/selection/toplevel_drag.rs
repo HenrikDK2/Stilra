@@ -1,5 +1,6 @@
 use crate::handlers::*;
 use crate::state::Surface;
+use crate::user_data::Data;
 use wayland_protocols::xdg::toplevel_drag::v1::server::{
     xdg_toplevel_drag_manager_v1 as manager, xdg_toplevel_drag_v1 as drag,
 };
@@ -7,7 +8,7 @@ use wayland_protocols::xdg::toplevel_drag::v1::server::{
 use wl_data_source::WlDataSource;
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::XdgToplevelDragManagerV1, _>(1, ());
+    display.create_global::<State, manager::XdgToplevelDragManagerV1, _>(1, Data(()));
 }
 
 global!(manager::XdgToplevelDragManagerV1);
@@ -45,7 +46,7 @@ pub(super) struct Extension {
 
 requests!(
     manager::XdgToplevelDragManagerV1,
-    (),
+    Data<()>,
     |_state, object, message, _data, init| {
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
             let mut source = super::dnd::source(&data_source).lock().unwrap();
@@ -54,7 +55,7 @@ requests!(
                 object.post_error(manager::Error::InvalidSource, "data source already used");
             } else {
                 source.extension.requested = true;
-                init.init(id, data_source.clone());
+                init.init(id, Data(data_source.clone()));
             }
         }
     }
@@ -62,7 +63,7 @@ requests!(
 
 requests!(
     drag::XdgToplevelDragV1,
-    WlDataSource,
+    Data<WlDataSource>,
     |state, object, message, data_source, _init| {
         if !data_source.is_alive() {
             return;

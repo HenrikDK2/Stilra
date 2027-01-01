@@ -1,6 +1,7 @@
 use crate::capture::policy::List;
 use crate::handlers::*;
 use crate::state::Surface;
+use crate::user_data::Data;
 use std::collections::{BTreeMap, HashSet};
 use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
     ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
@@ -28,7 +29,7 @@ impl Manager {
             Self::Ext(list) => {
                 let handle = list
                     .client()?
-                    .create_resource::<ExtHandle, _, State>(display, 1, key)
+                    .create_resource::<ExtHandle, _, State>(display, 1, Data(key))
                     .ok()?;
                 list.toplevel(&handle);
                 handle.identifier(format!("{:08x}{:016x}", key.0, key.1));
@@ -37,7 +38,7 @@ impl Manager {
             Self::Wlr(list) => {
                 let handle = list
                     .client()?
-                    .create_resource::<WlrHandle, _, State>(display, list.version(), key)
+                    .create_resource::<WlrHandle, _, State>(display, list.version(), Data(key))
                     .ok()?;
                 list.toplevel(&handle);
                 Some(Handle::Wlr(handle))
@@ -217,20 +218,20 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, ext_list::ExtForeignToplevelListV1, _>(1, ());
-    display.create_global::<State, wlr_list::ZwlrForeignToplevelManagerV1, _>(3, ());
+    display.create_global::<State, ext_list::ExtForeignToplevelListV1, _>(1, Data(()));
+    display.create_global::<State, wlr_list::ZwlrForeignToplevelManagerV1, _>(3, Data(()));
 }
 
-impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
+impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         handle: &DisplayHandle,
         client: &Client,
         new: New<ext_list::ExtForeignToplevelListV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let list = init.init(new, ());
+        let list = init.init(new, Data(()));
         if state.too_many_foreign_subscriptions(client) {
             list.finished();
             return;
@@ -239,22 +240,22 @@ impl GlobalDispatch<ext_list::ExtForeignToplevelListV1, ()> for State {
         state.subscribe(Manager::Ext(list));
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::capture::policy::offers_list(&client)
             && crate::handlers::session::security_context::unrestricted(&client)
     }
 }
 
-impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
+impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         handle: &DisplayHandle,
         client: &Client,
         new: New<wlr_list::ZwlrForeignToplevelManagerV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let list = init.init(new, ());
+        let list = init.init(new, Data(()));
         if state.too_many_foreign_subscriptions(client) {
             list.finished();
             return;
@@ -269,7 +270,7 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, ()> for State {
         state.subscribe(Manager::Wlr(list));
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::capture::policy::offers_list(&client)
             && crate::handlers::session::security_context::unrestricted(&client)
     }

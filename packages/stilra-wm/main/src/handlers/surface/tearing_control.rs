@@ -1,10 +1,11 @@
 use crate::handlers::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::tearing_control::v1::server::{
     wp_tearing_control_manager_v1 as manager, wp_tearing_control_v1 as control,
 };
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::WpTearingControlManagerV1, _>(1, ());
+    display.create_global::<State, manager::WpTearingControlManagerV1, _>(1, Data(()));
 }
 
 global!(manager::WpTearingControlManagerV1);
@@ -19,7 +20,7 @@ surface_extension!(
 
 requests!(
     control::WpTearingControlV1,
-    wl_surface::WlSurface,
+    Data<wl_surface::WlSurface>,
     |state, _object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource) else {
             return;

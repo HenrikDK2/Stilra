@@ -7,32 +7,8 @@ use crate::{
 };
 
 use super::{KeyDispatch, KeyEvent};
-use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::config::Combo;
 use wm_input::keyboard::KeyLane;
-use wm_input::{InputContext, InputSink, InputSurface};
-
-impl InputSurface for Surface {
-    fn id(&self) -> u32 {
-        self.id
-    }
-
-    fn obj(&self) -> &WlSurface {
-        &self.obj
-    }
-
-    fn mapped(&self) -> bool {
-        self.mapped
-    }
-
-    fn xwindow(&self) -> Option<u32> {
-        self.x.window
-    }
-
-    fn pass_combos(&self) -> &[Combo] {
-        &self.window.pass_combos
-    }
-}
+use wm_input::{InputContext, InputSink};
 
 /// Keys reach clients through the Xwayland focus handover first. A local wrapper:
 /// the trait and `FocusDelivery` both live in other crates.

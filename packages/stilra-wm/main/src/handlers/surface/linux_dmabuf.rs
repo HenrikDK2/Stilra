@@ -2,6 +2,7 @@
 //! `commit/dmabuf.rs`.
 use crate::commit::dmabuf::{Feedback, Shared};
 use crate::handlers::*;
+use crate::user_data::Data;
 use std::io;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
@@ -13,31 +14,32 @@ mod parameters;
 
 pub(in crate::handlers) fn register(display: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
-    display.create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, std::sync::Arc::new(data));
+    display
+        .create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, Data(std::sync::Arc::new(data)));
 
     Ok(())
 }
 
-impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
+impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Data<Shared>> for State {
     fn bind(
         state: &mut Self,
         _: &DisplayHandle,
         client: &Client,
         new: New<manager::ZwpLinuxDmabufV1>,
-        data: &Shared,
+        data: &Data<Shared>,
         init: &mut DataInit<'_, Self>,
     ) {
         state
             .render
             .copier
             .linear
-            .get_or_insert_with(|| data.clone());
+            .get_or_insert_with(|| data.0.clone());
         let mut accounts = data.accounts.lock().unwrap();
         accounts.retain(|_, a| a.strong_count() > 0);
         let entry = accounts.entry(client.id()).or_default();
         let account = entry.upgrade().unwrap_or_default();
         *entry = std::sync::Arc::downgrade(&account);
-        let obj = init.init(new, (data.clone(), account));
+        let obj = init.init(new, Data((data.0.clone(), account)));
 
         for &(format, modifier, _) in FORMATS {
             let fmt = u32::from_le_bytes(format);
@@ -53,32 +55,32 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
 
 requests!(
     manager::ZwpLinuxDmabufV1,
-    (Shared, Account),
+    Data<(Shared, Account)>,
     |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
                 s.render.copier.prepare(s.render.gpu.as_ref());
-                init.init(params_id, parameters::Planes::new(data.1.clone()));
+                init.init(params_id, parameters::Planes::new(data.0.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 if !s.can_add_dmabuf_feedback(&obj) {
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
                 }
                 // Mesa allocates its EGL swapchain from the initial feedback.
                 s.render.copier.prepare(s.render.gpu.as_ref());
-                s.render.copier.initial_feedback(obj.clone(), &data.0);
+                s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.render.copier.listeners.push(obj);
             }
             manager::Request::GetSurfaceFeedback { id, surface } => {
-                let obj = init.init(id, ());
+                let obj = init.init(id, Data(()));
                 if !s.can_add_dmabuf_feedback(&obj) {
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
                 }
                 s.render.copier.prepare(s.render.gpu.as_ref());
-                s.render.copier.initial_feedback(obj.clone(), &data.0);
+                s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.watch_surface_feedback(obj, surface);
             }
             _ => {}
@@ -86,13 +88,13 @@ requests!(
     }
 );
 
-impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
+impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, Data<()>> for State {
     fn request(
         _: &mut Self,
         _: &Client,
         _: &feedback::ZwpLinuxDmabufFeedbackV1,
         _: feedback::Request,
-        _: &(),
+        _: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -102,7 +104,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         obj: &feedback::ZwpLinuxDmabufFeedbackV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.render.copier.listeners.retain(|item| item != obj);
         state

@@ -1,5 +1,6 @@
 use super::workspace;
 use crate::handlers::*;
+use crate::user_data::Data;
 use ::wayland_server;
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
@@ -121,7 +122,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
+    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, Data(()));
 }
 
 pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
@@ -135,16 +136,16 @@ pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
         })
 }
 
-impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
+impl wayland_server::GlobalDispatch<WmPanelV1, Data<()>> for State {
     fn bind(
         state: &mut Self,
         _: &DisplayHandle,
         client: &Client,
         new: wayland_server::New<WmPanelV1>,
-        _: &(),
+        _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let obj = init.init(new, ());
+        let obj = init.init(new, Data(()));
 
         if !is_trusted_panel(state, client) {
             state.bind_holder(client, obj);
@@ -180,18 +181,18 @@ impl wayland_server::GlobalDispatch<WmPanelV1, ()> for State {
         state.panel.icons_dirty = true;
     }
 
-    fn can_view(client: Client, _: &()) -> bool {
+    fn can_view(client: Client, _: &Data<()>) -> bool {
         crate::handlers::security_context::unrestricted(&client)
     }
 }
 
-impl Dispatch<WmPanelV1, ()> for State {
+impl Dispatch<WmPanelV1, Data<()>> for State {
     fn request(
         state: &mut State,
         client: &Client,
         _: &WmPanelV1,
         req: wm_panel_v1::Request,
-        _: &(),
+        _: &Data<()>,
         display: &DisplayHandle,
         init: &mut DataInit<'_, State>,
     ) {
@@ -258,7 +259,12 @@ impl Dispatch<WmPanelV1, ()> for State {
         }
     }
 
-    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+    fn destroyed(
+        state: &mut State,
+        _: wayland_server::backend::ClientId,
+        obj: &WmPanelV1,
+        _: &Data<()>,
+    ) {
         state.panel.forget_holder(obj);
         let was_registered = state.panel.clients.iter().any(|client| client == obj);
         state.panel.clients.retain(|client| client != obj);

@@ -1,5 +1,6 @@
 //! Liveness checks at the end of real Wayland dispatch batches.
 use super::{Client, WindowId};
+use crate::user_data::Data;
 use crate::{State, testing::PassHarness};
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_server::{Display, Resource, protocol::wl_output::WlOutput};
@@ -86,7 +87,7 @@ fn server_destroy_is_visible_even_without_a_pending_request() {
             .obj
             .client()
             .unwrap()
-            .create_resource::<WlOutput, _, State>(&handle, 1, 1)
+            .create_resource::<WlOutput, _, State>(&handle, 1, Data(1))
             .unwrap();
         state.displays.wl.push(output.clone());
         handle

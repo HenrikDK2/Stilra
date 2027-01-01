@@ -2,6 +2,7 @@
 //! the pointer in place.
 
 use super::*;
+use crate::user_data::Data;
 use wayland_protocols::wp::relative_pointer::zv1::server::{
     zwp_relative_pointer_manager_v1 as manager, zwp_relative_pointer_v1 as relative,
 };
@@ -12,7 +13,7 @@ pub(super) type RelativePointer = relative::ZwpRelativePointerV1;
 const MICROS_PER_MILLI: u64 = 1000;
 
 pub(super) fn register(display: &DisplayHandle) {
-    display.create_global::<State, manager::ZwpRelativePointerManagerV1, _>(1, ());
+    display.create_global::<State, manager::ZwpRelativePointerManagerV1, _>(1, Data(()));
 }
 
 impl InputLock {
@@ -59,10 +60,10 @@ global!(manager::ZwpRelativePointerManagerV1);
 
 requests!(
     manager::ZwpRelativePointerManagerV1,
-    (),
+    Data<()>,
     |state, manager, request, _data, init| {
         if let manager::Request::GetRelativePointer { id, .. } = request {
-            let object = init.init(id, ());
+            let object = init.init(id, Data(()));
             state.pointer.lock.relative.retain(Resource::is_alive);
             let count = state
                 .pointer
@@ -80,24 +81,24 @@ requests!(
     }
 );
 
-impl Dispatch<relative::ZwpRelativePointerV1, ()> for State {
+impl Dispatch<relative::ZwpRelativePointerV1, Data<()>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &relative::ZwpRelativePointerV1,
         request: relative::Request,
-        _: &(),
+        data: &Data<()>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, request.opcode());
+        crate::handlers::pending::note(state, object, data, request.opcode());
     }
 
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &relative::ZwpRelativePointerV1,
-        _: &(),
+        _: &Data<()>,
     ) {
         state.pointer.lock.relative.retain(|known| known != object);
     }

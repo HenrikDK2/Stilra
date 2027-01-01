@@ -9,28 +9,11 @@ use crate::{
 
 use wm_core::{config::Effects, layout::Rect};
 pub use wm_effects::{
-    BackgroundBlur, Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region, Stacked,
+    BackgroundBlur, Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region,
 };
 
 /// The paint order of `State`'s surfaces.
 pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;
-
-impl Stacked for Surface {
-    #[inline]
-    fn stack(&self) -> i8 {
-        self.order.layer
-    }
-
-    #[inline]
-    fn stack_root(&self) -> Option<u32> {
-        self.order.root
-    }
-
-    #[inline]
-    fn lift(&self) -> u8 {
-        self.order.lift
-    }
-}
 
 /// Only client-requested regions on native Stilra surfaces opt into a
 /// specialized backdrop. Explicit window rules keep sampling the normal scene.
