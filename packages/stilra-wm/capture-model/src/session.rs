@@ -145,6 +145,7 @@ impl Session {
         let Some((_, place)) = &mut self.output else {
             return;
         };
+
         let (x, y) = (canvas.x - place.x, canvas.y - place.y);
         *place = canvas;
 
