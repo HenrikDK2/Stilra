@@ -4,6 +4,7 @@
 //! popups land where they appear on screen relative to it; hidden windows place
 //! subsurfaces at their offsets and leave popups out.
 
+pub(super) use crate::commit::lazy_leave::root_of;
 use crate::state::{Surface, SurfaceIndex};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use wm_core::layout::Rect;
@@ -95,28 +96,6 @@ pub(super) fn root_in(
     parents
         .get_or_insert_with(|| SurfaceIndex::build(surfaces))
         .tracked_root(surfaces, index)
-}
-
-/// Index of the toplevel at the root of surface `index`'s subsurface and popup tree.
-// perf-ok: one walk for one surface; loops use `root_in`.
-pub(super) fn root_of(surfaces: &[Surface], index: usize) -> Option<usize> {
-    let mut current = index;
-
-    // Bounded walk, so a parent cycle cannot hang the compositor.
-    for _ in 0..surfaces.len() {
-        let surface = &surfaces[current];
-
-        let parent = match (&surface.sub, &surface.popups.xdg) {
-            (Some(sub), _) => &sub.parent,
-            (None, Some(popup)) => &popup.parent,
-            (None, None) => return Some(current),
-        };
-
-        // perf-ok: small bounded `surfaces`; linear scan beats building an index
-        current = surfaces.iter().position(|other| other.obj == *parent)?;
-    }
-
-    None
 }
 
 /// Origin of surface `index`'s image in window coordinates; `None` when it shows nowhere.

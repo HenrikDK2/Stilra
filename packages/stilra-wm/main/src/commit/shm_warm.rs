@@ -2,7 +2,6 @@
 //! and drops the CPU row-diff scratch buffer once CPU row-diffing goes idle.
 //! The pool list itself is `wm_commit_model::warm`.
 
-use crate::capture::IdlePagesReady as _;
 #[cfg(feature = "unit-tests")]
 use std::sync::Arc;
 use stilra_sys::event::Timer;
@@ -18,16 +17,13 @@ use wm_commit_model::warm::WarmPools;
 use crate::{commit::PixelStorage, state::State};
 pub(crate) use wm_commit_model::warm::{PERIOD_NS, TOKEN};
 
-const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);
-
 /// `State` operations of this module.
 pub(crate) trait ShmWarmStateOps {
     /// End of a loop turn: retire abandoned pools and time the release of quiet ones.
     fn settle_shm(&mut self);
 
-    /// A timer that releases idle pages fired: quiet SHM pools here, or the capture
-    /// targets' (`capture::IDLE_PAGES`). The main loop matches the two as one range.
-    fn idle_pages(&mut self, token: u64) -> std::io::Result<()>;
+    /// The quiet pools' timer (`TOKEN`) fired.
+    fn release_quiet_pools(&mut self);
 }
 
 impl ShmWarmStateOps for State {
@@ -41,13 +37,22 @@ impl ShmWarmStateOps for State {
         }
     }
 
-    fn idle_pages(&mut self, token: u64) -> std::io::Result<()> {
-        if token == TOKEN {
-            self.release_quiet_pools();
-            return Ok(());
+    fn release_quiet_pools(&mut self) {
+        let warm = &mut self.shm.warm;
+        warm.armed = false;
+
+        if let Some(timer) = &warm.timer
+            && let Err(error) = timer.consume_shared()
+        {
+            stilra_log::warn!("shm", "cannot read the pool release timer: {error}");
         }
 
-        self.capture_idle_pages_ready()
+        // Reads during the period are counted by the sweep, not by the next turn.
+        stilra_sys::memory::take_pool_read();
+
+        if self.sweep_quiet_shm() {
+            self.arm_pool_release();
+        }
     }
 }
 
@@ -55,8 +60,6 @@ trait ShmWarmStateLocal {
     /// Sweeps quiet pools and drops `row_scratch` after one idle period without CPU row-diffing.
     /// Returns whether another sweep is needed.
     fn sweep_quiet_shm(&mut self) -> bool;
-
-    fn release_quiet_pools(&mut self);
 
     fn arm_pool_release(&mut self);
 
@@ -76,24 +79,6 @@ impl ShmWarmStateLocal for State {
         };
 
         warm_pools || scratch_active
-    }
-
-    fn release_quiet_pools(&mut self) {
-        let warm = &mut self.shm.warm;
-        warm.armed = false;
-
-        if let Some(timer) = &warm.timer
-            && let Err(error) = timer.consume_shared()
-        {
-            stilra_log::warn!("shm", "cannot read the pool release timer: {error}");
-        }
-
-        // Reads during the period are counted by the sweep, not by the next turn.
-        stilra_sys::memory::take_pool_read();
-
-        if self.sweep_quiet_shm() {
-            self.arm_pool_release();
-        }
     }
 
     fn arm_pool_release(&mut self) {

@@ -4,6 +4,7 @@
 use crate::State;
 use crate::capture;
 use crate::capture::FlushCaptures as _;
+use crate::capture::IdlePagesReady as _;
 use crate::commit;
 use crate::commit::drain::DrainStateOps as _;
 use crate::commit::shm_warm::ShmWarmStateOps as _;
@@ -74,9 +75,13 @@ pub(crate) fn serve(
         diagnostics::MAP_TIMEOUT => state.map_timeout()?,
         profile::issue::TOKEN => profile::issue::finish(state),
         capture::TOKEN => state.capture_fence_ready(),
-        token @ capture::IDLE_PAGES..=commit::shm_warm::TOKEN => {
-            state.idle_pages(token)?;
-            maintenance_quiet = token == commit::shm_warm::TOKEN;
+        capture::IDLE_PAGES => {
+            state.capture_idle_pages_ready()?;
+            maintenance_quiet = false;
+        }
+        commit::shm_warm::TOKEN => {
+            state.release_quiet_pools();
+            maintenance_quiet = true;
         }
         gpu::STAGING_IDLE => {
             maintenance_quiet = !state.gpu_staging_idle(poll);
