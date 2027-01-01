@@ -61,13 +61,15 @@ impl State {
                 })
         });
 
-        if let Some(policy) = policy
-            && scope != Scope::Check
-        {
-            shortcuts.register(bind, &session, &id, policy, owner);
-        }
+        // A check only asks; anything else reports what the table took.
+        let accepted = match policy {
+            Some(policy) if scope != Scope::Check => {
+                shortcuts.register(bind, &session, &id, policy, owner)
+            }
+            policy => policy.is_some(),
+        };
 
-        bind.shortcut_status(session, id, policy.is_some().into());
+        bind.shortcut_status(session, id, accepted.into());
     }
 
     /// `unbind_shortcuts`: drops every shortcut of one session of this portal.

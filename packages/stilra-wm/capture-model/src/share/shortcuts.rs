@@ -124,7 +124,8 @@ impl Shortcuts {
         })
     }
 
-    /// Add a shortcut unless its trigger is taken.
+    /// Add a shortcut unless its trigger is taken; `false` when it was not added.
+    #[must_use]
     pub fn register(
         &mut self,
         bind: &WmShareV1,
@@ -132,9 +133,9 @@ impl Shortcuts {
         id: &str,
         policy: Policy,
         owner: Option<ClientId>,
-    ) {
+    ) -> bool {
         if self.taken(policy, owner.as_ref()) {
-            return;
+            return false;
         }
 
         self.entries.push(Shortcut {
@@ -144,6 +145,7 @@ impl Shortcuts {
             policy,
             owner,
         });
+        true
     }
 
     /// `Some(global)` while `key` already holds a shortcut down.
@@ -207,6 +209,7 @@ impl Shortcuts {
                 held.end(0);
             }
         }
+
         self.entries
             .retain(|entry| !(&entry.bind == bind && entry.session == session));
     }
