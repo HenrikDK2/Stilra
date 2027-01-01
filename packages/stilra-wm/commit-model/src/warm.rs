@@ -45,6 +45,7 @@ impl WarmPools {
             })
     }
 
+    #[inline]
     pub fn track(&mut self, map: &Arc<Mapping>) {
         // A pool that was never read does not arm the timer. Remove dead
         // mappings before growing the list even in those workloads.

@@ -35,15 +35,18 @@ impl Subsurface {
     }
 
     /// The buffer the cached commit attaches (a commit moves it here before it applies).
+    #[inline]
     pub fn cached_buffer(&self) -> Option<&wl_buffer::WlBuffer> {
         self.buffer.as_set()
     }
 
     /// Whether a cached commit waiting for the parent attaches `buffer`.
+    #[inline]
     pub fn caches(&self, buffer: &wl_buffer::WlBuffer) -> bool {
         self.buffer.as_set() == Some(buffer)
     }
 
+    #[inline]
     pub fn replace_buffer(&mut self, next: staged::Update<wl_buffer::WlBuffer>) {
         if next.is_preserved() || self.buffer == next {
             return;

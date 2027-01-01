@@ -30,6 +30,7 @@ impl Releases {
             .count()
     }
 
+    #[inline]
     pub fn contains(&self, point: &Point) -> bool {
         self.points.iter().any(|(_, known)| {
             Arc::ptr_eq(&known.timeline, &point.timeline) && known.value == point.value
@@ -46,6 +47,7 @@ impl Releases {
     }
 
     /// Signals a point whose commit never used its buffer and removes it from pending points.
+    #[inline]
     pub fn signal_now(&mut self, point: Option<Point>) {
         if let Some(point) = point {
             if let Some(index) = self.points.iter().rposition(|(_, known)| {

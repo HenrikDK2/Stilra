@@ -74,6 +74,7 @@ pub struct Scheduler {
 
 impl Scheduler {
     /// Whether the armed deadline has passed; it is then forgotten.
+    #[inline]
     pub fn expired(&mut self) -> std::io::Result<bool> {
         if let Some(timer) = &self.timer
             && !timer.expired()?
@@ -85,6 +86,7 @@ impl Scheduler {
         Ok(true)
     }
 
+    #[inline]
     pub fn arm(&mut self, poll: &Poll, deadline: Option<u64>) -> std::io::Result<()> {
         if deadline == self.armed {
             return Ok(());

@@ -18,10 +18,12 @@ pub struct DirectPresent {
 }
 
 impl DirectPresent {
+    #[inline]
     pub fn from_resource(buffer: &WlBuffer) -> Option<Self> {
         buffer.data::<Buffer>().map(|_| Self::hold(buffer))
     }
 
+    #[inline]
     pub fn hold(buffer: &WlBuffer) -> Self {
         // Dma-buf releases follow `Surface::dma`, which keeps the leased buffer current.
         if let Some(shm) = buffer.data::<Buffer>() {
@@ -34,10 +36,12 @@ impl DirectPresent {
     }
 
     /// Keep the submitted resource available to backends that import native buffers.
+    #[inline]
     pub fn buffer(&self) -> &WlBuffer {
         &self.resource
     }
 
+    #[inline]
     pub fn shm(&self) -> &Buffer {
         self.buffer().data::<Buffer>().expect("an shm lease")
     }
@@ -167,6 +171,7 @@ impl<'a> Source<'a> {
 impl DirectPresent {
     /// Lease a dma-buf; shm buffers use `from_resource`. GPU dma-bufs are leased only
     /// while a KMS plane shows them (`State::retain_candidate`).
+    #[inline]
     pub fn from_dmabuf(buffer: &WlBuffer) -> Option<Self> {
         buffer.data::<Image>()?;
 
@@ -174,6 +179,7 @@ impl DirectPresent {
     }
 
     /// CPU view of the leased pixels; `None` for GPU dma-bufs.
+    #[inline]
     pub fn source(&self) -> Option<Source<'_>> {
         Source::of(self.buffer())
     }
@@ -187,6 +193,7 @@ impl DirectPresent {
         BufferInfo::of(self.buffer()).is_some_and(|info| info.ten_bit)
     }
 
+    #[inline]
     pub fn is_shm(&self) -> bool {
         self.buffer().data::<Buffer>().is_some()
     }

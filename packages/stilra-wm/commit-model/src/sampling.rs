@@ -7,6 +7,7 @@ use wm_core_api::layout::Rect;
 /// Longest side of a buffer or surface image, in pixels.
 pub const MAX_SIDE: i32 = 8192;
 
+#[inline]
 pub fn samples_placement(image: &Image, placement: Placement) -> bool {
     let size = (image.width, image.height);
     let (x, y, width, height) = placement.crop;
@@ -31,6 +32,7 @@ pub fn samples_placement(image: &Image, placement: Placement) -> bool {
 
 /// Whether a converted buffer can be drawn as `placement`: part of it pixel for pixel, or
 /// the whole buffer at another size. `converted_area` is where the buffer goes.
+#[inline]
 pub fn converts_placement(image: &Image, placement: Placement) -> bool {
     let size = (image.width, image.height);
     let (x, y, width, height) = placement.crop;
@@ -53,6 +55,7 @@ pub fn converts_placement(image: &Image, placement: Placement) -> bool {
 
 /// Whether the converted buffer is scaled without filtering, as the CPU path scales
 /// packed ten-bit pixels. Half-float ones have no CPU path and are filtered.
+#[inline]
 pub fn steps_texels(image: &Image, placement: Placement) -> bool {
     image.ten_bit()
         && !image.half_float()
@@ -61,6 +64,7 @@ pub fn steps_texels(image: &Image, placement: Placement) -> bool {
 
 /// Where the whole converted buffer lies when `placement` is drawn at `origin`. A cropped
 /// buffer reaches past the placed image, which clips it, so its texels keep their pixels.
+#[inline]
 pub fn converted_area(image: &Image, placement: Placement, origin: (i32, i32)) -> Rect {
     let (x, y, width, height) = placement.crop;
 

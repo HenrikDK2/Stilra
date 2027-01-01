@@ -60,6 +60,7 @@ pub struct Release {
 }
 
 impl Release {
+    #[inline]
     pub fn reap_copies(&mut self, poll: &Poll, retry: &mut Retry) {
         let mut i = 0;
 
@@ -83,10 +84,12 @@ impl Release {
     }
 
     /// Keeps a shm buffer held until the frame that copies from its pages completes.
+    #[inline]
     pub fn retire_shm(&mut self, buffer: DirectPresent) {
         self.queue.next_shm.push(buffer);
     }
 
+    #[inline]
     pub fn retire(&mut self, buffer: Option<WlBuffer>) {
         if let Some(buffer) = buffer
             && (buffer.is_alive() || self.syncobj.has_buffer(&buffer))
@@ -97,6 +100,7 @@ impl Release {
     }
 
     /// Whether a frame or a copy may still read `buffer` before it is released.
+    #[inline]
     pub fn holds(&self, buffer: &WlBuffer) -> bool {
         self.queue.holds(buffer)
             || self.waits_elsewhere(buffer)
@@ -108,6 +112,7 @@ impl Release {
         self.others.iter().any(|(_, queue)| queue.holds(buffer))
     }
 
+    #[inline]
     pub fn submit(&mut self) {
         self.queue.submit();
     }
@@ -176,6 +181,7 @@ impl Release {
     }
 
     /// Signals the points of buffers neither this release state nor `held` holds.
+    #[inline]
     pub fn signal_points(&mut self, held: &mut impl Held) {
         if self.syncobj.points.is_empty() {
             return;

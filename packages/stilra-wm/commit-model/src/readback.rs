@@ -27,6 +27,7 @@ impl Readback {
         })
     }
 
+    #[inline]
     pub fn ready(&mut self, poll: &Poll, retry: &mut Retry) -> io::Result<bool> {
         self.wake.check(
             monotonic_ns(),
@@ -118,6 +119,7 @@ impl Retry {
         Ok(())
     }
 
+    #[inline]
     pub fn drain(&mut self) {
         let Some(timer) = &self.timer else { return };
         match timer.expired() {
