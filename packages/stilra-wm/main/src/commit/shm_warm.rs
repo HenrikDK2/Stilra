@@ -12,7 +12,6 @@ use {
 
 use crate::commit::PixelStorage;
 use crate::state::State;
-#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::warm::WarmPools;
 pub(crate) use wm_commit_model::warm::{PERIOD_NS, TOKEN};
 

@@ -1,7 +1,7 @@
 //! Which client buffers wait to go back to their client, and for what.
 
 use crate::direct::DirectPresent;
-use crate::readback::Retry;
+use crate::readback::{Readback, Retry};
 use crate::syncobj::{self, Releases};
 use stilra_sys::event::Poll;
 use wayland_server::{Resource, backend::ObjectId, protocol::wl_buffer::WlBuffer};
@@ -9,12 +9,6 @@ use wayland_server::{Resource, backend::ObjectId, protocol::wl_buffer::WlBuffer}
 /// Answers whether any surface still holds a buffer.
 pub trait Held {
     fn holds(&mut self, buffer: &WlBuffer) -> bool;
-}
-
-/// A copy that still reads a buffer whose surface is gone.
-pub trait OrphanCopy {
-    /// Whether the pixels are readable; arms `retry` while they are not.
-    fn ready(&mut self, poll: &Poll, retry: &mut Retry) -> std::io::Result<bool>;
 }
 
 /// Buffers waiting for the frames of one monitor.
@@ -53,30 +47,19 @@ impl Queue {
     }
 }
 
-pub struct Release<C> {
+#[derive(Default)]
+pub struct Release {
     /// The queue of the monitor whose turn it is.
     queue: Queue,
     /// The others, in no order; a slow monitor delays only the buffers it showed.
     others: Vec<(u32, Queue)>,
-    pub orphans: Vec<(C, WlBuffer)>,
+    pub orphans: Vec<(Readback, WlBuffer)>,
     pub syncobj: Releases,
     /// Scratch for the surfaces' snapshot; cleared at the start of every release pass.
     pub holds_scratch: Vec<ObjectId>,
 }
 
-impl<C> Default for Release<C> {
-    fn default() -> Self {
-        Self {
-            queue: Queue::default(),
-            others: Vec::new(),
-            orphans: Vec::new(),
-            syncobj: Releases::default(),
-            holds_scratch: Vec::new(),
-        }
-    }
-}
-
-impl<C: OrphanCopy> Release<C> {
+impl Release {
     pub fn reap_copies(&mut self, poll: &Poll, retry: &mut Retry) {
         let mut i = 0;
 

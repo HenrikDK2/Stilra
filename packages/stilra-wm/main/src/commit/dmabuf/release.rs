@@ -1,7 +1,7 @@
 use super::held;
 use crate::state::State;
 
-pub(crate) type Release = wm_commit_model::release::Release<super::Readback>;
+pub(crate) use wm_commit_model::release::Release;
 
 impl State {
     /// Releases what the next frame would, while the display is off or another session has

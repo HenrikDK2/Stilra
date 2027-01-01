@@ -14,12 +14,11 @@ mod half;
 pub(crate) mod held;
 mod import;
 mod lease;
-mod readback;
+use wm_commit_model::readback;
 mod release;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
 
-pub(crate) use readback::Readback;
 pub(crate) use release::Release;
 
 pub(crate) type Accounts = std::collections::HashMap<

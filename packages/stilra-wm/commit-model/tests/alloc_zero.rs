@@ -3,27 +3,13 @@
 use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
 use stilra_sys::event::Poll;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm_commit_model::{
-    fallback::Fallback,
-    readback::Retry,
-    release::{Held, OrphanCopy},
-    sync::BufferSync,
-    timing::SurfaceTiming,
-};
+use wm_commit_model::{fallback::Fallback, release::Held, sync::BufferSync, timing::SurfaceTiming};
 use wm_commit_model::{hints::Tearing, representation::RepresentationState};
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
 struct Nothing;
-
-struct NoCopy;
-
-impl OrphanCopy for NoCopy {
-    fn ready(&mut self, _: &Poll, _: &mut Retry) -> std::io::Result<bool> {
-        Ok(true)
-    }
-}
 
 impl Held for Nothing {
     fn holds(&mut self, _: &WlBuffer) -> bool {
@@ -34,7 +20,7 @@ impl Held for Nothing {
 #[test]
 fn warm_helpers_do_not_allocate() {
     let poll = Poll::new().unwrap();
-    let mut sync = BufferSync::<NoCopy>::new().unwrap();
+    let mut sync = BufferSync::new().unwrap();
     let mut timing = SurfaceTiming::default();
     let mut hints = (
         Tearing::default(),

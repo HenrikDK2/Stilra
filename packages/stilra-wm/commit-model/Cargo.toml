@@ -18,7 +18,8 @@ stilra-scale.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
-stilra-sys-vulkan-api.workspace = true
+stilra-sys-vulkan-device = { workspace = true }
+stilra-sys-vulkan-import = { workspace = true }
 wm-buffer = { workspace = true }
 wm-core-api.workspace = true
 wm-output = { workspace = true }
