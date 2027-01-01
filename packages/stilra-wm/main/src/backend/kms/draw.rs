@@ -1,4 +1,6 @@
+mod probe;
 use crate::{render::color_announce::ColorState as _, render::views::frame::ViewsFrameState as _};
+use probe::{HdrProbe, Repaint, hdr_test_only, software_cursor};
 mod cursor;
 mod dumb;
 pub(super) mod reuse;
@@ -265,8 +267,13 @@ impl Head<'_> {
             "kms",
             "cursor plane rejected ({error}); using software cursor"
         );
-        let paint = (&mut self.buffers, self.next, self.pointer.rect, &self.plan);
-        software_cursor(&p, [req, &mut self.initial], state, paint)?;
+        let repaint = Repaint {
+            buffers: &mut self.buffers,
+            next: self.next,
+            cursor: self.pointer.rect,
+            plan: &self.plan,
+        };
+        software_cursor(&p, [&mut *req, &mut self.initial], state, repaint)?;
         let fb = self.buffers[self.next].fb_id();
         req.set(self.plan.plane, &self.fb, fb.into())?;
         let parts = (
@@ -305,53 +312,4 @@ impl Head<'_> {
         self.commit_crtc_color(state, false);
         self.fall_back_to_sdr(state, reason)
     }
-}
-
-enum HdrProbe {
-    Accepted,
-    Woke,
-    Rejected(String),
-}
-
-/// Asks the driver about the HDR modeset first: a refusal picks SDR before any
-/// frame of the failed configuration is committed.
-fn hdr_test_only(
-    power: &mut Power,
-    plan: &Plan,
-    state: &mut State,
-    req: &drm::AtomicRequest,
-) -> HdrProbe {
-    if plan.color.hdr.is_none() || state.render.output_color.is_none() {
-        return HdrProbe::Accepted;
-    }
-
-    match req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0) {
-        Ok(()) => HdrProbe::Accepted,
-        Err(e) if super::power::wake_refused(power, plan, state, &e) => HdrProbe::Woke,
-        Err(e) => HdrProbe::Rejected(format!("TEST_ONLY check rejected ({e})")),
-    }
-}
-
-/// The driver refused the cursor plane: both requests detach it and the frame
-/// is painted again with the cursor in software.
-fn software_cursor(
-    plane: &CursorPlane,
-    requests: [&mut drm::AtomicRequest; 2],
-    state: &mut State,
-    (buffers, next, cursor, plan): (&mut [Buffer; 2], usize, Rect, &Plan),
-) -> Result<()> {
-    detach_cursor_plane(plane, requests)?;
-    state.direct.shm_path = PresentPath::Compose;
-    state.prepare_present();
-    state.dirty.add(state.drawn_area());
-    buffers[next].damage.fill();
-    paint_dumb(
-        buffers,
-        next,
-        cursor,
-        state,
-        (plan, true, &mut Clips::default()),
-    )?;
-
-    Ok(())
 }

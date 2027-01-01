@@ -1,3 +1,4 @@
+mod submit;
 use crate::{
     commit::{
         lazy::LazyStateOps as _,
@@ -10,6 +11,7 @@ use crate::{
         views::frame::ViewsFrameState as _,
     },
 };
+use submit::{SubmitFrame, record_and_submit};
 mod downscale;
 mod surface;
 
@@ -278,86 +280,4 @@ impl Renderer {
             stilra_log::warn!("renderer", "cannot schedule hidden snapshot: {error}");
         }
     }
-}
-
-struct SubmitFrame<'a> {
-    hdr_params: Option<HdrSceneParams>,
-    backdrops: &'a effects::Backdrops,
-    overview: &'a overview::Frame,
-    probe: Probe,
-    job: u64,
-}
-
-fn record_and_submit(
-    state: &State,
-    uploads: Uploads<'_>,
-    frame: SubmitFrame<'_>,
-) -> Result<OwnedFd> {
-    let SubmitFrame {
-        hdr_params,
-        backdrops,
-        overview,
-        probe,
-        job,
-    } = frame;
-    if let Some(params) = hdr_params {
-        let mut paint = uploads.hdr_scene(params)?;
-        let record = stilra_trace::profile::span!("record");
-        overview.paint(state, &mut paint, backdrops)?;
-        probe.backdrop(&mut paint, scene::area(state.drawn_area()))?;
-        drop(record);
-        lost::check(lost::Point::Submit)?;
-        probe.before_submit(job);
-
-        let _submit =
-            stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
-        return hdr_scene::submit(state, paint);
-    }
-
-    if let Some(output) = state
-        .render
-        .sdr_output
-        .as_ref()
-        .filter(|_| !mixed_hdr(state))
-    {
-        let damage = state
-            .dirty
-            .iter()
-            .map(|r| r.clip(state.drawn_area()))
-            .filter(|r| scene::visible(*r))
-            .map(scene::area);
-        let _submit =
-            stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
-        return uploads.tuned_output(
-            (color::SDR_LUT, &hdr::shader(&output.transform, true)),
-            damage,
-            |paint| {
-                let _record = stilra_trace::profile::span!("record");
-                overview.paint(state, paint, backdrops)?;
-                probe.backdrop(paint, scene::area(state.drawn_area()))?;
-                probe.before_submit(job);
-                lost::check(lost::Point::Submit)
-            },
-            &super::display::sdr_shade(state),
-            scene::indicator(state, false),
-        );
-    }
-
-    // Beside an HDR output, SDR tuning reads the untuned scene image after the light pass.
-    let mut paint = if state.render.sdr_output.is_some() {
-        uploads.scene()?
-    } else {
-        uploads.paint()?
-    };
-    let record = stilra_trace::profile::span!("record");
-    overview.paint(state, &mut paint, backdrops)?;
-    probe.backdrop(&mut paint, scene::area(state.drawn_area()))?;
-    drop(record);
-    lost::check(lost::Point::Submit)?;
-    probe.before_submit(job);
-
-    let _submit =
-        stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
-
-    hdr::submit(state, paint)
 }
