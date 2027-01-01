@@ -21,7 +21,7 @@ pub(crate) fn initial_frame(
         state
             .render
             .copier
-            .prepare(state.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+            .prepare(crate::gpu::device(&state.render.gpu));
         headless.draw(state, poll, None)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;

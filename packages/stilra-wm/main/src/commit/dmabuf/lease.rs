@@ -51,7 +51,7 @@ impl State {
             image,
             spare,
             &self.sync.poll,
-            self.render.gpu.as_ref().map(|gpu| gpu.core.device()),
+            crate::gpu::device(&self.render.gpu),
             wait,
         );
         surface.dma.restoring = surface.dma.active_copy.is_some();
@@ -75,7 +75,7 @@ impl State {
             .copy(
                 image,
                 None,
-                self.render.gpu.as_ref().map(|gpu| gpu.core.device()),
+                crate::gpu::device(&self.render.gpu),
                 !gate_passed(),
             )
             .inspect_err(|error| stilra_log::warn!("dmabuf", "start lease dump: {error}"))

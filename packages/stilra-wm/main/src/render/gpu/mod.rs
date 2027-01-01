@@ -56,6 +56,14 @@ use wm_gpu_model::sim;
 
 pub use wm_gpu::COMPLETE;
 
+/// The device of the open renderer, which the dma-buf copier shares.
+#[inline]
+pub(crate) fn device(
+    gpu: &Option<Renderer>,
+) -> Option<&std::rc::Rc<stilra_sys_vulkan::vk::Device>> {
+    gpu.as_ref().map(|gpu| gpu.core.device())
+}
+
 /// The root's renderer: the Vulkan renderer proper (`wm_gpu::Renderer`) and
 /// what painting `State`'s scene keeps between frames.
 pub struct Renderer {
@@ -353,6 +361,6 @@ pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     state
         .render
         .copier
-        .prepare(state.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+        .prepare(crate::gpu::device(&state.render.gpu));
     state.headless_compose(poll)
 }

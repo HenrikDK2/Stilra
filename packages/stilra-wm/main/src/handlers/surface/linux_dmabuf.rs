@@ -59,9 +59,7 @@ requests!(
     |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
-                s.render
-                    .copier
-                    .prepare(s.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
                 init.init(params_id, parameters::Planes::new(data.0.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id } => {
@@ -71,9 +69,7 @@ requests!(
                     return;
                 }
                 // Mesa allocates its EGL swapchain from the initial feedback.
-                s.render
-                    .copier
-                    .prepare(s.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
                 s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.render.copier.listeners.push(obj);
             }
@@ -83,9 +79,7 @@ requests!(
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
                 }
-                s.render
-                    .copier
-                    .prepare(s.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
                 s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.watch_surface_feedback(obj, surface);
             }

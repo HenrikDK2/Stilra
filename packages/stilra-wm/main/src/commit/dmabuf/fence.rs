@@ -145,7 +145,7 @@ impl State {
                         image,
                         surface.dma.spare.take(),
                         &self.sync.poll,
-                        self.render.gpu.as_ref().map(|gpu| gpu.core.device()),
+                        crate::gpu::device(&self.render.gpu),
                         !gate_passed(),
                     );
                 }

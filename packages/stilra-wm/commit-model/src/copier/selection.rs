@@ -48,7 +48,7 @@ impl<D> Copier<D> {
         Ok(true)
     }
 
-    pub fn reconsider_with(
+    pub(crate) fn reconsider_with(
         &mut self,
         open: impl FnOnce() -> io::Result<Selected<D>>,
     ) -> io::Result<bool> {
@@ -72,7 +72,7 @@ impl<D> Copier<D> {
         Ok(())
     }
 
-    pub fn failed_device(&mut self, origin: &Rc<D>) -> bool {
+    pub(crate) fn failed_device(&mut self, origin: &Rc<D>) -> bool {
         let Some(selected) = &self.selected else {
             return false;
         };

@@ -54,7 +54,7 @@ impl State {
         self.render.copier.reset();
         self.render
             .copier
-            .prepare(self.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+            .prepare(crate::gpu::device(&self.render.gpu));
         self.recover_dma_placeholders();
         self.render
             .gpu_recovery
@@ -106,7 +106,7 @@ impl State {
         self.render.gpu = Some(next);
         self.render
             .copier
-            .replace(self.render.gpu.as_ref().map(|gpu| gpu.core.device()));
+            .replace(crate::gpu::device(&self.render.gpu));
         self.recover_dma_placeholders();
         self.dirty.add(self.bounds());
     }
