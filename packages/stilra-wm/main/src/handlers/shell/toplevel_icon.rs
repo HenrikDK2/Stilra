@@ -41,7 +41,7 @@ requests!(
             }
             manager::Request::SetIcon { toplevel, icon } => {
                 let Some(icon) = icon else {
-                    state.set_toplevel_icon(&toplevel, None);
+                    set_toplevel_icon(state, &toplevel, None);
                     return;
                 };
                 let Some(mut draft) = icon
@@ -61,7 +61,7 @@ requests!(
 
                 let chosen = (!empty).then(|| draft.icon.clone());
 
-                state.set_toplevel_icon(&toplevel, chosen);
+                set_toplevel_icon(state, &toplevel, chosen);
             }
             _ => {}
         }
@@ -139,38 +139,36 @@ impl Dispatch<icon::XdgToplevelIconV1, Data<Mutex<IconDraft>>> for State {
     }
 }
 
-impl State {
-    fn set_toplevel_icon(
-        &mut self,
-        toplevel: &xdg_toplevel::XdgToplevel,
-        icon: Option<Arc<ToplevelIcon>>,
-    ) {
-        let surfaces = &self.surfaces;
-        let Some(id) = surfaces
-            .iter()
-            .find(|s| s.window.toplevel.as_ref() == Some(toplevel))
-            .map(|s| s.id)
-        else {
-            return;
-        };
+fn set_toplevel_icon(
+    state: &mut State,
+    toplevel: &xdg_toplevel::XdgToplevel,
+    icon: Option<Arc<ToplevelIcon>>,
+) {
+    let surfaces = &state.surfaces;
+    let Some(id) = surfaces
+        .iter()
+        .find(|s| s.window.toplevel.as_ref() == Some(toplevel))
+        .map(|s| s.id)
+    else {
+        return;
+    };
 
-        self.shell.icons.remove(id);
+    state.shell.icons.remove(id);
 
-        let event = ProtocolEvent::ToplevelIcon {
-            surface: id,
-            name: icon.as_ref().and_then(|icon| icon.name.clone()),
-            sizes: icon
-                .as_ref()
-                .map(|icon| icon.images.iter().map(|image| image.size).collect())
-                .unwrap_or_default(),
-        };
+    let event = ProtocolEvent::ToplevelIcon {
+        surface: id,
+        name: icon.as_ref().and_then(|icon| icon.name.clone()),
+        sizes: icon
+            .as_ref()
+            .map(|icon| icon.images.iter().map(|image| image.size).collect())
+            .unwrap_or_default(),
+    };
 
-        if let Some(icon) = icon {
-            self.shell.icons.icons.push((id, icon));
-        }
-
-        self.trace.push(Event::Protocol(event));
-        self.shell.foreign.changed();
-        self.panel.icons_dirty = true;
+    if let Some(icon) = icon {
+        state.shell.icons.icons.push((id, icon));
     }
+
+    state.trace.push(Event::Protocol(event));
+    state.shell.foreign.changed();
+    state.panel.icons_dirty = true;
 }

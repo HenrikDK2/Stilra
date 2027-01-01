@@ -1,5 +1,6 @@
 //! A layer surface's committed layout and where it places the surface. No `State`.
 
+use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
     Anchor, KeyboardInteractivity,
 };
@@ -171,5 +172,18 @@ impl LayerLayout {
         if leading {
             *origin += reserved;
         }
+    }
+}
+
+/// Where a layer surface stacks against windows at 0.
+#[inline]
+pub fn stack(layer: Layer) -> i8 {
+    use Layer::*;
+
+    match layer {
+        Background => -2,
+        Bottom => -1,
+        Overlay => 2,
+        _ => 1,
     }
 }

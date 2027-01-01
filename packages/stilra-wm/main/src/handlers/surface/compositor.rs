@@ -15,34 +15,33 @@ pub(crate) const MAX_PENDING_CALLBACKS: usize = 4096;
 /// Callbacks on one surface below which the client's total is not worth counting.
 const CALLBACKS_UNCOUNTED: usize = 64;
 
-impl State {
-    /// Whether the client of `obj`, whose own surface holds `own` pending frame callbacks,
-    /// already has the most pending frame callbacks.
-    fn too_many_callbacks(&self, obj: &wl_surface::WlSurface, own: usize) -> bool {
-        if own < CALLBACKS_UNCOUNTED {
-            return false;
-        }
-
-        let client = obj.client().map(|client| client.id());
-        let total: usize = self
-            .surfaces
-            .iter()
-            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
-            .map(|surface| surface.frames.callbacks.len())
-            .sum();
-
-        total >= MAX_PENDING_CALLBACKS
+/// Whether the client of `obj`, whose own surface holds `own` pending frame callbacks,
+/// already has the most pending frame callbacks.
+fn too_many_callbacks(state: &State, obj: &wl_surface::WlSurface, own: usize) -> bool {
+    if own < CALLBACKS_UNCOUNTED {
+        return false;
     }
 
-    /// Live surfaces owned by the client of `obj`, `obj` included once tracked.
-    pub(crate) fn client_surface_count(&self, obj: &wl_surface::WlSurface) -> usize {
-        let client = obj.client().map(|client| client.id());
+    let client = obj.client().map(|client| client.id());
+    let total: usize = state
+        .surfaces
+        .iter()
+        .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+        .map(|surface| surface.frames.callbacks.len())
+        .sum();
 
-        self.surfaces
-            .iter()
-            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
-            .count()
-    }
+    total >= MAX_PENDING_CALLBACKS
+}
+
+/// Live surfaces owned by the client of `obj`, `obj` included once tracked.
+pub(crate) fn client_surface_count(state: &State, obj: &wl_surface::WlSurface) -> usize {
+    let client = obj.client().map(|client| client.id());
+
+    state
+        .surfaces
+        .iter()
+        .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+        .count()
 }
 requests!(
     wl_compositor::WlCompositor,
@@ -52,7 +51,7 @@ requests!(
             wl_compositor::Request::CreateSurface { id } => {
                 let obj = init.init(id, Data(()));
 
-                if s.client_surface_count(&obj) >= MAX_CLIENT_SURFACES {
+                if client_surface_count(s, &obj) >= MAX_CLIENT_SURFACES {
                     compositor.post_error(0u32, "too many surfaces");
                     return;
                 }
@@ -103,7 +102,7 @@ tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
 
         // One lookup serves the limit check and the push; an untracked surface gets neither.
         if let Some(index) = s.surfaces.iter().position(|surface| surface.obj == *obj) {
-            if s.too_many_callbacks(obj, s.surfaces[index].frames.callbacks.len()) {
+            if too_many_callbacks(s, obj, s.surfaces[index].frames.callbacks.len()) {
                 obj.post_error(
                     wl_surface::Error::InvalidSize,
                     "too many pending frame callbacks",
