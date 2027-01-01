@@ -20,101 +20,8 @@ use wayland_server::protocol::wl_surface::WlSurface;
 /// Poll token of the timer that sends a held motion.
 pub(crate) const TOKEN: u64 = (1 << 57) + 20;
 
-/// Bounds of the coalescing interval: never above 8 ms (a frame at 125 Hz), never
-/// below 2 ms (the 500 Hz a fast output still draws).
-const MIN_INTERVAL_NS: u64 = 2_000_000;
-const MAX_INTERVAL_NS: u64 = 8_000_000;
-
-#[derive(Default)]
-pub(crate) struct Coalesce {
-    held: Option<Held>,
-    /// Monotonic time the last motion went out.
-    sent_ns: u64,
-    timer: Option<Timer>,
-    armed: bool,
-    /// True when the current event-loop turn updated a held motion in place.
-    pub(crate) coalesced_in_place: bool,
-    /// True when any non-coalesced client-event path (touch, tablet, scroll,
-    /// button, key, gesture, idle resume) ran on the current turn.
-    pub(crate) client_events_queued: bool,
-    /// During client dispatch, the first pending absolute deadline, or zero if flushed.
-    deferred: Option<u64>,
-    /// O(1) pointer hit-test cache (`input/pointer/hit.rs`).
-    pub(super) hit_cache: super::hit::HitCacheState,
-    /// Debounced hover-focus state (`input/pointer/follow.rs`).
-    pub(super) hover_focus: super::follow::HoverFocusDebounce,
-}
-
-impl Coalesce {
-    pub(crate) fn clear_coalesced_in_place(&mut self) {
-        self.coalesced_in_place = false;
-        self.client_events_queued = false;
-    }
-
-    /// Whether a coalesced pointer motion is currently held waiting for delivery.
-    #[inline]
-    pub(crate) fn has_held(&self) -> bool {
-        self.held.is_some()
-    }
-
-    /// The surface a motion is held for, and when the motion before it went out.
-    pub(super) fn held_since(&self) -> Option<(WlSurface, u64)> {
-        let held = self.held.as_ref()?;
-
-        Some((held.surface.clone(), self.sent_ns))
-    }
-
-    /// Counts the interval of the next motion from `ns`.
-    pub(super) fn sent_at(&mut self, ns: u64) {
-        self.sent_ns = ns;
-    }
-
-    #[cfg(feature = "unit-tests")]
-    pub(super) fn last_sent(&self) -> u64 {
-        self.sent_ns
-    }
-
-    pub(crate) fn take_coalesced_in_place(&mut self) -> bool {
-        std::mem::take(&mut self.coalesced_in_place)
-    }
-
-    #[inline]
-    pub(crate) fn note_client_event(&mut self) {
-        self.client_events_queued = true;
-    }
-
-    pub(crate) fn take_client_events_queued(&mut self) -> bool {
-        std::mem::take(&mut self.client_events_queued)
-    }
-
-    #[inline]
-    pub(crate) fn invalidate_hit_cache(&self) {
-        self.hit_cache.invalidate();
-    }
-
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn set_coalesced_in_place_for_test(&mut self) {
-        self.coalesced_in_place = true;
-    }
-}
-
-struct Held {
-    surface: WlSurface,
-    time: u32,
-    local: (f64, f64),
-    dispatch_ns: u64,
-}
-
-/// Coalescing interval for a refresh period: half of it, within the bounds.
-pub(crate) fn interval(refresh_period_ns: u64) -> u64 {
-    (refresh_period_ns / 2).clamp(MIN_INTERVAL_NS, MAX_INTERVAL_NS)
-}
-
-/// Whether a motion at `now` goes out at once: nothing held and the interval since the
-/// last motion passed.
-fn due(held: bool, sent_ns: u64, now: u64, interval: u64) -> bool {
-    !held && now.saturating_sub(sent_ns) >= interval
-}
+pub(crate) use wm_seat_model::coalesce::{Coalesce, interval};
+use wm_seat_model::coalesce::{Held, due};
 
 impl State {
     /// Delivers motion to the currently hovered surface, updating a held motion in place
@@ -327,6 +234,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use wm_seat_model::coalesce::{MAX_INTERVAL_NS, MIN_INTERVAL_NS};
 
     #[stilra_unit::test]
     fn interval_is_half_a_frame_within_bounds() {
