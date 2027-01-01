@@ -78,6 +78,11 @@ requests!(
             return;
         };
 
+        // A dialog object outliving its toplevel must not touch the surface's next one.
+        if surface.window.toplevel.as_ref() != Some(toplevel) {
+            return;
+        }
+
         let old = std::mem::replace(&mut surface.window.dialog, dialog);
         if (old == Dialog::Modal) != (dialog == Dialog::Modal) {
             state.invalidate_hit_cache();
@@ -193,3 +198,6 @@ fn cyclic_parent_id_is_detected_and_modal_child_terminates() {
     scene.state.surfaces[b].rect = Some(wm_core::layout::Rect::new(0, 0, 10, 10));
     assert_eq!(scene.state.modal_child(id_a), Some(id_b));
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;
