@@ -222,7 +222,7 @@ mod tests {
         let window = state.capture.sessions[0].window.as_deref_mut().unwrap();
         let tree = window.members(&state.surfaces, 1);
         let image = window.prepare(&state.surfaces, &tree, 1, false);
-        let (pixels, _, _) = image.pixels(&state.surfaces[1], window.staging());
+        let pixels = image.pixels(&state.surfaces[1], window.staging()).pixels;
         let original = pixels.to_vec();
         assert_eq!(original.len(), 2_116_000);
         state.end_capture(1, StopReason::User);

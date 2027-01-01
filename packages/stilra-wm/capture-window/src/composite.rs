@@ -209,17 +209,26 @@ pub fn single_image(toplevel: &Surface, members: usize) -> Image {
     Image::Pixels
 }
 
+/// Where a composited image's bytes live.
+pub struct ImagePixels<'a> {
+    pub pixels: &'a PixelStorage,
+    pub offset: usize,
+    pub stride: usize,
+}
+
 impl Image {
-    pub fn pixels<'a>(
-        &self,
-        root: &'a Surface,
-        staging: &'a PixelStorage,
-    ) -> (&'a PixelStorage, usize, usize) {
+    pub fn pixels<'a>(&self, root: &'a Surface, staging: &'a PixelStorage) -> ImagePixels<'a> {
         let stride = root.image.w as usize * BYTES_PER_PIXEL;
 
-        match *self {
-            Self::Pixels => (root.physical_pixels(), 0, stride),
-            Self::Staging => (staging, 0, stride),
+        let pixels = match *self {
+            Self::Pixels => root.physical_pixels(),
+            Self::Staging => staging,
+        };
+
+        ImagePixels {
+            pixels,
+            offset: 0,
+            stride,
         }
     }
 }

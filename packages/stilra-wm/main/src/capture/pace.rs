@@ -306,7 +306,11 @@ fn window_frame(
     }
 
     let image = window.prepare(surfaces, &members, root, masked);
-    let (pixels, offset, stride) = image.pixels(surface, window.staging());
+    let wm_capture_window::composite::ImagePixels {
+        pixels,
+        offset,
+        stride,
+    } = image.pixels(surface, window.staging());
     frame.pixels = Some((pixels.lend(), offset, stride));
     frame.hidden = (!stream.idle_traced).then_some(root);
 
