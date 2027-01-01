@@ -1,10 +1,11 @@
+use crate::render::gpu::targets::gpu_shown_clean;
 use crate::{
     backend::kms::{
         FlipMode, Head,
         cursor::{ColorFacts, target_of},
         frame_trace,
         plan::Result,
-        scanout::{composed::gpu_shown_clean, fake_cursor::kms_cursor_rect},
+        scanout::fake_cursor::kms_cursor_rect,
         timing,
     },
     profile::motion::{

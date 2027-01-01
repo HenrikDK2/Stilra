@@ -5,6 +5,7 @@ use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsState;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::os::fd::AsFd;
 use wm_kms::scanout::{device::Device, request::CursorImage};

@@ -2,9 +2,9 @@
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
 use super::{Renderer, callbacks, options::Selection};
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::render::gpu::fallback::GpuFallbackState;
 use crate::render::gpu::options::GpuOptionsCrateState;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::{
     commit::{dmabuf::release::DmabufReleaseStateOps as _, lazy::LazyStateOps as _},
     render::{

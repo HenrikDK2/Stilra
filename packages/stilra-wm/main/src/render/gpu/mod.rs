@@ -1,5 +1,5 @@
 mod start;
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
+pub(crate) mod targets;
 use crate::backend::kms::scanout::composed::fake::ComposedFakeState;
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
@@ -12,10 +12,11 @@ use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsPeerState;
 use crate::render::gpu::shm_holds::GpuShmHoldsNearRenderer;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::trace::TraceState as _;
 pub use start::initial_frame;
-pub(crate) use start::watch_or_restore;
+pub(crate) use start::{device, watch_or_restore};
 pub(crate) mod audit;
 mod banner;
 pub(crate) mod callbacks;
@@ -78,14 +79,6 @@ use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 
 pub use wm_gpu::COMPLETE;
-
-/// The device of the open renderer, which the dma-buf copier shares.
-#[inline]
-pub(crate) fn device(
-    gpu: &Option<Renderer>,
-) -> Option<&std::rc::Rc<stilra_sys_vulkan::vk::Device>> {
-    gpu.as_ref().map(|gpu| gpu.core.device())
-}
 
 /// The root's renderer: the Vulkan renderer proper (`wm_gpu::Renderer`) and
 /// what painting `State`'s scene keeps between frames.

@@ -1,7 +1,7 @@
 //! Test audit (`WM_TEST_IMAGE_AUDIT=<file>`): after each scanout frame every swapchain
 //! image must equal the image just rendered everywhere outside its own stale damage.
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::state::State;
 use std::io::Write;
 use stilra_sys_vulkan::vk::Canvas;

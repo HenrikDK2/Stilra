@@ -1,5 +1,5 @@
 use super::{Renderer, Result, State, scene};
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 
 /// Gpu offscreen behaviour of the renderer.

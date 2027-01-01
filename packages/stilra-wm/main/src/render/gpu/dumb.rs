@@ -1,9 +1,9 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
 use super::{Renderer, cursor, lost};
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
+use crate::render::gpu::targets::GpuTargetState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
 use wm_core::layout::Rect;
