@@ -1,8 +1,8 @@
 //! The surface commit's corner radii update.
 use super::detect_corners;
-use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::State;
 use wm_buffer::shm::Buffer;
+use wm_focus::popup_place::PopupPlaceState as _;
 
 /// Behaviour of [`State`] for this module.
 pub(crate) trait CornerOutlineState: Sized {

@@ -1,17 +1,17 @@
 //! Where surfaces that hang from a parent sit: subsurfaces and popups.
-use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::{MAX_NESTING_DEPTH, State, Surface};
+use crate::hit::PointerHitState as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::{MAX_NESTING_DEPTH, State, Surface};
 
 thread_local! {
     static SURFACE_INDEX: RefCell<HashMap<ObjectId, usize>> = RefCell::new(HashMap::new());
 }
 
-pub(crate) trait PlaceState {
+pub trait PlaceState {
     fn position_children(&mut self);
 
     /// The content area of popup `id`'s parent and where the popup sits on it, both on screen.
@@ -22,6 +22,7 @@ pub(crate) trait PlaceState {
 }
 
 impl PlaceState for State {
+    #[inline]
     fn position_children(&mut self) {
         if self.surfaces.iter().all(|surface| surface.sub.is_none()) {
             return;
@@ -76,6 +77,7 @@ impl PlaceState for State {
         });
     }
 
+    #[inline]
     fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.id == id)?;
         let parent = &popup.popups.xdg.as_ref()?.parent;
@@ -84,6 +86,7 @@ impl PlaceState for State {
         self.popup_rect_on(popup, parent)
     }
 
+    #[inline]
     fn popup_rect_on(&self, popup: &Surface, parent: &Surface) -> Option<(Rect, Rect)> {
         parent.rect?;
         let content = parent.content();
@@ -127,40 +130,8 @@ impl PlaceStateLocal for State {
     }
 }
 
+/// The scratch index's capacity, for the test that it is reused.
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-    use wm_core::layout::Rect;
-
-    #[stilra_unit::test]
-    fn position_children_reuses_index_without_stale_entries() {
-        let (_display, mut state, _connection) = crate::testing::pass::subsurface::pair();
-        let child_obj = state.surfaces[1].obj.clone();
-
-        state.surfaces[0].rect = Some(Rect::new(10, 20, 100, 100));
-        state.surfaces[0].order.layer = 1;
-        state.surfaces[1].mapped = true;
-        state.surfaces[1].image.w = 30;
-        state.surfaces[1].image.h = 40;
-
-        state.position_children();
-        assert_eq!(state.surfaces[1].rect, Some(Rect::new(10, 20, 30, 40)));
-        assert_eq!(state.surfaces[1].order.layer, 1);
-
-        let capacity = SURFACE_INDEX.with(|cell| cell.borrow().capacity());
-        state.dirty.clear();
-        state.position_children();
-        assert!(state.dirty.is_empty(), "unchanged call must not dirty");
-        assert_eq!(
-            SURFACE_INDEX.with(|cell| cell.borrow().capacity()),
-            capacity,
-            "index must retain capacity across commits"
-        );
-
-        // Removing the parent must not match a stale index entry.
-        state.surfaces.retain(|surface| surface.obj == child_obj);
-        state.position_children();
-        assert_eq!(state.surfaces[0].rect, None);
-        assert_eq!(state.surfaces[0].order.layer, 0);
-    }
+pub fn surface_index_capacity() -> usize {
+    SURFACE_INDEX.with(|cell| cell.borrow().capacity())
 }

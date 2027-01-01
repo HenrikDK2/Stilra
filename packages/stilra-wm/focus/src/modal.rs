@@ -1,10 +1,10 @@
 //! Which windows a modal dialog blocks, for the hit test and for focus.
 
-use crate::state::{State, Surface, SurfaceIndex};
 use std::collections::HashSet;
+use wm_state::{State, Surface, SurfaceIndex};
 use wm_surface_model::roles::Dialog;
 
-pub(crate) trait ModalState {
+pub trait ModalState {
     /// Mapped modal dialogs with the window each one blocks.
     fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)>;
 
@@ -13,6 +13,7 @@ pub(crate) trait ModalState {
 }
 
 impl ModalState for State {
+    #[inline]
     fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
         self.surfaces
             .iter()
@@ -20,6 +21,7 @@ impl ModalState for State {
             .filter_map(|s| Some((s.window.parent_id?, s.id)))
     }
 
+    #[inline]
     fn modal_blocks(&self) -> Option<ModalBlocks> {
         self.surfaces
             .iter()
@@ -32,7 +34,7 @@ impl ModalState for State {
 }
 
 /// Windows blocked by a modal dialog, resolved once for a whole hit test.
-pub(crate) struct ModalBlocks {
+pub struct ModalBlocks {
     windows: HashSet<u32>,
     parents: SurfaceIndex,
 }
@@ -40,7 +42,8 @@ pub(crate) struct ModalBlocks {
 impl ModalBlocks {
     /// Whether pointer input must skip surface `index`: the window it, or the
     /// popup or subsurface chain it hangs from, belongs to has a modal child.
-    pub(crate) fn blocks(&self, surfaces: &[Surface], index: usize) -> bool {
+    #[inline]
+    pub fn blocks(&self, surfaces: &[Surface], index: usize) -> bool {
         surfaces[self.parents.root(surfaces, index)]
             .focusable_window()
             .is_some_and(|window| self.windows.contains(&window))

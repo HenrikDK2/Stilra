@@ -1,10 +1,8 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
-use crate::{
-    input::pointer::modal::{ModalBlocks, ModalState as _},
-    state::{State, Surface},
-};
-use wm_core::layout::Rect;
+use crate::modal::{ModalBlocks, ModalState as _};
+use wm_core_api::layout::Rect;
+use wm_state::{State, Surface};
 
 /// Layer and place in the window stack: orders surfaces from the bottom to the top.
 type StackKey = (i8, Option<usize>);
@@ -62,7 +60,7 @@ fn clip_out_occluder(valid: Rect, occluder: Rect, (px, py): (i32, i32)) -> Optio
     best
 }
 
-pub(crate) trait PointerHitState {
+pub trait PointerHitState {
     /// Invalidates the O(1) pointer hit-test cache. Must be called whenever
     /// surface layout, stacking, mapping, popups, layers, modals, input
     /// regions, or subsurfaces change.
@@ -78,18 +76,20 @@ impl PointerHitState for State {
         self.pointer.motion.hit_cache.invalidate();
     }
 
+    #[inline]
     fn input_target(&self, point: (f64, f64)) -> Option<&Surface> {
         self.surface_at(point, None)
     }
 }
 
-pub(super) trait PointerHitStateParent {
+pub trait PointerHitStateParent {
     /// Topmost input surface at `(x, y)`, skipping the window tree rooted at
     /// `excluded_root` (the window being dragged by a toplevel drag).
     fn surface_at(&self, pos: (f64, f64), excluded_root: Option<u32>) -> Option<&Surface>;
 }
 
 impl PointerHitStateParent for State {
+    #[inline]
     fn surface_at(&self, (x, y): (f64, f64), excluded_root: Option<u32>) -> Option<&Surface> {
         let px = x.floor() as i32;
         let py = y.floor() as i32;
@@ -298,60 +298,8 @@ impl PointerHitLocalSurface for Surface {
     }
 }
 
+/// The hit test without the cache, for the test that compares the two.
 #[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-
-    #[stilra_unit::test]
-    fn cached_surface_at_matches_uncached_and_respects_occluders_and_invalidation() {
-        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-        state.surfaces[0].mapped = true;
-        state.surfaces[0].rect = Some(Rect::new(0, 0, 500, 500));
-        state.surfaces[0].order.layer = 0;
-        state.surfaces[1].mapped = true;
-        state.surfaces[1].rect = Some(Rect::new(200, 200, 100, 100));
-        state.surfaces[1].order.layer = 1;
-        state.invalidate_hit_cache();
-
-        // Probe points across both unoccluded and occluded regions; cached must always match uncached.
-        let points = [
-            (50.0, 50.0),
-            (100.0, 100.0),
-            (199.0, 250.0),
-            (250.0, 250.0),
-            (299.0, 299.0),
-            (300.0, 250.0),
-            (450.0, 450.0),
-            (600.0, 600.0),
-        ];
-
-        for point in points {
-            let cached = state.surface_at(point, None).map(|s| s.id);
-            let uncached = state.surface_at_uncached(point, None, false).map(|s| s.id);
-            assert_eq!(cached, uncached, "mismatch at {point:?}");
-        }
-
-        // Verify cache populates on unoccluded surface and invalidates when geometry/stack changes.
-        let id0 = state.surfaces[0].id;
-        let id1 = state.surfaces[1].id;
-        assert_eq!(
-            state.surface_at((50.0, 50.0), None).map(|s| s.id),
-            Some(id0)
-        );
-        assert!(state.pointer.motion.hit_cache.entry.get().is_some());
-
-        // Move higher-stacking surface over (50, 50) and invalidate.
-        state.surfaces[1].rect = Some(Rect::new(0, 0, 100, 100));
-        state.invalidate_hit_cache();
-        assert_eq!(
-            state.surface_at((50.0, 50.0), None).map(|s| s.id),
-            Some(id1)
-        );
-        assert_eq!(
-            state
-                .surface_at_uncached((50.0, 50.0), None, false)
-                .map(|s| s.id),
-            Some(id1)
-        );
-    }
+pub fn uncached_surface_at(state: &State, point: (f64, f64)) -> Option<&Surface> {
+    state.surface_at_uncached(point, None, false)
 }

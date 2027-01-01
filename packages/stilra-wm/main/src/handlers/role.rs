@@ -1,10 +1,10 @@
 //! Taking a surface for a new role: protocol handlers sweep dead objects first.
 use crate::handlers::cleanup::LifecycleCleanupState as _;
-use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::place::PlaceState as _;
 use crate::state::{State, Surface};
 use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+use wm_focus::hit::PointerHitState as _;
+use wm_focus::place::PlaceState as _;
 
 pub(crate) trait RoleState {
     /// The client may immediately reuse this wl_surface in the same dispatch.

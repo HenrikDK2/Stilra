@@ -4,25 +4,25 @@ use crate::drag::tile::DragTileState as _;
 use crate::input::FocusStateApi as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
-use crate::input::pointer::hit::PointerHitState as _;
 use crate::render::animation::hooks::AnimationHooks;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::peek::AnimationPeekState as _;
 use crate::render::damage::DamageSurface as _;
 use crate::render::effects::EffectsState as _;
 use crate::render::hdr_surface::HdrState;
-use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::Configure;
 use crate::state::contracts::InputMethodPopupState as _;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::state::contracts::SessionLockSurfaceState as _;
-use crate::state::place::PlaceState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
 use crate::window_management::layers::LayersState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
+use wm_focus::hit::PointerHitState as _;
+use wm_focus::place::PlaceState as _;
+use wm_focus::popup_place::PopupPlaceState as _;
 
 /// Arrange behaviour of the compositor.
 pub trait ArrangeState {

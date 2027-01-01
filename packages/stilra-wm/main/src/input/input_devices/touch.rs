@@ -6,11 +6,11 @@ use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
-use crate::input::pointer::hit::PointerHitState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
 use crate::window_management::arrange::ArrangeState as _;
 use stilra_input::Event;
+use wm_focus::hit::PointerHitState as _;
 use wm_input::touch;
 pub(crate) use wm_input::touch::Touch;
 

@@ -3,8 +3,8 @@ use crate::commit::subsurfaces::SubsurfacesStateOps as _;
 use crate::commit::timing::TimingStateOps as _;
 use crate::scale::Scale;
 use crate::state::State;
-use crate::state::place::PlaceState as _;
 use crate::testing::pass::subsurface::pair;
+use wm_focus::place::PlaceState as _;
 
 const DAMAGE: Rect = Rect {
     x: 0,

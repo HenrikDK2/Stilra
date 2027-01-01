@@ -1,0 +1,21 @@
+[package]
+name = "wm-focus"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-server = "0.31"
+wm-commit-model.workspace = true
+wm-core-api.workspace = true
+wm-seat-model.workspace = true
+wm-state.workspace = true
+wm-surface-model.workspace = true
+
+[features]
+unit-tests = ["wm-state/unit-tests"]
+
+[lib]
+doctest = false

@@ -6,21 +6,19 @@ use crate::commit::dmabuf::fence::gate_passed;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::commit::syncobj::ShownAcquire;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::state::State;
-use crate::{
-    commit::{
-        apply::ApplyStateOps as _,
-        cursor_surface::CursorSurfaceSurfaceOps as _,
-        dmabuf::lease::{DmabufLeaseStateOps as _, recovery::DmabufLeaseRecoveryStateOps as _},
-        subsurfaces::layout::SubsurfacesLayoutStateOps as _,
-    },
-    state::place::PlaceState as _,
+use crate::commit::{
+    apply::ApplyStateOps as _,
+    cursor_surface::CursorSurfaceSurfaceOps as _,
+    dmabuf::lease::{DmabufLeaseStateOps as _, recovery::DmabufLeaseRecoveryStateOps as _},
 };
+use crate::state::State;
 use std::os::fd::AsFd;
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
 use wm_commit_model::readback::Readback;
+use wm_focus::layout::SubsurfacesLayoutStateOps as _;
+use wm_focus::place::PlaceState as _;
 
 /// `State` operations of this module.
 pub(crate) trait DrainStateOps {

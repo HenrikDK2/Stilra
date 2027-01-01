@@ -5,8 +5,8 @@ use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::ScaledStateOps as _;
 use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::place::PlaceState as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
+use wm_focus::place::PlaceState as _;
 pub(crate) mod finish;
 use super::*;
 

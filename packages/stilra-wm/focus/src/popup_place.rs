@@ -1,11 +1,11 @@
 //! Popup placement on screen: outline detection and arrange move popups as well as the
 //! shell protocol does.
-use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::place::PlaceState as _;
-use crate::state::{Configure, State};
-use wm_core::layout::Rect;
+use crate::hit::PointerHitState as _;
+use crate::place::PlaceState as _;
+use wm_core_api::layout::Rect;
+use wm_state::{Configure, State};
 
-pub(crate) trait PopupPlaceState {
+pub trait PopupPlaceState {
     fn position_popups(&mut self);
 
     /// Ends every active popup grab (`popup_done`) without rearranging.
@@ -13,6 +13,7 @@ pub(crate) trait PopupPlaceState {
 }
 
 impl PopupPlaceState for State {
+    #[inline]
     fn release_popup_grabs(&mut self) {
         for popup in self
             .surfaces
@@ -25,6 +26,7 @@ impl PopupPlaceState for State {
         }
     }
 
+    #[inline]
     fn position_popups(&mut self) {
         if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
             return;

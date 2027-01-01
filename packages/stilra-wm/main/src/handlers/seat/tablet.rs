@@ -1,7 +1,7 @@
 //! Tablet seat subscriptions and device registration.
 
-use crate::input::pointer::hit::PointerHitState as _;
 use crate::user_data::Data;
+use wm_focus::hit::PointerHitState as _;
 mod pad;
 mod tool;
 

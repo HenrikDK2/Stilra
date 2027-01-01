@@ -5,13 +5,13 @@ use crate::commit::apply::ApplyStateOps as _;
 use crate::commit::dmabuf::fence::DmabufFenceStateOps as _;
 use crate::commit::fast::FastStateOps as _;
 use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
-use crate::commit::subsurfaces::layout::SubsurfacesLayoutStateOps as _;
 use crate::diagnostics::mapping::MappingState as _;
-use crate::state::place::PlaceState as _;
 use std::cell::Cell;
 use std::rc::Rc;
 use wm_commit_model::queue::Layout;
 pub(crate) use wm_commit_model::queue::Tree;
+use wm_focus::layout::SubsurfacesLayoutStateOps as _;
+use wm_focus::place::PlaceState as _;
 
 /// `State` operations of this module.
 pub trait SubsurfacesStateOps {
@@ -236,5 +236,4 @@ impl SubsurfacesStateLocal for State {
 }
 
 pub(crate) mod cache;
-pub(crate) mod layout;
 pub use wm_commit_model::subsurface::Subsurface;

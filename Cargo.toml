@@ -254,6 +254,7 @@ wm-anim = { path = "packages/stilra-wm/anim" }
 wm-commit-dmabuf = { path = "packages/stilra-wm/commit-dmabuf" }
 wm-commit = { path = "packages/stilra-wm/commit" }
 wm-commit-shm = { path = "packages/stilra-wm/commit-shm" }
+wm-focus = { path = "packages/stilra-wm/focus" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
@@ -407,6 +408,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-commit-shm]
+opt-level = 1
+
+[profile.dev.package.wm-focus]
 opt-level = 1
 
 [profile.dev.package.wm-profile-glue]

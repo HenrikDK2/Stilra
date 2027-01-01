@@ -1,7 +1,9 @@
 //! Commit a whole sibling branch as a unit, including below-parent descendants.
-use super::{Resource, State, Tree};
-use crate::state::place::PlaceState as _;
+use crate::place::PlaceState as _;
 use std::collections::{HashMap, HashSet};
+use wayland_server::Resource;
+use wm_commit_model::queue::Tree;
+use wm_state::State;
 
 // The attachment check bounds recursion by MAX_NESTING_DEPTH.
 fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<usize>) {
@@ -19,11 +21,12 @@ fn flatten(root: usize, branches: &HashMap<usize, Vec<usize>>, order: &mut Vec<u
 }
 
 /// `State` operations of this module.
-pub(crate) trait SubsurfacesLayoutStateOps {
+pub trait SubsurfacesLayoutStateOps {
     fn apply_tree_layout(&mut self, tree: &Tree);
 }
 
 impl SubsurfacesLayoutStateOps for State {
+    #[inline]
     fn apply_tree_layout(&mut self, tree: &Tree) {
         if tree.layout.is_empty() {
             return self.position_children();

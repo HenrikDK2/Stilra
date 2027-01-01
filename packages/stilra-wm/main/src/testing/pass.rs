@@ -9,7 +9,6 @@ use crate::input::FocusStateApi as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::input::pointer::hit::PointerHitState as _;
 use crate::output::hotplug::start_outputs;
 use crate::render::frame_callbacks::FrameCallbacksState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
@@ -26,6 +25,7 @@ use wayland_server::Display;
 use wm_core::config::Config;
 use wm_core::keymap::Mods;
 use wm_core::layout::Rect;
+use wm_focus::hit::PointerHitState as _;
 
 #[cfg(feature = "unit-tests")]
 mod activation;

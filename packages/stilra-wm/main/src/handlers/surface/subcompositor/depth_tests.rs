@@ -1,10 +1,11 @@
 //! H29: `wl_subcompositor.get_subsurface` must enforce total tree depth
 //! (`ancestor_depth + descendant_depth <= MAX_NESTING_DEPTH`) and reject cycles.
 
-use crate::state::{MAX_NESTING_DEPTH, State};
+use crate::state::State;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_server::Display;
+use wm_state::MAX_NESTING_DEPTH;
 
 #[derive(Default)]
 struct Client {

@@ -1,17 +1,18 @@
 //! The picture that follows a drag.
-use crate::state::State;
-use crate::state::place::PlaceState as _;
+use crate::place::PlaceState as _;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::State;
 
-pub(crate) trait DragIconState {
+pub trait DragIconState {
     fn position_drag_icon(&mut self, icon: Option<&WlSurface>, point: Option<(f64, f64)>);
 
     fn commit_drag_icon(&mut self, index: usize);
 }
 
 impl DragIconState for State {
+    #[inline]
     fn position_drag_icon(&mut self, icon: Option<&WlSurface>, point: Option<(f64, f64)>) {
         let locked = self.session.lock.locked();
         let Some(surface) = icon.and_then(|icon| self.surface_mut(icon)) else {
@@ -42,6 +43,7 @@ impl DragIconState for State {
         }
     }
 
+    #[inline]
     fn commit_drag_icon(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
         if !surface.drag.role {

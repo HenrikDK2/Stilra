@@ -6,10 +6,8 @@ use crate::output::outputs::output_at;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
-use crate::state::place::PlaceState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::state::{State, Surface};
 use crate::window_management::arrange::ArrangeState as _;
@@ -17,6 +15,8 @@ use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
+use wm_focus::place::PlaceState as _;
+use wm_focus::popup_place::PopupPlaceState as _;
 
 pub(crate) mod float;
 

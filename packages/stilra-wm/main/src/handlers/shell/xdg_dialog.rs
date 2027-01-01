@@ -6,8 +6,6 @@
 //! the parent's surfaces (no enter, motion or button reaches them).
 use super::toplevel::Toplevel;
 use crate::handlers::*;
-use crate::input::pointer::hit::PointerHitState as _;
-use crate::input::pointer::modal::ModalState as _;
 use crate::state::check_nesting;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
@@ -17,6 +15,8 @@ use std::sync::atomic::Ordering::Relaxed;
 use wayland_protocols::xdg::dialog::v1::server::{
     xdg_dialog_v1 as dialog, xdg_wm_dialog_v1 as manager,
 };
+use wm_focus::hit::PointerHitState as _;
+use wm_focus::modal::ModalState as _;
 use wm_surface_model::roles::Dialog;
 
 pub fn register(display: &DisplayHandle) {

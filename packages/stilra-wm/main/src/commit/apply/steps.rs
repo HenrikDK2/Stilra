@@ -2,7 +2,6 @@ use super::*;
 use crate::commit::apply::finish::ApplyFinishStateOps as _;
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::commit::drag_icon::DragIconState as _;
 use crate::commit::fast::FastStateOps as _;
 use crate::commit::representation::RepresentationSurfaceOps as _;
 use crate::render::animation::hooks::AnimationHooksState as _;
@@ -14,6 +13,7 @@ use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::surface_scale::SurfaceScaleSurface as _;
 use crate::window_management::toplevel::ToplevelSurface as _;
 use crate::window_management::window::WindowSurface as _;
+use wm_focus::drag_icon::DragIconState as _;
 
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;

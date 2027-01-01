@@ -2828,6 +2828,7 @@ dependencies = [
  "wm-ctl",
  "wm-diagnostics-model",
  "wm-effects",
+ "wm-focus",
  "wm-gpu",
  "wm-gpu-model",
  "wm-input",
@@ -3332,6 +3333,18 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-focus"
+version = "0.1.0"
+dependencies = [
+ "wayland-server",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-seat-model",
+ "wm-state",
+ "wm-surface-model",
 ]
 
 [[package]]

@@ -1,7 +1,6 @@
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowStateParent as _;
 use crate::input::pointer::grab::PointerGrabState as _;
-use crate::input::pointer::hit::PointerHitStateParent as _;
 use crate::input::pointer::space::PointerSpaceState as _;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::{
@@ -9,6 +8,7 @@ use crate::{
     render::overview::input::OverviewInputState as _,
     session::idle::evaluate::IdleEvaluateState as _,
 };
+use wm_focus::hit::PointerHitStateParent as _;
 pub(crate) mod coalesce;
 pub(crate) use coalesce::TOKEN as MOTION;
 pub(crate) mod follow;
@@ -16,8 +16,8 @@ pub(crate) use follow::FOCUS_DWELL_TOKEN as FOCUS_DWELL;
 pub(crate) mod button;
 pub(crate) mod frame_motion;
 pub(crate) mod grab;
-pub(crate) mod hit;
-pub(crate) mod modal;
+#[cfg(feature = "unit-tests")]
+mod hit_tests;
 mod recorder;
 pub(crate) mod space;
 mod state;

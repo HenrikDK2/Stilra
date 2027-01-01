@@ -1,5 +1,4 @@
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::drag_icon::DragIconState as _;
 use crate::drag::DragState as _;
 use crate::drag::float::drop_on_output;
 use crate::handlers::selection::dnd_contract::{AttachedSurface, DragOfferDevice, DragOfferOps};
@@ -16,6 +15,7 @@ use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
+use wm_focus::drag_icon::DragIconState as _;
 use wm_seat_model::grab::Grab;
 use wm_shell_model::selection::{DragDrop, Source, Target};
 

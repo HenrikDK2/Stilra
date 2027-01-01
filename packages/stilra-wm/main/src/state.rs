@@ -7,11 +7,11 @@ pub(crate) mod init;
 pub use crate::output::outputs::Output;
 pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;
-pub(crate) use wm_state::MAX_NESTING_DEPTH;
 pub(crate) use wm_state::NestingError;
 pub(crate) use wm_state::SurfaceIndex;
 pub(crate) use wm_state::check_nesting;
-pub(crate) mod place;
+#[cfg(feature = "unit-tests")]
+mod place_tests;
 pub(crate) mod surface_outputs;
 pub(crate) use wm_state::Configure;
 pub(crate) use wm_state::Decoration;
