@@ -67,6 +67,7 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
             &state.displays.wl,
             surface.output,
             &mut state.trace,
+            crate::output::outputs::output_id,
         );
         let count = std::mem::take(&mut surface.frames.submitted);
         surface.frames.completed = surface.frames.completed.max(count);
@@ -211,7 +212,13 @@ impl GpuCallbacksOwnState for State {
 
             if surface.rect.is_some() || pointer {
                 surface.submit_feedback(direct && surface.held.is_some());
-                frame.complete_on(surface, &self.displays.wl, surface.output, &mut self.trace);
+                frame.complete_on(
+                    surface,
+                    &self.displays.wl,
+                    surface.output,
+                    &mut self.trace,
+                    crate::output::outputs::output_id,
+                );
             }
 
             if surface.frames.committed != 0
@@ -242,7 +249,7 @@ impl GpuCallbacksOwnState for State {
         }
 
         if !busy {
-            self.callbacks(Some(refresh));
+            self.callbacks(Some(refresh), crate::output::outputs::output_id);
         }
     }
 }
@@ -264,7 +271,7 @@ impl GpuCallbacksState for State {
 
     fn headless_tick(&mut self, refresh: u32) {
         let Some(gpu) = &mut self.render.gpu else {
-            self.callbacks(Some(refresh));
+            self.callbacks(Some(refresh), crate::output::outputs::output_id);
             return;
         };
 

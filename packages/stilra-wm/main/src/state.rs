@@ -3,7 +3,6 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 pub mod contracts;
-mod cursor_shape;
 mod foreign_links;
 pub(crate) mod input_lock;
 mod input_popups;

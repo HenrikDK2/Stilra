@@ -52,7 +52,7 @@ pub(super) const HEAD: &[Span] = &[
         "compose",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/main/src/render/entry.rs", "compose")],
+        &[("packages/stilra-wm/render/src/entry.rs", "compose")],
     ),
     (
         "damage",
@@ -134,7 +134,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "frame-callbacks",
         &[(
-            "packages/stilra-wm/main/src/render/frame_callbacks.rs",
+            "packages/stilra-wm/render/src/frame_callbacks.rs",
             "callbacks",
         )],
     ),

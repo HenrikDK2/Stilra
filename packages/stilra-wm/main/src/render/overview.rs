@@ -6,4 +6,4 @@ pub(crate) mod input;
 pub(crate) use wm_window::overview::OverviewTestsState;
 pub(crate) use wm_window::overview::{OverviewState, scene::Scene};
 
-pub(crate) use wm_state::anim::overview::{Cards, SCRIM, Session, blur_mix};
+pub(crate) use wm_state::anim::overview::{SCRIM, Session, blur_mix};

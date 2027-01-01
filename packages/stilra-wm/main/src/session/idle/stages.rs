@@ -48,8 +48,6 @@ pub(crate) trait IdleStagesState {
     fn follow_screen_off(&mut self, id: u32);
     /// Updates the selected output and its protocol objects.
     fn set_output_power(&mut self, id: u32, on: bool);
-    /// Moves a running dim fade to the frame time `now`.
-    fn advance_idle(&mut self, now: u64);
 }
 
 impl IdleStagesState for State {
@@ -160,12 +158,5 @@ impl IdleStagesState for State {
             }
             .into(),
         ));
-    }
-
-    #[inline]
-    fn advance_idle(&mut self, now: u64) {
-        if self.session.idle.veil.advance(now) {
-            self.dirty.add(self.bounds());
-        }
     }
 }
