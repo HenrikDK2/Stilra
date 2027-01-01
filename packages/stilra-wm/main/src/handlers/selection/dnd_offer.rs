@@ -1,5 +1,8 @@
 use crate::handlers::{
-    selection::dnd::{DndState as _, DragOfferDevice, DragOfferOps},
+    selection::{
+        dnd::DndState as _,
+        dnd_contract::{DragOfferDevice, DragOfferOps},
+    },
     *,
 };
 use std::{os::fd::AsFd, sync::Mutex};

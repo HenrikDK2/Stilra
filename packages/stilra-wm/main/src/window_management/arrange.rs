@@ -13,7 +13,6 @@ use crate::render::effects::EffectsState as _;
 use crate::render::hdr_surface::HdrState;
 use crate::render::popup_place::PopupPlaceState as _;
 use crate::state::Configure;
-use crate::state::contracts::ArrangeRequestState;
 use crate::state::contracts::InputMethodPopupState as _;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
@@ -52,18 +51,6 @@ pub trait ArrangeState {
     fn damage_raised_window(&mut self, raised: Option<u32>);
     /// The topmost visible popup holding a grab.
     fn grabbed_popup(&self) -> Option<u32>;
-}
-
-impl ArrangeRequestState for State {
-    #[inline]
-    fn request_arrange(&mut self) {
-        self.arrange();
-    }
-
-    #[inline]
-    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool {
-        self.arrange_focus_only(old, new)
-    }
 }
 
 impl ArrangeState for State {
@@ -372,3 +359,4 @@ impl ArrangeState for State {
 }
 
 pub(crate) mod configure;
+mod request;

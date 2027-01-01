@@ -1,6 +1,6 @@
 use crate::{
     handlers::{
-        selection::dnd::{AttachedSurface, DndState as _},
+        selection::{dnd::DndState as _, dnd_contract::AttachedSurface},
         *,
     },
     state::Surface,

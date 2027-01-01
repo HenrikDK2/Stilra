@@ -2,19 +2,18 @@ use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::drag_icon::DragIconState as _;
 use crate::drag::DragState as _;
 use crate::drag::float::drop_on_output;
+use crate::handlers::selection::dnd_contract::{AttachedSurface, DragOfferDevice, DragOfferOps};
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::*;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
-use crate::state::Surface;
 use crate::state::contracts::SeatCursorShapeState as _;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
-use wl_data_offer::WlDataOffer;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_seat_model::grab::Grab;
@@ -297,28 +296,6 @@ impl DndState for State {
             }
         }
     }
-}
-
-/// What a drag asks of the offers it hands out; `dnd_offer` implements it.
-pub(super) trait DragOfferOps {
-    /// The action agreed with an accepted offer, else none.
-    fn drag_action(&self) -> DndAction;
-
-    fn drag_drop(&self) -> bool;
-
-    fn drag_leave(&self);
-
-    fn drag_modifiers(&self, modifiers: u32);
-}
-
-/// Offers `source` on a data device; `dnd_offer` implements it.
-pub(super) trait DragOfferDevice {
-    fn create_drag_offer(&self, source: &WlDataSource) -> Option<WlDataOffer>;
-}
-
-/// Where a toplevel attached to a drag is; `toplevel_drag` implements it.
-pub(super) trait AttachedSurface {
-    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface>;
 }
 
 trait DndStateLocal {
