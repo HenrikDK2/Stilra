@@ -115,6 +115,7 @@ impl State {
         if !was_locked {
             self.refresh_virtual_input(crate::input::ownership::Refresh::Lock);
         }
+
         self.session.lock.engage();
         // Drop any client cursor: only the lock client may draw one now.
         self.set_cursor_shape(wm_input::cursor::DEFAULT);

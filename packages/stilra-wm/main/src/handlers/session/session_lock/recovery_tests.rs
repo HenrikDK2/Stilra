@@ -204,6 +204,7 @@ fn quick_crash_loop_of_mapped_replacements_waits_before_the_next_one() {
         crash_replacement(&mut state, Some(0));
         respawn(&mut state, &handle);
     }
+
     assert!(state.session.lock.recovery().is_none());
     state.session.lock.started = Some(monotonic_ns().saturating_sub(31_000_000_000));
     respawn(&mut state, &handle);

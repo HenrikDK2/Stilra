@@ -81,6 +81,7 @@ impl State {
                     0
                 };
             }
+
             self.session.lock.clear_recovery();
             self.session.lock.clear_owner();
             if granted {
