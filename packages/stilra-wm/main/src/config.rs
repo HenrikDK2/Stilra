@@ -14,7 +14,7 @@ use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
 use companions::default_launcher;
 pub(crate) mod notice;
-use crate::handlers::system_bell::configure_bell_flash;
+use crate::handlers::session::system_bell::configure_bell_flash;
 use crate::input::KeyRoute;
 use crate::output::output_scale::set_named_hdr;
 use crate::output::settings::reload_outputs;

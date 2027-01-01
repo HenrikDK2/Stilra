@@ -7,7 +7,7 @@ use crate::backend::kms::prepared::{Prepared, initial_request};
 use crate::backend::kms::start::PreparedPlanes;
 use crate::backend::kms::{Head, Options, Phase, Plan, Session, Start as _};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::handlers::session_lock::presented::display_unlit;
+use crate::handlers::session::session_lock::presented::display_unlit;
 use crate::render::views::ViewsState as _;
 use crate::scanout::Retirement;
 use crate::session::notice::SessionNoticeState as _;

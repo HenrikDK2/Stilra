@@ -2,7 +2,7 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
-use crate::handlers::session_lock::finish_unlock;
+use crate::handlers::session::session_lock::finish_unlock;
 use crate::state::contracts::SessionLockSurfaceState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use std::io;

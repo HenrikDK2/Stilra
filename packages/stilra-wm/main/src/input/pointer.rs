@@ -23,7 +23,7 @@ pub(crate) mod space;
 mod state;
 
 use crate::{
-    handlers::input_lock::Motion,
+    handlers::seat::input_lock::Motion,
     state::{State, Surface},
 };
 use stilra_trace::profile::Span;

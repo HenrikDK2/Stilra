@@ -185,7 +185,9 @@ impl PortalShortcuts for State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::{capture::share::Bind, handlers::session_lock::session_changed, user_data::Data};
+    use crate::{
+        capture::share::Bind, handlers::session::session_lock::session_changed, user_data::Data,
+    };
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]
