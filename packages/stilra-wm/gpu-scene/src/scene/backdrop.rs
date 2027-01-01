@@ -1,10 +1,19 @@
 //! Reconstruct the scene below a filtered surface, including its sampling halo.
-use super::{
-    super::lazy, Backdrops, Paint, Placement, Rect, Result, State, Surface, area, background, draw,
-    effects, visible,
-};
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::hdr_surface::shown::HdrShownState;
+use super::super::lazy;
+use super::background;
+use super::draw;
+use super::effects;
+use std::io::Result;
+use stilra_sys_vulkan_canvas::Paint;
+use wm_commit::hints::HintsSurfaceOps as _;
+use wm_core_api::layout::Rect;
+use wm_gpu::area;
+use wm_gpu::visible;
+use wm_gpu_model::blur::Backdrops;
+use wm_render::hdr_shown::HdrShownState;
+use wm_state::State;
+use wm_state::Surface;
+use wm_state::picture::Placement;
 
 /// Every sample in the clipped layer will be covered by the wallpaper blit.
 fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {
@@ -26,11 +35,7 @@ fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {
 }
 
 /// Direct sampling needs a lone wallpaper. Other windows require the layer.
-pub(in super::super) fn opaque_wallpaper(
-    state: &State,
-    target: u32,
-    source: Rect,
-) -> Option<(u32, Rect)> {
+pub fn opaque_wallpaper(state: &State, target: u32, source: Rect) -> Option<(u32, Rect)> {
     let mut walls = effects::scene(state)
         .ordered()
         .take_while(|s| s.id != target)
@@ -43,7 +48,7 @@ pub(in super::super) fn opaque_wallpaper(
 
 /// Paint the lower stack with inactive borders and each surface's own backdrop.
 /// Returns whether we recorded the initial desktop fill.
-pub(in super::super) fn paint_below(
+pub fn paint_below(
     state: &State,
     frame: &mut Paint<'_>,
     target: &Surface,

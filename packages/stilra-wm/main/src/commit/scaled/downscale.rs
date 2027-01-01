@@ -4,7 +4,6 @@
 use crate::scale::surface::Placement;
 #[cfg(feature = "unit-tests")]
 use wm_commit_model::downscale::pays;
-pub(crate) use wm_commit_pixels::scaled::downscale::ScaledDownscaleStateOps;
 pub(crate) use wm_commit_pixels::scaled::downscale::ScaledDownscaleSurfaceOps;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::scaled::downscale::margin;

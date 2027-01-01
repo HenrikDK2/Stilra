@@ -1,27 +1,35 @@
 //! Draw an individual placed image and record its actual scissor and pass.
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::hdr_surface::shown::HdrShownState;
+use wm_commit::hints::HintsSurfaceOps as _;
+use wm_render::hdr_shown::HdrShownState;
 mod overlays;
 
 use super::super::lazy;
-use super::effects::Backdrops;
-use super::{area, blit, border, effects, pixels, premultiplied, solid, visible};
-use crate::render::animated::Placement;
-use crate::render::visibility;
-use crate::state::{State, Surface};
+use super::effects;
+use super::pixels;
 use overlays::draw_padding;
-pub(super) use overlays::paint_overlays;
+pub use overlays::paint_overlays;
 use std::io::{Error, Result};
-use stilra_sys_vulkan::vk::Paint;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Paint;
+use wm_core_api::layout::Rect;
+use wm_gpu::area;
+use wm_gpu::visible;
+use wm_gpu_model::blur::Backdrops;
 use wm_gpu_model::panel;
+use wm_gpu_paint::primitives::blit;
+use wm_gpu_paint::primitives::border;
+use wm_gpu_paint::primitives::premultiplied;
+use wm_gpu_paint::primitives::solid;
+use wm_render::visibility;
+use wm_state::State;
+use wm_state::Surface;
+use wm_state::picture::Placement;
 
-pub(super) struct Placed<'a> {
+pub struct Placed<'a> {
     pub surface: &'a Surface,
     pub place: &'a Placement,
 }
 
-pub(super) fn draw(
+pub fn draw(
     state: &State,
     frame: &mut Paint<'_>,
     target: Placed<'_>,
@@ -78,7 +86,7 @@ pub(super) fn draw(
     };
 
     let solid_pixel = solid_color(state, surface);
-    if crate::render::pad::active(surface) {
+    if wm_commit::pad::active(surface) {
         draw_padding(frame, surface, place, content, solid_pixel, opacity)?;
     }
 
@@ -114,7 +122,7 @@ pub(super) fn draw(
         && let Some(image) = surface.image.hdr.as_deref()
         && matches!(
             image.output_path(),
-            Some(crate::render::hdr_surface::Path::Direct | crate::render::hdr_surface::Path::Copy)
+            Some(wm_commit_model::hdr_image::Path::Direct | wm_commit_model::hdr_image::Path::Copy)
         )
     {
         let overlay = image.above.get().clip(content).clip(place.image);
@@ -169,7 +177,7 @@ fn draw_textured_surface(
     if !fused {
         match surface.image.hdr.as_deref() {
             Some(image)
-                if focus && image.output_path() == Some(crate::render::hdr_surface::Path::Over) =>
+                if focus && image.output_path() == Some(wm_commit_model::hdr_image::Path::Over) =>
             {
                 // The native translucent image blends over the scene
                 // except where an SDR foreground also needs this pixel.

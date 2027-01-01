@@ -7,25 +7,27 @@
 //! HDR output the light pass then converts the damaged frame into output
 //! light and draws "direct", "over" and "copy" surfaces from their native
 //! images over it, and the encode pass writes PQ codes.
-use super::scene::{area, visible};
-use crate::profile::surfaces;
-use crate::render::Damage;
-use crate::render::hdr_surface::Path;
-use crate::state::{State, Surface};
 use std::io::Result;
 use stilra_color::Transform;
-use stilra_sys_vulkan::shaders::{Color, OPAQUE};
-use stilra_sys_vulkan::vk::{Format, Uploads};
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::{Format, Uploads};
+use stilra_sys_vulkan_pipelines::shaders::{Color, OPAQUE};
+use wm_commit_model::hdr_image::Path;
+use wm_core_api::damage::Damage;
+use wm_core_api::layout::Rect;
+use wm_gpu::area;
 use wm_gpu::coalesce;
+use wm_gpu::visible;
+use wm_ops_base::profile::surfaces;
+use wm_state::State;
+use wm_state::Surface;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
 const NATIVE_TEXTURE: u32 = 1 << 30;
 
-pub(super) use wm_gpu_model::native::NativeImages;
+pub use wm_gpu_model::native::NativeImages;
 
 /// Uploads of the native images.
-pub(super) trait NativeUpload {
+pub trait NativeUpload {
     /// Uploads the native image of `surface` while it paints in output space, or
     /// while unified HDR overview renders off-workspace thumbnails natively.
     fn upload_for(
@@ -93,7 +95,7 @@ impl NativeUpload for NativeImages {
             image
                 .output_path()
                 .or_else(|| {
-                    (overview_native && crate::render::hdr_surface::hdr_content(image.native().2))
+                    (overview_native && wm_scene::pixels::hdr_content(image.native().2))
                         .then_some(Path::Direct)
                 })
                 .map(|path| (path, image.shadow.get()))
@@ -166,7 +168,7 @@ impl NativeUpload for NativeImages {
 }
 
 /// Whether texture `id` is a native image of a shown surface painting in output space.
-pub(super) fn native_shown(state: &State, id: u32) -> bool {
+pub fn native_shown(state: &State, id: u32) -> bool {
     if id & NATIVE_TEXTURE == 0 {
         return false;
     }
@@ -179,18 +181,17 @@ pub(super) fn native_shown(state: &State, id: u32) -> bool {
             && (surface.rect.is_some() || surface.visual.is_some() || overview || surface.captured)
             && surface.image.hdr.as_deref().is_some_and(|image| {
                 image.output_path().is_some()
-                    || (unified_overview
-                        && crate::render::hdr_surface::hdr_content(image.native().2))
+                    || (unified_overview && wm_scene::pixels::hdr_content(image.native().2))
             })
     })
 }
 
-pub(super) fn native_texture(id: u32) -> u32 {
+pub fn native_texture(id: u32) -> u32 {
     id | NATIVE_TEXTURE
 }
 
 /// Push constants for `transform`; an `opaque` source ignores its alpha channel.
-pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
+pub fn shader(transform: &Transform, opaque: bool) -> Color {
     let params = transform.shader();
 
     Color {
@@ -207,4 +208,4 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
 
 mod mixed;
 
-pub(super) use mixed::widen_sdr_outputs;
+pub use mixed::widen_sdr_outputs;

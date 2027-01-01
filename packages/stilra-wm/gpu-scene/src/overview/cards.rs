@@ -1,21 +1,21 @@
 //! The overview chrome and the workspace thumbnail layer behind it.
-use super::{CHROME_TEXTURE, PreviewLayout};
-use crate::render::{
-    animated::Placement,
-    gpu::{
-        hdr_scene, lazy,
-        scene::{self, area, visible},
-    },
-    overview::Scene,
-};
-use crate::state::State;
+use super::CHROME_TEXTURE;
+use crate::hdr_scene;
+use crate::lazy;
+use crate::scene;
 use std::io::Result;
-use stilra_sys_vulkan::vk::{LayerImage, Paint, Uploads};
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::{LayerImage, Paint, Uploads};
+use wm_core_api::layout::Rect;
+use wm_gpu::area;
+use wm_gpu::visible;
+use wm_gpu_model::overview::PreviewLayout;
+use wm_state::State;
+use wm_state::picture::Placement;
+use wm_window::overview::scene::Scene;
 
 const PREVIEWS: u32 = 2;
 
-pub(super) fn draw(
+pub fn draw(
     state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
@@ -69,7 +69,7 @@ fn paint_previews(
     Ok(layer.finish())
 }
 
-pub(super) fn paint_workspace(
+pub fn paint_workspace(
     state: &State,
     desktop: &Scene<'_>,
     frame: &mut Paint<'_>,

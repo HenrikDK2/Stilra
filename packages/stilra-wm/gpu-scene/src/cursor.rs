@@ -5,19 +5,20 @@
 //! the pointer damages the old and new sprite rectangles, and while a capture reads
 //! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
 //! without the sprite before the copy.
-use super::scene::{area, visible};
-use crate::render::sprite::sdr_under;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
-use crate::state::State;
-use stilra_sys_vulkan::vk::{Area, Shown};
-use wm_core::layout::Rect;
-use wm_core::sprite::sprite_rect;
-pub(super) use wm_gpu_model::sprite::{Sprite, TEXTURE};
+use stilra_sys_vulkan_canvas::{Area, Shown};
+use wm_core_api::layout::Rect;
+use wm_core_api::sprite::sprite_rect;
+use wm_gpu::area;
+use wm_gpu::visible;
+pub use wm_gpu_model::sprite::{Sprite, TEXTURE};
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_render::sprite::sdr_under;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 /// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
 /// drawn by the GPU light pass, as on a plane-less KMS output.
-pub(super) fn frames_cursor() -> bool {
+pub fn frames_cursor() -> bool {
     #[cfg(feature = "testing")]
     if super::emulated::FRAMES_CURSOR.load(std::sync::atomic::Ordering::Relaxed) {
         return true;
@@ -29,7 +30,7 @@ pub(super) fn frames_cursor() -> bool {
 
 /// Decides whether this frame's light pass draws the pointer and damages the
 /// rectangles a moved, replaced or hidden sprite touches.
-pub(super) fn sync(sprite: &mut Sprite, state: &mut State, enabled: bool) {
+pub fn sync(sprite: &mut Sprite, state: &mut State, enabled: bool) {
     state.pointer.cursor.pass = enabled.then(|| {
         let (x, y) = state.pointer.hover.position;
 
@@ -61,7 +62,7 @@ pub(super) fn sync(sprite: &mut Sprite, state: &mut State, enabled: bool) {
 /// The sprite's display-only draws inside each of `damage` (ENCODE rewrote those codes
 /// without it): over the SDR frame darkened by `veil` in signal space, or over HDR
 /// content code by code, as the CPU path blends it.
-pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Shown>) {
+pub fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Shown>) {
     let Some(pointer) = state.pointer.cursor.pass else {
         return;
     };
@@ -86,7 +87,7 @@ pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Show
 
 /// The sprite's display-only blits on an SDR output, inside each damage rect: over the
 /// shaded frame and unveiled, hidden on a blanked output, as dumb buffers drew it.
-pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+pub fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
     let Some(pointer) = state.pointer.cursor.pass else {
         return Vec::new();
     };

@@ -1,17 +1,16 @@
 //! What `State` contributes to the blur caches: each surface's key and the live set.
-use super::filtered;
+use wm_core_api::layout::Rect;
+pub use wm_gpu_model::blur::BlurCaches;
+pub use wm_gpu_model::blur::{Entry, Key};
+use wm_gpu_paint::backdrop_rules::filtered;
+use wm_scene::effects::Scene;
+use wm_scene::effects::animated::EffectsAnimatedSurface as _;
 #[cfg(feature = "unit-tests")]
-use crate::render::fill::FillState as _;
-use crate::{
-    effects::Scene,
-    render::effects::animated::EffectsAnimatedSurface as _,
-    state::{State, Surface},
-};
-use wm_core::layout::Rect;
-pub(in super::super) use wm_gpu_model::blur::BlurCaches;
-pub(super) use wm_gpu_model::blur::{Entry, Key};
+use wm_scene::fill::FillState as _;
+use wm_state::State;
+use wm_state::Surface;
 
-pub(super) trait SurfaceKey {
+pub trait SurfaceKey {
     #[cfg(feature = "unit-tests")]
     fn for_surface(state: &State, surface: &Surface, bounds: Rect) -> Self;
 
@@ -32,7 +31,7 @@ impl SurfaceKey for Key {
             surface,
             bounds,
             state.desktop_pixel(),
-            crate::render::gpu::hdr_scene::params_key(state),
+            crate::hdr_scene::params_key(state),
         )
     }
 
@@ -60,7 +59,7 @@ impl SurfaceKey for Key {
     }
 }
 
-pub(super) trait LiveCaches {
+pub trait LiveCaches {
     /// Collects the paint-ordered filtered surface indices once per frame and
     /// prunes dead entries/GPU caches only when the live filtered set changes.
     fn sync_live(

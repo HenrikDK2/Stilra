@@ -1,13 +1,13 @@
 //! Mixed HDR/SDR output dump widening for SDR outputs.
 
-use crate::state::State;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::State;
 
 /// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code
 /// widened to ten bits as the CPU path's mixed dump does. The share indicator is
 /// display-only: the light pass draws it over HDR outputs' codes, never into the SDR
 /// target (captures read it), so SDR outputs get it here.
-pub(in super::super) fn widen_sdr_outputs(state: &State, codes: &mut [u8], sdr: &[u8]) {
+pub fn widen_sdr_outputs(state: &State, codes: &mut [u8], sdr: &[u8]) {
     let width = state.w as usize;
     let wide = |code: u8| u32::from(code) * 4 + (u32::from(code) >> 6);
     let pack = |[blue, green, red, _]: [u8; 4]| wide(red) << 20 | wide(green) << 10 | wide(blue);

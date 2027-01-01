@@ -1,13 +1,5 @@
 //! Compact one hidden image without submitting GPU work or blocking the SHM queue.
-use super::{Retention, State, keep_texture};
-use crate::{
-    commit::{
-        lazy_leave::LazyLeaveSurfaceOps as _, scaled::downscale::ScaledDownscaleStateOps as _,
-    },
-    profile::storage,
-    scale::resample::{Source, resample},
-    state::PixelStorage,
-};
+use super::keep_texture;
 use std::{
     io,
     os::fd::AsFd,
@@ -18,13 +10,21 @@ use std::{
 };
 use stilra_sys_dmabuf::pool::Background;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
+use wm_commit_pixels::lazy_leave::LazyLeaveSurfaceOps as _;
+use wm_commit_pixels::scaled::downscale::ScaledDownscaleStateOps as _;
+use wm_core_api::pixels::PixelStorage;
+use wm_gpu_model::retention::Retention;
+use wm_ops_base::profile::storage;
+use wm_output::scale::resample::Source;
+use wm_output::scale::resample::resample;
+use wm_state::State;
 
 use wm_gpu_model::retention::Snapshot;
 
-pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
+pub const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
 
 /// The parked surface's compaction, driven from `State`.
-pub(in crate::render::gpu) trait RetentionSnapshot {
+pub trait RetentionSnapshot {
     fn start_snapshot(&mut self, state: &State, index: usize) -> io::Result<()>;
     fn finished_snapshot(&mut self, state: &State) -> Option<(usize, PixelStorage)>;
 }
@@ -117,7 +117,7 @@ impl RetentionSnapshot for Retention {
 }
 
 /// `State` operations of this module.
-pub(crate) trait RetentionSnapshotStateOps {
+pub trait RetentionSnapshotStateOps {
     /// Completion changes only hidden storage, never damage or frame scheduling.
     fn collect_hidden_snapshot(&mut self);
 }

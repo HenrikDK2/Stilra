@@ -1,23 +1,23 @@
 //! The unified Gamma 2.2 HDR scene's conversions, in the renderer's push constant types.
-use crate::render::output_color::OutputColor;
 use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
+use wm_view_model::output_color::OutputColor;
 
-pub(crate) trait SceneColor {
-    fn hdr_scene_params(&self) -> stilra_sys_vulkan::vk::HdrSceneParams;
-    fn sdr_capture_color(&self) -> stilra_sys_vulkan::shaders::Color;
+pub trait SceneColor {
+    fn hdr_scene_params(&self) -> stilra_sys_vulkan_canvas::HdrSceneParams;
+    fn sdr_capture_color(&self) -> stilra_sys_vulkan_pipelines::shaders::Color;
     fn hdr_quad_color(
         &self,
         source: &ColorDescription,
         copy: bool,
         opaque: bool,
-    ) -> stilra_sys_vulkan::shaders::Color;
+    ) -> stilra_sys_vulkan_pipelines::shaders::Color;
 }
 
 impl SceneColor for OutputColor {
     /// Parameters of the unified 10-bpc Gamma 2.2 HDR compositing space (`1.0 = peak_comp`),
     /// preserving the exact gamut, vividness, night temperature, native gamut and display
     /// primaries of [`OutputColor::frame_transform`].
-    fn hdr_scene_params(&self) -> stilra_sys_vulkan::vk::HdrSceneParams {
+    fn hdr_scene_params(&self) -> stilra_sys_vulkan_canvas::HdrSceneParams {
         let frame = self.frame_transform().shader();
         let peak_comp = self.hdr_peak_comp().max(frame.src[0]);
         let white = frame.src[0].clamp(1.0, peak_comp);
@@ -32,7 +32,7 @@ impl SceneColor for OutputColor {
             ]
         });
 
-        stilra_sys_vulkan::vk::HdrSceneParams {
+        stilra_sys_vulkan_canvas::HdrSceneParams {
             peak_comp,
             sdr_white_g22: scale.powf(1.0 / 2.2),
             sdr_to_hdr,
@@ -46,7 +46,7 @@ impl SceneColor for OutputColor {
     /// the exact `3×3` SDR-to-scene matrix (primaries, night light, vividness, native
     /// gamut) so SDR pixels round-trip back to their original values while highlights
     /// above `W_out` clip cleanly at SDR white.
-    fn sdr_capture_color(&self) -> stilra_sys_vulkan::shaders::Color {
+    fn sdr_capture_color(&self) -> stilra_sys_vulkan_pipelines::shaders::Color {
         let frame = self.frame_transform().shader();
         let peak_comp = self.hdr_peak_comp().max(frame.src[0]);
         let white = frame.src[0].clamp(1.0, peak_comp);
@@ -87,7 +87,7 @@ impl SceneColor for OutputColor {
         source: &ColorDescription,
         copy: bool,
         opaque: bool,
-    ) -> stilra_sys_vulkan::shaders::Color {
+    ) -> stilra_sys_vulkan_pipelines::shaders::Color {
         let mut color = super::shader_color(&self.surface_transform(source, copy), opaque);
         color.dst[1] = self.hdr_peak_comp();
         color

@@ -2836,6 +2836,7 @@ dependencies = [
  "wm-gpu",
  "wm-gpu-model",
  "wm-gpu-paint",
+ "wm-gpu-scene",
  "wm-hdr",
  "wm-idle",
  "wm-input",
@@ -3538,6 +3539,38 @@ dependencies = [
  "wm-settings",
  "wm-state",
  "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
+]
+
+[[package]]
+name = "wm-gpu-scene"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-trace",
+ "wayland-server",
+ "wm-anim",
+ "wm-buffer",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-model",
+ "wm-commit-pixels",
+ "wm-compose",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-gpu-paint",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-state",
  "wm-view-model",
  "wm-window",
 ]
