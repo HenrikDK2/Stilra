@@ -6,6 +6,8 @@
 //! so pointer motion itself does no capture work and adds no wakeup.
 
 use super::{Content, policy::Verdict};
+use crate::capture::policy::CapturePolicy as _;
+use crate::capture::share::ShareConfig as _;
 
 use crate::state::{State, Surface};
 use wm_input::cursor::Cursor;
@@ -70,10 +72,23 @@ pub(crate) fn find_toplevel(surfaces: &[Surface], window: (u32, u64)) -> Option<
         .iter()
         .find(|s| s.id == surface && s.map_generation == generation && s.mapped)
 }
-impl State {
+pub(crate) trait CursorSessions {
     /// Send cursor sessions the pointer position: `pointer` is the image on
     /// the output; toplevel sources get it relative to their window.
-    pub(crate) fn report_cursors(&mut self, pointer: Option<&Placed>) {
+    fn report_cursors(&mut self, pointer: Option<&Placed>);
+
+    /// Whether the client of cursor session `index` may follow the pointer:
+    /// allowed by policy, or under `ask` while it holds a session the user let through.
+    fn cursor_allowed(&mut self, index: usize, has_portal: bool) -> bool;
+
+    /// The pointer image changed: cursor-session frames show the new pixels, at the
+    /// new size when it differs (new constraints; a pending frame of the old size fails).
+    fn refresh_cursor_sprite(&mut self);
+}
+
+impl CursorSessions for State {
+    #[inline]
+    fn report_cursors(&mut self, pointer: Option<&Placed>) {
         let has_portal = self.ready_bind().is_some();
 
         for index in 0..self.capture.cursors.len() {
@@ -99,8 +114,6 @@ impl State {
         }
     }
 
-    /// Whether the client of cursor session `index` may follow the pointer:
-    /// allowed by policy, or under `ask` while it holds a session the user let through.
     fn cursor_allowed(&mut self, index: usize, has_portal: bool) -> bool {
         let Some(client) = self.capture.cursors[index].object.client() else {
             return false;
@@ -130,9 +143,7 @@ impl State {
         }
     }
 
-    /// The pointer image changed: cursor-session frames show the new pixels, at the
-    /// new size when it differs (new constraints; a pending frame of the old size fails).
-    pub(crate) fn refresh_cursor_sprite(&mut self) {
+    fn refresh_cursor_sprite(&mut self) {
         let generation = self.pointer.cursor.generation();
 
         if self.capture.sprite_generation == Some(generation) {

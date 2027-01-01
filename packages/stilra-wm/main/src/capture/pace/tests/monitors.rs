@@ -5,6 +5,7 @@ use super::{
     client::{Harness, Source},
     events::SIDE,
 };
+use crate::capture::FlushCaptures as _;
 use crate::state::PixelStorage;
 use wm_core::layout::Rect;
 

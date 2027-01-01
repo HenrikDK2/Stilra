@@ -9,7 +9,10 @@ use super::{
         wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
     },
 };
+use crate::capture::HdrCapture as _;
 use crate::capture::ResolveSource as _;
+use crate::capture::StreamPacing as _;
+use crate::capture::share::picker::PickerFeed as _;
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,

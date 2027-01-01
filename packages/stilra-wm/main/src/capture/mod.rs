@@ -9,6 +9,7 @@ pub(crate) mod exclude;
 mod flush;
 mod handoff {
     mod idle_pages;
+    pub(crate) use idle_pages::IdlePagesReady;
     pub(super) use wm_capture_model::handoff::*;
 }
 mod hdr;
@@ -16,7 +17,6 @@ pub(crate) mod hdr_stream;
 pub(crate) mod indicator;
 pub(crate) mod jobs;
 mod lifecycle;
-use wm_capture_model::main_copy;
 mod pace;
 pub(crate) mod policy;
 use wm_capture_model::session;
@@ -45,3 +45,11 @@ pub(crate) use exclude::ApplyExclusions;
 pub(crate) use source::ResolveSource;
 use window::ComposeWindow;
 pub(crate) use wm_capture_model::{Capture, IDLE_PAGES, MAX_SESSIONS, Source};
+
+pub(crate) use cursor::CursorSessions;
+pub(crate) use flush::FlushCaptures;
+pub(crate) use handoff::IdlePagesReady;
+pub(crate) use hdr::HdrCapture;
+pub(crate) use lifecycle::CaptureLifecycle;
+pub(crate) use pace::StreamPacing;
+pub(crate) use underlay::CaptureUnderlay;

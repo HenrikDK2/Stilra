@@ -1,4 +1,5 @@
 use super::workspace::Announce;
+use crate::capture::share::ShareActions as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 use ::wayland_server;

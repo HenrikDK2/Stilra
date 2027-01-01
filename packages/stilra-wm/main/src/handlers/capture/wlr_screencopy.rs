@@ -6,6 +6,9 @@
 //! overlap on one manager use separate sessions. `overlay_cursor` is accepted
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::consent::ConsentRequests as _;
+use crate::capture::policy::CapturePolicy as _;
 use crate::capture::{Formats, Refused};
 use crate::capture::{
     Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source, StopReason, XRGB8888,

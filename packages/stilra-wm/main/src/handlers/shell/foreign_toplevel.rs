@@ -1,3 +1,4 @@
+use crate::capture::consent::ConsentRequests as _;
 use crate::capture::policy::List;
 use crate::handlers::*;
 use crate::state::Surface;

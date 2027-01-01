@@ -1,3 +1,5 @@
+use crate::capture::indicator::ShareIndicator as _;
+use crate::capture::share::ShareConfig as _;
 pub(crate) mod notice;
 use crate::{input::KeyRoute, state::State};
 use std::io;

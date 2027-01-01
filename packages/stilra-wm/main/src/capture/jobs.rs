@@ -1,6 +1,8 @@
 //! Results of the capture worker (`wm_capture::jobs`), and copies that the canvas or the
 //! lock overtakes.
 
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::StreamPacing as _;
 pub(crate) use wm_capture::jobs::*;
 
 use super::{StopReason, handoff, pace};
@@ -8,9 +10,19 @@ use crate::capture::ApplyExclusions as _;
 use crate::{state::State, trace::Event};
 use wm_capture_model::Failed;
 
-impl State {
+pub(crate) trait CaptureJobsDone {
     /// Keep portal pools across a canvas resize, discarding copies of the old canvas.
-    pub(crate) fn capture_canvas_changed(&mut self) {
+    fn capture_canvas_changed(&mut self);
+
+    /// Keep a copy that crossed the lock boundary from announcing old pixels.
+    fn capture_lock_changed(&mut self);
+
+    /// The worker finished copies: complete their frames, stop what failed.
+    fn capture_jobs_ready(&mut self);
+}
+
+impl CaptureJobsDone for State {
+    fn capture_canvas_changed(&mut self) {
         self.capture.invalidate_frame();
         for stream in &mut self.capture.streams {
             if let Some(copy) = &mut stream.copying {
@@ -21,8 +33,7 @@ impl State {
         }
     }
 
-    /// Keep a copy that crossed the lock boundary from announcing old pixels.
-    pub(crate) fn capture_lock_changed(&mut self) {
+    fn capture_lock_changed(&mut self) {
         self.capture.invalidate_frame();
         let locked = self.session.lock.locked();
         self.capture.sprite_generation = None;
@@ -47,8 +58,8 @@ impl State {
         self.sync_stream_states();
     }
 
-    /// The worker finished copies: complete their frames, stop what failed.
-    pub(crate) fn capture_jobs_ready(&mut self) {
+    #[inline]
+    fn capture_jobs_ready(&mut self) {
         let mut finished = std::mem::take(&mut self.capture.finished);
         self.capture.jobs.finished(&mut finished);
 

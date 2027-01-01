@@ -1,5 +1,6 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
+use crate::capture::HdrCapture as _;
 use crate::state::State;
 use std::io::Result;
 use stilra_sys::event::Poll;

@@ -1,4 +1,7 @@
 use super::*;
+use crate::capture::FlushCaptures as _;
+use crate::capture::indicator::ShareIndicator as _;
+use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::{Content, Purpose, Session};
 use crate::state::PixelStorage;
 use wm_core::layout::Rect;

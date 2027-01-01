@@ -41,10 +41,15 @@ pub(crate) fn overlay<'a>(
     })
 }
 
-impl State {
+pub(crate) trait CaptureUnderlay {
     /// Before drawing: refresh excluded content while a capture reads the
     /// output, so this compose saves what hidden content covers.
-    pub(crate) fn prepare_capture(&mut self) {
+    fn prepare_capture(&mut self);
+}
+
+impl CaptureUnderlay for State {
+    #[inline]
+    fn prepare_capture(&mut self) {
         if !self.capture.reads_frame() {
             if !self.capture.exclude.is_empty() {
                 self.capture.exclude.clear();

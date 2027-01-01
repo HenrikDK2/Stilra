@@ -71,6 +71,7 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::capture::share::ShareActions as _;
     use crate::{
         capture::{CursorSession, Source},
         state::State,

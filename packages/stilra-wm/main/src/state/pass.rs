@@ -1,6 +1,9 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
+use crate::capture::CaptureUnderlay as _;
+use crate::capture::indicator::ShareIndicator as _;
+use crate::capture::share::picker::PickerFeed as _;
 use wayland_server::{Display, DisplayHandle};
 
 impl State {

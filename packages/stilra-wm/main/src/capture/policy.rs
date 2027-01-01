@@ -1,5 +1,6 @@
 //! The direct-capture policy (`wm_capture::policy`) asked with what `State` knows.
 
+use crate::capture::share::ShareConfig as _;
 pub(crate) use wm_capture::policy::{Grant, List, Origin, Policy, Sandbox, Verdict, offers_list};
 
 use crate::{
@@ -21,14 +22,26 @@ pub(crate) mod access {
     }
 }
 
-impl State {
+pub(crate) trait CapturePolicy {
     /// What a direct client's new pixel capture session needs.
-    pub(crate) fn admit(&self, client: &Client) -> Verdict {
+    fn admit(&self, client: &Client) -> Verdict;
+
+    /// What a direct client's request for `grant` needs. Asking needs a portal that can show the dialog.
+    fn admit_for(&self, client: &Client, grant: Grant) -> Verdict;
+
+    /// Title of the toplevel a source names; `None` for the output or a window gone already.
+    fn source_title(&self, source: Option<&Source>) -> Option<String>;
+
+    /// Trace a direct session refused at creation; it never gets a capture session.
+    fn refuse_direct(&mut self);
+}
+
+impl CapturePolicy for State {
+    fn admit(&self, client: &Client) -> Verdict {
         self.admit_for(client, Grant::Capture)
     }
 
-    /// What a direct client's request for `grant` needs. Asking needs a portal that can show the dialog.
-    pub(crate) fn admit_for(&self, client: &Client, grant: Grant) -> Verdict {
+    fn admit_for(&self, client: &Client, grant: Grant) -> Verdict {
         match self
             .consent
             .policy
@@ -39,8 +52,7 @@ impl State {
         }
     }
 
-    /// Title of the toplevel a source names; `None` for the output or a window gone already.
-    pub(crate) fn source_title(&self, source: Option<&Source>) -> Option<String> {
+    fn source_title(&self, source: Option<&Source>) -> Option<String> {
         let Some(Source::Toplevel {
             surface,
             generation,
@@ -55,8 +67,7 @@ impl State {
             .map(|s| s.window.title.clone())
     }
 
-    /// Trace a direct session refused at creation; it never gets a capture session.
-    pub(crate) fn refuse_direct(&mut self) {
+    fn refuse_direct(&mut self) {
         let id = self.capture.allocate_id();
         let reason = StopReason::Denied;
 

@@ -4,6 +4,7 @@
 
 use crate::user_data::Data;
 mod actions;
+pub(crate) use actions::ShareActions;
 pub(crate) mod picker;
 pub(crate) mod shortcuts;
 
@@ -43,9 +44,16 @@ pub(crate) fn send_config(bind: &WmShareV1, settings: &ShareSettings) {
     );
 }
 
-impl State {
+pub(crate) trait ShareConfig {
     /// Applies the config's stream settings; a change reaches every bound portal.
-    pub(crate) fn configure_share(&mut self, settings: ShareSettings) {
+    fn configure_share(&mut self, settings: ShareSettings);
+
+    /// The bind of a portal that sent `ready`, if any.
+    fn ready_bind(&self) -> Option<&WmShareV1>;
+}
+
+impl ShareConfig for State {
+    fn configure_share(&mut self, settings: ShareSettings) {
         if settings == self.consent.share.settings {
             return;
         }
@@ -62,8 +70,7 @@ impl State {
         }
     }
 
-    /// The bind of a portal that sent `ready`, if any.
-    pub(crate) fn ready_bind(&self) -> Option<&WmShareV1> {
+    fn ready_bind(&self) -> Option<&WmShareV1> {
         self.consent.share.binds.iter().find(|bind| {
             bind.data::<Data<Bind>>()
                 .is_some_and(|data| data.ready.load(Ordering::Relaxed))

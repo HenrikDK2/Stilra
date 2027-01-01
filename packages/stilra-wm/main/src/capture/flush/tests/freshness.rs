@@ -1,4 +1,7 @@
 //! GPU capture freshness predicate and capture epoch invalidation tests.
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::CaptureUnderlay as _;
+use crate::capture::jobs::CaptureJobsDone as _;
 use crate::{
     backend::kms::Pixels,
     capture::Content,

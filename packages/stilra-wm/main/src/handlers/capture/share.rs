@@ -5,6 +5,10 @@
 //! streams; `session.rs` and `pool.rs` own sessions and pools. What wm remembers about
 //! the portal is `capture/share.rs`.
 
+use crate::capture::share::ShareActions as _;
+use crate::capture::share::picker::PickerFeed as _;
+use crate::capture::share::shortcuts::PortalShortcuts as _;
+use crate::capture::share::shortcuts::ShortcutOwners as _;
 use crate::capture::{
     share::{Bind, send_config, shortcuts},
     source::ShareSource,

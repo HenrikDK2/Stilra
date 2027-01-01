@@ -1,3 +1,4 @@
+use crate::capture::share::ShareActions as _;
 use crate::state::State;
 use wm_core::action::Action;
 use wm_profile_report::frames::gauges;

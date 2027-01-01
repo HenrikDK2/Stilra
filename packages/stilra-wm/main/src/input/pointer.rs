@@ -1,3 +1,5 @@
+use crate::capture::share::shortcuts::PortalShortcuts as _;
+use crate::capture::share::shortcuts::ShortcutOwners as _;
 mod coalesce;
 pub(crate) use coalesce::TOKEN as MOTION;
 mod follow;

@@ -1,6 +1,7 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
 use super::{Live, Pass, Result, Source};
+use crate::capture::FlushCaptures as _;
 use crate::xwayland::XwmState;
 use crate::{backend, profile, session};
 

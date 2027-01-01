@@ -2,6 +2,7 @@
 //! and drops the CPU row-diff scratch buffer once CPU row-diffing goes idle.
 //! The pool list itself is `wm_commit_model::warm`.
 
+use crate::capture::IdlePagesReady as _;
 use stilra_sys::event::Timer;
 #[cfg(feature = "unit-tests")]
 use {

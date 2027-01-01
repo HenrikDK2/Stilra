@@ -169,6 +169,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::capture::CaptureLifecycle as _;
     use crate::{
         capture::{ComposeWindow as _, Content, Session, StopReason, window::Window},
         commit::viewport::Swapped,

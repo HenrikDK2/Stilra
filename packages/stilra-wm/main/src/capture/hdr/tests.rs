@@ -1,3 +1,6 @@
+use crate::capture::CaptureLifecycle as _;
+use crate::capture::FlushCaptures as _;
+use crate::capture::HdrCapture as _;
 use crate::{
     backend::kms::Pixels,
     capture::{

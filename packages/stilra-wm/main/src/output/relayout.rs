@@ -1,6 +1,7 @@
 //! What a change of the output list does to the pointer and to a window drag.
 
 use super::outputs;
+use crate::capture::CaptureLifecycle as _;
 use crate::state::State;
 
 /// Where the pointer was before the outputs changed.

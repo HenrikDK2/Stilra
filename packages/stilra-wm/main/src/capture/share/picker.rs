@@ -25,8 +25,29 @@ pub(crate) fn listed(surface: &Surface) -> bool {
             || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
-impl State {
-    pub(crate) fn open_picker(&mut self, object: WmSharePickerV1) {
+pub(crate) trait PickerFeed {
+    fn open_picker(&mut self, object: WmSharePickerV1);
+
+    /// Track focus serials and send picker changes. Runs once per loop pass.
+    fn flush_share(&mut self);
+
+    fn track_focus(&mut self);
+
+    fn view<'a>(&'a self, surface: &'a Surface) -> View<'a>;
+
+    /// Thumbnails end with the picker: stop them once the client has none left.
+    fn close_picker(
+        &mut self,
+        client: &wayland_server::backend::ClientId,
+        object: &WmSharePickerV1,
+    );
+
+    /// Remember the region of a new region session for the picker's `R` key.
+    fn remember_region(&mut self, source: &ShareSource);
+}
+
+impl PickerFeed for State {
+    fn open_picker(&mut self, object: WmSharePickerV1) {
         let mut outputs = Outputs::default();
         output::sync(&mut outputs, self, std::slice::from_ref(&object));
         let region = &self.consent.share.picker.last_region;
@@ -60,8 +81,7 @@ impl State {
         self.consent.share.picker.objects.push(object);
     }
 
-    /// Track focus serials and send picker changes. Runs once per loop pass.
-    pub(crate) fn flush_share(&mut self) {
+    fn flush_share(&mut self) {
         if self.consent.share.picker.focused != self.focused {
             self.track_focus();
         }
@@ -196,8 +216,7 @@ impl State {
         }
     }
 
-    /// Thumbnails end with the picker: stop them once the client has none left.
-    pub(crate) fn close_picker(
+    fn close_picker(
         &mut self,
         client: &wayland_server::backend::ClientId,
         object: &WmSharePickerV1,
@@ -221,8 +240,7 @@ impl State {
         }
     }
 
-    /// Remember the region of a new region session for the picker's `R` key.
-    pub(crate) fn remember_region(&mut self, source: &ShareSource) {
+    fn remember_region(&mut self, source: &ShareSource) {
         if let ShareSource::Region { output, rect, .. } = source.content() {
             self.consent.share.picker.last_region = Some((output.clone(), *rect));
         }

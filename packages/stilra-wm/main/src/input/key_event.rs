@@ -1,5 +1,6 @@
 //! Key routing after the source has committed local modifier state.
 use super::*;
+use crate::capture::share::shortcuts::ShortcutOwners as _;
 use wm_core::action::Action;
 
 pub(super) enum KeyDispatch {

@@ -2,6 +2,7 @@
 
 use super::{Window, buffer_bounds, find};
 use crate::capture::ApplyExclusions as _;
+use crate::capture::CaptureLifecycle as _;
 use crate::capture::ComposeWindow as _;
 use crate::{
     capture::{

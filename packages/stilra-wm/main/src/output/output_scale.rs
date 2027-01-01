@@ -1,5 +1,6 @@
 //! Applying configured output scales and positions at startup and on reload.
 
+use crate::capture::share::ShareActions as _;
 use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;
