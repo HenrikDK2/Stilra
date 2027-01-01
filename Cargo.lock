@@ -2822,6 +2822,7 @@ dependencies = [
  "wm-commit-model",
  "wm-core",
  "wm-ctl",
+ "wm-diagnostics-model",
  "wm-effects",
  "wm-gpu",
  "wm-gpu-model",
@@ -3213,6 +3214,16 @@ version = "0.1.0"
 dependencies = [
  "wm-core-api",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-diagnostics-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-trace",
+ "wm-view-model",
 ]
 
 [[package]]

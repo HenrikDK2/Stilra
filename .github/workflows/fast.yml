@@ -122,7 +122,7 @@ jobs:
             -p stilra-sys-vulkan-ffi -p stilra-sys-vulkan-device -p stilra-sys-vulkan-import -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-pipelines \
             -p stilra-sys-vulkan-resources -p stilra-sys-vulkan-frame -p stilra-sys-vulkan-commit -p stilra-sys-vulkan-effects -p stilra-sys-vulkan-hdr -p stilra-sys-vulkan-canvas \
             -p stilra-input -p stilra-sys -p stilra-sys-vulkan -p stilra-scale \
-            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-shell-model -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
+            -p wm-testkit -p wm-trace-model -p wm-desktop-model -p wm-view-model -p wm-surface-model -p wm-capture-model -p wm-commit-model -p wm-gpu-model -p wm-seat-model -p wm-spawn -p wm-scanout-model -p wm-diagnostics-model -p wm-shell-model -p wm-kms-timing -p wm-kms-heads -p wm-kms-scanout -p wm-kms-plan \
             -p wm-portal-core -p wm-portal-capture -p wm-portal-shortcuts \
             -p wm-profile-memory -p wm-profile-report \
             --all-targets -- -D warnings

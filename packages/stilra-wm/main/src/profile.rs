@@ -15,7 +15,6 @@ use timed::timed_command;
 pub(crate) mod storage;
 pub(crate) mod surfaces;
 
-pub(crate) use capture::Capture;
 use wm_profile_report::{frames, offload, retention};
 use wm_profile_report_api::{private, trim};
 
@@ -205,7 +204,7 @@ impl Control {
     pub(crate) fn flush_captures(control: Option<&Self>, state: &mut State) {
         if control.is_some() {
             evidence::publish_clients(state);
-            Capture::flush(state);
+            capture::flush(state);
         }
     }
 
