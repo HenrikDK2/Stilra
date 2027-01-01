@@ -12,6 +12,7 @@ stilra-log.workspace = true
 stilra-login.workspace = true
 stilra-sys.workspace = true
 wayland-server = "0.31"
+wm-settings.workspace = true
 
 [lib]
 doctest = false

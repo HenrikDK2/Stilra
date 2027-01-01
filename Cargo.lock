@@ -3427,8 +3427,8 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
- "wm-core",
- "wm-session",
+ "wm-session-api",
+ "wm-settings",
 ]
 
 [[package]]
@@ -3459,6 +3459,7 @@ dependencies = [
  "stilra-login",
  "stilra-sys",
  "wayland-server",
+ "wm-settings",
 ]
 
 [[package]]

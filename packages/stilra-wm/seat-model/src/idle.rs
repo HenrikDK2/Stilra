@@ -11,8 +11,8 @@ use wayland_protocols::{
 
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1 as power;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
-use wm_core::config::Idle as IdleConfig;
-use wm_session::idle::{stage, veil::Veil};
+use wm_session_api::idle::{stage, veil::Veil};
+use wm_settings::config::Idle as IdleConfig;
 
 pub const TOKEN: u64 = 1 << 59;
 pub const SUPPLY_TOKEN: u64 = TOKEN + 1;
