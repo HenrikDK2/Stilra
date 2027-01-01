@@ -73,11 +73,13 @@ impl Image {
 
     /// Path that paints the native image in output space ("direct", "over" or
     /// "copy"); `None` while the SDR shadow shows it.
+    #[inline]
     pub fn output_path(&self) -> Option<Path> {
         self.path.get().filter(|path| *path != Path::Fallback)
     }
 
     /// Native image words, solid rows and source color description.
+    #[inline]
     pub fn native(&self) -> (&[u8], &[Option<[u8; 4]>], &ColorDescription) {
         (&self.raw, &self.raw_rows, &self.source)
     }
@@ -109,6 +111,7 @@ impl Image {
         self.read_white.is_some_and(|baked| baked != bits)
     }
 
+    #[inline]
     pub fn shadow_white_for(&self, white: f32) -> f32 {
         self.read_white.map_or(white, f32::from_bits)
     }

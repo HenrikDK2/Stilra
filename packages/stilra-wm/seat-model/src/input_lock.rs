@@ -41,6 +41,7 @@ pub enum Object {
 }
 
 impl Object {
+    #[inline]
     pub fn is_alive(&self) -> bool {
         match self {
             Self::Locked(object) => object.is_alive(),
@@ -48,6 +49,7 @@ impl Object {
         }
     }
 
+    #[inline]
     pub fn id(&self) -> wayland_server::backend::ObjectId {
         match self {
             Self::Locked(object) => object.id(),
@@ -55,6 +57,7 @@ impl Object {
         }
     }
 
+    #[inline]
     pub fn kind(&self) -> Kind {
         match self {
             Self::Locked(_) => Kind::Locked,
@@ -63,6 +66,7 @@ impl Object {
     }
 
     /// Sends `locked`/`confined` when `active`, else `unlocked`/`unconfined`.
+    #[inline]
     pub fn announce(&self, active: bool) {
         match (self, active) {
             (Self::Locked(object), true) => object.locked(),
