@@ -115,6 +115,17 @@ pub trait SessionSystemBellState: Sized {
     fn bell_flash_rect(&self) -> Option<Rect>;
 }
 
+impl SessionSystemBellState for State {
+    #[inline]
+    fn bell_flash_rect(&self) -> Option<Rect> {
+        let id = self.overlays.bell.output?;
+        self.outputs
+            .iter()
+            .find(|output| output.id == id)
+            .map(|output| output.canvas)
+    }
+}
+
 /// What lower layers ask of `handlers` (seat/pointer_gestures); implemented there.
 pub trait SeatPointerGesturesState: Sized {
     fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);

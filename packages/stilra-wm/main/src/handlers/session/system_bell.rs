@@ -1,11 +1,11 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
+use crate::state::contracts::SessionSystemBellState as _;
 use crate::{
     handlers::*, output::outputs::output_at, session::notice::SessionNoticeState as _,
     trace::Event, user_data::Data,
 };
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
-use wm_core::layout::Rect;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
 
@@ -15,18 +15,6 @@ pub(crate) fn configure_bell_flash(state: &mut State, enabled: bool) {
     }
 
     state.overlays.bell.enabled = enabled;
-}
-
-pub use crate::state::contracts::SessionSystemBellState;
-
-impl SessionSystemBellState for State {
-    fn bell_flash_rect(&self) -> Option<Rect> {
-        let id = self.overlays.bell.output?;
-        self.outputs
-            .iter()
-            .find(|output| output.id == id)
-            .map(|output| output.canvas)
-    }
 }
 
 fn flash_bell(state: &mut State, surface: Option<u32>) -> std::io::Result<()> {
