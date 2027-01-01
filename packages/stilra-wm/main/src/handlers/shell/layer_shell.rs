@@ -1,7 +1,6 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
-use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 use crate::window_management::window::WindowSurface as _;
 use wm_surface_model::layer_layout::stack;

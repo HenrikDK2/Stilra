@@ -1,6 +1,6 @@
 //! `wp_viewporter` and `wp_fractional_scale_manager_v1`: their requests only record state
 //! (`commit/viewport.rs`).
-use crate::{handlers::*, state::access::AccessState as _, user_data::Data};
+use crate::{handlers::*, user_data::Data};
 use wayland_protocols::wp::{
     fractional_scale::v1::server::{
         wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,

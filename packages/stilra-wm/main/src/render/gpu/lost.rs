@@ -13,7 +13,7 @@ use crate::{
         animation::hooks::close::HooksCloseState as _, gpu::capture::CaptureStateOps as _,
         views::ViewsState as _,
     },
-    state::{State, access::AccessState as _},
+    state::State,
     trace::Event,
 };
 use std::{

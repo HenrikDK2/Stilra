@@ -7,7 +7,6 @@ use crate::{
         shm_restore::ShmRestoreSurfaceOps as _,
     },
     render::direct::DirectPresent,
-    state::access::AccessState as _,
 };
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};

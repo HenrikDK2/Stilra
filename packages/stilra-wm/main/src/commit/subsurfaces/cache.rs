@@ -6,7 +6,6 @@ use crate::{
         syncobj::SyncobjSurfaceOps as _, viewport::ViewportSurfaceOps as _,
     },
     render::presentation::PresentationSurface as _,
-    state::access::AccessState as _,
 };
 use std::rc::Rc;
 use wayland_server::protocol::wl_buffer;

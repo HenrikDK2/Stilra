@@ -10,7 +10,6 @@ use crate::output::relayout::change_outputs;
 use crate::output::relayout::start_on_primary;
 use crate::output::settings::{follow_monitor_settings, set_headless_modes};
 use crate::session::idle::stages::IdleStagesState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{Output, State};
 use crate::window_management::arrange::ArrangeState as _;
 use wayland_server::DisplayHandle;

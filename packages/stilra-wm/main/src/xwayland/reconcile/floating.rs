@@ -2,10 +2,7 @@
 
 use super::x_window_index;
 use crate::input::FocusStateApi as _;
-use crate::{
-    scale::Scale,
-    state::{State, access::AccessState as _},
-};
+use crate::{scale::Scale, state::State};
 use std::collections::HashMap;
 use wm_core::layout::Rect;
 use wm_xwayland::Window;

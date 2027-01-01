@@ -8,7 +8,6 @@ use crate::output::outputs::add_outputs;
 use crate::render::views::ViewsState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::PixelStorage;
-use crate::state::access::AccessState as _;
 use wm_core::layout::Rect;
 
 const LEFT: usize = 0;

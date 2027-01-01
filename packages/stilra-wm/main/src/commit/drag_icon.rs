@@ -1,6 +1,5 @@
 //! The picture that follows a drag.
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::state::place::PlaceState as _;
 use crate::window_management::window::WindowSurface as _;
 use wayland_server::Resource;

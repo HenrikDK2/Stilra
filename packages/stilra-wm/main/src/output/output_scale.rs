@@ -12,7 +12,6 @@ use crate::output::relayout::keep_pointer;
 use crate::output::relayout::pointer_spot;
 use crate::render::color_announce::ColorState as _;
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use wm_core::config::NamedOutput;
 use wm_core::config::XwaylandScale;

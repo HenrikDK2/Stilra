@@ -10,7 +10,6 @@ use crate::input::pointer::PointerEventState as _;
 use crate::output::output_size::{damage_output_layout, repack_outputs, sync_output_monitors};
 use crate::output::outputs::{output_at, trace_outputs};
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::window_management::arrange::ArrangeState as _;
 
 /// Where the pointer was before the outputs changed.

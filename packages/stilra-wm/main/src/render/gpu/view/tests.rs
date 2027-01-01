@@ -8,7 +8,6 @@ use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::views::ViewsState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::testing::scene::Scene;
 use crate::user_data::Data;
 use stilra_sys::event::Poll;

@@ -9,7 +9,6 @@ use super::{
 };
 use crate::{
     capture::{CaptureLifecycle as _, policy::CapturePolicy as _, share::ShareConfig as _},
-    state::access::AccessState as _,
     user_data::Data,
 };
 

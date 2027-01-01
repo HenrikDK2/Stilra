@@ -6,7 +6,6 @@ use super::*;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::access::AccessState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wm_core::layout::Rect;
 

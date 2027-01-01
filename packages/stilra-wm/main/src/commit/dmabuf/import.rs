@@ -6,7 +6,7 @@ use crate::{
         scaled::ScaledStateOps as _,
     },
     render::direct::DirectPresent,
-    state::{State, Surface, access::AccessState as _},
+    state::{State, Surface},
     trace::Event,
 };
 

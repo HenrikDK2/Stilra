@@ -4,7 +4,6 @@ use crate::config::companions::ConfigCompanionsState as _;
 use crate::state::contracts::OutputGlobalsState as _;
 use crate::{
     session::idle::{blank::IdleBlankState as _, logind::IdleLogindState as _},
-    state::access::AccessState as _,
     user_data::Data,
 };
 use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::Mode;

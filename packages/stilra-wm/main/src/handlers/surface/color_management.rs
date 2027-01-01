@@ -1,7 +1,6 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::*;
 use crate::render::color_announce::ColorState as _;
-use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{

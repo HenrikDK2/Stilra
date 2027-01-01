@@ -5,7 +5,6 @@ use crate::capture::hdr_stream::XR30;
 use crate::capture::ring::Ring;
 use crate::capture::{CaptureEvent, StopReason, Stream, WindowIntake as _};
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use std::os::fd::AsFd;

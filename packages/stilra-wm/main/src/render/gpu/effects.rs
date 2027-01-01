@@ -10,7 +10,6 @@ use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::fill::FillState as _;
-use crate::state::access::AccessState as _;
 mod caches;
 pub(super) use caches::BlurCaches;
 use caches::{Entry, Key, LiveCaches as _, SurfaceKey as _};

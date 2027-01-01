@@ -5,7 +5,6 @@ use crate::effects::{GeometryMode, Grid, Scene};
 use crate::render::effects::EffectsSurface as _;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
 use crate::render::fill::FillState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 

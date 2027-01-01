@@ -8,8 +8,6 @@ use crate::render::direct::DirectState;
 use crate::render::fill::FillState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::veil::IdleVeilState as _;
-#[cfg(feature = "unit-tests")]
-use crate::state::access::AccessState as _;
 use crate::state::contracts::SessionSystemBellState as _;
 use crate::state::{State, Surface};
 use crate::trace::Event;

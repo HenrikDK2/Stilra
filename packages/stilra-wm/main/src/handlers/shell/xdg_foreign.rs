@@ -7,7 +7,6 @@
 //! export, or the exported surface, ends the parenting.
 use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
-use crate::state::access::AccessState as _;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;

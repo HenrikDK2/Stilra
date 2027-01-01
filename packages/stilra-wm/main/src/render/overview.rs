@@ -1,6 +1,5 @@
 //! Keyboard and pointer state for the compositor's workspace overview.
 
-use crate::state::access::AccessState as _;
 use wm_core::{focus::WORKSPACES, layout::Rect};
 pub(crate) mod chrome;
 pub(crate) mod input;

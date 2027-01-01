@@ -7,7 +7,6 @@ use crate::commit::fast::FastStateOps as _;
 use crate::commit::subsurfaces::cache::SubsurfacesCacheStateOps as _;
 use crate::commit::subsurfaces::layout::SubsurfacesLayoutStateOps as _;
 use crate::diagnostics::mapping::MappingState as _;
-use crate::state::access::AccessState as _;
 use crate::state::place::PlaceState as _;
 use std::cell::Cell;
 use std::collections::HashMap;

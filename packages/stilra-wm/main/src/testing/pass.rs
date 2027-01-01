@@ -14,8 +14,6 @@ use crate::output::hotplug::start_outputs;
 use crate::render::frame_callbacks::FrameCallbacksState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::spawn::PortalPeer;
-#[cfg(feature = "unit-tests")]
-use crate::state::access::AccessState as _;
 use crate::state::init::InitState as _;
 use crate::state::time_scale::TimeScaleState as _;
 use crate::trace::Trace;

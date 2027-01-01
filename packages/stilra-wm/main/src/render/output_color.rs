@@ -9,7 +9,6 @@ use crate::{
         night_light::{night_configure, night_temperature},
         views::{ViewsState as _, frame::ViewsFrameState as _},
     },
-    state::access::AccessState as _,
 };
 
 use crate::{state::State, trace::Event};

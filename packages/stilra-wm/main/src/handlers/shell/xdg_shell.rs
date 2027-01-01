@@ -3,7 +3,6 @@ use crate::handlers::role::RoleState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::render::popup_place::PopupPlaceState as _;
-use crate::state::access::AccessState as _;
 use crate::state::place::PlaceState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 #[cfg(feature = "unit-tests")]

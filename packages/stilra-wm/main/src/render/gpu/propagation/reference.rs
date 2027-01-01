@@ -3,12 +3,9 @@
 //! independent history/transition tests verify that correction. Only the original
 //! traversal and its bounded damage/cache call order are the worklist oracle.
 use super::{BlurCaches, GeometryMode, Grid, Rect, Scene, State, expand, filtered, visible};
-use crate::{
-    render::{
-        effects::{EffectsSurface as _, animated::EffectsAnimatedSurface as _},
-        fill::FillState as _,
-    },
-    state::access::AccessState as _,
+use crate::render::{
+    effects::{EffectsSurface as _, animated::EffectsAnimatedSurface as _},
+    fill::FillState as _,
 };
 use wm_effects::History;
 

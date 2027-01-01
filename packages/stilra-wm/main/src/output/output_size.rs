@@ -13,7 +13,6 @@ use crate::output::outputs::trace_outputs;
 use crate::render::Damage;
 use crate::render::views::ViewsState as _;
 use crate::session::notice::SessionNoticeState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{PixelStorage, State};
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::focus::ConnectedMonitor;

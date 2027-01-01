@@ -2,7 +2,6 @@
 
 use crate::session::idle::stages::IdleStagesState as _;
 use crate::session::idle::supply::IdleSupplyState as _;
-use crate::state::access::AccessState as _;
 use std::io;
 
 use wayland_server::Resource;

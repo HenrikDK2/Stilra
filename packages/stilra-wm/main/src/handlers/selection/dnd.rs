@@ -10,7 +10,6 @@ use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
-use crate::state::access::AccessState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::window_management::window::WindowSurface as _;
 use std::sync::Mutex;

@@ -1,8 +1,5 @@
 //! `wp_color_representation_v1`: stages a surface's representation (`commit/representation.rs`).
-use crate::{
-    commit::representation::PendingRepresentation, handlers::*, state::access::AccessState as _,
-    user_data::Data,
-};
+use crate::{commit::representation::PendingRepresentation, handlers::*, user_data::Data};
 use wayland_protocols::wp::color_representation::v1::server::{
     wp_color_representation_manager_v1 as manager, wp_color_representation_surface_v1 as repr,
 };

@@ -4,7 +4,6 @@ use crate::{
     commit::hints::HintsSurfaceOps as _,
     render::{fill::FillState as _, views::frame::ViewsFrameState as _},
     session::idle::veil::IdleVeilState as _,
-    state::access::AccessState as _,
 };
 mod shadows;
 

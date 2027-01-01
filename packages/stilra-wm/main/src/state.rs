@@ -1,7 +1,6 @@
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
-pub(crate) mod access;
 pub mod contracts;
 pub(crate) mod init;
 pub use crate::output::outputs::Output;
@@ -31,10 +30,7 @@ use crate::trace::Trace;
 
 use std::io;
 
-use wayland_server::protocol::wl_surface::WlSurface;
-
 use wm_core::focus::Desktop;
 use wm_core::layout::Layout;
-use wm_core::layout::Rect;
 
 pub use wm_state::State;

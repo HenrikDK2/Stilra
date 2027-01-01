@@ -1,7 +1,7 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::{
     handlers::*, output::outputs::output_at, session::notice::SessionNoticeState as _,
-    state::access::AccessState as _, trace::Event, user_data::Data,
+    trace::Event, user_data::Data,
 };
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;

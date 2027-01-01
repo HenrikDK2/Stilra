@@ -8,7 +8,6 @@ use super::Damage;
 use crate::render::color_announce::ColorState as _;
 use crate::render::gpu::view::GpuViewRenderer;
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use std::io;
 #[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;

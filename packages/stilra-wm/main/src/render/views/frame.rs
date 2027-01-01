@@ -5,7 +5,7 @@ use crate::{
         Damage, gpu::capture::CaptureStateOps as _, presentation::PresentationSurface as _,
         views::ViewsState as _,
     },
-    state::{Output, State, Surface, access::AccessState as _},
+    state::{Output, State, Surface},
 };
 use wm_core::layout::Rect;
 

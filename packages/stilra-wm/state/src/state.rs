@@ -2,6 +2,7 @@
 
 use crate::Surface;
 use wayland_server::protocol::wl_surface::WlSurface;
+use wm_core_api::layout::Rect;
 use wm_core_api::{damage::Damage, pixels::PixelStorage};
 use wm_desktop_model::focus::Desktop;
 use wm_output::outputs::Output;
@@ -69,6 +70,16 @@ pub struct State {
 }
 
 impl State {
+    #[inline]
+    pub fn bounds(&self) -> Rect {
+        Rect::new(0, 0, self.w, self.h)
+    }
+
+    #[inline]
+    pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
+        self.surfaces.iter_mut().find(|s| s.obj == *obj)
+    }
+
     /// X root units use one scale across the packed canvas.
     #[inline]
     pub fn xscale(&self) -> wm_output::scale::Scale {

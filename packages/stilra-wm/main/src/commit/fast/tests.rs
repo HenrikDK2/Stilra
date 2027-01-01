@@ -1,5 +1,4 @@
 use crate::commit::fast::FastStateOps as _;
-use crate::state::access::AccessState as _;
 use crate::testing::scene::Scene;
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;

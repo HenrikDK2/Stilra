@@ -1,8 +1,8 @@
 //! Callback coverage in paint order, sharing stack and rectangle scratch across targets.
 
 use super::{Rect, State, Surface};
+use crate::render::fill::FillState as _;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{render::fill::FillState as _, state::access::AccessState as _};
 
 /// Frame callbacks occlusion behaviour of the compositor.
 pub(crate) trait FrameCallbacksOcclusionState {

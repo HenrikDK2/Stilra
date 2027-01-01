@@ -1,5 +1,4 @@
 //! Per-pointer-motion evidence; the State-free probes live in `wm_profile_probe::motion`.
-use crate::state::access::AccessState as _;
 use std::cell::Cell;
 use stilra_trace::profile;
 

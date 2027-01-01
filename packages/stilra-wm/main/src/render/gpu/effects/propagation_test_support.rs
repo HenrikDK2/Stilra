@@ -1,7 +1,7 @@
 //! Warm cache metadata for propagation tests that do not require a Vulkan device.
 use super::caches::SurfaceKey as _;
 use super::{BlurCaches, Entry, Key, filtered, scene};
-use crate::state::{State, access::AccessState as _};
+use crate::state::State;
 use wm_core::layout::Rect;
 
 pub(in super::super) fn warm(state: &State) -> BlurCaches {

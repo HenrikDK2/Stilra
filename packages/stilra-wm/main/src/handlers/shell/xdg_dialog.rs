@@ -7,7 +7,6 @@
 use super::toplevel::Toplevel;
 use crate::handlers::*;
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{Surface, SurfaceIndex, check_nesting};
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;

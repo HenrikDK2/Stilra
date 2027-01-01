@@ -8,7 +8,7 @@ use crate::{
         ShareStreams as _, Stream, hdr_stream::XR30, ring::Ring, source::ShareSource,
         stream::XRGB8888,
     },
-    state::{State, access::AccessState as _},
+    state::State,
 };
 use wayland_server::{Client, DisplayHandle, Resource};
 

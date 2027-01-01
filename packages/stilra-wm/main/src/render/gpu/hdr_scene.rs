@@ -9,7 +9,6 @@ use crate::render::hdr_surface;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::render::output_color::SceneColor;
 use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{State, Surface};
 use std::io::Result;
 use std::os::fd::OwnedFd;

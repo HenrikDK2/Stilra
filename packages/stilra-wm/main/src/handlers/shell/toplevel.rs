@@ -6,7 +6,6 @@ use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
 use crate::render::effects::EffectsState as _;
 use crate::state::Configure;
-use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;

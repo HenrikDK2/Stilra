@@ -14,7 +14,6 @@ use crate::capture::{
 };
 use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-use crate::state::access::AccessState as _;
 
 use crate::capture::source::{Desktop, Resolved, ShareSource};
 use crate::capture::stream::{LINEAR, stream_size};

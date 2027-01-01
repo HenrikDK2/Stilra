@@ -4,7 +4,6 @@ use super::{lock, lock_surface};
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
-use crate::state::access::AccessState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
 

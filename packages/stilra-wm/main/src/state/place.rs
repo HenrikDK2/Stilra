@@ -1,6 +1,5 @@
 //! Where surfaces that hang from a parent sit: subsurfaces and popups.
 use crate::input::pointer::hit::PointerHitState as _;
-use crate::state::access::AccessState as _;
 use crate::state::{MAX_NESTING_DEPTH, State, Surface};
 use std::cell::RefCell;
 use std::collections::HashMap;

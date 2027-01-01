@@ -1,7 +1,5 @@
 //! `wp_content_type_v1`: what a surface shows (photo, video, game). Used in `commit/hints.rs`.
-use crate::{
-    commit::hints::ContentKind, handlers::*, state::access::AccessState as _, user_data::Data,
-};
+use crate::{commit::hints::ContentKind, handlers::*, user_data::Data};
 use wayland_protocols::wp::content_type::v1::server::{
     wp_content_type_manager_v1 as manager, wp_content_type_v1 as content,
 };

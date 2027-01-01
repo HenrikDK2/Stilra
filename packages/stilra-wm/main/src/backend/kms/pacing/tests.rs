@@ -2,7 +2,6 @@ use super::*;
 use crate::backend::kms::FlipMode;
 use crate::output::output_size::display_replaced;
 use crate::render::direct::DirectPresent;
-use crate::state::access::AccessState as _;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;

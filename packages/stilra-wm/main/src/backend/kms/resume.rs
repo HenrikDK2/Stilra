@@ -21,7 +21,6 @@ use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::views::ViewsState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 use crate::state::State;
-use crate::state::access::AccessState as _;
 use crate::trace::Event;
 use std::cell::RefCell;
 use std::io;

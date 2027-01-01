@@ -4,7 +4,6 @@ use super::trace::CaptureEvent;
 use super::{Content, Formats, Session, StopReason};
 use crate::capture::consent::ConsentState as _;
 use crate::capture::{CursorSessions as _, HdrCapture as _, WindowIntake as _};
-use crate::state::access::AccessState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 
 use crate::state::State;

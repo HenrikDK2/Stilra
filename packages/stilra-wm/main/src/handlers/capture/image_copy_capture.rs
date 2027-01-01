@@ -12,7 +12,6 @@ use crate::{
         fail_frame,
         policy::{CapturePolicy as _, Verdict},
     },
-    state::access::AccessState as _,
     user_data::Data,
 };
 

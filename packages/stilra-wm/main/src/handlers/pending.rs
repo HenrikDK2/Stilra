@@ -17,7 +17,7 @@
 use crate::{
     commit::dmabuf,
     handlers::shell::{positioner::Positioner, toplevel::toplevel_surface},
-    state::{State, access::AccessState as _},
+    state::State,
     user_data::Data,
 };
 use stilra_scale::Region;
