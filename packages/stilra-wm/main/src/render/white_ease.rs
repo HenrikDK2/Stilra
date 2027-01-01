@@ -1,34 +1,7 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
 use crate::state::State;
-
-/// Time the white takes to move to the requested value.
-pub(super) const EASE_NS: u64 = 300_000_000;
-
-pub(super) struct Ease {
-    pub(super) from: f64,
-    pub(super) to: f64,
-    pub(super) start_ns: u64,
-    /// `EASE_NS` over the configured animation speed.
-    pub(super) duration_ns: u64,
-    /// Whole nits last handed to the renderer; `None` before the first step.
-    pub(super) shown: Option<u16>,
-    /// The panel brightness request that drives this ease: its percentage is stored at the end.
-    pub(super) brightness: u8,
-}
-
-#[derive(Default)]
-pub(crate) struct WhiteEase {
-    pub(super) ease: Option<Ease>,
-    /// White to put into MaxFALL once the ease ended.
-    pub(super) signal: Option<u16>,
-}
-
-impl WhiteEase {
-    pub(super) fn active(&self) -> bool {
-        self.ease.is_some()
-    }
-}
+pub(super) use wm_view_model::white_ease::{EASE_NS, Ease, WhiteEase};
 
 impl State {
     /// A white ease needs the frame clock.

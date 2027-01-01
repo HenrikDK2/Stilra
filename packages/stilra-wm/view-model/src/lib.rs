@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod animation_path;
+pub mod color_control;
 pub mod coverage;
 pub mod hdr_icc;
 pub mod hdr_white;
@@ -11,3 +12,4 @@ pub mod night_light;
 pub mod overlay;
 pub mod parallel;
 pub mod style;
+pub mod white_ease;

@@ -6,30 +6,10 @@
 //! Each request restarts the 300 ms ease from the current white, so a drag is continuous.
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
 //! signal is raised once. The stored white takes precedence over the EDID estimate.
-use super::{
-    color_control::MIN_BRIGHTNESS,
-    hdr_white::Settings,
-    white_ease::{EASE_NS, Ease},
-};
+use super::white_ease::{EASE_NS, Ease};
 
 use crate::{state::State, trace::Event};
-use stilra_display::Range;
-
-fn range(settings: &Settings) -> Range {
-    settings
-        .monitor
-        .range
-        .unwrap_or_else(|| Range::fallback(settings.frame_average))
-}
-
-/// Brightness the panel shows for the SDR white `white` nits: the share of `sdr_max` the
-/// configured brightness leaves.
-pub(super) fn percent(settings: &Settings, white: u16) -> u8 {
-    let shown = f64::from(white) * f64::from(settings.tuning.brightness) / 100.;
-    let share = (100. * shown / range(settings).max).round();
-
-    share.clamp(f64::from(MIN_BRIGHTNESS), 100.) as u8
-}
+use wm_view_model::color_control::range;
 
 impl State {
     /// Panel request on an HDR output; `false` when the output is SDR.
