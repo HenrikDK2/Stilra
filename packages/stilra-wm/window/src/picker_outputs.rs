@@ -1,8 +1,11 @@
-use super::{Resource, WmSharePickerV1};
-use crate::state::State;
-use stilra_share_protocol::picker::{Output, OutputMode, Outputs};
+//! Tells share pickers which monitors exist and how they are set.
 
-pub(super) fn sync(sent: &mut Outputs, state: &State, pickers: &[WmSharePickerV1]) -> bool {
+use stilra_protocols::server::share::wm_share_picker_v1::WmSharePickerV1;
+use stilra_share_protocol::picker::{Output, OutputMode, Outputs};
+use wayland_server::Resource;
+use wm_state::State;
+
+pub fn sync(sent: &mut Outputs, state: &State, pickers: &[WmSharePickerV1]) -> bool {
     let mut changed = false;
     sent.retain(|known| {
         let present = state.outputs.iter().any(|output| output.name == known.name);

@@ -1,7 +1,7 @@
 //! Rearranges mapped notifications when a capture changes the notification hold.
 
 use crate::state::State;
-use crate::window_management::arrange::ArrangeState as _;
+use crate::state::contracts::ArrangeRequestState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 
 pub(crate) trait PanelCaptureHold {
@@ -30,7 +30,7 @@ impl PanelCaptureHold for State {
                 .iter()
                 .any(|surface| surface.is_notification())
         {
-            self.arrange();
+            self.request_arrange();
         }
     }
 }

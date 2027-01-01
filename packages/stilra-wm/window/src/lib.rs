@@ -7,6 +7,8 @@ pub mod init;
 pub mod outline;
 pub mod outputs;
 pub mod overview;
+pub mod picker_outputs;
+pub mod quiet;
 pub mod screenshot;
 pub mod seat;
 pub mod spawn;

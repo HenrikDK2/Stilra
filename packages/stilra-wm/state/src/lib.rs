@@ -2,6 +2,7 @@
 //! the model crates and below the compositor's behaviour, which extends it through traits.
 
 pub mod anim;
+mod arrange_hooks;
 mod buffers;
 mod geometry;
 mod gpu_renderer;
@@ -16,6 +17,7 @@ mod roles;
 mod state;
 mod surface;
 
+pub use arrange_hooks::ArrangeHooks;
 pub use buffers::{BufferImports, ImportsDestroy, attached};
 pub use gpu_renderer::GpuRenderer;
 pub use id_index::{IdIndex, IdLookups};

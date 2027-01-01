@@ -3904,7 +3904,9 @@ version = "0.1.0"
 dependencies = [
  "stilra-desktop-launch",
  "stilra-log",
+ "stilra-protocols",
  "stilra-scale",
+ "stilra-share-protocol",
  "stilra-sys",
  "stilra-sys-display",
  "stilra-sys-dmabuf",

@@ -12,6 +12,8 @@ unit-tests = ["wm-state/unit-tests", "wm-commit-model/unit-tests"]
 [dependencies]
 stilra-desktop-launch.workspace = true
 stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+stilra-share-protocol = { workspace = true }
 stilra-trace.workspace = true
 stilra-scale.workspace = true
 stilra-sys.workspace = true

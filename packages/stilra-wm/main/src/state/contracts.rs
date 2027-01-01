@@ -201,13 +201,26 @@ pub trait SeatPointerGesturesState {
     fn cancel_workspace_swipe(&mut self);
 }
 
-/// What `input` asks of `window_management` (arrange); implemented there.
+/// What `input` and `panel_capture` ask of `window_management` (arrange), through
+/// `State::arranger`.
 pub(crate) trait ArrangeRequestState {
     /// A full arrange.
     fn request_arrange(&mut self);
 
     /// The focus-only update; `false` if a full arrange is required.
     fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
+}
+
+impl ArrangeRequestState for State {
+    #[inline]
+    fn request_arrange(&mut self) {
+        (self.arranger.full)(self);
+    }
+
+    #[inline]
+    fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool {
+        (self.arranger.focus)(self, old, new)
+    }
 }
 
 /// The end of `xdg_foreign` parenting, asked by surface cleanup and `handlers`

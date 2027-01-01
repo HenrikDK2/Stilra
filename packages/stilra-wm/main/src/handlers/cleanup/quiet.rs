@@ -1,40 +1,13 @@
-//! Cheap emptiness checks that let an empty-poll cleanup skip sweeps with nothing to sweep.
+//! The quiet sweep checks live in `wm-window`; re-exported at the old path.
 
-use crate::state::State;
 pub(crate) use wm_seat_model::client::disconnect_count;
-
-/// Lifecycle quiet behaviour of the compositor.
-pub(crate) trait LifecycleQuietState {
-    /// Whether this poll's tracked-object scan runs.
-    fn tracked_scan_due(&mut self) -> bool;
-    /// Whether `forget_dead_consents` has no dialogs or gated lists to look at.
-    fn consents_empty(&self) -> bool;
-    /// Whether `cleanup_foreign_links` has no exports or imports to look at.
-    fn foreign_links_empty(&self) -> bool;
-}
-
-impl LifecycleQuietState for State {
-    fn tracked_scan_due(&mut self) -> bool {
-        self.cleanup
-            .scan
-            .due(stilra_sys::time::monotonic_ns(), disconnect_count())
-    }
-
-    #[inline]
-    fn consents_empty(&self) -> bool {
-        self.consent.pending.is_empty() && self.consent.policy.nothing_gated()
-    }
-
-    #[inline]
-    fn foreign_links_empty(&self) -> bool {
-        self.shell.links.is_empty()
-    }
-}
+pub(crate) use wm_window::quiet::LifecycleQuietState;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
     use crate::handlers::cleanup::LifecycleCleanupState as _;
+    use crate::state::State;
     use crate::user_data::Data;
     use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
     use wayland_server::Resource as _;

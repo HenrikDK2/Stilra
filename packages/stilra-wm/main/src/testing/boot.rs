@@ -77,14 +77,13 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         std::sync::Arc::new(spawn::PortalPeer),
     )
     .map_err(|e| stage("programs", e))?;
-    let (w, h) = options.size;
     let mut s = State::new(
-        w,
-        h,
+        options.size,
         programs,
         trace::Trace::new(None, 1 << 12).map_err(|e| stage("trace", e))?,
         modifier.xkb(),
         std::mem::take(&mut config.layouts),
+        crate::window_management::arrange::hooks::HOOKS,
     )
     .map_err(|e| stage("State::new", e))?;
     let refresh_mhz = (options.refresh * 1000) as i32;

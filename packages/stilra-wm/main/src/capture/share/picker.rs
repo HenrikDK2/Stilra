@@ -14,8 +14,8 @@ use stilra_share_protocol::picker::Outputs;
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
-mod output;
 use wm_capture_model::share::picker::{Toplevel, View, send_region, send_toplevel};
+use wm_window::picker_outputs;
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(crate) fn listed(surface: &Surface) -> bool {
@@ -44,7 +44,7 @@ impl PickerState for State {
         let mut listed_ids = std::mem::take(&mut self.consent.share.picker.listed_ids);
         let mut slots = std::mem::take(&mut self.consent.share.picker.slots);
         let objects = &self.consent.share.picker.objects;
-        let mut changed = output::sync(&mut outputs, self, objects);
+        let mut changed = picker_outputs::sync(&mut outputs, self, objects);
 
         listed_ids.clear();
         listed_ids.extend(
@@ -138,7 +138,7 @@ pub(crate) trait PickerFeed {
 impl PickerFeed for State {
     fn open_picker(&mut self, object: WmSharePickerV1) {
         let mut outputs = Outputs::default();
-        output::sync(&mut outputs, self, std::slice::from_ref(&object));
+        picker_outputs::sync(&mut outputs, self, std::slice::from_ref(&object));
         let region = &self.consent.share.picker.last_region;
 
         for surface in self.surfaces.iter().filter(|s| listed(s)) {

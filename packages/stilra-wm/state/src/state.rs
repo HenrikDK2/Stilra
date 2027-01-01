@@ -47,6 +47,7 @@ pub struct State {
     pub overlays: wm_view_model::overlays::Overlays,
 
     // Windows and their arrangement.
+    pub arranger: crate::ArrangeHooks,
     pub scratch: crate::Scratch,
     pub surfaces: Vec<Surface>,
     pub model: Desktop,

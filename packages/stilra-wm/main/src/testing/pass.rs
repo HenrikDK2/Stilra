@@ -65,12 +65,12 @@ impl PassHarness {
         handlers::register(&handle, true, false).unwrap();
 
         let mut state = State::new(
-            1920,
-            1080,
+            (1920, 1080),
             programs,
             Trace::new(None, 1 << 12).unwrap(),
             Mods::SUPER.xkb(),
             Config::parse("", Mods::SUPER).unwrap().layouts,
+            crate::window_management::arrange::hooks::HOOKS,
         )
         .unwrap();
         start_outputs(&mut state, &handle, 120_000, 1, &config, "headless");

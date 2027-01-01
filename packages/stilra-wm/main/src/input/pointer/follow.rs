@@ -203,6 +203,7 @@ mod tests {
     use crate::input::pointer::follow::{PointerFollowState as _, PointerFollowStateParent as _};
     use crate::output::outputs::add_outputs;
     use crate::state::contracts::ArrangeRequestState as _;
+    use crate::window_management::arrange::hooks::tests::{calls, recorded};
 
     use crate::output::output_size::sync_output_monitors;
 
@@ -314,5 +315,39 @@ mod tests {
             .set_float(a, true, wm_core::layout::Rect::new(10, 10, 200, 200));
         state.request_arrange();
         assert!(!state.request_focus_arrange(Some(a), b));
+    }
+
+    #[stilra_unit::test]
+    fn output_focus_change_arranges() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        add_outputs(&mut state, 1);
+        state.outputs[1].canvas.x = state.outputs[0].canvas.w;
+        sync_output_monitors(&mut state);
+        state.seat.pointer_focus.follows_mouse = true;
+        recorded(&mut state);
+
+        state.follow_output((state.outputs[1].canvas.x as f64 + 1.0, 1.0));
+
+        assert_eq!(calls(), ["full"]);
+    }
+
+    #[stilra_unit::test]
+    fn hover_focus_change_tries_the_focus_update_then_arranges() {
+        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let [a, b] = [state.surfaces[0].id, state.surfaces[1].id];
+
+        for (surface, id) in [a, b].into_iter().enumerate() {
+            state.surfaces[surface].mapped = true;
+            state.model.insert_with_geometry(id, None, None);
+        }
+
+        state.model.focus(a);
+        state.seat.pointer_focus.follows_mouse = true;
+        recorded(&mut state);
+
+        state.focus_hovered(Some(b));
+        state.flush_hover_focus();
+
+        assert_eq!(calls(), ["focus", "full"]);
     }
 }

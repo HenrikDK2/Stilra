@@ -6,32 +6,34 @@ use wm_core_api::{damage::Damage, layout::Layout, pixels::PixelStorage};
 use wm_desktop_model::focus::Desktop;
 use wm_output::outputs::Output;
 use wm_spawn::Programs;
-use wm_state::State;
+use wm_state::{ArrangeHooks, State};
 use wm_trace_model::Trace;
 
 /// Init behaviour of the compositor.
 pub trait InitState: Sized {
     fn new(
-        w: i32,
-        h: i32,
+        size: (i32, i32),
         programs: Programs,
         trace: Trace,
         binding_mod: u32,
         layouts: Vec<Layout>,
+        arranger: ArrangeHooks,
     ) -> io::Result<Self>;
 }
 
 impl InitState for State {
     fn new(
-        w: i32,
-        h: i32,
+        size: (i32, i32),
         programs: Programs,
         trace: Trace,
         binding_mod: u32,
         layouts: Vec<Layout>,
+        arranger: ArrangeHooks,
     ) -> io::Result<Self> {
+        let (w, h) = size;
         let (keymap, keymap_size) = wm_input::keymap::sealed_us_keymap()?;
         Ok(Self {
+            arranger,
             trace,
             diagnostics: Default::default(),
             surfaces: Vec::new(),
