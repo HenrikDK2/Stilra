@@ -10,7 +10,7 @@
 
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::data_control::focus::ClipboardFocusState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
 use crate::handlers::session::session_lock::presented::{announce_lock, reset_lock_presentation};

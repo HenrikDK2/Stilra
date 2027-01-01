@@ -205,7 +205,7 @@ impl GlobalDispatch<Manager, Data<()>> for State {
             pending: Activation::default(),
         };
 
-        let capabilities = if crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+        let capabilities = if crate::handlers::desktop::trust::is_trusted_panel(state, client) {
             space::WorkspaceCapabilities::Activate | space::WorkspaceCapabilities::Assign
         } else {
             space::WorkspaceCapabilities::empty()
@@ -246,7 +246,7 @@ requests!(
             space::Request::Activate | space::Request::Assign { .. }
         ) && !state.session.lock.locked()
             && obj.client().is_some_and(|client| {
-                crate::handlers::desktop::panel::is_trusted_panel(state, &client)
+                crate::handlers::desktop::trust::is_trusted_panel(state, &client)
             })
             && let Some(sub) = state
                 .panel
@@ -285,7 +285,7 @@ impl Dispatch<Manager, Data<()>> for State {
 
                 if let Some(i) = pending.workspace
                     && !state.session.lock.locked()
-                    && crate::handlers::desktop::panel::is_trusted_panel(state, client)
+                    && crate::handlers::desktop::trust::is_trusted_panel(state, client)
                 {
                     state
                         .trace

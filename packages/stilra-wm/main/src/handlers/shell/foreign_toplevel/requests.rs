@@ -89,7 +89,7 @@ impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
 
         // Seeing a window is not control over it: only the panel (or an app with
         // `panel-control = allow`) may activate, minimize, resize or close windows.
-        if !crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+        if !crate::handlers::desktop::trust::is_trusted_panel(state, client) {
             return;
         }
 

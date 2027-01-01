@@ -1,3 +1,4 @@
+use super::data_control::focus::{ClipboardData as _, ClipboardFocusState as _, Offer};
 use super::data_control::{OwnerData, announce_controls};
 use super::dnd::source;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
@@ -6,12 +7,9 @@ use crate::handlers::selection::primary_selection::PrimaryControlState as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::Mutex;
-use wl_data_device::WlDataDevice;
-use wm_shell_model::selection::{Clipboard, Owner, Source};
-struct Offer {
-    owner: Option<Owner>,
-    generation: u64,
-}
+#[cfg(feature = "unit-tests")]
+use wm_shell_model::selection::Owner;
+use wm_shell_model::selection::Source;
 
 unbound!(Offer);
 global!(wl_data_device_manager::WlDataDeviceManager);
@@ -161,60 +159,8 @@ requests!(
         }
     }
 );
-/// The clipboard behaviour that creates protocol objects or reads their user data.
-pub(crate) trait ClipboardData {
-    /// Native text that X clients can request, excluding text imported from X itself.
-    fn native_text(&self) -> Option<(Owner, String)>;
-    fn offer(&self, dev: &WlDataDevice);
-}
-
-impl ClipboardData for Clipboard {
-    fn native_text(&self) -> Option<(Owner, String)> {
-        let owner = self.owner()?;
-        if matches!(owner, Owner::XText(_)) {
-            return None;
-        }
-        let mimes = owner.mimes();
-        let mime = ["text/plain;charset=utf-8", "text/plain"]
-            .into_iter()
-            .find(|t| mimes.iter().any(|m| m == t))?;
-
-        Some((owner, mime.to_owned()))
-    }
-
-    fn offer(&self, dev: &WlDataDevice) {
-        let Some(owner) = self.owner() else {
-            dev.selection(None);
-            return;
-        };
-
-        let (Some(client), Some(handle)) = (dev.client(), dev.handle().upgrade()) else {
-            return;
-        };
-
-        if let Ok(offer) = client.create_resource::<wl_data_offer::WlDataOffer, _, State>(
-            &handle.into(),
-            dev.version(),
-            Offer {
-                owner: Some(owner.clone()),
-                generation: self.generation(),
-            },
-        ) {
-            dev.data_offer(&offer);
-
-            for mime in owner.mimes() {
-                offer.offer(mime)
-            }
-
-            dev.selection(Some(&offer))
-        }
-    }
-}
-
 pub(crate) trait DataDeviceState {
     fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>);
-
-    fn clipboard_focus(&mut self);
 
     fn clipboard_cleanup(&mut self, policy_changed: bool);
 }
@@ -234,27 +180,6 @@ impl DataDeviceState for State {
         self.selection.clipboard.set_x_text(text);
         self.clipboard_focus();
         announce_controls(self);
-    }
-
-    fn clipboard_focus(&mut self) {
-        self.selection.clipboard.next_generation();
-        let locked = self.session.lock.locked();
-
-        for d in &self.selection.clipboard.devices {
-            if !d.is_alive() {
-                continue;
-            }
-
-            if locked {
-                d.selection(None);
-            } else if self
-                .focused
-                .as_ref()
-                .is_some_and(|f| f.id().same_client_as(&d.id()))
-            {
-                self.selection.clipboard.offer(d);
-            }
-        }
     }
 
     fn clipboard_cleanup(&mut self, policy_changed: bool) {

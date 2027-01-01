@@ -215,8 +215,17 @@ pub(crate) trait ArrangeRequestState {
     fn request_focus_arrange(&mut self, old: Option<u32>, new: u32) -> bool;
 }
 
-/// What surface cleanup asks of `handlers` (shell/xdg_foreign); implemented there.
+/// The end of `xdg_foreign` parenting, asked by surface cleanup and `handlers`
+/// (shell/xdg_foreign); implemented in `state/foreign_links`.
 pub(crate) trait ForeignLinkState {
     /// Invalidate dead handles before cleanup removes their surfaces.
     fn cleanup_foreign_links(&mut self);
+
+    /// Withdraws the export `handle`: imports go inert and children lose the parent.
+    fn unexport(&mut self, handle: &str);
+
+    fn clear_foreign_children(
+        &mut self,
+        children: Vec<wayland_server::protocol::wl_surface::WlSurface>,
+    );
 }
