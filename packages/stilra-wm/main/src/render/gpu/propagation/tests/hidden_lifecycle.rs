@@ -1,6 +1,7 @@
 use super::equivalence::resize;
 use super::*;
 use crate::animation::Visual;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 #[stilra_unit::test]
 fn repeated_unplaced_commits_keep_one_nonempty_witness() {

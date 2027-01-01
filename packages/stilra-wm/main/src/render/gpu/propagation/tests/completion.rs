@@ -1,5 +1,6 @@
 use super::equivalence::{Pair, resize};
 use super::*;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 mod fixtures;
 use fixtures::{Case, seed, with_bulk, with_sparse};

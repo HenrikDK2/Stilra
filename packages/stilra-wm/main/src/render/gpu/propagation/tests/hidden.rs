@@ -1,5 +1,6 @@
 use super::equivalence::resize;
 use super::*;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 fn hidden_roundtrip(state: &mut State, with_damage: bool) -> (Rect, Vec<Rect>) {
     resize(state, 128);

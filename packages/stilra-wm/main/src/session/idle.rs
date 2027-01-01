@@ -23,7 +23,6 @@ mod notification_tests;
 #[cfg(feature = "unit-tests")]
 mod test_client;
 
-pub(crate) use veil::{shade_rgb, shade_xr30};
 #[cfg(feature = "unit-tests")]
 use wm_seat_model::idle::NANOS_PER_MILLISECOND;
 pub(crate) use wm_seat_model::idle::{SUPPLY_TOKEN, TOKEN, Watch};

@@ -1,4 +1,5 @@
 use super::*;
+use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 
 pub(super) fn check(graphics: &Rc<QuadPipelines>) {
     for (record_commit, composed_hidden, sources) in [

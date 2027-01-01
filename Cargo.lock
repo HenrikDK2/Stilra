@@ -2826,6 +2826,7 @@ dependencies = [
  "wm-commit-intake",
  "wm-commit-model",
  "wm-commit-shm",
+ "wm-compose",
  "wm-core",
  "wm-ctl",
  "wm-diagnostics-model",
@@ -3304,6 +3305,40 @@ dependencies = [
  "wm-gpu-model",
  "wm-output",
  "wm-state",
+]
+
+[[package]]
+name = "wm-compose"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-vulkan-canvas",
+ "stilra-unit",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-buffer",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-gpu-paint",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-links",
+ "wm-ops-base",
+ "wm-render",
+ "wm-scanout-model",
+ "wm-scene",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
 ]
 
 [[package]]

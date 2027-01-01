@@ -1,8 +1,8 @@
 pub(crate) mod start;
-pub(crate) mod targets;
 pub(crate) use crate::commit::dmabuf::sampled::device;
 pub use start::initial_frame;
-pub(crate) mod audit;
+pub(crate) use wm_compose::gpu_audit as audit;
+pub(crate) use wm_compose::gpu_targets as targets;
 use wm_gpu_paint::backdrop_rules;
 use wm_gpu_paint::banner;
 pub(crate) mod callbacks;
@@ -14,10 +14,9 @@ pub(crate) use wm_render::gpu_capture as capture;
 mod compose;
 mod cursor;
 mod display;
+pub(crate) mod dmabuf;
 pub(crate) mod dumb;
 pub(crate) mod dump;
-pub(crate) use wm_gpu::dumb::DumbTarget;
-pub(crate) mod dmabuf;
 mod effects;
 #[cfg(feature = "testing")]
 pub(crate) mod emulated;

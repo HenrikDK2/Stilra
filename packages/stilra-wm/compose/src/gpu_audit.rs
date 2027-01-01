@@ -1,11 +1,11 @@
 //! Test audit (`WM_TEST_IMAGE_AUDIT=<file>`): after each scanout frame every swapchain
 //! image must equal the image just rendered everywhere outside its own stale damage.
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
-use crate::render::gpu::targets::GpuTargetState;
-use crate::state::State;
+use crate::gpu_targets::GpuTargetState;
 use std::io::Write;
-use stilra_sys_vulkan::vk::Canvas;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Canvas;
+use wm_core_api::layout::Rect;
+use wm_state::State;
 
 fn words(bytes: Vec<u8>, mask: u32) -> Vec<u32> {
     let words = bytes.as_chunks::<4>().0.iter();
@@ -82,7 +82,7 @@ impl GpuAuditOwnState for State {
 }
 
 /// Gpu audit behaviour of the compositor.
-pub(super) trait GpuAuditState {
+pub trait GpuAuditState {
     fn audit_images(&mut self, canvas: &mut Canvas);
 }
 
