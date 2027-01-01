@@ -9,6 +9,7 @@ use crate::window_management::window::WindowSurface as _;
 pub(crate) mod crop;
 pub(crate) mod downscale;
 use wm_commit_model::placement_error::post_placement_error;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::sampling;
 use wm_commit_model::sampling::MAX_SIDE;
 pub(crate) mod gpu;

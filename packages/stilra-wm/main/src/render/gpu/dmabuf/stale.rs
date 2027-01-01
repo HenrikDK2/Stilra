@@ -1,5 +1,7 @@
 //! Surfaces whose CPU pixels do not hold the buffer the renderer samples in place.
-use super::{Imports, Sampling};
+use super::Imports;
+#[cfg(feature = "unit-tests")]
+use super::Sampling;
 use crate::{
     commit::dmabuf::lease::DmabufLeaseStateOps as _,
     state::{PixelStorage, State},

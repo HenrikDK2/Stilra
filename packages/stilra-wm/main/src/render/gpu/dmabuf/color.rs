@@ -10,6 +10,7 @@ use stilra_color::ColorDescription;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
 use wm_core::layout::Rect;
+#[cfg(feature = "unit-tests")]
 use wm_gpu_model::dmabuf::Sampling;
 
 use super::samples_current;
