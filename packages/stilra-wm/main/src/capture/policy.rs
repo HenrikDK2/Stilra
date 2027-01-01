@@ -1,7 +1,9 @@
 //! The direct-capture policy (`wm_capture::policy`) asked with what `State` knows.
 
 use crate::capture::share::ShareConfig as _;
-pub(crate) use wm_capture::policy::{Grant, List, Origin, Policy, Sandbox, Verdict, offers_list};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_capture::policy::Policy;
+pub(crate) use wm_capture::policy::{Grant, List, Origin, Sandbox, Verdict, offers_list};
 
 use crate::{
     capture::{CaptureEvent, Source, StopReason},

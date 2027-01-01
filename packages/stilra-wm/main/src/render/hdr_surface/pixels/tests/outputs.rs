@@ -48,19 +48,19 @@ fn mixed_hdr_shadow_white_follows_surface_output() {
     // Off-workspace capture clears `surface.output` in `sync_surface_outputs` and falls back to `last_output`.
     state.surfaces[1].mapped = true;
     state.surfaces[1].rect = Some(Rect::new(10, 10, 100, 100));
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
     assert_eq!(state.surfaces[1].output, Some(hdr_id));
     assert_eq!(state.surfaces[1].last_output, Some(hdr_id));
     state.surfaces[1].rect = None;
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
     assert_eq!(state.surfaces[1].output, None);
     assert_eq!(state.surfaces[1].last_output, Some(hdr_id));
     assert_eq!(shadow_white(&state, &state.surfaces[1]), 604.);
 
     state.surfaces[1].rect = Some(Rect::new(2000, 10, 100, 100));
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
     state.surfaces[1].rect = None;
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
     assert_eq!(state.surfaces[1].output, None);
     assert_eq!(state.surfaces[1].last_output, Some(sdr_id));
     assert_eq!(shadow_white(&state, &state.surfaces[1]), default_white);
@@ -110,7 +110,7 @@ fn multi_monitor_views_shadow_white_follows_owning_monitor_across_views() {
         surface.decoration.border = false;
     }
 
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
 
     // Monitor 0 is HDR (604 nits) and monitor 1 is SDR (203 nits), regardless of entered view.
     for turn in [None, Some(ids[0]), Some(ids[1])] {
@@ -129,7 +129,7 @@ fn multi_monitor_views_shadow_white_follows_owning_monitor_across_views() {
         start_with_target(state, hdr_settings(320), Pixels::Pending);
     });
     state.surfaces[1].rect = None;
-    state.sync_surface_outputs();
+    state.sync_surface_outputs(crate::output::outputs::output_id);
     assert_eq!(state.surfaces[1].output, None);
     assert_eq!(state.surfaces[1].last_output, Some(ids[1]));
 

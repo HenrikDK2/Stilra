@@ -334,7 +334,7 @@ impl DragState for State {
 
                 self.position_children();
                 self.position_popups();
-                self.sync_surface_outputs();
+                self.sync_surface_outputs(crate::output::outputs::output_id);
             }
         }
 

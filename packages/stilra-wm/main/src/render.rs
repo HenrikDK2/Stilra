@@ -27,14 +27,12 @@ use wm_view_model::parallel;
 pub(crate) mod plane_lease;
 pub(crate) mod planes;
 pub(crate) mod presentation;
-mod renderer;
 pub(crate) mod sdr_hardware;
 pub(crate) mod sdr_output;
 pub(crate) mod sprite;
 pub(crate) mod views;
 pub(crate) mod white_ease;
 pub use damage::Damage;
-pub use renderer::Renderer;
 pub(crate) mod fill;
 
 pub(crate) mod corner_key;

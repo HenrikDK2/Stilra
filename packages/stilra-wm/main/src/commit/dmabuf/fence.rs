@@ -9,8 +9,8 @@ pub(crate) mod acquire;
 
 use super::Image;
 use super::commit::{enqueue_commit, snapshot_commit};
+pub(crate) use acquire::gate_passed;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
-pub(crate) use acquire::{gate_passed, wait_or};
 
 use crate::commit::scaled::kept_size;
 use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};

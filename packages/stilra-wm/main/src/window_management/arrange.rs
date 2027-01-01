@@ -322,7 +322,7 @@ impl ArrangeState for State {
         self.damage_raised_window(raised);
         self.position_input_popups();
         self.peek_validate();
-        self.sync_surface_outputs();
+        self.sync_surface_outputs(crate::output::outputs::output_id);
         self.note_hdr_visibility();
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);

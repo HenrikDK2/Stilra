@@ -8,8 +8,6 @@ pub(crate) mod idle;
 pub(crate) use wm_ops_base::session::notice;
 pub(crate) use wm_ops_base::session::socket;
 pub(crate) mod spawn;
-mod state;
-pub(crate) use state::SessionState;
 pub(crate) use wm_session_api::{greeter, latency};
 
 use crate::xwayland::XwmState;

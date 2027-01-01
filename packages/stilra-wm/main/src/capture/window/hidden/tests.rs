@@ -33,7 +33,8 @@ fn hidden_capture_waits_for_a_completed_display_prefix() {
     wire.pump();
     wire.state.surfaces[0].rect = None;
     wire.state.surfaces[0].captured = true;
-    wire.state.sync_surface_outputs();
+    wire.state
+        .sync_surface_outputs(crate::output::outputs::output_id);
     assert_eq!(counts(&wire), (3, 2, 0, 1));
 
     wire.state.present_hidden(0);

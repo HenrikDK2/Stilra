@@ -1,6 +1,13 @@
 //! `State::new`: every field's initial value in one place.
 
-use super::*;
+use std::io;
+use wm_capture_model::consent::Consent;
+use wm_core_api::{damage::Damage, layout::Layout, pixels::PixelStorage};
+use wm_desktop_model::focus::Desktop;
+use wm_output::outputs::Output;
+use wm_spawn::Programs;
+use wm_state::State;
+use wm_trace_model::Trace;
 
 /// Init behaviour of the compositor.
 pub trait InitState: Sized {
@@ -23,7 +30,7 @@ impl InitState for State {
         binding_mod: u32,
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
-        let (keymap, keymap_size) = crate::input::sealed_us_keymap()?;
+        let (keymap, keymap_size) = wm_input::keymap::sealed_us_keymap()?;
         Ok(Self {
             trace,
             diagnostics: Default::default(),
@@ -38,12 +45,12 @@ impl InitState for State {
             style: Default::default(),
             w,
             h,
-            scale: crate::scale::Scale::ONE,
+            scale: wm_output::scale::Scale::ONE,
             outputs: vec![Output::new(1, w, h)],
             displays: Default::default(),
             hdr: Default::default(),
             clock: Default::default(),
-            render: crate::render::Renderer::new()?,
+            render: wm_state::Renderer::new()?,
             direct: Default::default(),
             views: Default::default(),
             frame: PixelStorage::default(),
@@ -51,9 +58,9 @@ impl InitState for State {
             callbacks: Default::default(),
             overlays: wm_view_model::overlays::Overlays::new()?,
             shm: Default::default(),
-            sync: crate::commit::sync::BufferSync::new()?,
+            sync: wm_commit_model::sync::BufferSync::new()?,
             serial: 1,
-            seat: crate::input::seat::new(keymap, keymap_size, binding_mod),
+            seat: crate::seat::new(keymap, keymap_size, binding_mod),
             pointer: Default::default(),
             ime: Default::default(),
             selection: Default::default(),
@@ -61,10 +68,10 @@ impl InitState for State {
             panel: Default::default(),
             x: Default::default(),
             capture: Default::default(),
-            consent: crate::capture::consent::Consent::new(crate::capture::policy::Policy::load(
-                crate::diagnostics::disconnected,
+            consent: Consent::new(wm_capture::policy::Policy::load(
+                wm_seat_model::client::disconnected,
             )),
-            session: crate::session::SessionState::new(programs)?,
+            session: wm_seat_model::session_state::SessionState::new(programs)?,
         })
     }
 }

@@ -1,11 +1,10 @@
 //! `wl_surface.enter` and `leave`: each mapped surface is on every output
 //! its rectangle overlaps. Hidden and unmapped surfaces are on none.
 
-use super::{Output, State};
-use crate::output::outputs::output_id;
 use wayland_server::{Resource, protocol::wl_output};
-use wm_core::layout::Rect;
-
+use wm_core_api::layout::Rect;
+use wm_output::outputs::Output;
+use wm_state::State;
 use wm_state::output_bit;
 
 fn overlaps(outputs: &[Output], rect: Rect) -> (u32, Option<u32>) {
@@ -33,17 +32,22 @@ fn overlaps(outputs: &[Output], rect: Rect) -> (u32, Option<u32>) {
 }
 
 /// Surface outputs behaviour of the compositor.
-pub(crate) trait SurfaceOutputsState {
+pub trait SurfaceOutputsState {
     /// Sends `enter` and `leave` for every surface whose outputs changed.
-    /// Runs after each arrange; unchanged surfaces cost one compare.
-    fn sync_surface_outputs(&mut self);
+    /// Runs after each arrange; unchanged surfaces cost one compare. `output_id` reads the id
+    /// a `wl_output` object carries.
+    fn sync_surface_outputs(&mut self, output_id: impl Fn(&wl_output::WlOutput) -> u32);
     /// A client bound `object` late (hotplug, or after mapping): its
     /// surfaces already on that output enter it now.
-    fn enter_bound_output(&self, object: &wl_output::WlOutput);
+    fn enter_bound_output(
+        &self,
+        object: &wl_output::WlOutput,
+        output_id: impl Fn(&wl_output::WlOutput) -> u32,
+    );
 }
 
 impl SurfaceOutputsState for State {
-    fn sync_surface_outputs(&mut self) {
+    fn sync_surface_outputs(&mut self, output_id: impl Fn(&wl_output::WlOutput) -> u32) {
         for surface in &mut self.surfaces {
             let (mask, primary) = surface
                 .rect
@@ -107,7 +111,11 @@ impl SurfaceOutputsState for State {
         }
     }
 
-    fn enter_bound_output(&self, object: &wl_output::WlOutput) {
+    fn enter_bound_output(
+        &self,
+        object: &wl_output::WlOutput,
+        output_id: impl Fn(&wl_output::WlOutput) -> u32,
+    ) {
         let bit = output_bit(output_id(object));
 
         for surface in &self.surfaces {

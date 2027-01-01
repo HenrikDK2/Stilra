@@ -64,7 +64,7 @@ impl GlobalDispatch<wl_output::WlOutput, Data<u32>> for State {
         }
 
         state.panel.output_enter(&out);
-        state.enter_bound_output(&out);
+        state.enter_bound_output(&out, crate::output::outputs::output_id);
         state.displays.wl.push(out);
         state.shell.foreign.changed();
     }

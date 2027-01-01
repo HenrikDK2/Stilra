@@ -3,6 +3,7 @@ use crate::handlers::{input_method::ImeGrab as _, selection::dnd::DndState as _}
 use crate::window_management::indicator::IndicatorArrangeState as _;
 
 use std::fs::File;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_input::keymap::sealed_us_keymap;
 
 pub trait KeymapStateApi {
