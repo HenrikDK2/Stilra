@@ -6,37 +6,9 @@ use wayland_protocols::ext::workspace::v1::server::{
 };
 
 use wm_core::action::Action;
-
-type Manager = manager::ExtWorkspaceManagerV1;
-type Group = group::ExtWorkspaceGroupHandleV1;
-type Space = space::ExtWorkspaceHandleV1;
-
-pub(super) struct Subscription {
-    manager: Manager,
-    groups: Vec<OutputGroup>,
-    handles: Vec<Workspace>,
-    pending: Activation,
-}
-
-/// What the next commit does.
-#[derive(Clone, Copy, Default)]
-struct Activation {
-    workspace: Option<usize>,
-    /// Workspace and the id of the output it should open on.
-    assigned: Option<(usize, u32)>,
-}
-
-struct OutputGroup {
-    id: u32,
-    handle: Group,
-    outputs: Vec<wl_output::WlOutput>,
-}
-
-struct Workspace {
-    handle: Space,
-    flags: space::State,
-    output: u32,
-}
+use wm_shell_model::workspace::{
+    Activation, Group, Manager, OutputGroup, Space, Subscription, Workspace,
+};
 
 fn flags(state: &State, index: usize) -> space::State {
     if state.model.monitor_of_workspace(index).is_some() {
@@ -48,8 +20,14 @@ fn flags(state: &State, index: usize) -> space::State {
     }
 }
 
-impl Subscription {
-    pub(super) fn output_enter(&mut self, out: &wl_output::WlOutput) {
+pub(super) trait Announce {
+    fn output_enter(&mut self, out: &wl_output::WlOutput);
+    fn add_group(&mut self, dh: &DisplayHandle, id: u32, outputs: &[wl_output::WlOutput]) -> bool;
+    fn update(&mut self, dh: &DisplayHandle, state: &State) -> bool;
+}
+
+impl Announce for Subscription {
+    fn output_enter(&mut self, out: &wl_output::WlOutput) {
         if let Some(group) = self.groups.iter_mut().find(|group| {
             group.id == crate::output::outputs::output_id(out)
                 && group.handle.is_alive()

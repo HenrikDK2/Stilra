@@ -58,7 +58,10 @@ fn ordinary_client_keeps_focused_paste_without_data_control() {
         .bind::<WlDataDeviceManager>()
         .get_data_device(&seat.bind::<WlSeat>(), q, ());
     seat.pump();
-    seat.state.selection.clipboard.x_text = Some(b"fixture".as_slice().into());
+    seat.state
+        .selection
+        .clipboard
+        .set_x_text(Some(b"fixture".as_slice().into()));
     let id = seat.state.surfaces[0].id;
     seat.state.change_focus(Some(id));
     seat.pump();
@@ -110,7 +113,7 @@ macro_rules! check_control {
             assert_eq!(seat.probe.selections.clipboard, 2);
             assert_eq!(seat.probe.selections.primary, 2);
             seat.state.control_select(None);
-            seat.state.selection.clipboard.x_text = Some(b"fixture".as_slice().into());
+            seat.state.selection.clipboard.set_x_text(Some(b"fixture".as_slice().into()));
             seat.state.announce_controls();
             seat.pump();
             let offer = seat.probe.selections.$protocol.clone().unwrap();
@@ -124,7 +127,7 @@ macro_rules! check_control {
             seat.pump();
             assert_eq!(seat.probe.selections.clipboard, announcements);
             assert_eq!(seat.probe.selections.primary, 2);
-            assert!(seat.state.selection.clipboard.x_text.is_some());
+            assert!(seat.state.selection.clipboard.x_text().is_some());
             assert!(seat.state.selection.clipboard.writes.is_empty());
         }
     }
@@ -174,12 +177,12 @@ fn managed_png_writer_does_not_subscribe_clear_or_publish_text() {
     device.set_selection(Some(&text));
     device.set_selection(None);
     seat.pump();
-    assert!(seat.state.selection.clipboard.x_text.is_some());
+    assert!(seat.state.selection.clipboard.x_text().is_some());
     let png = manager.create_data_source(q, ());
     png.offer("image/png".into());
     device.set_selection(Some(&png));
     seat.pump();
-    assert!(seat.state.selection.clipboard.x_text.is_none());
+    assert!(seat.state.selection.clipboard.x_text().is_none());
     seat.state
         .set_x_text(Some(b"replacement".as_slice().into()));
     seat.pump();

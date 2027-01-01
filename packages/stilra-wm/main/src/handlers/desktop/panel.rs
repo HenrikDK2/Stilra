@@ -1,4 +1,4 @@
-use super::workspace;
+use super::workspace::Announce;
 use crate::handlers::*;
 use crate::user_data::Data;
 use ::wayland_server;
@@ -19,25 +19,14 @@ mod peek;
 pub(crate) mod primary;
 mod sketch;
 
-use sketch::Sketch;
+pub(crate) use wm_shell_model::panel::Panel;
 
-#[derive(Default)]
-pub struct Panel {
-    pub dirty: bool,
-    pub(super) groups: Vec<workspace::Subscription>,
-    clients: Vec<WmPanelV1>,
-    /// The notifications daemon's objects: they receive `notification_hold` only.
-    holders: hold::Holders,
-    icons: std::collections::BTreeMap<u32, icons::WindowIcon>,
-    pub(crate) icons_dirty: bool,
-    sketches: [Sketch; 10],
-    live: capture::Live,
-    primary: primary::Primary,
-    launches: launch::Launches,
+pub(crate) trait PanelOutputs {
+    fn output_enter(&mut self, out: &wl_output::WlOutput);
 }
 
-impl Panel {
-    pub fn output_enter(&mut self, out: &wl_output::WlOutput) {
+impl PanelOutputs for Panel {
+    fn output_enter(&mut self, out: &wl_output::WlOutput) {
         for sub in &mut self.groups {
             sub.output_enter(out);
         }

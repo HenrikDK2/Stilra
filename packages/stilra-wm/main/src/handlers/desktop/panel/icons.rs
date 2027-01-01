@@ -1,31 +1,8 @@
 use super::{State, WmPanelV1};
 use crate::handlers::toplevel_icon::ToplevelIcon;
-use std::{fs::File, io::Write, os::fd::AsFd, sync::Arc};
+use std::{fs::File, io::Write, sync::Arc};
 use wayland_server::{DisplayHandle, Resource};
-
-pub(super) struct WindowIcon {
-    generation: u64,
-    app_id: String,
-    pid: u32,
-    icon: Option<Arc<ToplevelIcon>>,
-    pixels: Option<(u32, File)>,
-}
-
-impl WindowIcon {
-    fn send(&self, client: &WmPanelV1, window: u32) {
-        let name = self.icon.as_ref().and_then(|icon| icon.name.clone());
-        client.window_icon(
-            window,
-            self.app_id.clone(),
-            self.pid,
-            name.unwrap_or_default(),
-        );
-
-        if let Some((side, pixels)) = &self.pixels {
-            client.window_icon_pixels(window, *side, pixels.as_fd());
-        }
-    }
-}
+use wm_shell_model::panel::WindowIcon;
 
 fn pixel_file(icon: &ToplevelIcon) -> Option<(u32, File)> {
     let image = icon

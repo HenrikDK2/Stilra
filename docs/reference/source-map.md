@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-shell-model, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -29,6 +29,7 @@ packages/<component>/<crate>/
     gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters; no State
     seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, session state and lock, pointer motion coalescing, hit cache, hover-focus state and the input lock records; no State
     scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, composed targets, dumb buffers, cursor plane and retired framebuffers; no State
+    shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State
     xwayland/        Xwayland process, X11 WM, clipboard; compositor boundary: src/host.rs::XwmHost

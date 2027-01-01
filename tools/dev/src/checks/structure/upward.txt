@@ -10,4 +10,3 @@ packages/stilra-wm/main/src/state/init.rs render
 packages/stilra-wm/main/src/state/surface.rs commit
 packages/stilra-wm/main/src/state/surface.rs handlers
 packages/stilra-wm/main/src/state/surface.rs render
-packages/stilra-wm/main/src/state/surface/roles.rs handlers

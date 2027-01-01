@@ -6,40 +6,13 @@
 
 use super::{Panel, wm_panel_v1};
 use crate::{capture::source::Label, state::State};
+use wm_shell_model::panel::{Grant, Named, Viewer};
 
 use std::time::Instant;
 use wm_panel_v1::{CaptureKind, WmPanelV1};
 
 /// First protocol version with capture events.
 const CAPTURE_VERSION: u32 = 2;
-
-struct Viewer {
-    session: u32,
-    id: u32,
-    name: String,
-}
-
-struct Named {
-    session: u32,
-    app: String,
-    source: String,
-}
-
-struct Grant {
-    id: String,
-    app_key: String,
-    source_label: String,
-    persist_mode: u32,
-}
-
-#[derive(Default)]
-pub(super) struct Live {
-    started: Vec<(u32, Instant)>,
-    named: Vec<Named>,
-    viewers: Vec<Viewer>,
-    grants: Vec<Grant>,
-    changed: bool,
-}
 
 /// Source text of a portal session row.
 pub(crate) fn source_text(label: &Label) -> String {
@@ -50,7 +23,13 @@ pub(crate) fn source_text(label: &Label) -> String {
     }
 }
 
-impl Panel {
+trait CaptureBatch {
+    fn capture_batch(&self, obj: &WmPanelV1, state: &State);
+    fn send_viewers(&self, obj: &WmPanelV1, session: u32);
+    fn send_grants(&self, obj: &WmPanelV1);
+}
+
+impl CaptureBatch for Panel {
     fn capture_batch(&self, obj: &WmPanelV1, state: &State) {
         use wayland_server::Resource;
 

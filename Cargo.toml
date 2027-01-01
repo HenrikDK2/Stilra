@@ -245,6 +245,7 @@ wm-capture-model = { path = "packages/stilra-wm/capture-model" }
 wm-commit-model = { path = "packages/stilra-wm/commit-model" }
 wm-gpu-model = { path = "packages/stilra-wm/gpu-model" }
 wm-seat-model = { path = "packages/stilra-wm/seat-model" }
+wm-shell-model = { path = "packages/stilra-wm/shell-model" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
 profile-stacks = { path = "packages/stilra-wm/profile-stacks" }
@@ -377,6 +378,8 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-seat-model]
+opt-level = 1
+[profile.dev.package.wm-shell-model]
 opt-level = 1
 
 [profile.dev.package.wm-spawn]

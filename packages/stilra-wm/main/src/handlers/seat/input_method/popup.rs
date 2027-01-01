@@ -5,14 +5,8 @@
 use super::*;
 use wm_core::layout::Rect;
 
-/// The popup role of a surface.
-pub(crate) struct PopupRole {
-    /// A later registration, even on the same connection, cannot inherit this role.
-    method: method_object::ZwpInputMethodV2,
-    pub(crate) role: popup_object::ZwpInputPopupSurfaceV2,
-    /// Last `text_input_rectangle` sent, in popup-local logical coordinates.
-    sent: Option<(i32, i32, i32, i32)>,
-}
+use wm_capture::policy::access::can_use_method;
+use wm_shell_model::input_method::PopupRole;
 
 /// Top left of a popup of `size` for the cursor rectangle `cursor`, inside `bounds`.
 fn place(cursor: Rect, size: (i32, i32), bounds: Rect) -> Rect {
@@ -73,7 +67,7 @@ impl State {
                 .iter()
                 .find(|s| s.obj == *surface && s.rect.is_some())?;
             let origin = field.buffer_rect();
-            let (x, y, w, h) = field.scale.rect_to_physical(rectangle);
+            let (x, y, w, h) = field.scale.rect_to_physical(rectangle.into());
 
             Some(Rect::new(
                 origin.x.saturating_add(x),
@@ -121,8 +115,8 @@ impl State {
                 cursor.h,
             ));
 
-            if popup.sent != Some(local) {
-                popup.sent = Some(local);
+            if popup.sent != Some(local.into()) {
+                popup.sent = Some(local.into());
                 popup
                     .role
                     .text_input_rectangle(local.0, local.1, local.2, local.3);

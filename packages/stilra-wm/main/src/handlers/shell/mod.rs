@@ -12,12 +12,4 @@ pub(crate) mod xdg_foreign;
 pub(super) mod xdg_shell;
 pub(super) mod xwayland_shell;
 
-/// What desktop programs see of the windows, and the sandboxes that see less.
-#[derive(Default)]
-pub(crate) struct ShellState {
-    pub(crate) foreign: foreign_toplevel::Lists,
-    pub(crate) links: xdg_foreign::Registry,
-    pub(crate) activation: activation::Activation,
-    pub(crate) icons: toplevel_icon::ToplevelIcons,
-    pub(crate) security: super::security_context::Listeners,
-}
+pub(crate) use wm_shell_model::shell::ShellState;

@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use wayland_protocols::wp::security_context::v1::server::{
     wp_security_context_manager_v1 as manager, wp_security_context_v1 as context,
 };
+use wm_shell_model::listeners::Listener;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -28,20 +29,6 @@ pub fn unrestricted(client: &Client) -> bool {
     client
         .get_data::<Origin>()
         .is_none_or(|origin| origin.sandbox().is_none())
-}
-
-struct Listener {
-    token: u64,
-    socket: UnixListener,
-    close: OwnedFd,
-    sandbox: Arc<Sandbox>,
-}
-
-/// Listening sockets created by `commit`.
-#[derive(Default)]
-pub struct Listeners {
-    next: u64,
-    active: Vec<Listener>,
 }
 
 /// What a context collects before `commit`.

@@ -5,10 +5,11 @@
 //! they see every selection and primary selection change and may set either at any time.
 mod types;
 
-#[cfg(feature = "unit-tests")]
-pub(crate) use types::MAX_PENDING_WRITES;
-pub(crate) use types::{ControlDevice, ControlSource, Owner};
+pub(crate) use types::OwnerData;
 pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_shell_model::selection::MAX_PENDING_WRITES;
+pub(crate) use wm_shell_model::selection::{ControlDevice, ControlSource, Owner};
 
 use crate::handlers::*;
 use std::sync::Arc;
@@ -33,7 +34,7 @@ impl State {
 
     /// A data-control client set (or, with `None`, cleared) the selection.
     pub(crate) fn control_select(&mut self, source: Option<Arc<dyn ControlSource>>) {
-        let current = self.selection.clipboard.control.as_ref().map(|c| c.id());
+        let current = self.selection.clipboard.control().map(|c| c.id());
 
         if source.is_some() && source.as_ref().map(|c| c.id()) == current {
             return;
@@ -49,13 +50,12 @@ impl State {
             old.cancelled();
         }
 
-        if let Some(old) = self.selection.clipboard.control.take() {
+        if let Some(old) = self.selection.clipboard.take_control() {
             old.cancel();
         }
 
-        self.selection.clipboard.x_text = None;
         self.selection.clipboard.native_changed = true;
-        self.selection.clipboard.control = source;
+        self.selection.clipboard.set_control(source);
         self.clipboard_focus();
         self.announce_controls();
     }
@@ -68,6 +68,7 @@ macro_rules! control_protocol {
      $source:ident::$Source:ident, $offer:ident::$Offer:ident,
      primary since $primary_since:expr) => {
         use crate::capture::policy::access;
+        use $crate::handlers::OwnerData;
         global_impl!(
             $manager::$Manager,
             |_state, _object| {},
@@ -97,6 +98,7 @@ macro_rules! control_protocol {
                             device.finished();
                             return;
                         }
+                        let device = DeviceObject(device);
                         device.announce(
                             s.selection.clipboard.owner().as_ref(),
                             s.selection.clipboard.control_generation,
@@ -134,19 +136,19 @@ macro_rules! control_protocol {
                         if !manager
                             && !source.as_ref().is_some_and(|s| {
                                 access::can_publish(device, "image/png")
-                                    && s.mimes() == ["image/png"]
+                                    && SourceObject(s.clone()).mimes() == ["image/png"]
                             })
                         {
                             return;
                         }
-                        s.control_select(
-                            source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
-                        );
+                        s.control_select(source.map(|source| {
+                            Arc::new(SourceObject(source)) as Arc<dyn ControlSource>
+                        }));
                     }
                     $device::Request::SetPrimarySelection { source } if manager => {
-                        s.control_select_primary(
-                            source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
-                        );
+                        s.control_select_primary(source.map(|source| {
+                            Arc::new(SourceObject(source)) as Arc<dyn ControlSource>
+                        }));
                     }
                     _ => {}
                 }
@@ -195,21 +197,27 @@ macro_rules! control_protocol {
             }
         );
 
-        impl ControlSource for $source::$Source {
+        /// The protocol object behind the trait the selection holds.
+        struct SourceObject($source::$Source);
+
+        struct DeviceObject($device::$Device);
+
+        impl ControlSource for SourceObject {
             fn id(&self) -> ObjectId {
-                Resource::id(self)
+                Resource::id(&self.0)
             }
 
             fn is_alive(&self) -> bool {
-                Resource::is_alive(self)
+                Resource::is_alive(&self.0)
             }
 
             fn authorized(&self) -> bool {
-                self.client().as_ref().is_some_and(access::clipboard)
+                self.0.client().as_ref().is_some_and(access::clipboard)
             }
 
             fn mimes(&self) -> Vec<String> {
-                self.data::<SourceMimes>()
+                self.0
+                    .data::<SourceMimes>()
                     .filter(|_| self.authorized())
                     .map(SourceMimes::list)
                     .unwrap_or_default()
@@ -218,51 +226,52 @@ macro_rules! control_protocol {
             fn offers(&self, mime: &str) -> bool {
                 self.authorized()
                     && self
+                        .0
                         .data::<SourceMimes>()
                         .is_some_and(|mimes| mimes.has(mime))
             }
 
             fn send(&self, mime: &str, fd: std::os::fd::OwnedFd) {
-                if access::can_publish(self, mime) {
-                    $source::$Source::send(self, mime.to_owned(), std::os::fd::AsFd::as_fd(&fd));
+                if access::can_publish(&self.0, mime) {
+                    $source::$Source::send(&self.0, mime.to_owned(), std::os::fd::AsFd::as_fd(&fd));
                 }
             }
 
             fn cancel(&self) {
-                self.cancelled();
+                self.0.cancelled();
             }
         }
 
-        impl ControlDevice for $device::$Device {
+        impl ControlDevice for DeviceObject {
             fn is_alive(&self) -> bool {
-                Resource::is_alive(self) && access::can_manage(self)
+                Resource::is_alive(&self.0) && access::can_manage(&self.0)
             }
 
             fn same_client(&self, id: &ObjectId) -> bool {
-                Resource::id(self).same_client_as(id)
+                Resource::id(&self.0).same_client_as(id)
             }
 
             fn announce(&self, owner: Option<&Owner>, generation: u64) {
                 match owner {
-                    None => self.selection(None),
+                    None => self.0.selection(None),
                     Some(owner) => {
-                        if let Some(offer) = make_offer(self, owner, generation, false) {
-                            self.selection(Some(&offer));
+                        if let Some(offer) = make_offer(&self.0, owner, generation, false) {
+                            self.0.selection(Some(&offer));
                         }
                     }
                 }
             }
 
             fn announce_primary(&self, owner: Option<&Owner>, generation: u64) {
-                if self.version() < $primary_since {
+                if self.0.version() < $primary_since {
                     return;
                 }
 
                 match owner {
-                    None => self.primary_selection(None),
+                    None => self.0.primary_selection(None),
                     Some(owner) => {
-                        if let Some(offer) = make_offer(self, owner, generation, true) {
-                            self.primary_selection(Some(&offer));
+                        if let Some(offer) = make_offer(&self.0, owner, generation, true) {
+                            self.0.primary_selection(Some(&offer));
                         }
                     }
                 }
