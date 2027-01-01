@@ -1,4 +1,4 @@
-mod coverage;
+use wm_view_model::coverage;
 mod foreground;
 pub(crate) use foreground::Foregrounds;
 mod gpu;
