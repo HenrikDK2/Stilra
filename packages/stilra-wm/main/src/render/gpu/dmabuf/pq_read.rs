@@ -4,9 +4,9 @@
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, shadow};
 use crate::capture::WindowIntake as _;
-use crate::commit::dmabuf::sampled::half_float::PQ_COPY;
+use crate::commit::dmabuf::half_float::PQ_COPY;
 #[cfg(feature = "unit-tests")]
-pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
+pub(crate) use crate::commit::dmabuf::half_float::reread_half_float_with;
 use crate::{
     commit::dmabuf::half::DmabufHalfStateOps as _,
     state::{State, Surface},

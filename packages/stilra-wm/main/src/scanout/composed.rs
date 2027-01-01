@@ -16,7 +16,6 @@ use stilra_sys_vulkan::vk::Canvas;
 use wm_core::layout::Rect;
 use wm_profile_report::gauges::scanout;
 
-mod adapt;
 #[cfg(feature = "unit-tests")]
 use super::Scanout;
 #[cfg(feature = "unit-tests")]
@@ -32,6 +31,7 @@ use crate::render::planes::Format;
 #[cfg(feature = "unit-tests")]
 use crate::render::planes::PlaneModel;
 use adapt::ComposedGrow;
+mod adapt;
 pub(crate) use wm_scanout_model::composed::Composed;
 pub(crate) mod fake;
 

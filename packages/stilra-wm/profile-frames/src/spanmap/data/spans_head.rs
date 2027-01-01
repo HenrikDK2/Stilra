@@ -94,7 +94,7 @@ pub(super) const HEAD: &[Span] = &[
         "icc",
         "cpu",
         "compose",
-        &[("packages/stilra-wm/main/src/render/gpu/color.rs", "upload")],
+        &[("packages/stilra-wm/gpu-paint/src/color.rs", "upload")],
     ),
     (
         "record",
@@ -161,7 +161,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "surface-import",
         &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/sampled/import.rs",
+            "packages/stilra-wm/commit-intake/src/sampled/import.rs",
             "sample",
         )],
     ),

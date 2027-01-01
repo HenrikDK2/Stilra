@@ -8,7 +8,7 @@
 
 pub(crate) mod apply;
 pub(crate) use wm_commit::color;
-pub(crate) mod cursor_surface;
+pub(crate) use wm_commit_intake::cursor_surface;
 pub(crate) use wm_render::commit_damage as damage;
 pub(crate) mod dmabuf;
 pub(crate) mod drain;

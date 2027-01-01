@@ -1,23 +1,24 @@
 //! The renderer's copies of commits that go straight to a surface's texture.
-use crate::commit::shm::holds::{GpuShmHoldsNearRenderer as _, GpuShmHoldsRenderer as _};
-use crate::state::{PixelStorage, Surface};
 use std::io::Result;
-use stilra_sys_vulkan::vk::DetachedRows;
+use stilra_sys_vulkan_canvas::DetachedRows;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
-use wm_core::layout::Rect;
+use wm_commit_shm::holds::{GpuShmHoldsNearRenderer as _, GpuShmHoldsRenderer as _};
+use wm_core_api::layout::Rect;
+use wm_core_api::pixels::PixelStorage;
 use wm_gpu::area;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::Surface;
 
 /// High bit of a closing snapshot texture id; surface ids count up from 1.
 const GHOST_TEXTURE: u32 = 1 << 31;
 
 /// Texture id of a closing snapshot, apart from every surface id.
-pub(crate) fn ghost_texture(id: u32) -> u32 {
+pub fn ghost_texture(id: u32) -> u32 {
     id | GHOST_TEXTURE
 }
 
 /// Gpu lazy behaviour of the renderer.
-pub(crate) trait GpuLazyRenderer {
+pub trait GpuLazyRenderer {
     /// Whether a commit to `surface` can go straight to its texture: the texture
     /// shows everything committed before, or the surface is already textured-only.
     /// A native-scaled image keeps a buffer-size texture sampled with linear filtering;
@@ -142,7 +143,7 @@ impl GpuLazyRenderer for Renderer {
         let canvas = &mut self.core.canvas;
         let result = if let Some(mut span) = span {
             let (result, timing) = canvas.timed_texture_pixels(id, bytes);
-            crate::profile::storage::download(&mut span, id, result.is_ok(), timing);
+            wm_ops_base::profile::storage::download(&mut span, id, result.is_ok(), timing);
             result
         } else {
             canvas.read_texture_pixels(id, bytes)

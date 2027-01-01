@@ -19,7 +19,7 @@ use wm_buffer::shm::copies::Prepared;
 use wm_buffer::shm::rows::PendingRows;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 
-pub(crate) mod renderer;
+pub(crate) use wm_commit_intake::lazy_renderer as renderer;
 mod staging;
 use staging::{copy_inline_damage, take_damage};
 

@@ -108,8 +108,5 @@ pub(crate) fn invalidate_shadows(state: &mut State) {
         }
     }
 
-    reread_stale_half_floats(
-        state,
-        crate::commit::dmabuf::sampled::half_float::reread_half_float,
-    );
+    reread_stale_half_floats(state, crate::commit::dmabuf::half_float::reread_half_float);
 }

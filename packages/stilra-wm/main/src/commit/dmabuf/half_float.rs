@@ -1,5 +1,4 @@
 //! Half-float buffers, whose pixels readers get from the renderer's PQ copy.
-use super::{adopt, adopt_on, samples_current};
 use crate::commit::color::ColorSurfaceOps as _;
 use crate::state::{State, Surface};
 use std::sync::LazyLock;
@@ -7,6 +6,7 @@ use stilra_color::Transfer;
 use stilra_color::{ColorDescription, Primaries};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::Image;
+use wm_commit_intake::sampled::{adopt, adopt_on, samples_current};
 use wm_gpu_model::dmabuf::Sampling;
 use wm_state::GpuRenderer as Renderer;
 

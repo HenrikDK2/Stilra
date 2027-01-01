@@ -260,6 +260,8 @@ wm-scene = { path = "packages/stilra-wm/scene" }
 wm-render = { path = "packages/stilra-wm/render" }
 wm-window = { path = "packages/stilra-wm/window" }
 wm-links = { path = "packages/stilra-wm/links" }
+wm-gpu-paint = { path = "packages/stilra-wm/gpu-paint" }
+wm-commit-intake = { path = "packages/stilra-wm/commit-intake" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
@@ -425,6 +427,12 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-window]
+opt-level = 1
+
+[profile.dev.package.wm-gpu-paint]
+opt-level = 1
+
+[profile.dev.package.wm-commit-intake]
 opt-level = 1
 
 [profile.dev.package.wm-links]

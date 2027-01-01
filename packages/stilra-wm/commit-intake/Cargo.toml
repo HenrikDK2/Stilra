@@ -1,0 +1,41 @@
+[package]
+name = "wm-commit-intake"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+stilra-sys = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-buffer = { workspace = true }
+wm-capture = { workspace = true }
+wm-capture-model = { workspace = true }
+wm-commit.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-model = { workspace = true }
+wm-commit-shm.workspace = true
+wm-core-api.workspace = true
+wm-gpu = { workspace = true }
+wm-gpu-model = { workspace = true }
+wm-input = { workspace = true }
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-settings.workspace = true
+wm-render.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+
+[features]
+unit-tests = ["wm-capture-model/unit-tests", "wm-commit/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

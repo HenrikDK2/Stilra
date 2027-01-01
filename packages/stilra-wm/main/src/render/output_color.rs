@@ -14,7 +14,7 @@ use crate::{
 use crate::{state::State, trace::Event};
 use wm_core::pixels::Pixels;
 
-pub(super) use super::output_kernel::{options, try_kernel};
+pub(super) use super::output_kernel::options;
 use super::{hdr_white::description, output_kernel::kernel};
 pub(crate) use super::{
     hdr_white::{Monitor, Settings, fixture_edid},

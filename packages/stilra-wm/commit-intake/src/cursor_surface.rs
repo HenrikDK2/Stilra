@@ -6,19 +6,19 @@
 //! candidates are small and rare), so `set_cursor` may come before or after the
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
-use crate::cursor_theme::Image;
-use crate::state::contracts::SeatCursorShapeState as _;
-use crate::state::{State, Surface};
-use crate::trace::Event;
-use crate::trace::protocol::ProtocolEvent;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_pointer;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_buffer::dmabuf;
 use wm_input::cursor::Source;
+use wm_input::cursor_theme::Image;
+use wm_links::contracts::SeatCursorShapeState as _;
+use wm_state::{State, Surface};
+use wm_trace_model::Event;
+use wm_trace_model::protocol::ProtocolEvent;
 
-mod pixels;
-pub(crate) use pixels::CursorPixels;
+pub mod pixels;
+pub use pixels::CursorPixels;
 use pixels::read_cursor;
 
 /// A fully transparent pixel: the cursor a client hides with a null surface.
@@ -32,8 +32,8 @@ fn transparent() -> Image {
 }
 
 /// Loads cursor images for the scale of the output under the pointer.
-pub(crate) fn follow_cursor_scale(state: &mut State) {
-    let index = crate::output::outputs::output_at(state, state.pointer.hover.position);
+pub fn follow_cursor_scale(state: &mut State) {
+    let index = wm_window::outputs::output_at(state, state.pointer.hover.position);
     let scale = state.outputs[index].scale;
 
     if scale == state.pointer.cursor.scale() {
@@ -50,7 +50,7 @@ pub(crate) fn follow_cursor_scale(state: &mut State) {
 }
 
 /// `State` operations of this module.
-pub(crate) trait CursorSurfaceStateOps {
+pub trait CursorSurfaceStateOps {
     /// `wl_pointer.set_cursor` from the client under the pointer. Recorded in
     /// the trace for tests.
     fn pointer_set_cursor(
@@ -242,7 +242,7 @@ impl CursorSurfaceStateLocal for State {
 }
 
 /// `Surface` operations of this module.
-pub(crate) trait CursorSurfaceSurfaceOps {
+pub trait CursorSurfaceSurfaceOps {
     /// A client may attach pixels before giving a surface its subsurface role.
     /// Restore the snapshot since the original buffer has already been released.
     fn inherit_roleless_pixels(&mut self);
@@ -261,7 +261,7 @@ impl CursorSurfaceSurfaceOps for Surface {
 
         self.image.w = image.width as i32;
         self.image.h = image.height as i32;
-        self.image.pixels = crate::state::PixelStorage::new(image.pixels.len() * 4);
+        self.image.pixels = wm_core_api::pixels::PixelStorage::new(image.pixels.len() * 4);
 
         for (target, pixel) in self
             .image

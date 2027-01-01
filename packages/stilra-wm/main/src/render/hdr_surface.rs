@@ -2,9 +2,8 @@ use crate::commit::color::{ColorStateOps as _, ColorSurfaceOps as _};
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
 use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
-use wm_view_model::coverage;
-mod foreground;
 pub(crate) use foreground::Foregrounds;
+use wm_gpu_paint::foreground;
 mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
@@ -12,9 +11,9 @@ pub(crate) use wm_scene::pixels::{hdr_content, sdr_description, shadow_white};
 mod paths;
 #[cfg(feature = "unit-tests")]
 mod pixels;
-pub(crate) mod shown;
 use super::image_rect;
 use crate::state::{PixelStorage, State, Surface};
+pub(crate) use wm_render::hdr_shown as shown;
 
 use gpu::reread_stale_half_floats;
 pub(crate) use gpu::{invalidate_shadows, sampled_with as mark_gpu_sampled};
@@ -96,7 +95,7 @@ pub(crate) fn import_with(state: &mut State, index: usize, read_white: ReadWhite
         ColorDescription::default()
     } else {
         // A half-float buffer's pixels are its PQ copy (`gpu::dmabuf::pq_read`).
-        *crate::commit::dmabuf::sampled::half_float::pixels_color(w)
+        *crate::commit::dmabuf::half_float::pixels_color(w)
     };
 
     let white = shadow_white(state, w);

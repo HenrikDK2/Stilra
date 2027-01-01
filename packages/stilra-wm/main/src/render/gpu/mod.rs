@@ -3,14 +3,14 @@ pub(crate) mod targets;
 pub(crate) use crate::commit::dmabuf::sampled::device;
 pub use start::initial_frame;
 pub(crate) mod audit;
-mod backdrop_rules;
-mod banner;
+use wm_gpu_paint::backdrop_rules;
+use wm_gpu_paint::banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
 pub(crate) use capture::CAPTURE;
+use wm_gpu_paint::color;
 pub(crate) use wm_render::gpu_capture as capture;
-mod color;
 mod compose;
 mod cursor;
 mod display;

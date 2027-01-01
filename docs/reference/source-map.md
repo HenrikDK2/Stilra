@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-render, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-render, wm-gpu-paint, wm-commit-intake, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits, src/window_management arranges and layers windows, src/handlers sweeps dead objects, src/scanout builds direct-scanout plane requests), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -41,6 +41,8 @@ packages/<component>/<crate>/
     render/          wm-render: frame entry and presentation, views and visibility, frame callbacks, window animations, overview
     commit/          wm-commit: surface commit behaviour (color, representation, viewport damage, content hints, resize padding)
     focus/           wm-focus: subsurface, popup and drag-icon placement, pointer hit test, modal blocking
+    gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers)
+    commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, capture streams, portal shortcuts
     profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State

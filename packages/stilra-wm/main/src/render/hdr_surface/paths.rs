@@ -65,11 +65,7 @@ fn prepare(
     }
 
     super::reread_stale_half_floats(state, |state, index| {
-        crate::commit::dmabuf::sampled::half_float::reread_half_float_on(
-            state,
-            gpu.as_deref_mut(),
-            index,
-        )
+        crate::commit::dmabuf::half_float::reread_half_float_on(state, gpu.as_deref_mut(), index)
     });
 
     let scene = Scene {

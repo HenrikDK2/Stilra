@@ -1,18 +1,18 @@
 //! Which surfaces are cursor candidates, and the sprite pixels read from their buffers.
 
-use crate::commit::dmabuf::sampled::candidate;
-use crate::cursor_theme::Image;
-use crate::state::Surface;
+use crate::sampled::candidate;
 use std::rc::Rc;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf;
 use wm_buffer::shm::Buffer;
-pub(crate) use wm_commit_model::cursor_pixels::CursorPixels;
+pub use wm_commit_model::cursor_pixels::CursorPixels;
 use wm_commit_model::cursor_pixels::{image_from, read_dmabuf, read_shm};
+use wm_input::cursor_theme::Image;
+use wm_state::Surface;
 
 /// The pixels of `surface`'s newly attached `buffer`, if a cursor can show them.
-pub(super) fn read_cursor(surface: &Surface, buffer: &WlBuffer) -> Option<CursorPixels> {
+pub fn read_cursor(surface: &Surface, buffer: &WlBuffer) -> Option<CursorPixels> {
     read(surface, buffer).map(|image| CursorPixels::new(image, surface.scaling.pending))
 }
 

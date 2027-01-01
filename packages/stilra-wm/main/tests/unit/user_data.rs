@@ -89,6 +89,7 @@ fn every_user_data_lookup_names_declared_data() {
         .chain(sources("../capture/src"))
         .chain(sources("../commit/src"))
         .chain(sources("../commit-dmabuf/src"))
+        .chain(sources("../commit-intake/src"))
         .chain(sources("../profile-glue/src"))
     {
         // Test sources look up client proxies too.

@@ -1,18 +1,18 @@
 //! Textured SDR above translucent HDR can use its own texture in the light
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
-use super::coverage::Coverage;
-use crate::commit::hints::HintsSurfaceOps as _;
-use crate::render::animation::preview::AnimationPreviewState as _;
-use crate::render::hdr_surface::shown::HdrShownState;
-use crate::state::contracts::SessionSystemBellState as _;
-use crate::state::{State, Surface};
-use wm_core::layout::Rect;
+use wm_anim::preview::AnimationPreviewState as _;
+use wm_commit::hints::HintsSurfaceOps as _;
+use wm_core_api::layout::Rect;
+use wm_links::contracts::SessionSystemBellState as _;
+use wm_render::hdr_shown::HdrShownState;
+use wm_state::{State, Surface};
+use wm_view_model::coverage::Coverage;
 
 /// Only images whose ordinary blit can be reproduced by COLOR.
 /// A declared opaque region only guides occlusion. COLOR still reads the
 /// texture's alpha, including any transparent pixels outside that region.
-pub(super) fn texture(surface: &Surface) -> bool {
+pub fn texture(surface: &Surface) -> bool {
     surface.image.alpha
         && surface.image.hdr.is_none()
         && surface.image.solid_pixel.is_none()
@@ -24,13 +24,13 @@ pub(super) fn texture(surface: &Surface) -> bool {
         && surface.full_opacity()
         && surface.material.effects.blur == 0
         && surface.material.effects.frost == 0
-        && surface.image.w <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
-        && surface.image.h <= stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32
+        && surface.image.w <= stilra_sys_vulkan_canvas::MAX_TEXTURE_EDGE as i32
+        && surface.image.h <= stilra_sys_vulkan_canvas::MAX_TEXTURE_EDGE as i32
 }
 
-pub(crate) use wm_view_model::hdr_policy::Foregrounds;
+pub use wm_view_model::hdr_policy::Foregrounds;
 
-pub(super) struct Stack {
+pub struct Stack {
     pub above: Rect,
     pub fits: bool,
     pub filtered: bool,
@@ -39,7 +39,7 @@ pub(super) struct Stack {
 
 /// Classify the SDR draws above the native image. Only translucent images
 /// need a partition between native and shadow draws.
-pub(super) fn stack<'a>(
+pub fn stack<'a>(
     state: &State,
     surface: &Surface,
     area: Rect,
@@ -62,7 +62,7 @@ pub(super) fn stack<'a>(
     let mut filtered = false;
     let mut replay = false;
     for upper in uppers {
-        let Some(place) = crate::render::animated::Placement::of(upper) else {
+        let Some(place) = wm_state::picture::Placement::of(upper) else {
             continue;
         };
 
@@ -91,7 +91,7 @@ pub(super) fn stack<'a>(
                 .image
                 .hdr
                 .as_deref()
-                .and_then(super::Image::output_path)
+                .and_then(wm_commit_model::hdr_image::Image::output_path)
                 .is_some()
         {
             continue;
