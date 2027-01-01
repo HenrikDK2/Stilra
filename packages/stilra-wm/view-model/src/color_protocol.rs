@@ -50,6 +50,7 @@ impl OutputColor {
         {
             return false;
         }
+
         self.outputs.push(handle);
         true
     }
@@ -85,14 +86,17 @@ impl OutputColor {
             self.feedback
                 .retain(|(entry, surface)| entry.is_alive() && surface.is_alive());
         }
+
         let same_client = self
             .feedback
             .iter()
             .filter(|(entry, _)| entry.is_alive() && entry.id().same_client_as(&handle.id()))
             .count();
+
         if self.feedback.len() >= MAX_TOTAL_FEEDBACK || same_client >= MAX_FEEDBACK_PER_CLIENT {
             return false;
         }
+
         self.feedback.push((handle, surface));
         true
     }
