@@ -325,6 +325,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 
 #### Unsure — check before relying on these
 
+- **`wm-state` cannot depend on `wm-core` as things stand.** `State::model` is `wm_core::focus::Desktop` (`main/src/state.rs`), and `check-crates` refuses a normal `wm-core` dependency from a library (`wm-seat-model: replace the dependency on wm-core with wm-core-api`, seen when `drag::Placement`, which holds `wm_core::focus::TileDrop`, moved there). Before 6.3, move `Desktop` and its layout state into `wm-core-api`, or split `wm-core` so that it has no such debt. `Drag` waits on the same.
 - **The upward-call list below misses trait calls, function values and type references** (see its first paragraph). Regenerate it from MIR, not from `cargo check` errors: `RUSTC_BOOTSTRAP=1 cargo rustc -p stilra-wm --lib --profile check -- --cap-lints allow -Ztrim-diagnostic-paths=no -Zmir-include-spans=on --emit=mir=FILE`, then map each call's source files to crates.
 - The **file table is pre-closure**: it assigns whole files. Moving the 2,534 definition lines and their impls down will change most rows. Re-measure after 6.1; any crate over 5,000 lines splits again.
 - `wm-state`'s 936 lines are only today's `state/` files plus the renderer slice, not the size of the finished crate.
