@@ -13,3 +13,6 @@ pub fn timed_command(
     }
     Err(io::Error::other("recording changed before timed stop"))
 }
+
+#[cfg(test)]
+mod tests;

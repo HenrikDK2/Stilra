@@ -150,3 +150,6 @@ impl Debounce {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;

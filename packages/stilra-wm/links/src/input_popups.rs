@@ -95,3 +95,6 @@ impl InputMethodPopupState for State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

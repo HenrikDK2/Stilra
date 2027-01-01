@@ -7,7 +7,6 @@ mod evidence_scored;
 pub(crate) mod issue;
 mod memory;
 pub(crate) use wm_ops_base::profile::motion;
-pub(crate) mod pixels;
 use wm_profile_glue::session;
 pub(crate) use wm_session::report;
 mod timed;

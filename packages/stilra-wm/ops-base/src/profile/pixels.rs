@@ -45,3 +45,6 @@ pub fn pack_pair((w, h): (i32, i32)) -> u64 {
     (u64::from(w.clamp(0, i32::from(u16::MAX)) as u16) << 16)
         | u64::from(h.clamp(0, i32::from(u16::MAX)) as u16)
 }
+
+#[cfg(test)]
+mod tests;

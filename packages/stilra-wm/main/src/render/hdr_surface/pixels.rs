@@ -2,4 +2,4 @@
 mod tests;
 use super::{sdr_description, shadow_white};
 use crate::state::State;
-use stilra_color::{ColorDescription, Options, Transform};
+use stilra_color::ColorDescription;

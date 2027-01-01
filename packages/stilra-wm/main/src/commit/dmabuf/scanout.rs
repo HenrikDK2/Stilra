@@ -7,7 +7,7 @@ use wm_commit_dmabuf::scanout::MAX_FEEDBACK_PER_CLIENT;
 use {
     crate::render::planes::Planner,
     wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1 as feedback,
-    wm_commit_model::feedback::{DEBOUNCE_FRAMES, Debounce, Feedback, Tranche},
+    wm_commit_model::feedback::{Feedback, Tranche},
 };
 
 #[cfg(feature = "unit-tests")]

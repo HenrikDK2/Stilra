@@ -98,3 +98,6 @@ pub fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&P
         None => convert_band(0, band),
     }
 }
+
+#[cfg(test)]
+mod tests;

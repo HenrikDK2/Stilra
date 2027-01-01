@@ -39,3 +39,6 @@ unit-tests = ["wm-commit/unit-tests", "wm-commit-model/unit-tests", "wm-kms-scan
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-test = { workspace = true }

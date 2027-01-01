@@ -59,3 +59,6 @@ pub fn copy_inline_damage<'a>(
 
     true
 }
+
+#[cfg(test)]
+mod tests;

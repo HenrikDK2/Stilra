@@ -61,3 +61,6 @@ pub fn overrides(rows: &[Option<[u8; 4]>], rect: Rect) -> &[Option<[u8; 4]>] {
         &[]
     }
 }
+
+#[cfg(test)]
+mod tests;

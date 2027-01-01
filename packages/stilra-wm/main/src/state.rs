@@ -2,10 +2,9 @@ pub(crate) mod discard_image;
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
+pub use crate::output::outputs::Output;
 pub use wm_links::contracts;
 pub(crate) use wm_links::input_lock;
-mod input_popups;
-pub use crate::output::outputs::Output;
 pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;
 pub(crate) use wm_state::NestingError;
