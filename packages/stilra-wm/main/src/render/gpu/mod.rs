@@ -34,7 +34,6 @@ mod propagation;
 mod retention;
 mod scene;
 pub(crate) mod shm_holds;
-mod sim;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod test_vulkan;
 mod underlay;
@@ -53,6 +52,7 @@ pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+use wm_gpu_model::sim;
 
 pub use wm_gpu::COMPLETE;
 

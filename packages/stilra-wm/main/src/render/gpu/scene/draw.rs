@@ -1,6 +1,5 @@
 //! Draw an individual placed image and record its actual scissor and pass.
 mod overlays;
-mod panel;
 
 use super::super::lazy;
 use super::effects::Backdrops;
@@ -12,6 +11,7 @@ pub(super) use overlays::paint_overlays;
 use std::io::{Error, Result};
 use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
+use wm_gpu_model::panel;
 
 pub(super) struct Placed<'a> {
     pub surface: &'a Surface,

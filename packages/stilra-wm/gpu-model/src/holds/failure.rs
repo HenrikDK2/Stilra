@@ -84,7 +84,7 @@ pub(super) fn wrap_cause(error: &std::io::Error) -> Cause {
     Cause::of(error, step)
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::fd::AsFd;
@@ -93,7 +93,7 @@ mod tests {
         Cause::new(step, errno)
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn transient_buffer_failures_retry_with_doubling_waits() {
         let busy = cause(Step::UdmabufCreate, 16);
 
@@ -118,7 +118,7 @@ mod tests {
         );
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn device_failures_belong_to_the_latch() {
         let mut failures = Failures::default();
         let denied = cause(Step::VkCaps, 22);
@@ -129,7 +129,7 @@ mod tests {
         assert_eq!(failures.blocked(1 << 40), Some(denied));
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn one_clients_buffer_failures_never_block_another_client() {
         let mut failures = Failures::default();
 
@@ -159,7 +159,7 @@ mod tests {
         }
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn a_buffers_backoff_stays_under_the_cap() {
         let nomem = cause(Step::Allocate, 12);
         let mut backoff = None;
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(backoff, Some(latch::RETRY_MAX_NS));
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn wrap_errors_name_their_step() {
         let ioctl = std::io::Error::from_raw_os_error(22);
         assert_eq!(wrap_cause(&ioctl), cause(Step::UdmabufCreate, 22));

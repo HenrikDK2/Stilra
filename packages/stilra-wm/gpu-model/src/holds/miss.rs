@@ -4,7 +4,7 @@
 /// The values are the `shm-route` arg2 codes `stilra-profile` names; 0 is "held".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
-pub(crate) enum Miss {
+pub enum Miss {
     /// Ten-bit, or smaller than the hold is worth.
     Small = 1,
     /// First commit of this buffer: imports start on its second.
@@ -30,7 +30,8 @@ pub(crate) enum Miss {
 }
 
 impl Miss {
-    pub(crate) fn code(self) -> u64 {
+    #[inline]
+    pub fn code(self) -> u64 {
         self as u64
     }
 }

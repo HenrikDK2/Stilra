@@ -20,6 +20,7 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_handle_damage.py handle style and glass resize (case \
@@ -36,6 +37,7 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_handle_damage.py outline style (case \

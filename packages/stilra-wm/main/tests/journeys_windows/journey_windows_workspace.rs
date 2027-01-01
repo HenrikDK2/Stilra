@@ -13,6 +13,7 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_tiling.py workspace_switch_geometry (case windows; \

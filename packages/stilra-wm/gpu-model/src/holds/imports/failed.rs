@@ -1,13 +1,13 @@
 //! The slot and the device latch a failed import leaves behind.
 use super::{Imports, Slot};
-use crate::render::gpu::shm_holds::failure::{Verdict, judge};
-use crate::render::gpu::shm_holds::miss::Miss;
+use crate::holds::failure::{Verdict, judge};
+use crate::holds::miss::Miss;
 use std::cell::RefCell;
 use stilra_sys_dmabuf::shm_route::Cause;
-use stilra_sys_vulkan::vk::Canvas;
+use stilra_sys_vulkan_canvas::Canvas;
 use wayland_server::backend::ObjectId;
 use wm_buffer::shm::Buffer;
-use wm_profile_report::gauges::shm_routes;
+use wm_profile_report_api::shm_routes;
 
 thread_local! {
     /// The wl_shm format and Vulkan driver of the buffer being imported, for the failure counts.

@@ -16,6 +16,7 @@ const HDR_VEIL: Meta = Meta {
         "packages/stilra-wm/main/src/session/idle",
         "packages/stilra-wm/session/src/idle",
         "libs/platform/sys-vulkan/src/vk",
+        "libs/platform/sys-vulkan-canvas/src",
         "libs/platform/sys-vulkan-resources/src",
         "libs/platform/sys-vulkan-frame/src",
         "libs/platform/sys-vulkan-commit/src",
@@ -27,6 +28,7 @@ const HDR_VEIL: Meta = Meta {
         "libs/platform/sys-vulkan-pipelines/src",
         "libs/platform/sys-vulkan-import/src",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES capture-veil (a capture under the \

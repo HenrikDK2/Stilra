@@ -5,7 +5,7 @@ use crate::obj;
 use std::collections::HashMap;
 use stilra_sys_dmabuf::shm_route::Cause;
 
-/// Name of a `shm-route` reason code (`render/gpu/shm_holds/miss.rs::Miss`), the low byte
+/// Name of a `shm-route` reason code (`wm-gpu-model/src/holds/miss.rs::Miss`), the low byte
 /// of arg2; the failing import step and errno above it decode with `Cause::decode`.
 fn reason(code: i64, cause: Cause) -> &'static str {
     match code {

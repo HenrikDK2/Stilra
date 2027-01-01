@@ -21,7 +21,7 @@ impl State {
         let result = gpu.core.staging.expire(&mut gpu.core.canvas, || {
             let now = stilra_sys::time::monotonic_ns();
             let dmabuf_wait = gpu.imports.purge_idle(self, now);
-            let shm_wait = gpu.shm_holds.purge_idle(self, now);
+            let shm_wait = super::shm_holds::purge_idle(&mut gpu.shm_holds, self, now);
 
             match (dmabuf_wait, shm_wait) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -74,7 +74,7 @@ impl super::Renderer {
     /// Earliest monotonic deadline when an unheld DMA-BUF or idle SHM import can evict.
     pub(crate) fn idle_import_deadline(&self, state: &State, now: u64) -> Option<u64> {
         let dmabuf = self.imports.next_idle_deadline(state, now);
-        let shm = self.shm_holds.next_idle_deadline(state);
+        let shm = super::shm_holds::next_idle_deadline(&self.shm_holds, state);
 
         match (dmabuf, shm) {
             (Some(a), Some(b)) => Some(a.min(b)),

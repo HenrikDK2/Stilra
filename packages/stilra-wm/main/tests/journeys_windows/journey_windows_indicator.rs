@@ -18,6 +18,7 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_indicator.py focus_indicator and workspace_switch \
@@ -34,6 +35,7 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_indicator.py step 'show nothing when the focus \
@@ -50,6 +52,7 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_indicator.py step 'keep the active outline on the \

@@ -1,0 +1,31 @@
+[package]
+name = "wm-gpu-model"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`stilra-wm/testing`); never in product builds.
+testing = ["wm-buffer/testing", "wm-commit-model/testing", "wm-gpu/testing"]
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+stilra-trace.workspace = true
+wm-buffer = { workspace = true }
+wm-commit-model = { workspace = true }
+wm-core-api.workspace = true
+wm-gpu = { workspace = true }
+wm-profile-report-api.workspace = true
+wayland-server = "0.31"
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+stilra-sys = { workspace = true, features = ["test-switches"] }
+stilra-test = { workspace = true }

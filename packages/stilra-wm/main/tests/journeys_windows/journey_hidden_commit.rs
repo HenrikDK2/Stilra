@@ -12,6 +12,7 @@ const HIDDEN_COMMIT: Meta = Meta {
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hidden_commit.py (case hidden-commit; wm-bench surface step \

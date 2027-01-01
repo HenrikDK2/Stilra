@@ -1,17 +1,18 @@
 //! Reuse partition buffers on the renderer thread, like the scene scratch.
-use super::Rect;
-#[cfg(feature = "unit-tests")]
-use super::visible;
 use std::cell::RefCell;
+use wm_core_api::layout::Rect;
+#[cfg(test)]
+use wm_gpu::visible;
 
 #[derive(Default)]
-pub(super) struct Scratch {
-    pub(super) pieces: Vec<Rect>,
+pub struct Scratch {
+    pub pieces: Vec<Rect>,
     parts: Vec<Rect>,
     next: Vec<Rect>,
 }
 
-pub(super) fn with_scratch<T>(draw: impl FnOnce(&mut Scratch) -> T) -> T {
+#[inline]
+pub fn with_scratch<T>(draw: impl FnOnce(&mut Scratch) -> T) -> T {
     thread_local! {
         static SCRATCH: RefCell<Scratch> = RefCell::default();
     }
@@ -29,8 +30,8 @@ pub(super) fn with_scratch<T>(draw: impl FnOnce(&mut Scratch) -> T) -> T {
     })
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn repeated_partitions_reuse_their_buffers_and_release_large_peaks() {
     let run = || {
         with_scratch(|scratch| {
@@ -64,7 +65,8 @@ fn repeated_partitions_reuse_their_buffers_and_release_large_peaks() {
 
 impl Scratch {
     /// Pieces of `base` not covered by any rectangle in `cutouts`.
-    pub(super) fn partition(&mut self, base: Rect) -> &[Rect] {
+    #[inline]
+    pub fn partition(&mut self, base: Rect) -> &[Rect] {
         let Self {
             pieces,
             parts,
@@ -84,8 +86,8 @@ impl Scratch {
     }
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn subtract_rects_partitions_unfiltered_panel_edges_without_overlap() {
     let panel = Rect::new(0, 0, 72, 200);
     let pills = [Rect::new(8, 12, 56, 60), Rect::new(8, 100, 56, 80)];
@@ -106,8 +108,8 @@ fn subtract_rects_partitions_unfiltered_panel_edges_without_overlap() {
     assert!(scratch.partition(panel).is_empty());
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn partition_preserves_strip_order_at_saturating_edges() {
     let edge = i32::MAX;
     let base = Rect::new(edge - 5, edge - 5, 6, 6);

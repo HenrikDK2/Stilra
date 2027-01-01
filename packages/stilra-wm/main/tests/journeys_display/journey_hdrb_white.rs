@@ -20,6 +20,7 @@ const HDR_MONITOR: Meta = Meta {
         "packages/stilra-wm/main/src/render/output_color.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_monitor.py hdr_monitor (case hdr-monitor; the reload \
@@ -40,6 +41,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
         "packages/stilra-wm/main/src/render/hdr_white.rs",
         "packages/stilra-wm/kms-heads/src/persist.rs",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_brightness.py hdr_brightness (case hdr-brightness; the \

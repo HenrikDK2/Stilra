@@ -1,7 +1,7 @@
 //! Idle and off-workspace eviction of pinned `ShmSource` udmabuf imports.
 use super::*;
 
-#[stilra_unit::test]
+#[test]
 fn off_workspace_shm_import_evicts_releases_budget_and_reimports_cleanly() {
     let mut rig = Rig::new(1);
     let mut buffers = Vec::new();
@@ -36,7 +36,7 @@ fn off_workspace_shm_import_evicts_releases_budget_and_reimports_cleanly() {
     assert!(rig.source(&extra, reimport_t + 100 * MS).is_ok());
 }
 
-#[stilra_unit::test]
+#[test]
 fn visible_active_surface_never_evicts_while_quiet_visible_evicts_at_visible_idle() {
     let mut rig = Rig::new(1);
     let active = rig.buffer(0);
@@ -86,7 +86,7 @@ fn visible_active_surface_never_evicts_while_quiet_visible_evicts_at_visible_idl
     assert!(!rig.imports.has_imported());
 }
 
-#[stilra_unit::test]
+#[test]
 fn pending_shm_hold_is_protected_from_idle_eviction() {
     let mut rig = Rig::new(1);
     let buf = rig.buffer(0);

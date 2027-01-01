@@ -37,13 +37,13 @@ impl PoolCache {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
     use stilra_sys::memory::anonymous_file;
     use stilra_sys_dmabuf::shm_route::Step;
 
-    #[stilra_unit::test]
+    #[test]
     fn caches_refusal_per_shared_pool_arc_and_prunes_dead_pools() {
         let mut cache = PoolCache::default();
         let pool_a = Arc::new(anonymous_file().unwrap());
@@ -66,7 +66,7 @@ mod tests {
         assert!(cache.refused.is_empty());
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn refuses_grow_triggers_pruning_past_threshold() {
         let mut cache = PoolCache::default();
         let cause = Cause::new(Step::Populated, 0);

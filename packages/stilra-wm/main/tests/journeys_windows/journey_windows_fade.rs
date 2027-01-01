@@ -13,6 +13,7 @@ const WINDOWS_OPACITY: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey windows.py step 'change foot opacity and check the wallpaper \
@@ -30,6 +31,7 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
         "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey windows.py step 'watch foot fade out with the configured close \

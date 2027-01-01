@@ -16,6 +16,7 @@ const HDR_PARITY: Meta = Meta {
         "packages/stilra-wm/main/src/output",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \

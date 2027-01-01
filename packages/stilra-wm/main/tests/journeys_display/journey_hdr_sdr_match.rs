@@ -17,6 +17,7 @@ const HDR_SDR_MATCH: Meta = Meta {
         "packages/stilra-wm/kms/api/src/report.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_sdr_match.py and hdr_report.py check (case hdr-sdr-match); \

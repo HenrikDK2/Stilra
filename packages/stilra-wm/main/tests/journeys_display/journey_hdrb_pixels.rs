@@ -22,6 +22,7 @@ const HDR_CURSOR: Meta = Meta {
         "packages/stilra-wm/input/src/cursor.rs",
         "packages/stilra-wm/input/src/cursor_theme.rs",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
@@ -40,6 +41,7 @@ const HDR_DITHER: Meta = Meta {
         "packages/stilra-wm/main/src/render/output_kernel.rs",
         "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \

@@ -18,6 +18,7 @@ const HDR_IDENTITY: Meta = Meta {
         "packages/stilra-wm/main/src/session/idle",
         "packages/stilra-wm/session/src/idle",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_identity.py identity and unusable_native (case hdr-identity) \

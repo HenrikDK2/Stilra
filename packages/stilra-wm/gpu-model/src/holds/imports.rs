@@ -6,7 +6,7 @@ mod pool_cache;
 mod seen;
 mod source;
 pub(super) use seen::Seen;
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;
 
 use super::failure::Failures;
@@ -17,11 +17,9 @@ use stilra_sys_dmabuf::shm_dmabuf::{
     self, Budget, CLIENT_PIN_LIMIT, Layout, Limits, TOTAL_PIN_LIMIT,
 };
 use stilra_sys_dmabuf::shm_route::Cause;
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 use stilra_sys_dmabuf::shm_route::Step;
-use stilra_sys_vulkan::vk::ShmSource;
-#[cfg(feature = "unit-tests")]
-use wayland_server::Resource;
+use stilra_sys_vulkan_canvas::ShmSource;
 use wayland_server::backend::{ClientId, ObjectId};
 
 /// Images below this copy on the CPU: the copy costs less than holding the buffer.

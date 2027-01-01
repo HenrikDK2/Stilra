@@ -169,7 +169,7 @@ impl Renderer {
         ghost::upload_ghosts(state, &mut uploads)?;
         let now = monotonic_ns();
         self.imports.purge(state, now);
-        self.shm_holds.purge_idle(state, now);
+        super::shm_holds::purge_idle(&mut self.shm_holds, state, now);
         self.overview.release(&mut uploads);
 
         let mut parts = surface::Parts {

@@ -1,6 +1,6 @@
 //! Fast slot lookups and pre-apply `expects` checks for `Imports`.
 use super::{Imports, Seen, Slot};
-use crate::render::gpu::shm_holds::miss::Miss;
+use crate::holds::miss::Miss;
 use stilra_sys_dmabuf::shm_dmabuf::{self, Layout};
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
@@ -56,11 +56,7 @@ impl<S: Clone> Imports<S> {
     /// Whether the commit of `resource` being prepared is expected to be held, so
     /// that no CPU copy starts for it off the loop. Checks `self.slots` and cached
     /// pool refusals before evaluating layout or counting commits.
-    pub(in crate::render::gpu::shm_holds) fn expects(
-        &mut self,
-        resource: &WlBuffer,
-        now: u64,
-    ) -> bool {
+    pub(in crate::holds) fn expects(&mut self, resource: &WlBuffer, now: u64) -> bool {
         let key = resource.id();
         if let Some(cached) = self.cached_slot(&key, now) {
             let is_ok = cached.is_ok();

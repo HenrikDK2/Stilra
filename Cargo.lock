@@ -2824,6 +2824,7 @@ dependencies = [
  "wm-ctl",
  "wm-effects",
  "wm-gpu",
+ "wm-gpu-model",
  "wm-input",
  "wm-journey",
  "wm-kms",
@@ -3234,6 +3235,24 @@ dependencies = [
  "stilra-sys-vulkan-api",
  "stilra-trace",
  "wm-core-api",
+]
+
+[[package]]
+name = "wm-gpu-model"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "stilra-test",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-profile-report-api",
 ]
 
 [[package]]

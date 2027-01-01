@@ -1,20 +1,20 @@
 //! `WlBuffer` import path using `udmabuf`, `PoolCache`, and `Canvas`.
 use super::{Imports, Slot, failed};
-use crate::render::gpu::shm_holds::failure::wrap_cause;
-use crate::render::gpu::shm_holds::miss::Miss;
-use crate::render::gpu::shm_import::ShmImport;
+use crate::holds::failure::wrap_cause;
+use crate::holds::miss::Miss;
 use std::os::fd::AsFd;
 use stilra_sys_dmabuf::shm_dmabuf;
 use stilra_sys_dmabuf::shm_route::{Cause, Step};
-use stilra_sys_vulkan::vk::{Canvas, ShmSource};
+use stilra_sys_vulkan_canvas::{Canvas, ShmSource};
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_gpu::shm_import::ShmImport;
 
 impl Imports<ShmSource> {
     /// The import of shm buffer `resource`, whose commit is applying: made on the
     /// buffer's second commit. None when the buffer is refused, seen for the first
     /// time, or its client is at a limit.
-    pub(in crate::render::gpu::shm_holds) fn source(
+    pub(in crate::holds) fn source(
         &mut self,
         import: &ShmImport,
         canvas: &Canvas,

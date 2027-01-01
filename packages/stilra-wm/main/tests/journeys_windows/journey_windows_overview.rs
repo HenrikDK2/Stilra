@@ -15,6 +15,7 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_overview.py step 'release Super during the opening fade \

@@ -17,6 +17,7 @@ const HDR_CONTENT: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/handlers/surface/color_management.rs",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_content.py (case hdr-content) and the pq_unstated_peak and \

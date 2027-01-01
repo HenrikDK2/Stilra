@@ -17,6 +17,7 @@ const HDR_AUTO: Meta = Meta {
         "packages/stilra-wm/main/src/render/hdr_surface.rs",
         "packages/stilra-wm/main/src/ctl",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey hdr_auto.py auto and runtime (case hdr-auto); content leaves \

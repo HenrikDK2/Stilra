@@ -1,8 +1,9 @@
 //! The import state of client buffers, with a fake import layer in place of udmabuf and Vulkan.
 use super::*;
-use crate::testing::scene::Scene;
+use scene::Scene;
 use std::cell::Cell;
 use stilra_sys_dmabuf::shm_route::{fault, latch};
+use wayland_server::Resource;
 
 const MS: u64 = 1_000_000;
 
@@ -110,7 +111,7 @@ impl Rig {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn each_buffer_has_its_own_state_from_first_sight_to_import() {
     let mut rig = Rig::new(1);
     let (first, second) = (rig.buffer(0), rig.buffer(0));
@@ -152,7 +153,7 @@ fn each_buffer_has_its_own_state_from_first_sight_to_import() {
     assert_eq!(rig.imports.slots.len(), 2);
 }
 
-#[stilra_unit::test]
+#[test]
 fn applying_the_commit_preserves_the_layout_rejection_seen_in_preparation() {
     let mut rig = Rig::new(1);
     let mut buffer = rig.buffer(0);
@@ -170,7 +171,7 @@ fn applying_the_commit_preserves_the_layout_rejection_seen_in_preparation() {
     assert_eq!(rig.fake.attempts.get(), 0);
 }
 
-#[stilra_unit::test]
+#[test]
 fn forget_drops_the_slot_and_the_clients_charge() {
     let mut rig = Rig::new(1);
     let mut kept = Vec::new();
@@ -198,7 +199,7 @@ fn forget_drops_the_slot_and_the_clients_charge() {
     assert_eq!(rig.imports.slots.len(), 63);
 }
 
-#[stilra_unit::test]
+#[test]
 fn buffers_created_and_destroyed_leave_nothing_behind() {
     let mut rig = Rig::new(1);
 
@@ -222,7 +223,7 @@ fn buffers_created_and_destroyed_leave_nothing_behind() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_hard_failure_refuses_the_buffer_for_good() {
     let mut rig = Rig::new(1);
     let buffer = rig.buffer(0);
@@ -242,7 +243,7 @@ fn a_hard_failure_refuses_the_buffer_for_good() {
     assert_eq!(rig.imports.cause, Cause::new(Step::Allocate, 22));
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_transient_failure_waits_longer_after_each_failure_then_recovers() {
     let mut rig = Rig::new(1);
     let buffer = rig.buffer(0);
@@ -278,7 +279,7 @@ fn a_transient_failure_waits_longer_after_each_failure_then_recovers() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_transient_device_failure_latches_for_every_client_until_it_passes() {
     let mut rig = Rig::new(2);
     let (a, b) = (rig.buffer(0), rig.buffer(1));
@@ -296,7 +297,7 @@ fn a_transient_device_failure_latches_for_every_client_until_it_passes() {
     assert_eq!(rig.import(&b, latch::RETRY_NS + MS), Ok((2, 0)));
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_permanent_device_failure_latches_for_good() {
     let mut rig = Rig::new(2);
     let (a, b) = (rig.buffer(0), rig.buffer(1));
@@ -312,7 +313,7 @@ fn a_permanent_device_failure_latches_for_good() {
 
 /// Client A's buffers fail at every per-buffer step, with every errno, again and again;
 /// client B's first import still goes through the whole way.
-#[stilra_unit::test]
+#[test]
 fn one_clients_failures_never_block_another_client() {
     let mut rig = Rig::new(2);
     let mut now = 0;
@@ -354,3 +355,4 @@ impl<S> Slot<S> {
 }
 
 mod idle;
+mod scene;

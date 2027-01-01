@@ -1,9 +1,10 @@
 //! Per-frame simulated GPU work (lavapipe): exact counts of what the frame recorded, as
 //! `gpu-sim*` instants for the profiler's `work_costs["gpu sim"]` rows.
-use stilra_sys_vulkan::vk::sim_counters::{Frame, take};
+use stilra_sys_vulkan_canvas::sim_counters::{Frame, take};
 
 /// Drain the counters at the end of a frame's recording and emit them when profiling.
-pub(super) fn record(instrumented: bool) {
+#[inline]
+pub fn record(instrumented: bool) {
     record_with(instrumented, take);
 }
 
@@ -47,12 +48,12 @@ fn record_with(instrumented: bool, take_frame: impl FnOnce() -> Frame) {
     );
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;
-    use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+    use stilra_sys_vulkan_canvas::{Area, Canvas, Device, QuadPipelines};
     use stilra_trace::profile::{self, Sample, Snapshot};
 
     fn start_profile() {
@@ -92,7 +93,7 @@ mod tests {
         drop(fence);
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn unprofiled_instrumented_frames_drain_before_mid_session_profiling() {
         let _profiler = stilra_test::profiler_lock();
         let pending = RefCell::new(Frame::default());
@@ -164,7 +165,7 @@ mod tests {
         );
     }
 
-    #[stilra_unit::test]
+    #[test]
     fn lavapipe_mid_session_profiling_excludes_prior_unprofiled_frames() {
         let _profiler = stilra_test::profiler_lock();
         let Ok(device) = Device::open(0) else {

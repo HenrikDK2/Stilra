@@ -39,8 +39,8 @@ pub(super) fn copy<B: PartialEq>(
     result.map(drop)
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn one_texture_mismatch_keeps_its_hold_without_aborting_other_uploads() {
     let first = Rect::new(0, 0, 8, 8);
     let second = Rect::new(4, 4, 8, 8);

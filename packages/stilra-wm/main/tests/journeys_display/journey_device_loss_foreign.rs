@@ -16,6 +16,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \
@@ -44,6 +45,7 @@ const DEVICE_LOSS_NO_LAVAPIPE: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
     ],
     ..Meta::DEFAULT
 };

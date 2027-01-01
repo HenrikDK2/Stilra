@@ -15,6 +15,7 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
         "packages/stilra-wm/main/src/render/overview",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_overview.py steps 'wrap from workspace 7 to 1, then \
@@ -33,6 +34,7 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
         "packages/stilra-wm/main/src/render/overview",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
+        "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
     ],
     replaces: "python journey window_overview.py changing_workspaces (case windows; the \
