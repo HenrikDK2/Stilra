@@ -17,6 +17,7 @@ mod privilege;
 pub(crate) mod profile;
 pub(crate) mod render;
 mod run;
+pub(crate) mod scanout;
 pub(crate) mod session;
 pub(crate) mod state;
 #[cfg(feature = "testing")]

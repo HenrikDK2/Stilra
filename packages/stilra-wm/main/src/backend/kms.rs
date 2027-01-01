@@ -10,7 +10,6 @@ mod draw;
 pub(crate) mod fake_clock;
 mod flip;
 pub(crate) mod frame_trace;
-pub(crate) use wm_kms::gpu_target;
 mod handoff;
 pub(crate) mod hdr_auto;
 mod hdr_metadata;
@@ -44,10 +43,13 @@ pub use plan::{Options, Plan};
 use routed::Routed;
 use seat::Seat;
 pub(crate) use start::{Start, dry_run};
-use std::{cell::RefCell, os::fd::AsFd};
+use std::cell::RefCell;
+use std::os::fd::AsFd;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 #[cfg(feature = "unit-tests")]
-pub(crate) use timing::tests::{cursor_state, present};
+pub(crate) use timing::tests::cursor_state;
+#[cfg(feature = "unit-tests")]
+pub(crate) use timing::tests::present;
 use wm_scanout_model::damage_clips;
 
 pub(crate) use target::Pixels;

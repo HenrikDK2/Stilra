@@ -1,24 +1,24 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
+use crate::commit::color::ColorStateOps as _;
+use crate::commit::hints::HintsSurfaceOps as _;
 use crate::render::direct_source::DirectSourceState;
+use crate::render::fill::FillState as _;
 use crate::render::gpu::options::GpuOptionsCrateState;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::render::plane_lease::PlaneLeasePeerState;
-use crate::render::plane_lease::PlaneLeaseState;
-use crate::{
-    commit::{color::ColorStateOps as _, hints::HintsSurfaceOps as _},
-    render::{
-        fill::FillState as _, planes::scene::PlanesSceneState as _,
-        views::frame::ViewsFrameState as _,
-    },
-    session::idle::{blank::IdleBlankState as _, veil::IdleVeilState as _},
-};
+use crate::render::plane_lease::{PlaneLeasePeerState, PlaneLeaseState};
+use crate::render::planes::scene::PlanesSceneState as _;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::session::idle::blank::IdleBlankState as _;
+use crate::session::idle::veil::IdleVeilState as _;
 mod scanout;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
-use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::{commit::hints::ContentKind, trace::Event};
+use super::direct_source::BufferInfo;
+use super::{Rect, State, Surface, image_rect, visibility};
+use crate::commit::hints::ContentKind;
+use crate::trace::Event;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::Resource;
 #[cfg(feature = "unit-tests")]

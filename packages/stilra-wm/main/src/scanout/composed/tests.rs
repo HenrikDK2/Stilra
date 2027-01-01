@@ -5,7 +5,7 @@ use crate::render::gpu::targets::GpuTargetState;
 mod fallback;
 
 use super::*;
-use crate::backend::kms::scanout::{FakeDevice, FbSource, device};
+use crate::scanout::{FakeDevice, FbSource, device};
 use std::io;
 use stilra_sys_vulkan::vk::ScanoutImage;
 
@@ -61,9 +61,7 @@ fn with_targets(device: &mut dyn Device) -> Box<Scanout> {
     scanout
 }
 
-pub(in crate::backend::kms::scanout) fn target_history(
-    device: &mut dyn Device,
-) -> (Box<Scanout>, Vec<u32>) {
+pub(crate) fn target_history(device: &mut dyn Device) -> (Box<Scanout>, Vec<u32>) {
     let mut scanout = with_targets(device);
     let mut framebuffers: Vec<_> = scanout.gpu.targets.as_ref().unwrap().fbs().collect();
     let first = scanout.gpu.frame.unwrap();

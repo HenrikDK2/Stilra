@@ -35,7 +35,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "scene",
         &[(
-            "packages/stilra-wm/main/src/window_management/pass.rs",
+            "packages/stilra-wm/main/src/handlers/pass.rs",
             "before_draw",
         )],
     ),
@@ -44,7 +44,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "dispatch",
         &[(
-            "packages/stilra-wm/main/src/window_management/pass.rs",
+            "packages/stilra-wm/main/src/handlers/pass.rs",
             "flush_wayland",
         )],
     ),

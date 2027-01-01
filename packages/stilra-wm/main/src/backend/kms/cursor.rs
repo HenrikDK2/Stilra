@@ -10,7 +10,7 @@ mod color;
 mod plane;
 
 use super::Head;
-use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
+use crate::scanout::fake_cursor::kms_cursor_rect;
 pub(super) use color::ColorFacts;
 pub(super) use plane::{Pointer, target_of};
 use wm_input::cursor::Cursor;

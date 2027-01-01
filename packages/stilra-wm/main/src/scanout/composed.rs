@@ -1,16 +1,14 @@
 //! The composed frame on the primary plane: a GPU target image waiting on its render
 //! fence, or the backend's dumb buffer when the GPU renderer is off, lost or refused.
 use super::{CursorImage, Device};
-use crate::backend::kms::scanout::KmsScanoutState;
 #[cfg(feature = "unit-tests")]
 use crate::render::views::frame::ViewsFrameState as _;
+use crate::scanout::KmsScanoutState;
 
-use crate::{
-    backend::kms::gpu_target::{
-        GpuTargets, {self},
-    },
-    render::planes::Slot,
-    state::State,
+use crate::render::planes::Slot;
+use crate::state::State;
+use wm_kms::gpu_target::{
+    GpuTargets, {self},
 };
 
 use stilra_sys_vulkan::vk::Canvas;
@@ -38,7 +36,7 @@ pub(crate) use wm_scanout_model::composed::Composed;
 pub(crate) mod fake;
 
 #[cfg(feature = "unit-tests")]
-pub(super) mod tests;
+pub(crate) mod tests;
 
 /// Scanout composed behaviour of the compositor.
 pub(crate) trait ScanoutComposedState {

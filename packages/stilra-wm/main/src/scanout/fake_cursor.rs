@@ -2,7 +2,7 @@ use super::{CursorImage, Event, Rect, Slot, State, request};
 use crate::render::views::frame::ViewsFrameState as _;
 
 /// The cursor sprite of fake-device frames.
-pub(super) fn fake_cursor(state: &State) -> CursorImage {
+pub(crate) fn fake_cursor(state: &State) -> CursorImage {
     // The plane buffer has the device's cursor size, whatever the image size.
     let side = state
         .direct
@@ -17,7 +17,7 @@ pub(super) fn fake_cursor(state: &State) -> CursorImage {
     }
 }
 
-pub(in crate::backend::kms) fn kms_cursor_rect(state: &State, size: (i32, i32)) -> Rect {
+pub(crate) fn kms_cursor_rect(state: &State, size: (i32, i32)) -> Rect {
     let hotspot = state.pointer.cursor.image().hotspot;
     state.on_monitor(Rect::new(
         state.pointer.hover.position.0 as i32 - hotspot.0 as i32,
@@ -27,7 +27,7 @@ pub(in crate::backend::kms) fn kms_cursor_rect(state: &State, size: (i32, i32)) 
     ))
 }
 
-pub(in crate::backend::kms) fn fake_cursor_attached(state: &State) -> bool {
+pub(crate) fn fake_cursor_attached(state: &State) -> bool {
     let Some(scanout) = state.direct.scanout.as_ref() else {
         return false;
     };
@@ -42,7 +42,7 @@ pub(in crate::backend::kms) fn fake_cursor_attached(state: &State) -> bool {
 }
 
 /// Moves an attached fake cursor plane without rebuilding other planes.
-pub(in crate::backend::kms) fn move_fake_cursor_plane(state: &mut State, rect: Rect) -> bool {
+pub(crate) fn move_fake_cursor_plane(state: &mut State, rect: Rect) -> bool {
     let Some(scanout) = state.direct.scanout.as_mut().filter(|s| s.fake.is_some()) else {
         return false;
     };

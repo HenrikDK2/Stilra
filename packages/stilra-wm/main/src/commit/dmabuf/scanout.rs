@@ -3,11 +3,17 @@
 //! composition. The tranche appears once a surface's candidacy has been stable for
 //! [`DEBOUNCE_FRAMES`] frames, so a window moving between candidacies does not make
 //! its client reallocate. Default feedback is untouched.
-use crate::{render::planes::Planner, state::State};
+use crate::render::planes::Planner;
+use crate::state::State;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::zwp_linux_dmabuf_feedback_v1 as feedback;
-use wayland_server::{Resource, protocol::wl_surface};
+use wayland_server::Resource;
+use wayland_server::protocol::wl_surface;
 #[cfg(feature = "unit-tests")]
-use wm_commit_model::feedback::{DEBOUNCE_FRAMES, Debounce, Feedback};
+use wm_commit_model::feedback::DEBOUNCE_FRAMES;
+#[cfg(feature = "unit-tests")]
+use wm_commit_model::feedback::Debounce;
+#[cfg(feature = "unit-tests")]
+use wm_commit_model::feedback::Feedback;
 use wm_commit_model::feedback::{Tranche, Watch};
 
 /// Most linux-dmabuf feedback objects (default + surface) one client may hold at once.

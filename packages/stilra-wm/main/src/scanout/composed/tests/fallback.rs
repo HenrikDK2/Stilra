@@ -1,13 +1,13 @@
 use super::*;
-use crate::backend::kms::scanout::KmsScanoutState;
+use crate::backend::kms::Pixels;
+use crate::output::output_scale::mixed_hdr;
+use crate::output::output_size::display_replaced;
+use crate::output::outputs::add_outputs;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::gpu::kms::GpuKmsState;
 use crate::render::gpu::targets::GpuTargetState;
-use crate::{
-    backend::kms::Pixels,
-    output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},
-    render::output_color,
-};
+use crate::render::output_color;
+use crate::scanout::KmsScanoutState;
 use stilra_sys_vulkan::vk::Format as VkFormat;
 
 #[stilra_unit::test]

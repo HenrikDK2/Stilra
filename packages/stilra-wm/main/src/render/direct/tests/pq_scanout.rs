@@ -1,16 +1,11 @@
 use super::*;
-use crate::backend::kms::scanout::KmsScanoutState;
-use crate::{
-    backend::kms::{
-        Pixels,
-        scanout::{FakeDevice, Scanout, device},
-    },
-    output::output_size::display_replaced,
-    render::{
-        output_color::{self, Settings},
-        planes::{PlaneModel, Planner},
-    },
+use crate::backend::kms::Pixels;
+use crate::output::output_size::display_replaced;
+use crate::render::output_color::{
+    Settings, {self},
 };
+use crate::render::planes::{PlaneModel, Planner};
+use crate::scanout::{FakeDevice, KmsScanoutState, Scanout, device};
 use wm_buffer::dmabuf::Image;
 
 #[stilra_unit::test]

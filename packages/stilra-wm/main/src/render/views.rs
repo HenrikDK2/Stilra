@@ -20,9 +20,8 @@ pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use wm_scanout_model::views::Parts;
-use wm_scanout_model::views::View;
 pub(crate) use wm_scanout_model::views::Views;
+use wm_scanout_model::views::{Parts, View};
 
 /// Views behaviour of the compositor.
 pub(crate) trait ViewsState: Sized {

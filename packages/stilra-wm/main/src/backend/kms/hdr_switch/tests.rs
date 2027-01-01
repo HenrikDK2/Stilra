@@ -1,14 +1,14 @@
 use super::{same_output, stage};
-use crate::{State, backend::kms, render::planes::Planner};
+use crate::State;
+use crate::backend::kms;
+use crate::render::planes::Planner;
 use kms::Start as _;
-use std::{
-    io::{self, Write},
-    os::{
-        fd::{AsFd, AsRawFd},
-        unix::net::UnixStream,
-    },
-    time::Duration,
+use std::io::{
+    Write, {self},
 };
+use std::os::fd::{AsFd, AsRawFd};
+use std::os::unix::net::UnixStream;
+use std::time::Duration;
 use stilra_sys::event::{Poll, Timer, wait_readable};
 
 struct Active {
@@ -47,7 +47,7 @@ fn active(poll: &Poll) -> (Option<Active>, UnixStream, UnixStream) {
 
 fn configured(state: &mut State) {
     let model = "default".parse().unwrap();
-    state.direct.scanout = Some(kms::scanout::Scanout::fake(
+    state.direct.scanout = Some(crate::scanout::Scanout::fake(
         "default".parse().unwrap(),
         &model,
     ));

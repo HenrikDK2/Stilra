@@ -1,38 +1,27 @@
+use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::shm_copy::ShmCopyStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
 use crate::render::direct::DirectState;
-use crate::{
-    commit::{
-        color::ColorSurfaceOps as _,
-        dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _,
-        shm_copy::ShmCopyStateOps as _,
-        syncobj::{SyncobjSurfaceOps as _, acquire::SyncobjAcquireStateOps as _},
-    },
-    render::views::frame::ViewsFrameState as _,
-};
+use crate::render::views::frame::ViewsFrameState as _;
 pub(crate) mod acquire;
 pub(crate) mod ready;
 
-use super::{
-    Image,
-    commit::{enqueue_commit, snapshot_commit},
-    readback::Readback,
-};
+use super::Image;
+use super::commit::{enqueue_commit, snapshot_commit};
+use super::readback::Readback;
 #[cfg(feature = "unit-tests")]
 use acquire::set_export_supported;
 use acquire::{delayed_acquire, fence_timeout, pending_acquire};
 pub(crate) use acquire::{gate_passed, wait_or};
 
-use crate::{
-    commit::{
-        scaled::kept_size,
-        syncobj::{Acquire, FenceWaiter, ShownAcquire},
-    },
-    state::State,
-};
+use crate::commit::scaled::kept_size;
+use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
+use crate::state::State;
 
-use std::{
-    io,
-    os::fd::{AsFd, OwnedFd},
-};
+use std::io;
+use std::os::fd::{AsFd, OwnedFd};
 
 use wayland_server::Resource;
 

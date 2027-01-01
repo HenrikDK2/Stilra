@@ -1,17 +1,18 @@
 //! Client dma-bufs imported as KMS framebuffers, and their acquire fences.
 use super::FbSource;
 #[cfg(feature = "unit-tests")]
-use {
-    super::request::{Assignment, Prop},
-    wm_scanout_model::imports::{Imports, MAX_IMPORTS},
-};
+use super::request::Assignment;
+#[cfg(feature = "unit-tests")]
+use super::request::Prop;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::imports::Imports;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::imports::MAX_IMPORTS;
 
 use crate::commit::syncobj::ShownAcquire;
 
-use std::{
-    io,
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
-};
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use wm_buffer::dmabuf::Image;
 
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
@@ -33,6 +34,7 @@ pub(super) fn acquire_fence(
             if sync_file_ready(fence)? {
                 return Ok(None);
             }
+
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "plane cannot wait on an explicit acquire fence",

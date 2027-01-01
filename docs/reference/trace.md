@@ -140,8 +140,8 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `event-handler` | cpu | dispatch | `run/live.rs::pass` |
 | `client-commit` | cpu | client-commit | `commit/subsurfaces.rs::commit`, `buffer/src/shm.rs::copy_damage` |
 | `commit-schedule` | cpu | client-commit | `commit/timing.rs::schedule_commits` |
-| `prepare-draw` | cpu | scene | `window_management/pass.rs::before_draw` |
-| `wayland-flush` | cpu | dispatch | `window_management/pass.rs::flush_wayland` |
+| `prepare-draw` | cpu | scene | `handlers/pass.rs::before_draw` |
+| `wayland-flush` | cpu | dispatch | `handlers/pass.rs::flush_wayland` |
 | `compose` | cpu | compose | `render/entry.rs::compose` |
 | `damage` | cpu | compose | `render/gpu/mod.rs::merge_dirty` |
 | `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |

@@ -1,10 +1,10 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::{
-    backend::kms::scanout::fake_cursor::fake_cursor_attached,
-    render::views::frame::ViewsFrameState as _, state::State, trace::TraceState as _,
-};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::scanout::fake_cursor::fake_cursor_attached;
+use crate::state::State;
+use crate::trace::TraceState as _;
 use std::io;
 use stilra_trace::profile;
 

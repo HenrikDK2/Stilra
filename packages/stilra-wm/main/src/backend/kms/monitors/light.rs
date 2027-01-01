@@ -1,28 +1,24 @@
 //! Turning monitors on beside running ones, and off again.
 use super::REPAINT;
-use crate::{
-    backend::kms::{
-        Head, Options, Phase, Plan, Session, Start as _,
-        devices::Devices,
-        head::Company,
-        plan::Result,
-        prepared::{Prepared, initial_request},
-        scanout::Retirement,
-        start::PreparedPlanes,
-    },
-    commit::dmabuf::release::DmabufReleaseStateOps as _,
-    handlers::session_lock::presented::display_unlit,
-    render::views::ViewsState as _,
-    session::notice::SessionNoticeState as _,
-    state::State,
-};
-use std::{cell::RefCell, io};
+use crate::backend::kms::devices::Devices;
+use crate::backend::kms::head::Company;
+use crate::backend::kms::plan::Result;
+use crate::backend::kms::prepared::{Prepared, initial_request};
+use crate::backend::kms::start::PreparedPlanes;
+use crate::backend::kms::{Head, Options, Phase, Plan, Session, Start as _};
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use crate::handlers::session_lock::presented::display_unlit;
+use crate::render::views::ViewsState as _;
+use crate::scanout::Retirement;
+use crate::session::notice::SessionNoticeState as _;
+use crate::state::State;
+use std::cell::RefCell;
+use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
-use wm_kms::{
-    heads::{ladder, off},
-    plan::{Wanted, hdr::Request},
-};
+use wm_kms::heads::{ladder, off};
+use wm_kms::plan::Wanted;
+use wm_kms::plan::hdr::Request;
 
 /// This long after its CRTC went off the driver has let go of the last picture of a monitor.
 pub(super) const LETTING_GO_NS: u64 = 1_000_000_000;

@@ -1,4 +1,6 @@
-use super::neutral::{self, Device, Fill};
+use super::neutral::{
+    Device, Fill, {self},
+};
 use super::*;
 use std::cell::{Cell, RefCell};
 use stilra_sys_display::drm::XR30;

@@ -1,16 +1,14 @@
 //! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
 //! output color on `State` from a discovered plan, and runs `--dry-run`.
-use super::{Options, Pixels, Plan, plan::Result, scanout::Scanout};
-use crate::{
-    output::output_scale::set_named_hdr,
-    render::{
-        output_color::{
-            Settings, {self},
-        },
-        planes::{PlaneModel, Planner},
-    },
-    state::State,
+use super::plan::Result;
+use super::{Options, Pixels, Plan};
+use crate::output::output_scale::set_named_hdr;
+use crate::render::output_color::{
+    Settings, {self},
 };
+use crate::render::planes::{PlaneModel, Planner};
+use crate::scanout::Scanout;
+use crate::state::State;
 
 use stilra_sys_display::drm::Card;
 use wm_kms::scanout::setup::device_planes;
@@ -60,7 +58,8 @@ impl PreparedPlanes {
 
 /// The device number of `card`'s node, the target of SCANOUT feedback tranches.
 fn node_number(card: &Card) -> Option<u64> {
-    use std::os::{fd::AsFd, unix::fs::MetadataExt};
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::MetadataExt;
 
     let owned = card.as_fd().try_clone_to_owned().ok()?;
     std::fs::File::from(owned)
@@ -102,7 +101,7 @@ impl Start for Options {
     ) -> Result<()> {
         if let Some(mut model) = model {
             if let Some(device) = self.fake.take() {
-                super::scanout::kms_like(&mut model);
+                crate::scanout::kms_like(&mut model);
                 state.direct.scanout = Some(Scanout::fake(device, &model));
             }
 

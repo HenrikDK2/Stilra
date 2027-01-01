@@ -15,7 +15,7 @@ mod sim_gpu;
 use super::plan::vrr;
 use super::{Options, Phase, timing};
 use crate::backend::kms::cursor::cursor_motion_needs_frame;
-use crate::backend::kms::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
+use crate::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
 use pause::note_pause;
 
 use crate::state::State;

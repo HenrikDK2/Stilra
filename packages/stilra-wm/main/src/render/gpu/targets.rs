@@ -1,6 +1,7 @@
 //! The GPU target chain of the composed frame: state the renderer reads and updates without
 //! building a plane request.
-use crate::{render::views::frame::ViewsFrameState as _, state::State};
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::state::State;
 use std::os::fd::BorrowedFd;
 use wm_core::layout::Rect;
 use wm_kms::gpu_target::GpuTargets;

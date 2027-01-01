@@ -1,19 +1,18 @@
 mod start;
 pub(crate) mod targets;
-use crate::backend::kms::scanout::composed::fake::ComposedFakeState;
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
 use crate::render::entry::EntryState as _;
 use crate::render::gpu::audit::GpuAuditState;
 use crate::render::gpu::capture::CaptureStateOps as _;
-use crate::render::gpu::dumb::GpuDumbPeerState;
-use crate::render::gpu::dumb::GpuDumbRenderer;
+use crate::render::gpu::dumb::{GpuDumbPeerState, GpuDumbRenderer};
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsPeerState;
 use crate::render::gpu::shm_holds::GpuShmHoldsNearRenderer;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
+use crate::scanout::composed::fake::ComposedFakeState;
 use crate::trace::TraceState as _;
 pub use start::initial_frame;
 pub(crate) use start::{device, watch_or_restore};
@@ -61,11 +60,8 @@ use crate::state::State;
 use crate::trace::Event;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
-use wm_gpu::coalesce;
-use wm_gpu::profile_jobs;
-use wm_gpu::profile_probe;
-use wm_gpu::shm_import;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
+use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 
 pub use options::Selection;
 

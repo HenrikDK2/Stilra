@@ -1,8 +1,8 @@
 //! The pointer as one display shows it.
-use crate::{
-    backend::kms::cursor::cursor_motion_needs_frame, render::views::frame::ViewsFrameState as _,
-};
-use wm_core::{layout::Rect, sprite::sprite_rect};
+use crate::backend::kms::cursor::cursor_motion_needs_frame;
+use crate::render::views::frame::ViewsFrameState as _;
+use wm_core::layout::Rect;
+use wm_core::sprite::sprite_rect;
 use wm_scanout_model::cursor::{CursorPlane, Target};
 
 #[cfg(feature = "unit-tests")]

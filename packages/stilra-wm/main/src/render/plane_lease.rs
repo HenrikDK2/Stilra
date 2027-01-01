@@ -6,9 +6,11 @@
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
 use super::direct::{DirectPresent, PresentPath, trace_import};
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::render::direct::DirectSurface;
 use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{commit::dmabuf::lease::DmabufLeaseStateOps as _, state::State, trace::Event};
+use crate::state::State;
+use crate::trace::Event;
 
 /// Plane lease behaviour of the compositor.
 pub(crate) trait PlaneLeaseState {

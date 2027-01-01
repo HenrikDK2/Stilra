@@ -5,11 +5,12 @@ use crate::render::views::frame::ViewsFrameState as _;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use super::{CardDevice, CursorImage, request::Assignment};
-use crate::{
-    backend::kms::{Head, plan::Result, scanout::fake_cursor::kms_cursor_rect},
-    state::State,
-};
+use crate::backend::kms::Head;
+use crate::backend::kms::plan::Result;
+use crate::scanout::CardDevice;
+use crate::scanout::fake_cursor::kms_cursor_rect;
+use crate::scanout::request::{Assignment, CursorImage};
+use crate::state::State;
 
 use stilra_sys_display::drm;
 

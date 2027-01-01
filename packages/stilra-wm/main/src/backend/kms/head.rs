@@ -1,7 +1,9 @@
 //! One monitor of the display: its plan, buffers, timing and what its planes show.
+use super::cursor::Pointer;
+use super::plan::Result;
 use super::{
-    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, cursor::Pointer, damage_clips, flip, pacing,
-    plan::Result, power, prepared, restore, scanout, vblank,
+    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, damage_clips, flip, pacing, power, prepared,
+    restore, scanout, vblank,
 };
 use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
@@ -66,7 +68,7 @@ pub(super) struct Head<'a> {
     pub pace: pacing::Pace,
     pub vblank: vblank::Vblank,
     pub pointer: Pointer,
-    pub scanout_device: Option<scanout::CardDevice>,
+    pub scanout_device: Option<crate::scanout::CardDevice>,
     /// `FB_DAMAGE_CLIPS` of the primary plane.
     pub clips: damage_clips::Clips,
     pub shown: scanout::session::Shown,

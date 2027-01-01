@@ -13,11 +13,9 @@
 //! Behavior: `docs/usage/panel.md` `# Dock window previews`.
 
 use super::{Animations, Clock};
-use crate::{
-    animation::Visual,
-    state::{State, Surface, SurfaceIndex},
-    trace::Event,
-};
+use crate::animation::Visual;
+use crate::state::{State, Surface, SurfaceIndex};
+use crate::trace::Event;
 use std::collections::HashMap;
 
 use wm_core::layout::Rect;

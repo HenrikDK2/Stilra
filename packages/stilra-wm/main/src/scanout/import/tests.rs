@@ -1,15 +1,11 @@
 //! Descriptor ownership and readiness at the explicit scanout fence boundary.
 
 use super::{Assignment, FbSource, Imports, MAX_IMPORTS, Prop, ShownAcquire, acquire_fence};
-use crate::backend::kms::scanout::FakeDevice;
-use std::{
-    fs::File,
-    os::{
-        fd::{AsFd, AsRawFd},
-        unix::net::UnixStream,
-    },
-    process::Command,
-};
+use crate::scanout::FakeDevice;
+use std::fs::File;
+use std::os::fd::{AsFd, AsRawFd};
+use std::os::unix::net::UnixStream;
+use std::process::Command;
 use stilra_sys::eventfd::EventFd;
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use stilra_test::{HANG_TIMEOUT, Watchdog};

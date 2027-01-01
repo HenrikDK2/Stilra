@@ -1,12 +1,12 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
-use crate::backend::kms::scanout::KmsScanoutState;
-use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsState;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
+use crate::scanout::KmsScanoutState;
+use crate::scanout::composed::ScanoutComposedState;
 use crate::state::State;
 use std::os::fd::AsFd;
 use wm_kms::scanout::device::Device;

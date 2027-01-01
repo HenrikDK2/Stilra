@@ -2,10 +2,13 @@
 //! replacement) keeps a link that already runs the planned mode. The kernel judges the
 //! request without ALLOW_MODESET; only its refusal takes the full modeset path. Never
 //! retain blob IDs borrowed from the active scanout in a later modeset request.
-use super::{frame_trace, plan::Plan};
+use super::frame_trace;
+use super::plan::Plan;
 use crate::backend::kms::blobs::Blobs;
 use std::io;
-use stilra_sys_display::drm::{self, AtomicRequest, Properties};
+use stilra_sys_display::drm::{
+    AtomicRequest, Properties, {self},
+};
 
 #[cfg(feature = "unit-tests")]
 pub(in crate::backend::kms) mod fake;

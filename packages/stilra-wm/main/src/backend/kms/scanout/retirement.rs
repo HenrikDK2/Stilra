@@ -1,17 +1,17 @@
 //! Framebuffer ownership across runtime replacement of the KMS session.
-use crate::{
-    backend::kms::{Buffer, cursor::CursorPlane},
-    render::planes::Slot,
-    state::State,
-};
+use crate::backend::kms::Buffer;
+use crate::backend::kms::cursor::CursorPlane;
+use crate::render::planes::Slot;
+#[cfg(feature = "unit-tests")]
+use crate::scanout::Scanout;
+use crate::state::State;
 use std::io;
 use stilra_sys_display::drm;
-use wm_scanout_model::retirement::{hold, hold_owned, modeset, owned_modeset};
 #[cfg(feature = "unit-tests")]
-use {
-    super::Scanout,
-    wm_scanout_model::retirement::{Retired, clear_held},
-};
+use wm_scanout_model::retirement::Retired;
+#[cfg(feature = "unit-tests")]
+use wm_scanout_model::retirement::clear_held;
+use wm_scanout_model::retirement::{hold, hold_owned, modeset, owned_modeset};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
