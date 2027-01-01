@@ -1,8 +1,6 @@
 //! Only a render-node open is kept alive to avoid DRM lastclose.
 //! VT restoration and device control remain entirely with logind.
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 use super::{HOLD, LIMIT, ORIGINAL, Original, SOCKET, Scanout, invalid, owner, uid};
 use std::{
     fs::{self, File},
@@ -130,6 +128,7 @@ pub(super) fn run() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::*;
 
     #[test]

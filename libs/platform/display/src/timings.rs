@@ -1,7 +1,5 @@
 //! Standard timing constants from CTA-861 and VESA DMT (edid-decode tables).
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 use super::Timing;
 
 mod vic_table;
@@ -175,6 +173,7 @@ pub(super) const ESTABLISHED_III: &[(FlagBit, Row)] = &[
 ];
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 fn standard_1024_by_768_at_70_hz() {
     let timing = standard(0x614a).unwrap();
     assert_eq!((timing.width, timing.height), (1024, 768));

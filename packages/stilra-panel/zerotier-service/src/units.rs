@@ -4,8 +4,6 @@
 //! this process. A change is answered by reading that unit's properties over
 //! the same connection.
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 use std::{collections::HashMap, io, sync::Arc};
 
 use stilra_dbus::{BusReady, DictSv, Kind, Message, Proxy, ReconnectingBus, ServiceBus, Value};

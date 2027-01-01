@@ -1,7 +1,5 @@
 //! Own sampling, control readiness and export for a single recording.
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 mod perf;
 mod stop;
 

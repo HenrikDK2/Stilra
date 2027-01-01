@@ -225,6 +225,9 @@ fn holder<'a>(packages: &'a [cargo::Package], path: &Path) -> Option<&'a cargo::
 
 /// Whether the package that holds the file compiles the function, or another package takes it in
 /// with `#[path]`. `paths[0]` is the file's own place, which only its holder can compile.
+///
+/// Only names are compared, so two gaps remain: files that `cfg` twins take in with `#[path]` under
+/// one module name all pass, and so does a stray file at the place that name would have by default.
 fn compiled(
     packages: &[cargo::Package],
     root: &Path,

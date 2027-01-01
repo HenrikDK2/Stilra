@@ -3,8 +3,6 @@
 //! render submit and present. Without a flip (headless) the trace ends at render submit; every
 //! number from the headless or fake-KMS path is labelled `simulated`.
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 use super::{Device, comma, stats};
 use std::{
     collections::HashSet,
@@ -120,6 +118,7 @@ impl Trace {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
     use super::*;
 
     fn one(dispatch: u64, present: Option<u64>) -> Observation {

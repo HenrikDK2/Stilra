@@ -1,7 +1,5 @@
 //! Evidence sidecars and the inferred frame / input windows `capture_stacks` adds.
 
-#![allow(clippy::unwrap_used, reason = "tests assert via unwrap")]
-
 use crate::analysis::{frame_time, missed_time};
 use crate::events::Analyzer;
 use crate::evidence::validate_envelope;
