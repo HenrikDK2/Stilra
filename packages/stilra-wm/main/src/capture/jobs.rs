@@ -3,9 +3,10 @@
 
 pub(crate) use wm_capture::jobs::*;
 
-use crate::capture::ApplyExclusions as _;
 use super::{StopReason, handoff, pace};
+use crate::capture::ApplyExclusions as _;
 use crate::{state::State, trace::Event};
+use wm_capture_model::Failed;
 
 impl State {
     /// Keep portal pools across a canvas resize, discarding copies of the old canvas.
@@ -98,7 +99,7 @@ impl State {
                     match pace::finish(stream, &done) {
                         Ok(Some(event)) => self.trace.push(Event::Capture(event)),
                         Ok(None) => {}
-                        Err(()) => {
+                        Err(Failed) => {
                             self.stop_stream(id, StopReason::Error);
                             continue;
                         }

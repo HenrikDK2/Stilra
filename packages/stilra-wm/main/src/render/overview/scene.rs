@@ -1,5 +1,5 @@
-use crate::capture::ApplyExclusions as _;
 use super::{Overview, Rect};
+use crate::capture::ApplyExclusions as _;
 use crate::{
     animation::Visual,
     render::animated::Picture,

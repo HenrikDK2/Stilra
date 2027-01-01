@@ -1,6 +1,5 @@
 //! Portal output streams that publish the composed PQ image in packed MemFd slots.
 
-
 use crate::state::State;
 use std::sync::Arc;
 use wm_core::pixels::Pixels;
@@ -16,4 +15,3 @@ impl State {
         self.capture.exclude.is_empty().then_some(words)
     }
 }
-

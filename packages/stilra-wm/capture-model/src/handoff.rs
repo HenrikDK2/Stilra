@@ -18,6 +18,7 @@ use super::{
     main_copy::fail,
     session::{InFlight, Residency},
 };
+use crate::Failed;
 
 use wm_core_api::pixels::PixelStorage;
 use wm_trace_model::{Event, Trace};
@@ -57,7 +58,7 @@ pub fn submit(
     job: Job,
     lender: Lender<'_>,
     poll: &Poll,
-) -> Result<(), ()> {
+) -> Result<(), Failed> {
     let start = monotonic_ns();
     let slot = &session.slots[job.index];
 
@@ -134,8 +135,8 @@ pub fn submit(
         .spawn(poll, Owner::Session(session.id), copy)
         .is_err()
     {
-        let _ = session.slots[index].target.end();
-        return Err(());
+        session.slots[index].target.end().ok();
+        return Err(Failed);
     }
 
     session.copying = Some(InFlight {
@@ -153,7 +154,7 @@ pub fn submit(
 
 /// Finish the session's worker copy. `Err` means the session must stop: the
 /// copy failed, typically because the client truncated its buffer.
-pub fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Result<(), ()> {
+pub fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Result<(), Failed> {
     let Some(copy) = session.copying.take() else {
         return Ok(());
     };
@@ -162,7 +163,7 @@ pub fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Resu
     let index = copy.index;
     let Some(slot) = session.slots.get(index) else {
         fail(session, FailureReason::Unknown);
-        return Err(());
+        return Err(Failed);
     };
 
     let ended = slot.target.end();
@@ -191,7 +192,7 @@ pub fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) -> Resu
             session.slots.remove(index);
 
             fail(session, FailureReason::Unknown);
-            return Err(());
+            return Err(Failed);
         }
     }
 

@@ -1,21 +1,18 @@
 //! Display-only screen-share decoration. Capture sources always read the clean scene.
 
-use crate::capture::ApplyExclusions as _;
 use super::{
     Capture,
     source::{Desktop, ResolveSource, Resolved},
     stream::Purpose,
     window,
 };
+use crate::capture::ApplyExclusions as _;
 
-use crate::{
-    state::{State, Surface},
-};
+use crate::state::{State, Surface};
 
 pub(crate) use wm_capture_model::indicator::Strip;
 use wm_capture_model::indicator::{Pixels, append};
 use wm_core::layout::Rect;
-
 
 impl State {
     /// Re-packs the indicator colors through the current output transform.
@@ -65,7 +62,6 @@ impl State {
     }
 }
 
-
 /// Collects the strips around everything streams and sharing sessions show.
 fn mark_shared(capture: &mut Capture, desktop: &Desktop<'_>, bounds: Rect) {
     let indicator = &mut capture.indicator;
@@ -109,4 +105,3 @@ fn append_window(ring: &mut Vec<Strip>, surface: &Surface, bounds: Rect, colors:
         append(ring, surface.content_in(tile), bounds, colors);
     }
 }
-

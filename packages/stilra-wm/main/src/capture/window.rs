@@ -16,12 +16,11 @@ mod direct;
 use super::damage::FrameDamage;
 use crate::state::PixelStorage;
 
-pub(crate) use intake::WindowCaptures;
 pub(super) use composite::Image;
 use composite::{Canvas, single_image};
 use tree::Members;
-use wm_core::layout::Rect;
 pub(crate) use wm_capture_model::window::Window;
+use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -63,7 +62,6 @@ pub(super) trait ComposeWindow {
         root: usize,
         masked: bool,
     ) -> Image;
-    fn shows(&self, toplevel: &crate::state::Surface) -> bool;
 }
 
 impl ComposeWindow for Window {
@@ -97,12 +95,7 @@ impl ComposeWindow for Window {
 
         image
     }
-
-    fn shows(&self, toplevel: &crate::state::Surface) -> bool {
-        toplevel.id == self.surface && toplevel.map_generation == self.generation
-    }
 }
-
 
 /// Bring `staging` up to date over `fresh`; the first pass paints the whole window.
 fn composite(window: &mut Window, surfaces: &[crate::state::Surface], members: &Members) {

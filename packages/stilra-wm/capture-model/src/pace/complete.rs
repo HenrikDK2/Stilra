@@ -1,6 +1,7 @@
 //! Completion and Wayland `ready` delivery for an armed share stream slot write.
 
 use super::StreamCopy;
+use crate::Failed;
 use crate::{
     CaptureEvent,
     jobs::{Finished, Outcome},
@@ -10,10 +11,7 @@ use std::sync::Arc;
 use stilra_sys::time::monotonic_ns;
 
 /// Finish the stream's worker write: `ready` for the slot. `Err` means the stream must stop.
-pub fn finish(
-    stream: &mut Stream,
-    done: &Finished,
-) -> Result<Option<CaptureEvent>, ()> {
+pub fn finish(stream: &mut Stream, done: &Finished) -> Result<Option<CaptureEvent>, Failed> {
     let Some(copy) = stream.copying.take() else {
         return Ok(None);
     };
@@ -26,7 +24,7 @@ pub fn complete(
     copy: StreamCopy,
     outcome: Outcome,
     worker_ns: u64,
-) -> Result<Option<CaptureEvent>, ()> {
+) -> Result<Option<CaptureEvent>, Failed> {
     let start = copy.submit_ns.map(|_| monotonic_ns());
     let index = copy.index;
 
@@ -53,12 +51,12 @@ pub fn complete(
             stream.protect = true;
             return Ok(None);
         }
-        Outcome::Failed => return Err(()),
+        Outcome::Failed => return Err(Failed),
     }
 
     ring.written(index);
 
-    let pool = stream.pool.as_ref().ok_or(())?;
+    let pool = stream.pool.as_ref().ok_or(Failed)?;
     let crop = copy.crop;
 
     for rect in copy.damage.rects() {

@@ -8,6 +8,7 @@ use super::{
     overlay::{self, Overlay},
     session::Residency,
 };
+use crate::Failed;
 
 use stilra_sys::event::Poll;
 use wm_trace_model::{Event, Trace};
@@ -21,7 +22,7 @@ pub fn copy_here(
     session: &mut Session,
     job: &handoff::Job,
     mut delivery: Delivery<'_>,
-) -> Result<(), ()> {
+) -> Result<(), Failed> {
     if session.release_at.is_some()
         && let Some(lender) = delivery.lender.as_mut()
     {

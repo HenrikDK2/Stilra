@@ -41,6 +41,11 @@ impl Window {
     }
 
     #[inline]
+    pub fn shows(&self, surface: u32, generation: u64) -> bool {
+        self.surface == surface && self.generation == generation
+    }
+
+    #[inline]
     pub fn key(&self) -> (u32, u64) {
         (self.surface, self.generation)
     }

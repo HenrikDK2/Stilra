@@ -41,9 +41,7 @@ pub(crate) use stream::{Purpose, Stream};
 pub(crate) use target::Kind;
 pub(crate) use trace::OUTPUT_NAME;
 
-
-pub(crate) use wm_capture_model::{Capture, IDLE_PAGES, MAX_SESSIONS, Source};
 pub(crate) use exclude::ApplyExclusions;
 pub(crate) use source::ResolveSource;
 use window::ComposeWindow;
-pub(crate) use window::WindowCaptures;
+pub(crate) use wm_capture_model::{Capture, IDLE_PAGES, MAX_SESSIONS, Source};

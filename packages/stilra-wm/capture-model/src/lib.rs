@@ -25,8 +25,10 @@ use cursor_session::CursorSession;
 use session::Session;
 use stream::Stream;
 pub use trace::CaptureEvent;
-pub use wm_capture::{content, copy, cursor, damage, frame, jobs, overlay, ring, scale, stream_cursor, target, times};
 pub use wm_capture::target::Kind;
+pub use wm_capture::{
+    content, copy, cursor, damage, frame, jobs, overlay, ring, scale, stream_cursor, target, times,
+};
 use wm_core_api::{damage::Damage, layout::Rect};
 
 /// DRM fourcc of the HDR stream format.
@@ -178,11 +180,7 @@ impl Capture {
     #[inline]
     pub fn covers(&self, area: Rect) -> bool {
         let sdr = self.streams.iter().any(|stream| {
-            stream.window.is_none()
-                && stream
-                    .ring
-                    .as_ref()
-                    .is_none_or(|ring| ring.fourcc != XR30)
+            stream.window.is_none() && stream.ring.as_ref().is_none_or(|ring| ring.fourcc != XR30)
         }) || self.sessions.iter().any(Session::reads_frame);
 
         sdr && area.w > 0 && area.h > 0
@@ -238,3 +236,29 @@ impl Capture {
         self.streams.iter().any(|stream| stream.pq_offered)
     }
 }
+
+impl Capture {
+    /// Whether any session or stream exists that could hold a window.
+    #[inline]
+    pub fn has_window_capture(&self) -> bool {
+        !self.sessions.is_empty() || !self.streams.is_empty()
+    }
+
+    /// Whether a session or stream captures the toplevel `surface` as mapped at `generation`.
+    #[inline]
+    pub fn captures_toplevel(&self, surface: u32, generation: u64) -> bool {
+        self.sessions
+            .iter()
+            .filter_map(|session| session.window.as_deref())
+            .chain(
+                self.streams
+                    .iter()
+                    .filter_map(|stream| stream.window.as_deref()),
+            )
+            .any(|window| window.shows(surface, generation))
+    }
+}
+
+/// A delivery that failed: its session or stream ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Failed;

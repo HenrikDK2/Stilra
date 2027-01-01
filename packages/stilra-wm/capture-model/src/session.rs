@@ -94,11 +94,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(
-        id: u32,
-        object: Option<ExtImageCopyCaptureSessionV1>,
-        content: Content,
-    ) -> Self {
+    pub fn new(id: u32, object: Option<ExtImageCopyCaptureSessionV1>, content: Content) -> Self {
         Self {
             id,
             content,

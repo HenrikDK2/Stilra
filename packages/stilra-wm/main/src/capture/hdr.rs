@@ -6,7 +6,6 @@
 //! the default for every other buffer. Cursor sprites and exclusion masks are
 //! SDR drawing operations, so exclusion rules turn the offer off.
 
-
 use crate::state::State;
 use wm_core::pixels::Pixels;
 

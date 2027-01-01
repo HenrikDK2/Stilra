@@ -40,6 +40,8 @@ Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](harde
 
 Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 
+[`wm-capture-model`](../reference/source-map.md).
+
 ## CI performance
 
 362 journeys: 6× green.

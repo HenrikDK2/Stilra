@@ -13,9 +13,6 @@ mod copy;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use crate::capture::ComposeWindow as _;
-use crate::capture::ResolveSource as _;
-use crate::capture::ApplyExclusions as _;
 use super::{
     StopReason,
     cursor::{self, Placed},
@@ -26,14 +23,18 @@ use super::{
     stream_cursor::{self, Mode},
     window,
 };
+use crate::capture::ApplyExclusions as _;
+use crate::capture::ComposeWindow as _;
+use crate::capture::ResolveSource as _;
+use wm_capture_model::Failed;
 
 use crate::{
     state::{State, Surface},
     trace::Event,
 };
 
-use copy::{Delivery, deliver};
 pub(super) use copy::finish;
+use copy::{Delivery, deliver};
 
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 use stilra_sys::memory::PixelLease;
@@ -137,7 +138,7 @@ impl State {
             match deliver(stream, delivery, &mut inline_bytes, &self.trace) {
                 Ok(Some(event)) => self.trace.push(Event::Capture(event)),
                 Ok(None) => {}
-                Err(()) => failed.push(stream.id),
+                Err(Failed) => failed.push(stream.id),
             }
 
             if let Some(root) = window.hidden.filter(|_| stream.copying.is_none()) {

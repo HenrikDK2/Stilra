@@ -3,8 +3,9 @@
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-pub(in crate::capture) use wm_capture_model::pace::finish;
+use wm_capture_model::Failed;
 pub(super) use wm_capture_model::pace::Delivery;
+pub(in crate::capture) use wm_capture_model::pace::finish;
 use wm_capture_model::pace::{StreamCopy, complete, picture};
 
 use super::slot_pointer;
@@ -24,9 +25,7 @@ use std::{io, os::fd::AsFd};
 use stilra_protocols::server::share::wm_share_session_v1::State as Shown;
 
 use stilra_sys::{memory::PixelLease, time::monotonic_ns};
-use wm_capture::{
-    slot::{self, Picture, StreamWrite, covered},
-};
+use wm_capture::slot::{self, Picture, StreamWrite, covered};
 use wm_core::layout::Rect;
 
 /// Bound the bytes and row writes performed on the compositor per dispatch.
@@ -52,7 +51,7 @@ pub(super) fn deliver(
     delivery: Delivery<'_>,
     inline_bytes: &mut usize,
     trace: &crate::trace::Trace,
-) -> Result<Option<CaptureEvent>, ()> {
+) -> Result<Option<CaptureEvent>, Failed> {
     if stream.copying.is_some() || stream.fence.is_some() {
         return Ok(None);
     }
@@ -99,7 +98,10 @@ pub(super) fn deliver(
     // A consumer still reads the slot: its fence wakes the capture token, then
     // delivery retries without waiting for another compose.
     if let Some(fence) = ring.slots[index].busy() {
-        delivery.poll.watch(fence.as_fd(), TOKEN).map_err(|_| ())?;
+        delivery
+            .poll
+            .watch(fence.as_fd(), TOKEN)
+            .map_err(|_| Failed)?;
         stream.fence = Some(fence);
         let id = stream.id;
         return Ok(stream.traced().then_some(CaptureEvent::Busy { id }));
@@ -132,7 +134,7 @@ pub(super) fn deliver(
     };
 
     if !hdr && dmabuf.is_none() && picture.reserve_inline(&damage, inline_bytes) {
-        write_inline(&delivery, &target, &damage, &picture).map_err(|_| ())?;
+        write_inline(&delivery, &target, &damage, &picture).map_err(|_| Failed)?;
         stream.protect = false;
         copy.submit_ns = start.map(|start| monotonic_ns() - start);
         return complete(stream, copy, Outcome::Copied, 0);
@@ -160,7 +162,7 @@ pub(super) fn deliver(
     delivery
         .jobs
         .write_stream(delivery.poll, stream.id, write)
-        .map_err(|_| ())?;
+        .map_err(|_| Failed)?;
 
     copy.submit_ns = start.map(|start| monotonic_ns() - start);
     stream.copying = Some(copy);

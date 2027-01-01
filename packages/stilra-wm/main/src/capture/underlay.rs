@@ -7,11 +7,11 @@
 //! not change since their last save, and layout changes damage every
 //! affected rectangle.
 
-use crate::capture::ApplyExclusions as _;
 use super::{
     exclude::{Exclusions, Scene},
     overlay::Overlay,
 };
+use crate::capture::ApplyExclusions as _;
 
 use crate::state::State;
 pub(crate) use wm_capture_model::underlay::Underlay;

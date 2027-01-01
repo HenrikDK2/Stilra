@@ -3,6 +3,8 @@
 pub use stilra_scale::{Rect, Remainder};
 mod zones;
 pub use zones::Zones;
+mod strips;
+pub use strips::strips;
 
 /// Window border width in logical pixels on each side of a tile.
 pub const BORDER: i32 = 2;
@@ -379,20 +381,4 @@ fn row_rect(
     *top = bottom;
 
     rect
-}
-
-/// Border strips of `tile` that do not overlap, so blending touches each pixel once.
-#[inline]
-pub fn strips(tile: Rect, width: i32) -> [Rect; 4] {
-    [
-        Rect::new(tile.x, tile.y, tile.w, width),
-        Rect::new(tile.x, tile.y + tile.h - width, tile.w, width),
-        Rect::new(tile.x, tile.y + width, width, tile.h - 2 * width),
-        Rect::new(
-            tile.x + tile.w - width,
-            tile.y + width,
-            width,
-            tile.h - 2 * width,
-        ),
-    ]
 }

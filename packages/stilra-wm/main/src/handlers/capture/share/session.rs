@@ -1,6 +1,5 @@
 //! `wm_share_session_v1` and `wm_share_pool_v1`: negotiation, pools, arming, retarget.
 
-use crate::capture::ResolveSource as _;
 use super::{
     pool::PoolRequest,
     protocol::{
@@ -10,6 +9,7 @@ use super::{
         wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
     },
 };
+use crate::capture::ResolveSource as _;
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,

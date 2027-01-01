@@ -1,15 +1,15 @@
-pub(super) use wm_capture_model::main_copy::Delivery;
 use super::{
     CaptureEvent, Content, Session, TOKEN,
     copy::Source,
     cursor,
     damage::FrameDamage,
     handoff::{self, Lender},
-
     main_copy::{copy_here, fail, trace_format, trace_idle},
     target::Refused,
     underlay,
 };
+use wm_capture_model::Failed;
+pub(super) use wm_capture_model::main_copy::Delivery;
 
 use crate::{
     state::{Output, State},
@@ -200,7 +200,7 @@ fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
-pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), ()> {
+pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(), Failed> {
     if session.fence.is_some() || session.held || session.copying.is_some() {
         return Ok(());
     }
@@ -293,7 +293,10 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     match target.busy() {
         Ok(None) => {}
         Ok(Some(fence)) => {
-            delivery.poll.watch(fence.as_fd(), TOKEN).map_err(|_| ())?;
+            delivery
+                .poll
+                .watch(fence.as_fd(), TOKEN)
+                .map_err(|_| Failed)?;
             session.fence = Some(fence);
             delivery
                 .trace

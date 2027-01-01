@@ -12,18 +12,13 @@ use crate::{render::Damage, state::Surface};
 mod anim_tests;
 #[cfg(feature = "unit-tests")]
 mod tests;
-use wm_core::{
-    config::ExcludeMode,
-    layout::Rect,
-};
-
+use wm_core::{config::ExcludeMode, layout::Rect};
 
 pub(crate) use wm_capture::overlay::Covered;
 pub(crate) use wm_capture_model::exclusions::{BANNER, Exclusions};
 
 /// Surfaces walked up from a subsurface or popup to its toplevel or layer surface.
 const MAX_PARENT_DEPTH: usize = 16;
-
 
 /// Visible content the layout is built from.
 pub(crate) struct Scene<'a> {

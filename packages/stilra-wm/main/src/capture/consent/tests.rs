@@ -1,6 +1,5 @@
 //! Consent answers release only requests for the selected source or permission.
 use super::*;
-use wm_capture_model::consent::MAX_PENDING_LISTS;
 use crate::capture::{Content, Source, share::Bind};
 use std::{
     os::unix::net::UnixStream,
@@ -8,6 +7,7 @@ use std::{
 };
 use stilra_protocols::server::share::wm_share_v1::WmShareV1;
 use wayland_server::Display;
+use wm_capture_model::consent::MAX_PENDING_LISTS;
 
 type ExtList = wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 

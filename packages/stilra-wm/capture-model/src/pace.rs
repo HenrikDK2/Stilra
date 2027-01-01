@@ -6,15 +6,10 @@ mod picture;
 pub use complete::{complete, finish};
 pub use picture::picture;
 
-use wm_capture::cursor::Placed;
 use std::sync::Arc;
 use stilra_sys::{event::Poll, memory::PixelLease};
-use wm_capture::{
-    damage::FrameDamage,
-    jobs::Jobs,
-    overlay::Covered,
-    target::Target,
-};
+use wm_capture::cursor::Placed;
+use wm_capture::{damage::FrameDamage, jobs::Jobs, overlay::Covered, target::Target};
 use wm_core_api::{layout::Rect, pixels::PixelStorage};
 
 /// What one stream's delivery reads, and the worker queue it hands the write to.

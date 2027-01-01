@@ -10,7 +10,6 @@ pub(crate) use wm_capture::trace::Label;
 pub(crate) use wm_capture_model::source::{Part, Pin, Resolved, ShareSource};
 use wm_core::layout::Rect;
 
-
 /// Facts about the desktop a source resolves against.
 pub(crate) struct Desktop<'a> {
     pub(crate) outputs: &'a [Output],

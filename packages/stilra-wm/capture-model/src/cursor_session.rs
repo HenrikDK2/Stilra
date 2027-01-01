@@ -4,7 +4,6 @@ use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_captu
 use wayland_server::Resource;
 use wm_capture::{cursor::Placed, policy::Verdict};
 
-
 /// What a cursor session last told its client.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Sent {

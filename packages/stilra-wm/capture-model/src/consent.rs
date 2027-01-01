@@ -1,11 +1,11 @@
 //! A consent dialog the portal has not answered, and what waits for it.
 
 use crate::Source;
-use wm_capture::policy::{Grant, List};
 use stilra_protocols::server::share::{
     wm_share_consent_v1::WmShareConsentV1, wm_share_v1::SourceKind,
 };
 use wayland_server::Client;
+use wm_capture::policy::{Grant, List};
 
 /// What waits for an answer.
 pub enum Held {

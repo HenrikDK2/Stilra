@@ -53,11 +53,7 @@ impl IdlePages {
     }
 }
 /// Debounce an empty capture request until the session actually settles.
-pub fn defer_page_release(
-    session: &mut Session,
-    lender: Lender<'_>,
-    poll: &Poll,
-) {
+pub fn defer_page_release(session: &mut Session, lender: Lender<'_>, poll: &Poll) {
     if session.release_at.is_some() {
         return;
     }

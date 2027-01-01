@@ -1,8 +1,8 @@
 //! Exclusion rules and where excluded content sits on the output. Building the layout from
 //! the surfaces is `stilra-wm`'s `capture/exclude.rs`.
 
-use wm_core_api::layout::Rect;
 use wm_capture::overlay::{Covered, Piece};
+use wm_core_api::layout::Rect;
 use wm_settings::config::{ExcludeMode, ExcludeRule};
 
 /// Id of the wm overlay banner (config errors, notices) among hidden content.
@@ -112,7 +112,6 @@ impl Exclusions {
     pub fn overview_redacted(&self) -> bool {
         self.layout.overview_redacted
     }
-
 
     /// Forget the layout once no capture reads the output.
     pub fn clear(&mut self) {

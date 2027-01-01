@@ -10,7 +10,6 @@ use super::{Content, policy::Verdict};
 use crate::state::{State, Surface};
 use wm_input::cursor::Cursor;
 
-
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

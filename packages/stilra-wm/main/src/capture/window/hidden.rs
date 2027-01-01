@@ -4,8 +4,8 @@
 //! capture frame that holds their commit
 //! (`docs/usage/display.md` `# Presentation feedback`).
 
+use super::tree;
 use crate::capture::FrameObject;
-use super::{tree};
 use crate::{render::presentation, state::State};
 
 impl State {
