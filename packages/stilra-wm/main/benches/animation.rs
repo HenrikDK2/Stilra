@@ -26,6 +26,13 @@ fn steps(wm: &mut Fixture) {
     }
 }
 
+/// Simulated draw calls recorded so far. A bench whose scene went missing records none and
+/// would otherwise report a large, false speedup.
+fn draws() -> u64 {
+    // `gpu.sim.draws`, second of `sim_counters::NAMES`.
+    stilra_sys::bench_host::extra_totals()[1]
+}
+
 fn key(wm: &mut Fixture, code: u32, down: bool) {
     wm.input(Input::Key { code, down });
 }
@@ -46,14 +53,42 @@ fn main() {
     }
 
     wm.advance(SETTLE);
+
+    // A window on the second workspace, so switching either way has something to draw.
+    wm.chord(&[META], KEY_1 + 1);
+    let other = wm.client(client).create_window("other", 0x40_80_40);
+    wm.advance(SETTLE);
+    wm.chord(&[META], KEY_1);
+    wm.advance(SETTLE);
+    let windows = wm.windows();
+    let shown = windows
+        .iter()
+        .filter(|window| window.rect.is_some())
+        .count();
+    assert_eq!(
+        (windows.len(), shown),
+        (WINDOWS + 1, WINDOWS),
+        "workspace scene not mapped: {windows:?}"
+    );
     let mut workspace = 0_u32;
 
     bench.run("animation/workspace-switch-24-frames", || {
         workspace ^= 1;
+        let before = draws();
         wm.chord(&[META], KEY_1 + workspace);
         steps(&mut wm);
         wm.advance(SETTLE);
+        assert!(
+            draws() > before,
+            "switch to workspace {} drew nothing",
+            workspace + 1
+        );
     });
+
+    // The iteration count decides which workspace is left shown; the rest needs the first.
+    wm.chord(&[META], KEY_1);
+    wm.client(client).destroy_window(other);
+    wm.advance(SETTLE);
 
     bench.run("animation/overview-48-frames", || {
         key(&mut wm, META, true);
