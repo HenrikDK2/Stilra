@@ -5,11 +5,9 @@ use crate::render::animation::peek::AnimationPeekState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::render::animation::session::AnimationSessionState as _;
 use crate::render::overview::input::OverviewInputState as _;
-use crate::render::white_ease::WhiteEaseState as _;
 use crate::session::idle::stages::IdleStagesState as _;
 use crate::state::{State, Surface};
 use crate::trace::Event;
-use crate::window_management::window::WindowSurface as _;
 
 use wm_core::layout::Rect;
 
@@ -34,7 +32,8 @@ pub(crate) trait AnimationAdvanceState {
 
 impl AnimationAdvanceState for State {
     fn any_animation_active(&self) -> bool {
-        self.white_ease_active()
+        self.render.color_control.monitor.eased.active()
+            || self.views.easing()
             || self.session.idle.veil.fading()
             || self.render.anim.overview.visible()
             || self.render.anim.overview.animating()
@@ -42,7 +41,6 @@ impl AnimationAdvanceState for State {
     }
 
     fn animate(&mut self, now: u64) {
-        self.advance_white_ease(now);
         self.advance_idle(now);
         self.advance_overview(now);
 

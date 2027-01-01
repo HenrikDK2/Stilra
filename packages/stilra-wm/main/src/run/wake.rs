@@ -19,7 +19,6 @@ use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::profile;
 use crate::render;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::frame_callbacks::overdue;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::gpu::lost::GpuLostState;
@@ -31,6 +30,7 @@ use crate::session;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::session::idle::logind::IdleLogindState as _;
 use crate::session::idle::supply::IdleSupplyState as _;
+use crate::window_management::indicator::IndicatorArrangeState as _;
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.

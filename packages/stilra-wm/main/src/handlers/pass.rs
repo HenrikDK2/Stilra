@@ -13,6 +13,7 @@ use crate::handlers::test_control::HandlersTestControlState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::output::hotplug::HotplugState as _;
 use crate::render::animation::advance::AnimationAdvanceState as _;
+use crate::render::white_ease::WhiteEaseState as _;
 use crate::session::idle::evaluate::IdleEvaluateState as _;
 use crate::session::spawn::screenshot::SpawnScreenshotState as _;
 use crate::state::State;
@@ -85,7 +86,9 @@ impl PassState for State {
 
         // First: the frame shows animations at the time it is drawn.
         if self.any_animation_active() {
-            self.animate(stilra_sys::time::monotonic_ns());
+            let now = stilra_sys::time::monotonic_ns();
+            self.advance_white_ease(now);
+            self.animate(now);
         }
 
         let outputs_changed = self.sync_output_globals(display);

@@ -4,6 +4,7 @@ use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::overview::{
     OverviewState as _, OverviewTestsState as _, input::OverviewInputState as _,
 };
+use crate::window_management::overview::OverviewControlState as _;
 use stilra_sys_vulkan::vk::sim_counters;
 
 /// Large enough for the cards.

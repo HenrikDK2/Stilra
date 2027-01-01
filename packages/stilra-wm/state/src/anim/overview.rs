@@ -108,6 +108,8 @@ pub struct Overview {
     pub press: [Fade; WORKSPACES],
     pub now: u64,
     pub chrome: chrome::Chrome,
+    /// Closing while a frame was drawn left the pointer to route again.
+    pub repoint: bool,
 }
 
 impl Overview {

@@ -11,8 +11,11 @@ use wm_core::focus::Desktop;
 use wm_core::layout::Rect;
 
 pub(crate) mod arrange;
+pub(crate) mod close;
+pub(crate) mod indicator;
 pub(crate) mod layers;
 pub(crate) mod lifecycle;
+pub(crate) mod overview;
 pub(crate) mod panel_capture;
 pub(crate) mod surface_scale;
 pub(crate) mod toplevel;

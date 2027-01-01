@@ -3,6 +3,7 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::PointerEventStateLocal as _;
 use crate::input::pointer::coalesce::CoalesceStateParent as _;
+use crate::render::overview::OverviewState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::{render::overview::input::OverviewInputState as _, state::State};
@@ -10,6 +11,8 @@ use wayland_server::Resource;
 
 pub(crate) trait PointerGrabState {
     fn pointer_leave(&mut self);
+    /// An overview opened during the grab takes the pointer once it ends.
+    fn overview_resume_pointer(&mut self);
 
     /// The slot remains valid until a surface is removed or stacking changes.
     fn cleanup_pointer_grab(&mut self) -> Option<usize>;
@@ -33,6 +36,14 @@ impl PointerGrabState for State {
         self.seat.handlers.wheel_remainders.fill([0; 2]);
         self.input_lock_pointer_left();
         self.set_cursor_shape(wm_input::cursor::DEFAULT);
+    }
+
+    fn overview_resume_pointer(&mut self) {
+        if self.resume_overview_session() {
+            self.pointer_leave();
+            self.overview_pointer();
+            self.refresh_overview(false);
+        }
     }
 
     fn cleanup_pointer_grab(&mut self) -> Option<usize> {

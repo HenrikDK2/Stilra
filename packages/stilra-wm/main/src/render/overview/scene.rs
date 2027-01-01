@@ -1,23 +1,24 @@
 use super::Overview;
 use crate::animation::Visual;
-use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Picture;
 use crate::state::{State, Surface};
-use crate::window_management::window::WindowSurface as _;
 use wm_core::layout::Rect;
 
 /// A miniature of the desktop scene, assembled in compositor paint order.
 pub(crate) struct Scene<'a> {
-    pub desktop: crate::effects::Scene<'a>,
+    pub desktop: wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>,
     pub overview: &'a Overview,
     pub outputs: &'a [crate::output::outputs::Output],
     pub effects: bool,
     /// When set (capture redaction), surfaces matching any exclude rule are omitted.
-    pub exclude: Option<&'a crate::capture::exclude::Exclusions>,
+    pub exclude: Option<&'a wm_capture_model::exclusions::Exclusions>,
 }
 
 impl<'a> Scene<'a> {
-    pub fn from_state(state: &'a State, desktop: crate::effects::Scene<'a>) -> Self {
+    pub fn from_state(
+        state: &'a State,
+        desktop: wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>,
+    ) -> Self {
         Self {
             desktop,
             overview: &state.render.anim.overview,
@@ -27,7 +28,7 @@ impl<'a> Scene<'a> {
         }
     }
 
-    pub fn with_exclusions(self, exclude: &'a crate::capture::exclude::Exclusions) -> Self {
+    pub fn with_exclusions(self, exclude: &'a wm_capture_model::exclusions::Exclusions) -> Self {
         Self {
             exclude: Some(exclude),
             ..self
@@ -105,7 +106,7 @@ impl<'a> Scene<'a> {
 
             if self
                 .exclude
-                .is_some_and(|exclude| exclude.mode(root, surfaces).is_some())
+                .is_some_and(|exclude| root.exclude_mode(&exclude.rules, surfaces).is_some())
             {
                 continue;
             }
@@ -217,10 +218,11 @@ impl<'a> Scene<'a> {
         border: bool,
         draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
     ) -> Result<(), E> {
-        if self
-            .exclude
-            .is_some_and(|exclude| exclude.mode(surface, self.desktop.surfaces).is_some())
-        {
+        if self.exclude.is_some_and(|exclude| {
+            surface
+                .exclude_mode(&exclude.rules, self.desktop.surfaces)
+                .is_some()
+        }) {
             return Ok(());
         }
 

@@ -5,7 +5,6 @@ use crate::render::hdr_surface::shown::HdrShownState;
 use crate::render::presentation::{PresentationState as _, PresentationSurface as _};
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::render::white_ease::WhiteEaseState as _;
-use crate::window_management::window::WindowSurface as _;
 use std::sync::OnceLock;
 use wm_core::layout::Rect;
 

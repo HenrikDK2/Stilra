@@ -2,9 +2,10 @@
 
 use super::{add_toplevel, rule, update};
 use crate::capture::underlay::UnderlayState as _;
+use crate::window_management::close::WindowCloseState as _;
 use crate::{
     capture::{Content, Session, damage::FrameDamage, session::InFlight},
-    render::{Damage, animation::hooks::close::HooksCloseState as _},
+    render::Damage,
 };
 use wm_core::{config::ExcludeMode, layout::Rect};
 

@@ -3,9 +3,9 @@
 use super::*;
 use crate::capture::underlay::UnderlayState as _;
 use crate::output::outputs::add_outputs;
-use crate::render::overview::input::OverviewInputState as _;
 use crate::state::output_bit;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
+use crate::window_management::overview::OverviewControlState as _;
 use wm_core::layout::Rect;
 
 use super::test_client::{Event, Wire};

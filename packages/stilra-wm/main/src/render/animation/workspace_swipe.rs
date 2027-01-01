@@ -3,7 +3,6 @@
 use super::{Path, Track};
 use crate::render::Damage;
 use crate::state::State;
-use crate::window_management::window::WindowSurface as _;
 use wm_core::layout::Rect;
 
 pub(crate) use wm_state::anim::swipe::{PreviewEnd, Tile};
@@ -49,13 +48,10 @@ impl AnimationWorkspaceSwipeState for State {
                         continue;
                     };
 
-                    let tile = if incoming {
-                        surface
-                            .rect
-                            .is_none()
-                            .then(|| surface.tile(rect, self.model.floating(id), true))
-                    } else {
-                        surface.rect
+                    let tile = match surface.rect {
+                        None if incoming => Some(surface.tile(rect, self.model.floating(id), true)),
+                        shown if !incoming => shown,
+                        _ => None,
                     };
 
                     if let Some(base) = tile {

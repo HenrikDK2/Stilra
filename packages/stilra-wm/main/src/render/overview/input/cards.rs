@@ -1,6 +1,7 @@
 //! Following the focused monitor with the workspace cards.
 
 use super::*;
+use stilra_sys::time::monotonic_ns;
 
 pub(super) fn sync(state: &mut State) {
     if state.render.anim.overview.session.is_none() {
@@ -35,7 +36,11 @@ pub(super) fn sync(state: &mut State) {
     }
 
     if cards.is_none() {
-        state.finish_overview(false);
+        // Closing from here leaves the pointer to route: a frame may be drawing.
+        if let Some(session) = state.render.anim.overview.session.take() {
+            state.close_overview(monotonic_ns(), session.enabled);
+            state.render.anim.overview.repoint |= session.enabled;
+        }
     } else {
         state.overview_pointer();
     }

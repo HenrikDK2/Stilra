@@ -6,7 +6,6 @@
 //! deadline, so an idle desktop has no timer.
 
 use crate::state::State;
-use crate::window_management::arrange::ArrangeState as _;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
 use wm_core::config::{FocusIndicator, IndicatorStyle};
@@ -21,12 +20,15 @@ pub(crate) trait AnimationIndicatorState {
     /// Reflects machine state: arms the hold timer lazily and reports a
     /// visibility change.
     fn indicator_sync(&mut self) -> bool;
-    /// The hold timer fired.
-    fn expire_indicator(&mut self);
-    /// Tracks the WM modifier from the depressed modifier mask.
-    fn indicator_modifiers(&mut self, depressed: u32);
+    /// The hold timer fired. The caller arranges when this returns `true`, as for
+    /// the other two below.
+    #[must_use]
+    fn indicator_expired(&mut self) -> bool;
+    #[must_use]
+    fn indicator_held(&mut self, depressed: u32) -> bool;
     /// Applies configuration at startup and on reload.
-    fn configure_indicator(&mut self, config: FocusIndicator);
+    #[must_use]
+    fn indicator_configured(&mut self, config: FocusIndicator) -> bool;
     /// Records the arranged focus and returns what surfaces draw: whether the
     /// indicator is visible and whether its style is the top-center handle.
     fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool);
@@ -96,7 +98,7 @@ impl AnimationIndicatorState for State {
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
 
-    fn expire_indicator(&mut self) {
+    fn indicator_expired(&mut self) -> bool {
         if let Some(timer) = &mut self.render.anim.indicator.timer {
             let _ = timer.consume();
         }
@@ -104,12 +106,10 @@ impl AnimationIndicatorState for State {
 
         self.render.anim.indicator.machine.expire(monotonic_ns());
 
-        if self.indicator_sync() {
-            self.arrange();
-        }
+        self.indicator_sync()
     }
 
-    fn indicator_modifiers(&mut self, depressed: u32) {
+    fn indicator_held(&mut self, depressed: u32) -> bool {
         // Virtual keyboards report the mask; real ones only press the key.
         let keys = match self.seat.binding_mod {
             1 => [42, 54],
@@ -122,17 +122,15 @@ impl AnimationIndicatorState for State {
             || keys.iter().any(|&key| self.seat.pressed[key]);
 
         if held == self.render.anim.indicator.machine.modifier_held() {
-            return;
+            return false;
         }
 
         self.render.anim.indicator.machine.modifier(held);
 
-        if self.indicator_sync() {
-            self.arrange();
-        }
+        self.indicator_sync()
     }
 
-    fn configure_indicator(&mut self, config: FocusIndicator) {
+    fn indicator_configured(&mut self, config: FocusIndicator) -> bool {
         let style_changed = self.render.anim.indicator.machine.config.style != config.style;
         self.render.anim.indicator.machine.configure(config);
 
@@ -141,9 +139,7 @@ impl AnimationIndicatorState for State {
             self.dirty = crate::render::Damage::full(self.w, self.h);
         }
 
-        if self.indicator_sync() || style_changed {
-            self.arrange();
-        }
+        self.indicator_sync() || style_changed
     }
 
     fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {

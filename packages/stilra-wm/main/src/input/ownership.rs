@@ -3,9 +3,9 @@ use super::*;
 use crate::input::key_event::KeyEventStateParent as _;
 use crate::input::pointer::button::PointerButtonState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
+use crate::window_management::indicator::IndicatorArrangeState as _;
 use crate::{
     capture::policy::access, handlers::input_method::ImeGrab as _,
-    render::animation::indicator::AnimationIndicatorState as _,
     session::idle::evaluate::IdleEvaluateState as _,
 };
 use wayland_server::{Resource, protocol::wl_pointer::ButtonState};

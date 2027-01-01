@@ -17,9 +17,6 @@ use wm_core::{config::ExcludeMode, layout::Rect};
 pub(crate) use wm_capture::overlay::Covered;
 pub(crate) use wm_capture_model::exclusions::{BANNER, Exclusions};
 
-/// Surfaces walked up from a subsurface or popup to its toplevel or layer surface.
-const MAX_PARENT_DEPTH: usize = 16;
-
 /// Visible content the layout is built from.
 pub(crate) struct Scene<'a> {
     pub(crate) surfaces: &'a [Surface],
@@ -173,39 +170,7 @@ impl ApplyExclusions for Exclusions {
     }
 
     fn mode(&self, surface: &Surface, all: &[Surface]) -> Option<ExcludeMode> {
-        if self.rules.is_empty() {
-            return None;
-        }
-
-        let mut strongest = None;
-        let mut current = Some(surface);
-
-        for _ in 0..MAX_PARENT_DEPTH {
-            let Some(node) = current else {
-                break;
-            };
-
-            let layer = node
-                .layer_shell
-                .role
-                .as_ref()
-                .map(|_| node.layer_shell.namespace.as_str());
-            let app_id = node.window.app_id.as_deref();
-
-            for rule in &self.rules {
-                if rule.matches(app_id, &node.window.title, layer) {
-                    strongest = Some(stronger(strongest, rule.mode));
-                }
-            }
-
-            if strongest == Some(ExcludeMode::Mask) {
-                break;
-            }
-
-            current = parent(node, all);
-        }
-
-        strongest
+        surface.exclude_mode(&self.rules, all)
     }
 }
 
@@ -230,31 +195,6 @@ fn outside_overview(rect: Rect, overview: Option<Rect>) -> impl Iterator<Item = 
     }
 
     out.into_iter().take(len)
-}
-
-fn stronger(held: Option<ExcludeMode>, mode: ExcludeMode) -> ExcludeMode {
-    if held == Some(ExcludeMode::Mask) {
-        ExcludeMode::Mask
-    } else {
-        mode
-    }
-}
-
-/// The surface `surface` is drawn for: subsurface or popup parent, else transient parent.
-fn parent<'a>(surface: &Surface, all: &'a [Surface]) -> Option<&'a Surface> {
-    let object = surface.sub.as_ref().map(|sub| &sub.parent).or(surface
-        .popups
-        .xdg
-        .as_ref()
-        .map(|popup| &popup.parent));
-
-    if let Some(object) = object {
-        return all.iter().find(|other| other.obj == *object);
-    }
-
-    let id = surface.window.parent_id?;
-
-    all.iter().find(|other| other.id == id)
 }
 
 /// Rectangle a surface currently draws into: its animated visual, else its tile.

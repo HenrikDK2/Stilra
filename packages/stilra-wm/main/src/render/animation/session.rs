@@ -3,7 +3,6 @@
 
 use crate::render::animation::login::AnimationLoginState as _;
 use crate::render::animation::login::report::LoginReportState as _;
-use crate::window_management::layers::LayersSurface as _;
 
 use crate::state::State;
 use crate::trace::Event;
