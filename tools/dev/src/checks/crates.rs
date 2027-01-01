@@ -18,9 +18,9 @@
 pub(super) mod thin;
 
 use super::crates_scan;
-pub use super::crates_tables::SYS_EDGES;
 use super::crates_tables::{COMPONENT_TIERS, HARNESS, HARNESS_HOSTS, TEST_ONLY, TOOL_EDGES};
 use super::report::{CONTRACTS, finding, locate_key};
+pub use super::sys_edges::SYS_EDGES;
 use crate::common::cargo::{self, Package};
 use crate::common::json::Json;
 use crate::common::{Result, finish, repo};

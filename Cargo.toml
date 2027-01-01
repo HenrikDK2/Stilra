@@ -176,6 +176,7 @@ stilra-sys-vulkan-frame = { path = "libs/platform/sys-vulkan-frame" }
 stilra-sys-vulkan-commit = { path = "libs/platform/sys-vulkan-commit" }
 stilra-sys-vulkan-effects = { path = "libs/platform/sys-vulkan-effects" }
 stilra-sys-vulkan-hdr = { path = "libs/platform/sys-vulkan-hdr" }
+stilra-sys-vulkan-canvas = { path = "libs/platform/sys-vulkan-canvas" }
 stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
@@ -461,6 +462,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.stilra-sys-vulkan-hdr]
+opt-level = 1
+
+[profile.dev.package.stilra-sys-vulkan-canvas]
 opt-level = 1
 
 [profile.release]

@@ -9,7 +9,7 @@ use super::super::constants::{
 };
 use super::super::ffi::*;
 use super::super::{Format, QuadPipelines};
-use super::{Texture, color_range, record_image_barrier_stages};
+use super::{Shape, Texture, color_range, record_image_barrier_stages};
 use std::io::Result;
 use std::rc::Rc;
 
@@ -33,7 +33,12 @@ impl Texture {
             _ => return Err(std::io::Error::other("not a render target format")),
         };
 
-        Self::create(graphics, (width, height, true), format, false, Some(pass))
+        let shape = Shape {
+            width,
+            height,
+            alpha: true,
+        };
+        Self::create(graphics, shape, format, false, Some(pass))
     }
 
     /// Whether this is a render target of `width` × `height` texels.

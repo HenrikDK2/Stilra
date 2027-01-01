@@ -362,7 +362,7 @@ impl Canvas {
     /// When the last client write fence this frame waited on signalled; `None`
     /// when none was pending or one is unreadable. Not profiler-gated: pacing.
     /// ```
-    /// # fn pace(canvas: &stilra_sys_vulkan::vk::Canvas) {
+    /// # fn pace(canvas: &stilra_sys_vulkan_canvas::Canvas) {
     /// println!("{:?}", canvas.client_wait_ns());
     /// # }
     /// ```
@@ -373,7 +373,7 @@ impl Canvas {
 
     /// Drain the observed dependencies of the last submitted frame.
     /// ```
-    /// # fn report(canvas: &mut stilra_sys_vulkan::vk::Canvas) {
+    /// # fn report(canvas: &mut stilra_sys_vulkan_canvas::Canvas) {
     /// canvas.gpu_dependencies(|surface, _, _, signal| println!("{surface}: {signal:?}"));
     /// # }
     /// ```
