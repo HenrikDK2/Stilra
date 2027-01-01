@@ -1,4 +1,5 @@
 //! Draw an individual placed image and record its actual scissor and pass.
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     state::{layers::LayersSurface as _, window::WindowSurface as _},

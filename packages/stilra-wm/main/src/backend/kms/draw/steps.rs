@@ -16,6 +16,7 @@ use super::{
     paint_dumb,
     reuse::Link,
 };
+use crate::render::direct::DirectState;
 use crate::{
     backend::kms::{buffer::BufferPaint, scanout::retirement::scanout_modeset},
     commit::dmabuf::release::DmabufReleaseStateOps as _,

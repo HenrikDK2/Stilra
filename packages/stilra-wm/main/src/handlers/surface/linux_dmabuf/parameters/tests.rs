@@ -1,5 +1,6 @@
 //! Mapped images stay a direct-present lease.
 use super::Image;
+use crate::render::direct::DirectState;
 use crate::state::access::AccessState as _;
 
 #[stilra_unit::test]

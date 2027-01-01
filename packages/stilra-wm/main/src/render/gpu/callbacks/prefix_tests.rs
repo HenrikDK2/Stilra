@@ -4,6 +4,7 @@ use super::{
     complete, submit,
     test_client::{Event, Wire},
 };
+use crate::render::gpu::callbacks::GpuCallbacksOwnState;
 use wm_core::layout::Rect;
 
 fn tick(wire: &mut Wire, independent: bool, busy: bool) {

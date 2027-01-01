@@ -2,6 +2,7 @@
 //! stacking order, so repeated id lookups there would scan it once per resource.
 
 use super::{banner, color, cursor, ghost, hdr, overview};
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::scaled::{
         downscale::ScaledDownscaleStateOps as _, gpu::ScaledGpuSurfaceOps as _,

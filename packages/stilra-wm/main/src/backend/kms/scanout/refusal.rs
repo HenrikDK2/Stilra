@@ -1,5 +1,6 @@
 //! A refused TEST_ONLY request: which plane to blame, and its profiler instant.
 use super::{Refused, Scanout};
+use crate::render::plane_lease::PlaneLeaseState;
 use crate::render::planes::{Format, Slot};
 
 /// The plane to blame for a refused request: client overlays first, then client

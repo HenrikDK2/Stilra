@@ -1,3 +1,4 @@
+use crate::render::direct::DirectState;
 use crate::{
     commit::{
         apply::{attach::ApplyAttachStateOps as _, steps::ApplyStepsStateOps as _},

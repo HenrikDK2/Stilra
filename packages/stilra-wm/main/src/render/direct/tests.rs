@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::kms::scanout::KmsScanoutState;
 use crate::{output::output_size::display_replaced, state::access::AccessState as _};
 use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};

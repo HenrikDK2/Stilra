@@ -1,5 +1,6 @@
 //! The workspace overview covers one monitor; the others go on as they are.
 use super::*;
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::overview::{
     OverviewState as _, OverviewTestsState as _, input::OverviewInputState as _,
 };

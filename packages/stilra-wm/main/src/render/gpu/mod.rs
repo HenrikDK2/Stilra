@@ -1,17 +1,24 @@
 mod start;
-use crate::{
-    profile::motion::ProfileMotionState as _,
-    render::{
-        entry::EntryState as _, gpu::capture::CaptureStateOps as _,
-        views::frame::ViewsFrameState as _,
-    },
-    trace::TraceState as _,
-};
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::backend::kms::scanout::composed::fake::ComposedFakeState;
+use crate::profile::motion::ProfileMotionState as _;
+use crate::render::direct::DirectState;
+use crate::render::entry::EntryState as _;
+use crate::render::gpu::audit::GpuAuditState;
+use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::gpu::dumb::GpuDumbPeerState;
+use crate::render::gpu::dumb::GpuDumbRenderer;
+use crate::render::gpu::lost::GpuLostPeerState;
+use crate::render::gpu::offscreen::GpuOffscreenRenderer;
+use crate::render::gpu::options::GpuOptionsPeerState;
+use crate::render::gpu::shm_holds::GpuShmHoldsNearRenderer;
+use crate::render::views::frame::ViewsFrameState as _;
+use crate::trace::TraceState as _;
 pub use start::initial_frame;
 pub(crate) use start::watch_or_restore;
-mod audit;
+pub(crate) mod audit;
 mod banner;
-mod callbacks;
+pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
 pub(crate) mod capture;
@@ -19,26 +26,26 @@ pub(crate) use capture::CAPTURE;
 mod color;
 mod compose;
 mod cursor;
-mod damage;
+pub(crate) mod damage;
 mod display;
-mod dumb;
-mod dump;
+pub(crate) mod dumb;
+pub(crate) mod dump;
 pub(crate) use wm_gpu::dumb::DumbTarget;
 pub(crate) mod dmabuf;
 mod effects;
 #[cfg(feature = "testing")]
 pub(crate) mod emulated;
-mod fallback;
+pub(crate) mod fallback;
 mod ghost;
 mod hdr;
 mod hdr_direct;
 pub(crate) mod hdr_scene;
-mod kms;
-mod lazy;
+pub(crate) mod kms;
+pub(crate) mod lazy;
 pub mod lost;
 mod occlusion;
-mod offscreen;
-mod options;
+pub(crate) mod offscreen;
+pub(crate) mod options;
 mod overview;
 pub(crate) mod pinned;
 pub(crate) mod propagation;
@@ -48,12 +55,16 @@ pub(crate) mod shm_holds;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod test_vulkan;
 mod underlay;
-mod view;
-use crate::{state::State, trace::Event};
+pub(crate) mod view;
+use crate::state::State;
+use crate::trace::Event;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
+use wm_gpu::coalesce;
+use wm_gpu::profile_jobs;
+use wm_gpu::profile_probe;
+use wm_gpu::shm_import;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
-use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 
 pub use options::Selection;
 
@@ -61,7 +72,8 @@ pub use options::Selection;
 pub(crate) use options::LAVAPIPE_NOTICE;
 #[cfg(feature = "testing")]
 pub(crate) use options::lavapipe_noticed;
-use std::{io::Result, os::fd::AsFd};
+use std::io::Result;
+use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 

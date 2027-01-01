@@ -1,5 +1,7 @@
 //! Capture readback glue: the root's capture state and frame copy feed
 //! `wm_gpu::capture`.
+use crate::render::gpu::lost::GpuLostPeerState;
+use crate::render::gpu::view::GpuViewRenderer;
 use crate::{
     capture::HdrCapture as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},

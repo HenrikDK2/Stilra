@@ -1,5 +1,6 @@
 //! `wl_shm`: pools and their buffers. The pixels are read in `wm_buffer::shm`.
 use crate::handlers::*;
+use crate::render::gpu::shm_holds::GpuShmHoldsState;
 use wm_buffer::shm::Buffer;
 
 mod pool;

@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::direct::DirectState;
 use crate::{
     commit::dmabuf::{
         commit::{CopyState, enqueue_commit, snapshot_commit},

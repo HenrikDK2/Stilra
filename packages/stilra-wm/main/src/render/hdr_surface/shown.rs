@@ -3,9 +3,15 @@
 use crate::state::{State, Surface};
 use stilra_color::ColorDescription;
 
-impl State {
+/// Hdr shown behaviour of the compositor.
+pub(crate) trait HdrShownState {
     /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
-    pub(crate) fn overlay_shows(&self, id: u32) -> bool {
+    fn overlay_shows(&self, id: u32) -> bool;
+}
+
+impl HdrShownState for State {
+    #[inline]
+    fn overlay_shows(&self, id: u32) -> bool {
         plane_overlays(self).any(|overlay| overlay.is_some_and(|layer| layer.id == id))
     }
 }

@@ -1,5 +1,6 @@
 //! Real resources; the completed renderer watermark is injected without Vulkan.
 
+use crate::render::gpu::callbacks::GpuCallbacksCrateState;
 use crate::{
     capture::HiddenWindowCapture as _,
     render::gpu::test_client::{Event, Wire},

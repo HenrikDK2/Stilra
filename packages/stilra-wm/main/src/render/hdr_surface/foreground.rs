@@ -2,6 +2,7 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     render::animation::preview::AnimationPreviewState as _,

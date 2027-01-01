@@ -1,5 +1,6 @@
 //! Presentation feedback, from the commit that asked to the frame that showed it.
 
+use crate::render::direct::DirectState;
 use crate::{
     render::views::frame::ViewsFrameState as _,
     state::{State, Surface},

@@ -1,4 +1,5 @@
 use super::*;
+use crate::backend::kms::scanout::KmsScanoutState;
 use crate::{
     backend::kms::{
         Pixels,

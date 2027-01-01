@@ -1,5 +1,6 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
+use crate::backend::kms::scanout::KmsScanoutState;
 use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
     diagnostics::frames::DiagnosticsFramesState as _, state::State, trace::TraceState as _,

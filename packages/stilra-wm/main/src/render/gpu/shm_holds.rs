@@ -1,4 +1,5 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
+use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::{
     commit::shm_restore::ShmRestoreStateOps as _,
     render::gpu::{Renderer, shm_import::ShmImport},
@@ -12,10 +13,36 @@ use wm_core::layout::Rect;
 use wm_gpu_model::holds::{Expired, Held};
 pub(crate) use wm_gpu_model::holds::{Holds, Miss, TOKEN};
 
-impl Renderer {
+/// Gpu shm holds behaviour of the renderer.
+pub(crate) trait GpuShmHoldsRenderer {
     /// Holds `attachment` for a GPU copy of `damage` into texture `id` in the next
     /// frame. False when the buffer copies on the CPU.
-    pub(crate) fn hold_shm(
+    fn hold_shm(
+        &mut self,
+        id: u32,
+        attachment: &DirectPresent,
+        damage: Vec<Rect>,
+        bounds: Rect,
+        poll: &Poll,
+    ) -> bool;
+    /// Whether shm buffers are imported at all. False leaves every commit on the
+    /// copy path, untouched.
+    fn copies_shm(&self) -> bool;
+    /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
+    fn imports_shm(&mut self, resource: &WlBuffer) -> bool;
+    /// Why the last hold or expectation of a commit answered no.
+    fn shm_miss(&self) -> Option<Miss>;
+    /// The step and errno behind the last `Miss::Refused` answer.
+    fn shm_cause(&self) -> Cause;
+    /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
+    /// needs it in staging.
+    fn flush_shm_hold(&mut self, id: u32) -> std::io::Result<()>;
+    /// Whether texture `id` currently holds a client SHM buffer for a GPU copy.
+    fn holds_shm(&self, id: u32) -> bool;
+}
+
+impl GpuShmHoldsRenderer for Renderer {
+    fn hold_shm(
         &mut self,
         id: u32,
         attachment: &DirectPresent,
@@ -55,14 +82,12 @@ impl Renderer {
         true
     }
 
-    /// Whether shm buffers are imported at all. False leaves every commit on the
-    /// copy path, untouched.
-    pub(crate) fn copies_shm(&self) -> bool {
+    #[inline]
+    fn copies_shm(&self) -> bool {
         matches!(self.core.shm_import, ShmImport::Udmabuf(_))
     }
 
-    /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
-    pub(crate) fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
+    fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
         if self.core.direct || !self.copies_shm() {
             self.shm_holds.refuse(Miss::Direct);
 
@@ -72,19 +97,17 @@ impl Renderer {
         self.shm_holds.expects(resource, monotonic_ns())
     }
 
-    /// Why the last hold or expectation of a commit answered no.
-    pub(crate) fn shm_miss(&self) -> Option<Miss> {
+    #[inline]
+    fn shm_miss(&self) -> Option<Miss> {
         self.shm_holds.miss()
     }
 
-    /// The step and errno behind the last `Miss::Refused` answer.
-    pub(crate) fn shm_cause(&self) -> Cause {
+    #[inline]
+    fn shm_cause(&self) -> Cause {
         self.shm_holds.cause()
     }
 
-    /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
-    /// needs it in staging.
-    pub(crate) fn flush_shm_hold(&mut self, id: u32) -> std::io::Result<()> {
+    fn flush_shm_hold(&mut self, id: u32) -> std::io::Result<()> {
         // Every CPU commit and reader asks; most surfaces hold nothing.
         if !self.shm_holds.holds(id) {
             return Ok(());
@@ -95,61 +118,43 @@ impl Renderer {
         result
     }
 
-    /// Whether texture `id` currently holds a client SHM buffer for a GPU copy.
-    pub(crate) fn holds_shm(&self, id: u32) -> bool {
+    #[inline]
+    fn holds_shm(&self, id: u32) -> bool {
         self.shm_holds.holds(id)
     }
+}
 
+/// Gpu shm holds behaviour of the renderer.
+pub(in crate::render::gpu) trait GpuShmHoldsNearRenderer {
     /// Texture `id` is replaced or gone: its held buffer is released uncopied.
-    pub(in crate::render::gpu) fn drop_shm_hold(&mut self, id: u32) {
+    fn drop_shm_hold(&mut self, id: u32);
+}
+
+impl GpuShmHoldsNearRenderer for Renderer {
+    #[inline]
+    fn drop_shm_hold(&mut self, id: u32) {
         self.shm_holds.drop_hold(id);
     }
 }
 
-/// Evicts idle and off-workspace udmabuf pins and returns the remaining wait until the next
-/// non-pending pin expires, if any.
-pub(super) fn purge_idle(holds: &mut Holds, state: &State, now: u64) -> Option<u64> {
-    holds.purge_idle(now, || shown_surfaces(state))
-}
-
-/// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
-pub(super) fn next_idle_deadline(holds: &Holds, state: &State) -> Option<u64> {
-    holds.next_idle_deadline(|| shown_surfaces(state))
-}
-
-/// The surfaces on screen, ascending: what `Holds` keeps imports for the longest.
-fn shown_surfaces(state: &State) -> Vec<u32> {
-    let mut ids: Vec<u32> = state
-        .surfaces
-        .iter()
-        .filter(|surface| crate::render::gpu::retention::surface_shown(state, surface))
-        .map(|surface| surface.id)
-        .collect();
-    ids.sort_unstable();
-    ids
-}
-
-impl State {
+/// Gpu shm holds behaviour of the compositor.
+pub(crate) trait GpuShmHoldsState {
     /// A shm `wl_buffer` was destroyed.
-    pub(crate) fn forget_shm_import(&mut self, buffer: &ObjectId) {
+    fn forget_shm_import(&mut self, buffer: &ObjectId);
+    /// The deadline timer fired: holds no frame copied go to the CPU copy.
+    /// Returns whether any hold expired.
+    fn expire_shm_holds(&mut self) -> bool;
+}
+
+impl GpuShmHoldsState for State {
+    fn forget_shm_import(&mut self, buffer: &ObjectId) {
         if let Some(gpu) = &mut self.render.gpu {
             gpu.shm_holds.forget_buffer(&mut gpu.core.canvas, buffer);
             gpu.shm_holds.sync_timer();
         }
     }
 
-    /// The buffers a recorded frame copies from stay held until it completes.
-    pub(in crate::render::gpu) fn retire_shm_copies(&mut self, gpu: &mut Renderer) {
-        for attachment in gpu.shm_holds.take_copied() {
-            self.sync.release.retire_shm(attachment);
-        }
-
-        gpu.shm_holds.sync_timer();
-    }
-
-    /// The deadline timer fired: holds no frame copied go to the CPU copy.
-    /// Returns whether any hold expired.
-    pub(crate) fn expire_shm_holds(&mut self) -> bool {
+    fn expire_shm_holds(&mut self) -> bool {
         let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
@@ -163,7 +168,30 @@ impl State {
         self.finish_expired_shm_holds(flushed);
         any_expired
     }
+}
 
+/// Gpu shm holds behaviour of the compositor.
+pub(in crate::render::gpu) trait GpuShmHoldsNearState {
+    /// The buffers a recorded frame copies from stay held until it completes.
+    fn retire_shm_copies(&mut self, gpu: &mut Renderer);
+}
+
+impl GpuShmHoldsNearState for State {
+    fn retire_shm_copies(&mut self, gpu: &mut Renderer) {
+        for attachment in gpu.shm_holds.take_copied() {
+            self.sync.release.retire_shm(attachment);
+        }
+
+        gpu.shm_holds.sync_timer();
+    }
+}
+
+/// Gpu shm holds behaviour of the compositor.
+trait GpuShmHoldsOwnState {
+    fn finish_expired_shm_holds(&mut self, flushed: Vec<Expired>);
+}
+
+impl GpuShmHoldsOwnState for State {
     fn finish_expired_shm_holds(&mut self, flushed: Vec<Expired>) {
         let mut lookups = crate::state::IdLookups::default();
         let mut repaint = false;
@@ -200,4 +228,27 @@ impl State {
             self.flush_configures();
         }
     }
+}
+
+/// Evicts idle and off-workspace udmabuf pins and returns the remaining wait until the next
+/// non-pending pin expires, if any.
+pub(super) fn purge_idle(holds: &mut Holds, state: &State, now: u64) -> Option<u64> {
+    holds.purge_idle(now, || shown_surfaces(state))
+}
+
+/// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
+pub(super) fn next_idle_deadline(holds: &Holds, state: &State) -> Option<u64> {
+    holds.next_idle_deadline(|| shown_surfaces(state))
+}
+
+/// The surfaces on screen, ascending: what `Holds` keeps imports for the longest.
+fn shown_surfaces(state: &State) -> Vec<u32> {
+    let mut ids: Vec<u32> = state
+        .surfaces
+        .iter()
+        .filter(|surface| crate::render::gpu::retention::surface_shown(state, surface))
+        .map(|surface| surface.id)
+        .collect();
+    ids.sort_unstable();
+    ids
 }

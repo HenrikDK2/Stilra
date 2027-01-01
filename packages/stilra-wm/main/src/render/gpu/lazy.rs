@@ -1,5 +1,7 @@
 //! Commit-time copies into upload staging for surfaces that keep no CPU pixels.
 use super::{Renderer, scene};
+use crate::render::gpu::shm_holds::GpuShmHoldsNearRenderer;
+use crate::render::gpu::shm_holds::GpuShmHoldsRenderer;
 use crate::{
     commit::{lazy_leave::LazyLeaveStateOps as _, scaled::gpu::ScaledGpuSurfaceOps as _},
     state::{PixelStorage, State, Surface},
@@ -8,12 +10,39 @@ use std::io::Result;
 use stilra_sys_vulkan::vk::{DetachedRows, Uploads};
 use wm_core::layout::Rect;
 
-impl Renderer {
+/// Gpu lazy behaviour of the renderer.
+pub(crate) trait GpuLazyRenderer {
     /// Whether a commit to `surface` can go straight to its texture: the texture
     /// shows everything committed before, or the surface is already textured-only.
     /// A native-scaled image keeps a buffer-size texture sampled with linear filtering;
     /// while a placed buffer imports, the surface's image is that buffer-size one.
-    pub(crate) fn takes_commits(&self, surface: &Surface) -> bool {
+    fn takes_commits(&self, surface: &Surface) -> bool;
+    /// The surface keeps CPU pixels again: free the staging kept for its commits.
+    fn release_commits(&mut self, id: u32);
+    /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.
+    fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]>;
+    /// Rejected worker rows require a fresh inline copy of this damage.
+    fn commit_prepared(&mut self, id: u32, regions: &mut Vec<(Rect, DetachedRows)>) -> bool;
+    /// Takes back a detached copy that will not be uploaded.
+    fn commit_return(&mut self, id: u32, rows: DetachedRows);
+    /// Number of commits of texture `id` waiting for upload and the area they cover.
+    fn commit_extent(&self, id: u32) -> (usize, Option<Rect>);
+    /// Reads the texture as the surface returns to CPU storage. Drop an idle
+    /// staging spare before allocating another image of the same size. Pending
+    /// commits and held buffers still need their staging through the read.
+    fn take_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage>;
+    /// Reads texture `id` and its pending commits into fresh storage.
+    /// Waits for the frame in flight: a `texture-readback` span (surface, bytes) on the
+    /// main thread is a stall the profile should name.
+    fn read_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage>;
+    /// Hands the texture of closing surface `id` to its snapshot, without a readback.
+    /// False when the texture does not hold the last committed image.
+    fn keep_closing_texture(&mut self, id: u32, snapshot: u32) -> bool;
+    fn discard_commits(&mut self, id: u32);
+}
+
+impl GpuLazyRenderer for Renderer {
+    fn takes_commits(&self, surface: &Surface) -> bool {
         let (width, height, linear) = surface.native_scaled_image().map_or(
             (surface.image.w, surface.image.h, surface.scaling.resample),
             |image| (image.width, image.height, true),
@@ -44,14 +73,12 @@ impl Renderer {
             && (surface.image.upload.lazy || uploaded)
     }
 
-    /// The surface keeps CPU pixels again: free the staging kept for its commits.
-    pub(crate) fn release_commits(&mut self, id: u32) {
+    fn release_commits(&mut self, id: u32) {
         self.drop_shm_hold(id);
         self.core.canvas.commit_release(id);
     }
 
-    /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.
-    pub(crate) fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]> {
+    fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]> {
         self.core
             .canvas
             .commit_reserve(id, scene::area(rect))
@@ -60,12 +87,7 @@ impl Renderer {
             })
     }
 
-    /// Rejected worker rows require a fresh inline copy of this damage.
-    pub(crate) fn commit_prepared(
-        &mut self,
-        id: u32,
-        regions: &mut Vec<(Rect, DetachedRows)>,
-    ) -> bool {
+    fn commit_prepared(&mut self, id: u32, regions: &mut Vec<(Rect, DetachedRows)>) -> bool {
         let mut complete = !regions.is_empty();
         for (rect, rows) in regions.drain(..) {
             if let Err(rows) = self.core.canvas.commit_attach(id, scene::area(rect), rows) {
@@ -76,13 +98,12 @@ impl Renderer {
         complete
     }
 
-    /// Takes back a detached copy that will not be uploaded.
-    pub(crate) fn commit_return(&mut self, id: u32, rows: DetachedRows) {
+    #[inline]
+    fn commit_return(&mut self, id: u32, rows: DetachedRows) {
         self.core.canvas.commit_return(id, rows);
     }
 
-    /// Number of commits of texture `id` waiting for upload and the area they cover.
-    pub(crate) fn commit_extent(&self, id: u32) -> (usize, Option<Rect>) {
+    fn commit_extent(&self, id: u32) -> (usize, Option<Rect>) {
         let (count, area) = self.core.canvas.commit_extent(id);
 
         (
@@ -91,10 +112,7 @@ impl Renderer {
         )
     }
 
-    /// Reads the texture as the surface returns to CPU storage. Drop an idle
-    /// staging spare before allocating another image of the same size. Pending
-    /// commits and held buffers still need their staging through the read.
-    pub(crate) fn take_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
+    fn take_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
         let pending = self.shm_holds.holds(id) || self.core.canvas.commit_pending(id);
 
         if !pending {
@@ -110,10 +128,7 @@ impl Renderer {
         pixels
     }
 
-    /// Reads texture `id` and its pending commits into fresh storage.
-    /// Waits for the frame in flight: a `texture-readback` span (surface, bytes) on the
-    /// main thread is a stall the profile should name.
-    pub(crate) fn read_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
+    fn read_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
         let span =
             stilra_trace::profile::span!("texture-readback", [id.into(), bytes as u64, 0, 0]);
         // A buffer held for a GPU copy is a pending commit too.
@@ -129,16 +144,7 @@ impl Renderer {
         result.map(PixelStorage::from)
     }
 
-    /// The replacement renderer uploads every surface's pixels, including blurred ones.
-    pub(super) fn materialize_all(&mut self, state: &mut State) {
-        for index in 0..state.surfaces.len() {
-            state.materialize_from(index, self, crate::profile::storage::Read::Renderer);
-        }
-    }
-
-    /// Hands the texture of closing surface `id` to its snapshot, without a readback.
-    /// False when the texture does not hold the last committed image.
-    pub(crate) fn keep_closing_texture(&mut self, id: u32, snapshot: u32) -> bool {
+    fn keep_closing_texture(&mut self, id: u32, snapshot: u32) -> bool {
         !self.shm_holds.holds(id)
             && !self.core.canvas.dmabuf_sampled(id)
             && self
@@ -147,8 +153,23 @@ impl Renderer {
                 .move_texture(id, super::ghost::ghost_texture(snapshot))
     }
 
-    pub(crate) fn discard_commits(&mut self, id: u32) {
+    #[inline]
+    fn discard_commits(&mut self, id: u32) {
         self.core.canvas.commit_discard(id);
+    }
+}
+
+/// Gpu lazy behaviour of the renderer.
+pub(super) trait GpuLazyPeerRenderer {
+    /// The replacement renderer uploads every surface's pixels, including blurred ones.
+    fn materialize_all(&mut self, state: &mut State);
+}
+
+impl GpuLazyPeerRenderer for Renderer {
+    fn materialize_all(&mut self, state: &mut State) {
+        for index in 0..state.surfaces.len() {
+            state.materialize_from(index, self, crate::profile::storage::Read::Renderer);
+        }
     }
 }
 

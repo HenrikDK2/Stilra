@@ -4,6 +4,7 @@
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
+use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::{
     commit::{
         color::ColorSurfaceOps as _,

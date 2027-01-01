@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::direct::DirectState;
 use crate::{
     commit::scaled::rescale::ScaledRescaleStateOps as _, output::output_size::display_replaced,
 };

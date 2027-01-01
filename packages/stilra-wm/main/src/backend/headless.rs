@@ -1,4 +1,5 @@
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::render::gpu::dump::GpuDumpState;
 mod events;
 mod rotated;
 mod stress;

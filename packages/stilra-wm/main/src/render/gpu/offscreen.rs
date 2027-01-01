@@ -1,9 +1,15 @@
 use super::{Renderer, Result, State, scene};
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::render::views::frame::ViewsFrameState as _;
 
-impl Renderer {
+/// Gpu offscreen behaviour of the renderer.
+pub(super) trait GpuOffscreenRenderer {
     /// Gives the images the size of the monitor this frame is for. Client buffers stay.
-    pub(super) fn fit(&mut self, state: &mut State) -> Result<()> {
+    fn fit(&mut self, state: &mut State) -> Result<()>;
+}
+
+impl GpuOffscreenRenderer for Renderer {
+    fn fit(&mut self, state: &mut State) -> Result<()> {
         let area = scene::area(state.drawn_area());
         let canvas = &mut self.core.canvas;
         let resized = canvas.show(area)?;

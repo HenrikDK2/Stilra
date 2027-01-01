@@ -4,6 +4,7 @@ use super::{
     super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds},
     State, Surface,
 };
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::scaled::{downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _},
     profile::surfaces,

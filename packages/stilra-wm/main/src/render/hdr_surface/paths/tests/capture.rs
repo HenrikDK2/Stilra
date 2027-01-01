@@ -1,6 +1,7 @@
 use super::*;
 use crate::commit::subsurfaces::Subsurface;
 use crate::render::Damage;
+use crate::render::hdr_surface::HdrState;
 use wayland_server::protocol::wl_subsurface::WlSubsurface;
 
 fn attach_subsurface(display: &Display<State>, state: &mut State, child: usize, parent: usize) {

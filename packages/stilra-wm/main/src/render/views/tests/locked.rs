@@ -1,5 +1,6 @@
 //! A locked session on several monitors.
 use super::*;
+use crate::render::direct::DirectState;
 use crate::{
     handlers::session_lock::presented::display_unlit,
     output::{hotplug::monitors_connected, output_size::display_replaced},

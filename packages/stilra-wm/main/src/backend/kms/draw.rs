@@ -1,6 +1,11 @@
 mod probe;
-use crate::{render::color_announce::ColorState as _, render::views::frame::ViewsFrameState as _};
-use probe::{HdrProbe, Repaint, hdr_test_only, software_cursor};
+use crate::render::color_announce::ColorState as _;
+use crate::render::direct::DirectState;
+use crate::render::views::frame::ViewsFrameState as _;
+use probe::HdrProbe;
+use probe::Repaint;
+use probe::hdr_test_only;
+use probe::software_cursor;
 mod cursor;
 mod dumb;
 pub(super) mod reuse;
@@ -9,20 +14,23 @@ mod steps;
 use super::damage_clips::Clips;
 use dumb::paint_dumb;
 use reuse::Link;
-use steps::{commit_atomic, detach_cursor_plane, reuse_link};
+use steps::commit_atomic;
+use steps::detach_cursor_plane;
+use steps::reuse_link;
 use wm_core::layout::Rect;
 
-use super::{
-    Buffer, Head,
-    cursor::{CursorPlane, target_of},
-    frame_trace,
-    head::Company,
-    plan::{
-        Plan, Result, {self},
-    },
-    power::Power,
-};
-use crate::{render::direct::PresentPath, state::State};
+use super::Buffer;
+use super::Head;
+use super::cursor::CursorPlane;
+use super::cursor::target_of;
+use super::frame_trace;
+use super::head::Company;
+use super::plan::Plan;
+use super::plan::Result;
+use super::plan::{self};
+use super::power::Power;
+use crate::render::direct::PresentPath;
+use crate::state::State;
 use stilra_sys_display::drm;
 
 /// What came of a frame.

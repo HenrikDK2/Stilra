@@ -12,6 +12,7 @@ use super::{
     Rect,
     outline::{Corners, corner_probe_area, corners_from_surface},
 };
+use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::{
     commit::scaled::{
         downscale::ScaledDownscaleSurfaceOps as _, gpu::ScaledGpuSurfaceOps as _,

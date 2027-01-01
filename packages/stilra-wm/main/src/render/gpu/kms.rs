@@ -1,12 +1,27 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
 use super::lost;
+use crate::backend::kms::scanout::KmsScanoutState;
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::lost::GpuLostPeerState;
+use crate::render::gpu::offscreen::GpuOffscreenRenderer;
+use crate::render::gpu::options::GpuOptionsState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::os::fd::AsFd;
 use wm_kms::scanout::{device::Device, request::CursorImage};
 
-impl State {
+/// Gpu kms behaviour of the compositor.
+trait GpuKmsOwnState {
     /// A client buffer scans out directly: Vulkan composes nothing this frame, and its
     /// caches no longer describe the target, which repaints whole on return.
+    fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer);
+    fn scan_out_with_lease_repair(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+    ) -> bool;
+}
+
+impl GpuKmsOwnState for State {
     fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
         if !gpu.core.direct {
             self.dirty.add(self.drawn_area());
@@ -18,8 +33,36 @@ impl State {
         gpu.core.capture.invalidate_completed();
     }
 
+    fn scan_out_with_lease_repair(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+    ) -> bool {
+        let client = self.scan_out(device, cursor).is_some();
+        self.repair_scanout_leases(client);
+        client
+    }
+}
+
+/// Gpu kms behaviour of the compositor.
+pub(crate) trait GpuKmsState {
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
-    pub(crate) fn kms_compose(
+    fn kms_compose(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+        software_cursor: bool,
+        clips_damage: &mut Vec<wm_core::layout::Rect>,
+    ) -> (bool, bool);
+    fn recover_hold_error(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+    ) -> (bool, bool);
+}
+
+impl GpuKmsState for State {
+    fn kms_compose(
         &mut self,
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
@@ -132,22 +175,12 @@ impl State {
         (client, false)
     }
 
-    pub(crate) fn recover_hold_error(
+    fn recover_hold_error(
         &mut self,
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
     ) -> (bool, bool) {
         self.drop_gpu_targets();
         (self.scan_out_with_lease_repair(device, cursor), false)
-    }
-
-    fn scan_out_with_lease_repair(
-        &mut self,
-        device: &mut (impl Device + ?Sized),
-        cursor: Option<CursorImage>,
-    ) -> bool {
-        let client = self.scan_out(device, cursor).is_some();
-        self.repair_scanout_leases(client);
-        client
     }
 }

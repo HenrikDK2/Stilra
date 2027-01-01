@@ -1,5 +1,6 @@
 //! A materialized downscale is a snapshot of the entire, untransformed
 //! buffer at a different resolution. Protocol geometry stays in client units.
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::{
         lazy::{LazyStateOps as _, LazySurfaceOps as _},

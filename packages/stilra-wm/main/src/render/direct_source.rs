@@ -14,10 +14,15 @@ use wm_commit_model::direct::{DirectPresent, Pixel, Source};
 
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
-impl State {
+/// Direct source behaviour of the compositor.
+pub(crate) trait DirectSourceState {
     /// Path the backend would take for `buffer`. Dma-bufs present directly only on
     /// backends that read them without a copy on the frame path (headless, KMS planes).
-    pub(crate) fn lease_path(&self, buffer: &WlBuffer) -> PresentPath {
+    fn lease_path(&self, buffer: &WlBuffer) -> PresentPath;
+}
+
+impl DirectSourceState for State {
+    fn lease_path(&self, buffer: &WlBuffer) -> PresentPath {
         if self.drawn_output().transform != stilra_scale::Transform::Normal {
             PresentPath::Compose
         } else if buffer.data::<Buffer>().is_some() {

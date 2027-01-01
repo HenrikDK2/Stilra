@@ -1,4 +1,7 @@
 use super::*;
+use crate::backend::kms::scanout::KmsScanoutState;
+use crate::render::gpu::dumb::GpuDumbState;
+use crate::render::gpu::kms::GpuKmsState;
 use crate::{
     backend::kms::Pixels,
     output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},

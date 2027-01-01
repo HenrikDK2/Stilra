@@ -1,4 +1,5 @@
 use super::{State, Surface};
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     render::{

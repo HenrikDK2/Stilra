@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::direct::DirectState;
 use crate::{
     state::arrange::ArrangeState as _,
     testing::{PassHarness, peer},

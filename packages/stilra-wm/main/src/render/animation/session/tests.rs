@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::direct::DirectState;
 use crate::{
     render::{
         animation::hooks::AnimationHooksState as _, frame_callbacks::FrameCallbacksState as _,

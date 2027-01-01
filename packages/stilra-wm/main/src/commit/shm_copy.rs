@@ -12,6 +12,7 @@
 //! supersede or are superseded: anything else could hold the newer commit back.
 
 use super::{Rect, State};
+use crate::render::direct::DirectState;
 use crate::{
     commit::{
         lazy::LazyStateOps as _, shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _,

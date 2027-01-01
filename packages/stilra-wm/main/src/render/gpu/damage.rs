@@ -1,8 +1,17 @@
 use super::Renderer;
 use crate::{commit::scaled::gpu::ScaledGpuSurfaceOps as _, state::Surface};
 
-impl Renderer {
-    pub fn damage(&mut self, surface: &Surface) {
+/// Gpu damage behaviour of the renderer.
+pub trait GpuDamageRenderer {
+    fn damage(&mut self, surface: &Surface);
+    /// Marks `surface`'s full image for GPU upload without altering pending commit damage.
+    fn damage_full(&mut self, surface: &Surface);
+    /// Drops cached filtered backdrops so the next frame refilters against updated shadows.
+    fn clear_blur_caches(&mut self);
+}
+
+impl GpuDamageRenderer for Renderer {
+    fn damage(&mut self, surface: &Surface) {
         if surface.image.w <= 0 || surface.image.h <= 0 || surface.damage.is_empty() {
             return;
         }
@@ -23,8 +32,7 @@ impl Renderer {
         }
     }
 
-    /// Marks `surface`'s full image for GPU upload without altering pending commit damage.
-    pub fn damage_full(&mut self, surface: &Surface) {
+    fn damage_full(&mut self, surface: &Surface) {
         if surface.image.w <= 0 || surface.image.h <= 0 {
             return;
         }
@@ -49,8 +57,8 @@ impl Renderer {
         }
     }
 
-    /// Drops cached filtered backdrops so the next frame refilters against updated shadows.
-    pub fn clear_blur_caches(&mut self) {
+    #[inline]
+    fn clear_blur_caches(&mut self) {
         self.caches.clear();
     }
 }

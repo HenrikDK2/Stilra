@@ -1,4 +1,5 @@
 //! How each HDR image reaches the frame: as it is, over the scene, or as its SDR copy.
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     render::{fill::FillState as _, views::frame::ViewsFrameState as _},

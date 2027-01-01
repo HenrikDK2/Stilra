@@ -1,11 +1,19 @@
 //! GPU frames of a headless `--kms-fake` run: the fake device commits and flips at once.
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::{backend::kms::scanout::fake_cursor::fake_cursor, state::State};
 use std::os::fd::BorrowedFd;
 use stilra_sys_vulkan::vk::Canvas;
 
-impl State {
+/// Composed fake behaviour of the compositor.
+pub(crate) trait ComposedFakeState {
     /// Before recording the frame.
-    pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
+    fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool;
+    /// After its submit: commit and flip at once.
+    fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool);
+}
+
+impl ComposedFakeState for State {
+    fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
         let Some(mut device) = self.direct.scanout.as_mut().and_then(|s| s.fake.take()) else {
             return false;
         };
@@ -22,11 +30,8 @@ impl State {
 
         client
     }
-}
 
-impl State {
-    /// After its submit: commit and flip at once.
-    pub(crate) fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool) {
+    fn gpu_scanned_out_fake(&mut self, fence: BorrowedFd<'_>, client: bool) {
         if self
             .direct
             .scanout

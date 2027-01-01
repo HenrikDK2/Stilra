@@ -1,6 +1,7 @@
 //! A session lock client on the pass harness that records `locked`.
 
 use crate::State;
+use crate::render::direct::DirectState;
 use std::os::unix::net::UnixStream;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::wl_registry};
 use wayland_protocols::ext::session_lock::v1::client::{

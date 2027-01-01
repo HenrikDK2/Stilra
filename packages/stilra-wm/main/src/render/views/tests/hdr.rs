@@ -1,4 +1,5 @@
 //! An HDR monitor beside an SDR one.
+use crate::render::hdr_surface::HdrState;
 mod calibration;
 mod interaction;
 use super::*;

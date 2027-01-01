@@ -1,5 +1,6 @@
 //! Renderer replacement reopens target negotiation without freeing displayed buffers.
 
+use crate::render::gpu::kms::GpuKmsState;
 mod fallback;
 
 use super::*;

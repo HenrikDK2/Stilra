@@ -1,4 +1,6 @@
 use super::{arm_callbacks, dump};
+use crate::render::gpu::callbacks::GpuCallbacksCrateState;
+use crate::render::gpu::callbacks::GpuCallbacksState;
 use crate::{
     backend::kms::fake_clock, commit::dmabuf::lease::DmabufLeaseStateOps as _,
     render::white_ease::WhiteEaseState as _, session::idle::blank::IdleBlankState as _,

@@ -1,5 +1,6 @@
 //! Monitors drawn one at a time show the pixels one frame of the whole desktop has.
 use super::*;
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
     output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs},
     render::color_control::{keeping_colors, set_brightness, set_night_light, set_reference_white},
