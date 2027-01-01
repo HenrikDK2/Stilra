@@ -38,11 +38,7 @@ pub(crate) mod shm_holds;
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
-use crate::backend::kms::scanout::composed::fake::{gpu_scan_out_fake, gpu_scanned_out_fake};
-use crate::backend::kms::scanout::composed::{
-    gpu_repair_damage, has_gpu_target, owns_gpu_chain, retire_gpu_targets_for_dumb,
-};
-use crate::backend::kms::scanout::refusal::repair_scanout_leases;
+use crate::backend::kms::scanout::{composed, refusal};
 use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
@@ -137,7 +133,7 @@ impl Renderer {
         capture::record(&mut self.core.capture, state);
         self.overview.plan(state, &self.core.canvas);
         scene::erase_indicator(state);
-        gpu_repair_damage(state);
+        composed::gpu_repair_damage(state);
         coalesce::paint(&state.dirty, &mut self.core.merged);
         state.dirty.clear();
 
@@ -272,9 +268,9 @@ impl State {
             let client = if direct {
                 false
             } else {
-                let client = gpu_scan_out_fake(self, &mut gpu.core.canvas);
+                let client = composed::fake::gpu_scan_out_fake(self, &mut gpu.core.canvas);
                 self.render.gpu = Some(gpu);
-                repair_scanout_leases(self, client);
+                refusal::repair_scanout_leases(self, client);
                 gpu = self
                     .render
                     .gpu
@@ -293,8 +289,8 @@ impl State {
                 gpu.propagation.clear();
                 gpu.caches.clear();
             } else {
-                if !has_gpu_target(self) && owns_gpu_chain(self) {
-                    retire_gpu_targets_for_dumb(self);
+                if !composed::has_gpu_target(self) && composed::owns_gpu_chain(self) {
+                    composed::retire_gpu_targets_for_dumb(self);
                 }
 
                 gpu.prepare_frame(self);
@@ -320,7 +316,7 @@ impl State {
                     poll.watch(fd.as_fd(), COMPLETE)
                 })?;
 
-                gpu_scanned_out_fake(self, fd.as_fd(), client);
+                composed::fake::gpu_scanned_out_fake(self, fd.as_fd(), client);
                 self.audit_images(&mut gpu.core.canvas);
 
                 if !self.clock.fake_kms {

@@ -1,8 +1,6 @@
 //! Monitors drawn one at a time show the pixels one frame of the whole desktop has.
 use super::*;
-use crate::output::output_scale::mixed_hdr;
-use crate::output::output_size::display_replaced;
-use crate::output::outputs::add_outputs;
+use crate::output::{output_scale::mixed_hdr, output_size::display_replaced, outputs::add_outputs};
 use crate::render::color_control::{
     keeping_colors, set_brightness, set_night_light, set_reference_white,
 };
