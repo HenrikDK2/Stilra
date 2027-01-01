@@ -232,12 +232,6 @@ impl PlanesSceneState for State {
         self.direct.planes = Some(planner);
     }
 
-    fn cursor_image_changed(&mut self) {
-        if self.direct.planes.is_some() {
-            self.dirty.add(Rect::new(0, 0, 1, 1));
-        }
-    }
-
     fn primary_allows(&self, id: u32) -> bool {
         self.direct.planes.as_ref().is_none_or(|planner| {
             planner

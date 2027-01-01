@@ -3,7 +3,7 @@ use super::*;
 use crate::handlers::selection::data_control::{announce_controls, control_select};
 use crate::window_management::lifecycle::LifecycleState as _;
 
-use crate::xwayland::XwmState;
+use crate::xwayland::host::XwmState;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;

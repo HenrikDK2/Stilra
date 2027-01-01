@@ -2,7 +2,6 @@ use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowStateParent as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
-use crate::state::contracts::SeatInputLockState as _;
 use crate::{
     drag::DragState as _, handlers::selection::dnd_grab::DndGrabState as _,
     render::overview::input::OverviewInputState as _,
@@ -14,6 +13,7 @@ pub(crate) use coalesce::TOKEN as MOTION;
 pub(crate) mod follow;
 pub(crate) use follow::FOCUS_DWELL_TOKEN as FOCUS_DWELL;
 pub(crate) mod button;
+pub(crate) mod constrain;
 pub(crate) mod frame_motion;
 pub(crate) mod grab;
 #[cfg(feature = "unit-tests")]
@@ -23,7 +23,7 @@ pub(crate) mod space;
 mod state;
 
 use crate::{
-    handlers::seat::input_lock::Motion,
+    input::pointer::constrain::{ConstrainMotionState as _, Motion},
     state::{State, Surface},
 };
 use stilra_trace::profile::Span;

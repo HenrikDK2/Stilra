@@ -1,9 +1,10 @@
 //! Device removal and seat reset retire the source before its id can be reused.
 use crate::handlers::tablet::SeatTabletState as _;
+use crate::input::input_devices::DeviceApplyStateParent as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::input_devices::touch::TouchStateParent as _;
 use crate::input::ownership::OwnershipState as _;
-use crate::state::contracts::DeviceApplyStateParent as _;
+use crate::input::pointer_gestures::GestureDeliveryState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{input::ownership::Source, state::State};
 use stilra_input::Event;

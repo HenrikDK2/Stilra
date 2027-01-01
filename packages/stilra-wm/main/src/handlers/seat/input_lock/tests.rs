@@ -2,12 +2,11 @@
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
-use crate::state::contracts::SeatInputLockState as _;
 use crate::window_management::arrange::ArrangeState as _;
 mod fixture;
 mod protocol;
 
-use super::Motion;
+use crate::input::pointer::constrain::{ConstrainMotionState as _, Motion};
 use fixture::{Fixture, LIFETIMES, MODES, Mode};
 use protocol::manager::Lifetime;
 use wm_core::layout::Rect;

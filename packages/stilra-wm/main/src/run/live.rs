@@ -8,7 +8,7 @@ mod frame;
 
 use super::wake;
 use crate::handlers::security_context::security_ready;
-use crate::xwayland::XwmState;
+use crate::xwayland::host::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
     socket, spawn, xwayland,
