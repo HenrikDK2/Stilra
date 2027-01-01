@@ -6,11 +6,22 @@ use crate::state::Surface;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::dmabuf::Image;
 
-impl Imports {
+pub(in crate::render::gpu) trait ImportsPlacement {
     /// Whether the imported `buffer` can be drawn in `mode` as `placement` (none: 1:1).
     /// Conversion samples the buffer itself, so an eight-bit one needs a device that filters
     /// it to be scaled as the CPU path does. Ten-bit ones are not filtered.
-    pub(super) fn places(
+    fn places(
+        &self,
+        buffer: (&WlBuffer, &Image),
+        mode: Sampling,
+        placement: Option<Placement>,
+    ) -> bool;
+    /// Whether surface `id`, whose sampled `buffer` stays, can be drawn as `placement`.
+    fn keeps(&self, id: u32, buffer: (&WlBuffer, &Image), placement: Placement) -> bool;
+}
+
+impl ImportsPlacement for Imports {
+    fn places(
         &self,
         (buffer, image): (&WlBuffer, &Image),
         mode: Sampling,
@@ -26,7 +37,6 @@ impl Imports {
         })
     }
 
-    /// Whether surface `id`, whose sampled `buffer` stays, can be drawn as `placement`.
     fn keeps(&self, id: u32, buffer: (&WlBuffer, &Image), placement: Placement) -> bool {
         self.stale
             .get(&id)

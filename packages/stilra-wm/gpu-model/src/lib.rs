@@ -6,6 +6,7 @@
 
 pub mod banner;
 pub mod blur;
+pub mod dmabuf;
 pub mod holds;
 pub mod luts;
 pub mod native;

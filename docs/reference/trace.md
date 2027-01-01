@@ -157,7 +157,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `focus-change` | marker | evidence | `profile/surfaces.rs::profile_focus_change` |
 | `window-grab` | cpu | evidence | `profile/surfaces.rs::set_drag` |
 | `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
-| `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
+| `surface-import` | cpu | surface-import | `render/gpu/dmabuf/sample.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `commit/dmabuf/yuv.rs::import_yuv` |
 | `surface-resample` | cpu | surface-import | `profile-probe/src/surfaces.rs::resample` |
 | `surface-readback` | cpu | surface-import | `commit/dmabuf/import.rs::profile_readback` |

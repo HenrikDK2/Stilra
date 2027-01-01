@@ -5,13 +5,21 @@ use crate::{
     state::{PixelStorage, State, Surface},
 };
 
-impl Imports {
+pub(in crate::render::gpu) trait ImportsStale {
     /// A replacement renderer reads surface pixels, which in-place sampling never
     /// filled: starts the asynchronous copier import of each shown surface with
     /// stale pixels (`State::import_lease`). Until it lands the surface shows its
     /// previous pixels, or black; later commits take the copier path.
     /// `shown_only` leaves hidden surfaces stale; leaving Vulkan for good restores them all.
-    pub(in super::super) fn restore_pixels(&mut self, state: &mut State, shown_only: bool) {
+    fn restore_pixels(&mut self, state: &mut State, shown_only: bool);
+    /// Drops state of destroyed surface `id`.
+    fn forget(&mut self, id: u32);
+    /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
+    fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling);
+}
+
+impl ImportsStale for Imports {
+    fn restore_pixels(&mut self, state: &mut State, shown_only: bool) {
         if self.stale.is_empty() {
             return;
         }
@@ -30,15 +38,13 @@ impl Imports {
         }
     }
 
-    /// Drops state of destroyed surface `id`.
-    pub(in super::super) fn forget(&mut self, id: u32) {
+    fn forget(&mut self, id: u32) {
         self.stale.remove(&id);
         self.shadows.remove(&id);
         self.reads.forget(id);
     }
 
-    /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
-    pub(super) fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling) {
+    fn stale_pixels(&mut self, surface: &mut Surface, mode: Sampling) {
         if self.stale.insert(surface.id, mode).is_none() || surface.image.pixels.touched() {
             surface.image.solid_rows.clear();
             // GPU frames resumed after a readback (capture, lease import, software

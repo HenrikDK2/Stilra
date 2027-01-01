@@ -5,6 +5,7 @@ use crate::render::direct::DirectState;
 use crate::render::entry::EntryState as _;
 use crate::render::gpu::audit::GpuAuditState;
 use crate::render::gpu::capture::CaptureStateOps as _;
+use crate::render::gpu::dmabuf::{ImportsSample as _, ImportsStale as _};
 use crate::render::gpu::dumb::{GpuDumbPeerState, GpuDumbRenderer};
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;

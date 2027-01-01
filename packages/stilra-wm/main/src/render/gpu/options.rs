@@ -1,5 +1,6 @@
 //! Renderer selection lives in `wm_gpu::options`; the root shows its notice
 //! and trims staging on the renderer's timer.
+use crate::render::gpu::dmabuf::ImportsRetention as _;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::{session::notice::SessionNoticeState as _, state::State};
 use stilra_sys::event::Poll;
