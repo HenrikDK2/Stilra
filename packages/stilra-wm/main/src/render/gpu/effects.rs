@@ -28,10 +28,8 @@ use crate::{
     effects::{Grid, Scene},
     state::{State, Surface},
 };
-use std::{
-    io::{Error, Result},
-};
-use stilra_sys_vulkan::vk::{BlurSpec, Blurred, HdrSceneParams, Uploads};
+use std::io::{Error, Result};
+use stilra_sys_vulkan::vk::{BlurSpec, HdrSceneParams, Uploads};
 use wm_core::layout::Rect;
 
 /// Whether `surface` shows a filtered backdrop: an opaque surface at full
