@@ -1,6 +1,14 @@
 //! Acquire fences of deferred dma-buf commits.
 
-use super::*;
+use crate::commit::syncobj::{Acquire, FenceWaiter, ShownAcquire};
+use crate::state::State;
+use std::io;
+use std::os::fd::{AsFd, OwnedFd};
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
+use wayland_server::Resource;
+use wm_buffer::dmabuf::Image;
+use wm_commit_model::readback::TOKEN;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use stilra_sys::file_limit;
