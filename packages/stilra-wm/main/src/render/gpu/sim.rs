@@ -52,10 +52,23 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;
-    use std::sync::Mutex;
     use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+    use stilra_trace::profile::{self, Sample, Snapshot};
 
-    static PROFILE_LOCK: Mutex<()> = Mutex::new(());
+    fn start_profile() {
+        profile::start();
+        profile::instant!("sim-test-thread");
+    }
+
+    /// What this thread recorded as `name`: other tests draw while the profiler is on.
+    fn own<'a>(recording: &'a Snapshot, name: &str) -> Vec<&'a Sample> {
+        let samples = recording.samples().iter();
+        let marker = samples.clone().find(|s| s.name == "sim-test-thread");
+        let thread = marker.expect("the thread marker").thread;
+        samples
+            .filter(|s| s.thread == thread && s.name == name)
+            .collect()
+    }
 
     fn draw_fills(canvas: &mut Canvas, count: usize) {
         let uploads = canvas.uploads().unwrap();
@@ -81,7 +94,7 @@ mod tests {
 
     #[stilra_unit::test]
     fn unprofiled_instrumented_frames_drain_before_mid_session_profiling() {
-        let _lock = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _profiler = stilra_test::profiler_lock();
         let pending = RefCell::new(Frame::default());
         let drain_calls = RefCell::new(0usize);
         let drain = || {
@@ -103,7 +116,7 @@ mod tests {
         assert_eq!(*pending.borrow(), Frame::default());
 
         // Starting profiling mid-session must report only frame 1, never prior frames.
-        stilra_trace::profile::start();
+        start_profile();
         *pending.borrow_mut() = Frame {
             passes: 1,
             draws: 1,
@@ -120,21 +133,9 @@ mod tests {
         record_with(true, drain);
         let recording = stilra_trace::profile::stop();
 
-        let sim: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim")
-            .collect();
-        let data: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim-data")
-            .collect();
-        let cost: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim-cost")
-            .collect();
+        let sim = own(&recording, "gpu-sim");
+        let data = own(&recording, "gpu-sim-data");
+        let cost = own(&recording, "gpu-sim-cost");
 
         assert_eq!(sim.len(), 1);
         assert_eq!(sim[0].args, [1, 1, 1, 2]);
@@ -145,7 +146,7 @@ mod tests {
         assert_eq!(*drain_calls.borrow(), 2);
 
         // Non-instrumented hardware canvas returns immediately: zero drain calls, zero instants.
-        stilra_trace::profile::start();
+        start_profile();
         *pending.borrow_mut() = Frame {
             passes: 1,
             draws: 2,
@@ -157,18 +158,17 @@ mod tests {
 
         assert_eq!(*drain_calls.borrow(), 2);
         assert_eq!(pending.borrow().draws, 2);
-        assert!(
-            uninstrumented
-                .samples()
-                .iter()
-                .all(|sample| !sample.name.starts_with("gpu-sim")),
-            "uninstrumented canvas must not emit gpu-sim* instants"
-        );
+        for name in ["gpu-sim", "gpu-sim-data", "gpu-sim-cost"] {
+            assert!(
+                own(&uninstrumented, name).is_empty(),
+                "uninstrumented canvas must not emit {name}"
+            );
+        }
     }
 
     #[stilra_unit::test]
     fn lavapipe_mid_session_profiling_excludes_prior_unprofiled_frames() {
-        let _lock = PROFILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _profiler = stilra_test::profiler_lock();
         let Ok(device) = Device::open(0) else {
             eprintln!("skipped: no Vulkan device");
             return;
@@ -187,26 +187,14 @@ mod tests {
         draw_fills(&mut canvas, 3);
         record(canvas.sim_counters_active());
 
-        stilra_trace::profile::start();
+        start_profile();
         draw_fills(&mut canvas, 1);
         record(canvas.sim_counters_active());
         let recording = stilra_trace::profile::stop();
 
-        let sim: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim")
-            .collect();
-        let data: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim-data")
-            .collect();
-        let cost: Vec<_> = recording
-            .samples()
-            .iter()
-            .filter(|sample| sample.name == "gpu-sim-cost")
-            .collect();
+        let sim = own(&recording, "gpu-sim");
+        let data = own(&recording, "gpu-sim-data");
+        let cost = own(&recording, "gpu-sim-cost");
 
         assert_eq!(sim.len(), 1);
         assert_eq!(sim[0].args[0], 1, "frame 1 should count only its own pass");

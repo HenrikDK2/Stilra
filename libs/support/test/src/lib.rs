@@ -34,3 +34,10 @@ pub use sandbox::Sandbox;
 pub use stilra_sys_profiling::allocation_probe::AllocationProbe;
 pub use wait::{Deadline, HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};
 pub use watchdog::Watchdog;
+
+/// The profiler records the whole process: a test that starts or stops it holds this.
+pub fn profiler_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}

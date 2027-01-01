@@ -206,8 +206,9 @@ pub fn solid_buffer(
     color: u32,
 ) -> io::Result<WlBuffer> {
     let path = std::env::temp_dir().join(format!(
-        "wm-fixture-shm-{}-{w}x{h}-{color:08x}",
-        std::process::id()
+        "wm-fixture-shm-{}-{:?}-{w}x{h}-{color:08x}",
+        std::process::id(),
+        std::thread::current().id()
     ));
     let mut file = std::fs::File::options()
         .read(true)
