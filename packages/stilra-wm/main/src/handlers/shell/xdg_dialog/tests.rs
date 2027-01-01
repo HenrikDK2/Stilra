@@ -45,7 +45,7 @@ fn a_stale_dialog_object_does_not_change_the_next_toplevel() {
 
     let xdg = wm_base.get_xdg_surface(&surface, &q, ());
     let toplevel = xdg.get_toplevel(&q, ());
-    let stale = manager.get_xdg_dialog(&toplevel, &q, ());
+    let outlived = manager.get_xdg_dialog(&toplevel, &q, ());
     toplevel.destroy();
     xdg.destroy();
     pump(&mut client, &mut state);
@@ -57,11 +57,11 @@ fn a_stale_dialog_object_does_not_change_the_next_toplevel() {
     pump(&mut client, &mut state);
     assert!(state.surfaces[0].window.dialog == Dialog::Modal);
 
-    stale.unset_modal();
+    outlived.unset_modal();
     pump(&mut client, &mut state);
     assert!(state.surfaces[0].window.dialog == Dialog::Modal);
 
-    stale.destroy();
+    outlived.destroy();
     pump(&mut client, &mut state);
     assert!(state.surfaces[0].window.dialog == Dialog::Modal);
 

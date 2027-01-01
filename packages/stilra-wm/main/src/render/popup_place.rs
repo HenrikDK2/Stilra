@@ -24,6 +24,7 @@ impl PopupPlaceState for State {
             popup.role.popup_done();
         }
     }
+
     fn position_popups(&mut self) {
         if self.surfaces.iter().all(|s| s.popups.xdg.is_none()) {
             return;

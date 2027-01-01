@@ -2,10 +2,11 @@
 //!
 //! - A module's file sits where Rust looks for it. `#[path]` hides that, so only tests may use
 //!   it. The ones left are in structure/path-modules.txt, as `FILE PATH`.
-//! - In the compositor crate `handlers` and `backend` use `commit`, `render` and `capture`, and
-//!   those use `state`, never the other way round. The files that still do are in
-//!   structure/upward.txt, as `FILE MODULE`. `State` and `Surface` own a part of every layer, so
-//!   the files that define them are expected to stay there. Method calls are not seen, only names.
+//! - In the compositor crate `handlers` and `backend` use `commit`, `render`, `capture`,
+//!   `scanout` and `window_management`, and those use `state`, never the other way round. The
+//!   files that still do are in structure/upward.txt, as `FILE MODULE`. `State` and `Surface` own
+//!   a part of every layer, so the files that define them are expected to stay there. Method
+//!   calls are not seen, only names.
 //!
 //! Both lists may only shrink: a new entry fails, and so does one that no longer applies.
 

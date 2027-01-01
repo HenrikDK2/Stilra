@@ -58,6 +58,7 @@ impl BlurCaches {
 
     /// PERF: vk-backdrop-reuse — keep buckets only. Blurred handles are
     /// frame-local. See pruned_backdrop_updates_keep_pixels_and_sampling_borders.
+    #[inline]
     pub fn recycle(&mut self, mut backdrops: Backdrops) {
         // opt-switch: owner=gpu since=2026-12-20
         if stilra_sys::opt!("vk-backdrop-reuse")
@@ -101,6 +102,7 @@ impl BlurCaches {
 
     /// Forgets every cache, so each one is filtered again in full. Changes
     /// on frames Vulkan does not compose do not reach the caches.
+    #[inline]
     pub fn clear(&mut self) {
         self.entries.clear();
         self.ordered.clear();

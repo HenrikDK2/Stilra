@@ -100,6 +100,7 @@ impl LifecycleState for State {
             surface.send_preferred_scale();
         }
     }
+
     fn track_xclient(&mut self, obj: &WlSurface) -> Option<wayland_server::backend::ClientId> {
         let client = obj
             .client()
@@ -107,6 +108,7 @@ impl LifecycleState for State {
         self.x.windows_changed = true;
         Some(client.id())
     }
+
     fn reset_for_role(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.shell.links.forget_child(obj);
         let surface = self.surface_mut(obj)?;
@@ -127,6 +129,7 @@ impl LifecycleState for State {
         surface.image.upload.lost = false;
         Some(surface)
     }
+
     fn unmap_surface(&mut self, index: usize) -> bool {
         if self.surfaces[index].mapped {
             self.animate_close(index);
