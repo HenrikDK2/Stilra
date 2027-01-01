@@ -1,9 +1,9 @@
 //! Keyboard shortcut inhibition and the surface pointer constraints follow.
 
-use crate::state::contracts::SeatInputLockState;
-use crate::state::{State, Surface};
+use crate::contracts::SeatInputLockState;
 use wayland_server::protocol::wl_surface;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::{State, Surface};
 
 /// Picks the surface constraints apply to: `over` when it also has keyboard focus and the
 /// session is not locked.
@@ -67,7 +67,7 @@ impl SeatInputLockState for State {
 }
 
 /// The surface constraints act on, also read when real motion is constrained.
-pub(crate) trait ConstraintState: Sized {
+pub trait ConstraintState: Sized {
     /// The surface whose pointer constraints and relative pointers may act: the one under the
     /// pointer, only with keyboard focus (a hovered window cannot trap the pointer) and never
     /// while the session is locked (the lock client alone owns input).
