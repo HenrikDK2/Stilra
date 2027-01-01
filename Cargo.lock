@@ -2855,6 +2855,7 @@ dependencies = [
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
+ "wm-window",
  "wm-xwayland",
 ]
 
@@ -3895,6 +3896,38 @@ dependencies = [
  "wm-session-api",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-window"
+version = "0.1.0"
+dependencies = [
+ "stilra-desktop-launch",
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-dmabuf",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit-dmabuf",
+ "wm-commit-model",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-effects",
+ "wm-input",
+ "wm-ops-base",
+ "wm-output",
+ "wm-seat-model",
+ "wm-spawn",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]

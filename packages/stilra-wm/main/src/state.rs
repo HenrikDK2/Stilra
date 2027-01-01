@@ -3,7 +3,6 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 pub mod contracts;
-pub(crate) mod init;
 pub use crate::output::outputs::Output;
 pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;
@@ -12,7 +11,7 @@ pub(crate) use wm_state::SurfaceIndex;
 pub(crate) use wm_state::check_nesting;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
-pub(crate) mod surface_outputs;
+pub(crate) use wm_window::init;
 pub(crate) use wm_state::Configure;
 pub(crate) use wm_state::Decoration;
 pub(crate) use wm_state::FocusIndicator;
@@ -21,17 +20,9 @@ pub(crate) use wm_state::Material;
 pub use wm_state::Surface;
 pub(crate) use wm_state::output_bit;
 pub use wm_surface_model::size_sync::SizeSync;
+pub(crate) use wm_window::surface_outputs;
 #[cfg(feature = "unit-tests")]
 mod tests;
 pub(crate) mod time_scale;
-
-use crate::render::Damage;
-use crate::spawn::Programs;
-use crate::trace::Trace;
-
-use std::io;
-
-use wm_core::focus::Desktop;
-use wm_core::layout::Layout;
 
 pub use wm_state::State;

@@ -22,12 +22,12 @@ pub(crate) mod key_delivery;
 mod key_event;
 use key_event::KeyDispatch;
 pub(crate) mod keymap;
+#[cfg(feature = "unit-tests")]
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
 pub(crate) mod ownership;
 mod pass;
 pub(crate) mod pointer;
-pub(crate) mod seat;
 pub(crate) mod virtual_input;
 use crate::state::State;
 use crate::trace::Event;

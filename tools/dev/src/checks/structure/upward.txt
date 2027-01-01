@@ -1,6 +1,2 @@
 # Compositor files that use a higher layer: FILE MODULE. Remove a line when the use is gone; add none.
 # `State` and `Surface` own a part of every layer: state.rs, state/init.rs and state/surface* stay.
-packages/stilra-wm/main/src/state.rs render
-packages/stilra-wm/main/src/state/init.rs capture
-packages/stilra-wm/main/src/state/init.rs commit
-packages/stilra-wm/main/src/state/init.rs render

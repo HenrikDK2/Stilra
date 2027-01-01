@@ -1,14 +1,14 @@
-use super::Overview;
-use crate::animation::Visual;
-use crate::render::animated::Picture;
-use crate::state::{State, Surface};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_state::anim::overview::Overview;
+use wm_state::picture::Picture;
+use wm_state::{State, Surface};
+use wm_view_model::animation_path::Visual;
 
 /// A miniature of the desktop scene, assembled in compositor paint order.
-pub(crate) struct Scene<'a> {
-    pub desktop: wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>,
+pub struct Scene<'a> {
+    pub desktop: wm_effects::Scene<'a, Surface, wm_desktop_model::focus::Desktop>,
     pub overview: &'a Overview,
-    pub outputs: &'a [crate::output::outputs::Output],
+    pub outputs: &'a [wm_output::outputs::Output],
     pub effects: bool,
     /// When set (capture redaction), surfaces matching any exclude rule are omitted.
     pub exclude: Option<&'a wm_capture_model::exclusions::Exclusions>,
@@ -17,7 +17,7 @@ pub(crate) struct Scene<'a> {
 impl<'a> Scene<'a> {
     pub fn from_state(
         state: &'a State,
-        desktop: wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>,
+        desktop: wm_effects::Scene<'a, Surface, wm_desktop_model::focus::Desktop>,
     ) -> Self {
         Self {
             desktop,
@@ -35,10 +35,12 @@ impl<'a> Scene<'a> {
         }
     }
 
+    #[inline]
     pub fn bounds(&self) -> Option<Rect> {
         Some(self.outputs.get(self.overview.output?)?.canvas)
     }
 
+    #[inline]
     pub fn previews(&self) -> impl Iterator<Item = (usize, Rect)> {
         self.overview.cards.into_iter().flat_map(|cards| {
             (0..cards.count).filter_map(move |slot| {
@@ -151,6 +153,7 @@ impl<'a> Scene<'a> {
             .or_else(|| self.bounds())
     }
 
+    #[inline]
     pub fn outgoing(&self) -> Option<(usize, f32)> {
         self.overview.outgoing()
     }
@@ -226,7 +229,7 @@ impl<'a> Scene<'a> {
             return Ok(());
         }
 
-        let tile = crate::animation::map(base, source, target);
+        let tile = wm_view_model::animation_path::map(base, source, target);
 
         if !surface.mapped || tile.clip(target).is_empty() {
             return Ok(());

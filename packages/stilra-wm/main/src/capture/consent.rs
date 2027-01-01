@@ -20,7 +20,7 @@ use stilra_protocols::server::share::{
 
 use wayland_server::{Client, DisplayHandle, Resource};
 
-pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
+pub(crate) use wm_capture_model::consent::{Held, Pending, Permission, Subject};
 
 pub(crate) trait ConsentState {
     /// Drop dialogs of disconnected clients or whose held sessions and lists all died; the portal cancels them.

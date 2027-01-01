@@ -1,7 +1,7 @@
 //! Requests of a surface's `wp_linux_drm_syncobj_surface_v1`: stage acquire and
 //! release points for the next commit.
 use super::{Timeline, surface, timeline};
-use crate::{commit::syncobj::client_point, handlers::*};
+use crate::{commit::syncobj::Point, handlers::*};
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
 
@@ -85,4 +85,18 @@ impl Dispatch<timeline::WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>
             wm.sync.release.syncobj.release_timeline(&client);
         }
     }
+}
+
+/// The point a client names on one of its imported timelines.
+fn client_point(
+    timeline: &timeline::WpLinuxDrmSyncobjTimelineV1,
+    high: u32,
+    low: u32,
+) -> Option<Point> {
+    let timeline = timeline.data::<Data<Option<Arc<Timeline>>>>()?.0.clone()?;
+
+    Some(Point::new(
+        timeline,
+        (u64::from(high) << 32) | u64::from(low),
+    ))
 }
