@@ -1,25 +1,25 @@
 //! A sync file wakes the event loop. Only the Vulkan host fence makes the pixels readable.
-use super::fence::TOKEN;
 use std::{io, rc::Rc};
 use stilra_sys::{
     event::{Poll, Timer},
     time::monotonic_ns,
 };
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
-use stilra_sys_vulkan::vk::{
-    Device,
-    external::{Copy, HostBuffer},
-};
+use stilra_sys_vulkan_device::Device;
+use stilra_sys_vulkan_import::external::{Copy, HostBuffer};
+
+/// Epoll token of fence and readback wakes.
+pub const TOKEN: u64 = u64::MAX - 1;
 
 const RETRY_NS: u64 = 1_000_000;
 
-pub(crate) struct Readback {
+pub struct Readback {
     copy: Copy,
     wake: Wake,
 }
 
 impl Readback {
-    pub(super) fn watch(copy: Copy, poll: &Poll) -> io::Result<Self> {
+    pub fn watch(copy: Copy, poll: &Poll) -> io::Result<Self> {
         poll.watch(copy.completion(), TOKEN)?;
         Ok(Self {
             copy,
@@ -27,7 +27,8 @@ impl Readback {
         })
     }
 
-    pub(super) fn ready(&mut self, poll: &Poll, retry: &mut Retry) -> io::Result<bool> {
+    #[inline]
+    pub fn ready(&mut self, poll: &Poll, retry: &mut Retry) -> io::Result<bool> {
         self.wake.check(
             monotonic_ns(),
             || sync_file_ready(self.copy.completion()),
@@ -37,19 +38,19 @@ impl Readback {
         )
     }
 
-    pub(super) fn device(&self) -> &Rc<Device> {
+    pub fn device(&self) -> &Rc<Device> {
         self.copy.device()
     }
 
-    pub(crate) fn pixels(&self) -> io::Result<Option<&[u8]>> {
+    pub fn pixels(&self) -> io::Result<Option<&[u8]>> {
         self.copy.pixels()
     }
 
-    pub(super) fn stride(&self) -> usize {
+    pub fn stride(&self) -> usize {
         self.copy.stride()
     }
 
-    pub(super) fn recycle(self) -> Option<HostBuffer> {
+    pub fn recycle(self) -> Option<HostBuffer> {
         self.copy.recycle()
     }
 }
@@ -99,7 +100,7 @@ impl Wake {
 
 /// One coalesced one-shot timer for all copies between sync and host readiness.
 #[derive(Default)]
-pub(crate) struct Retry {
+pub struct Retry {
     timer: Option<Timer>,
     at: Option<u64>,
 }
@@ -109,16 +110,17 @@ impl Retry {
         if self.at.is_some_and(|earlier| earlier <= at) {
             return Ok(());
         }
-        if self.timer.is_none() {
-            self.timer = Some(Timer::registered(poll, TOKEN)?);
-        }
-
-        self.timer.as_ref().unwrap().set_at(at)?;
+        let timer = match &self.timer {
+            Some(timer) => timer,
+            None => self.timer.insert(Timer::registered(poll, TOKEN)?),
+        };
+        timer.set_at(at)?;
         self.at = Some(at);
         Ok(())
     }
 
-    pub(super) fn drain(&mut self) {
+    #[inline]
+    pub fn drain(&mut self) {
         let Some(timer) = &self.timer else { return };
         match timer.expired() {
             Ok(true) => self.at = None,
@@ -132,8 +134,8 @@ impl Retry {
     }
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn early_sync_readiness_unwatches_the_fd_and_retries_the_host_fence_once_due() {
     use std::{io::Write, os::fd::AsFd};
 

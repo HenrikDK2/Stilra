@@ -28,6 +28,7 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_surface_v1::{self as layer_surface, Anchor, ZwlrLayerSurfaceV1 as LayerSurface},
 };
 use wayland_server::Display;
+use wm_commit_model::direct::Pixel;
 
 /// One monitor, small enough for the software renderer and whole at scale 1.15.
 pub(super) const SIZE: (i32, i32) = (92, 69);
@@ -269,7 +270,7 @@ fn presented(state: &mut State) -> Vec<u8> {
         let mut pixels = vec![0; row * SIZE.1 as usize];
         let source = frame.source().expect("a readable buffer");
         for (y, line) in pixels.chunks_exact_mut(row).enumerate() {
-            assert!(source.copy_rows((0, y), line, row, row, 1));
+            assert!(source.copy_rows(Pixel { x: 0, y }, line, row, row, 1));
         }
         return pixels;
     }

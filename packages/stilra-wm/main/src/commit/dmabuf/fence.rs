@@ -22,7 +22,7 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys_dmabuf::dmabuf::{Access, export_sync_file, sync_file_ready};
-pub(crate) const TOKEN: u64 = u64::MAX - 1;
+pub(crate) use wm_commit_model::readback::TOKEN;
 
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;

@@ -1,73 +1,17 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 mod scanout;
 pub(crate) use scanout::DirectScanout;
+use wm_commit_model::direct::Pixel;
 
 use super::{Rect, State, Surface, direct_source::BufferInfo, image_rect, visibility};
 use crate::commit::hints::ContentKind;
 use crate::trace::Event;
-use std::sync::atomic::Ordering;
 use stilra_color::{ColorDescription, Transfer};
-use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
-use wm_buffer::shm::Buffer;
+use wayland_server::Resource;
+pub(crate) use wm_commit_model::direct::DirectPresent;
 pub(crate) use wm_trace_model::PresentPath;
-
-pub(crate) struct DirectPresent {
-    resource: WlBuffer,
-}
-
-impl DirectPresent {
-    pub(crate) fn from_resource(buffer: &WlBuffer) -> Option<Self> {
-        buffer.data::<Buffer>().map(|_| Self::hold(buffer))
-    }
-
-    pub(super) fn hold(buffer: &WlBuffer) -> Self {
-        // Dma-buf releases follow `Surface::dma`, which keeps the leased buffer current.
-        if let Some(shm) = buffer.data::<Buffer>() {
-            shm.uses.fetch_add(1, Ordering::Relaxed);
-        }
-
-        Self {
-            resource: buffer.clone(),
-        }
-    }
-
-    /// Keep the submitted resource available to backends that import native buffers.
-    pub(crate) fn buffer(&self) -> &WlBuffer {
-        &self.resource
-    }
-
-    pub(crate) fn shm(&self) -> &Buffer {
-        self.buffer().data::<Buffer>().unwrap()
-    }
-
-    pub(crate) fn fault(&self) {
-        let message = if self.is_shm() {
-            "unreadable shm buffer"
-        } else {
-            "unreadable dma-buffer"
-        };
-
-        self.resource.post_error(0u32, message);
-    }
-}
-
-impl Clone for DirectPresent {
-    fn clone(&self) -> Self {
-        Self::hold(&self.resource)
-    }
-}
-
-impl Drop for DirectPresent {
-    fn drop(&mut self) {
-        let Some(shm) = self.resource.data::<Buffer>() else {
-            return;
-        };
-
-        if shm.uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
-            self.resource.release();
-        }
-    }
-}
+#[cfg(feature = "unit-tests")]
+use {wayland_server::protocol::wl_buffer::WlBuffer, wm_buffer::shm::Buffer};
 
 impl Surface {
     /// Copies a CPU-readable held buffer into surface pixels; true when it was a dma-buf.
@@ -93,7 +37,13 @@ impl Surface {
         self.image
             .solid_rows
             .resize(if source.alpha { rows } else { 0 }, None);
-        if !source.copy_rows((0, 0), &mut self.image.pixels, stride, stride, rows) {
+        if !source.copy_rows(
+            Pixel::default(),
+            &mut self.image.pixels,
+            stride,
+            stride,
+            rows,
+        ) {
             frame.fault();
         }
 

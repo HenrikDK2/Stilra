@@ -16,7 +16,7 @@ use wm_buffer::shm::{
 const COMMIT_LIMIT: usize = 32;
 
 /// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
-pub(crate) mod gate;
+pub(crate) use wm_commit_model::gate;
 
 /// Take the prepared vector when possible. Only an exact match within the
 /// staging limit lets the commit use the worker's rows or hashes.

@@ -20,127 +20,10 @@ use wm_buffer::{dmabuf::Image, staged};
 mod acquire;
 mod release;
 
-pub(crate) use release::Releases;
-
-/// One timeline point named by a client.
-#[derive(Clone)]
-pub(crate) struct Point {
-    timeline: Arc<Timeline>,
-    value: u64,
-}
-
-impl Point {
-    pub(crate) fn new(
-        timeline: &timeline::WpLinuxDrmSyncobjTimelineV1,
-        high: u32,
-        low: u32,
-    ) -> Option<Self> {
-        Some(Self {
-            timeline: timeline.data::<Data<Option<Arc<Timeline>>>>()?.0.clone()?,
-            value: (u64::from(high) << 32) | u64::from(low),
-        })
-    }
-
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn for_test(timeline: Arc<Timeline>, value: u64) -> Self {
-        Self { timeline, value }
-    }
-}
-
-/// The acquire and release points of one commit.
-#[derive(Default)]
-pub(crate) struct Points {
-    pub(crate) acquire: Option<Point>,
-    pub(crate) release: Option<Point>,
-}
-
-/// Explicit sync state of one surface.
-#[derive(Default)]
-pub(crate) struct SurfaceSync {
-    /// The live `wp_linux_drm_syncobj_surface_v1`, if any.
-    pub(crate) object: Option<surface::WpLinuxDrmSyncobjSurfaceV1>,
-    pub(crate) pending: Points,
-    /// A synchronized subsurface's commit waiting for its parent.
-    pub(crate) cached: Points,
-    shown: ShownAcquire<OwnedFd>,
-}
-
-#[cfg(feature = "unit-tests")]
-impl SurfaceSync {
-    pub(super) fn with_object(object: surface::WpLinuxDrmSyncobjSurfaceV1) -> Self {
-        Self {
-            object: Some(object),
-            ..Default::default()
-        }
-    }
-}
-
-/// How KMS and Vulkan synchronize with the shown buffer.
-#[derive(Default)]
-pub(crate) enum ShownAcquire<F> {
-    #[default]
-    Implicit,
-    Signaled,
-    Fence(F),
-}
-
-/// How a commit's buffer synchronizes with the client's rendering.
-pub(crate) enum Acquire {
-    /// No acquire point: implicit dma-buf fences.
-    Implicit,
-    /// The acquire point already signaled.
-    Signaled,
-    /// The acquire point has an unsignaled fence: its sync_file.
-    Fence(OwnedFd),
-    /// No fence was submitted for the point yet: an eventfd that fires once it signals.
-    Unsubmitted(OwnedFd),
-}
-
-/// Fences of one explicit commit: what wm waits on before applying it, and the
-/// acquire fence it shows with (`Surface::show_acquire`).
-pub(crate) struct ExplicitWait {
-    pub(crate) wait: Option<OwnedFd>,
-    pub(crate) shown: ShownAcquire<OwnedFd>,
-}
-
-pub(crate) enum FenceWaiter {
-    Compositor,
-    Reader,
-}
-
-impl Acquire {
-    /// Splits an explicit acquire into its CPU wait and the fence the reader takes.
-    /// With `Reader`, the commit applies now and KMS or Vulkan waits on its fence.
-    /// A pending fence wm waits on is watched by `poll`. `None` for implicit sync.
-    pub(crate) fn wait(
-        self,
-        waiter: FenceWaiter,
-        poll: &stilra_sys::event::Poll,
-    ) -> std::io::Result<Option<ExplicitWait>> {
-        let (wait, shown) = match self {
-            Self::Implicit => return Ok(None),
-            Self::Signaled => (None, ShownAcquire::Signaled),
-            Self::Fence(fence) if matches!(waiter, FenceWaiter::Reader) => {
-                (None, ShownAcquire::Fence(fence))
-            }
-            Self::Fence(fence) => {
-                poll.watch(fence.as_fd(), super::dmabuf::fence::TOKEN)?;
-                (Some(fence), ShownAcquire::Signaled)
-            }
-            Self::Unsubmitted(eventfd) => (Some(eventfd), ShownAcquire::Signaled),
-        };
-
-        Ok(Some(ExplicitWait { wait, shown }))
-    }
-}
-
-impl SurfaceSync {
-    /// The object went away: points set since the last commit are discarded.
-    pub(crate) fn forget(&mut self) {
-        self.object = None;
-        self.pending = Points::default();
-    }
-}
+pub(crate) use wm_commit_model::syncobj::{
+    Acquire, FenceWaiter, MAX_RELEASE_POINTS_PER_CLIENT, Point, Points, Releases, ShownAcquire,
+    SurfaceSync,
+};
 
 impl Surface {
     /// Checks the pending syncobj points against the pending buffer at commit, posting
@@ -194,9 +77,7 @@ impl Surface {
                 .release
                 .as_ref()
                 .is_some_and(|point| releases.contains(point));
-        if !replaces_cached
-            && releases.count_for_client(buffer) >= release::MAX_RELEASE_POINTS_PER_CLIENT
-        {
+        if !replaces_cached && releases.count_for_client(buffer) >= MAX_RELEASE_POINTS_PER_CLIENT {
             object.post_error(0u32, "too many pending release points");
             return false;
         }
@@ -266,5 +147,19 @@ fn conflict(points: &Points) -> Option<(surface::Error, &'static str)> {
     (same && acquire.value >= release.value).then_some((
         surface::Error::ConflictingPoints,
         "acquire point not before release point",
+    ))
+}
+
+/// The point a client names on one of its imported timelines.
+pub(crate) fn client_point(
+    timeline: &timeline::WpLinuxDrmSyncobjTimelineV1,
+    high: u32,
+    low: u32,
+) -> Option<Point> {
+    let timeline = timeline.data::<Data<Option<Arc<Timeline>>>>()?.0.clone()?;
+
+    Some(Point::new(
+        timeline,
+        (u64::from(high) << 32) | u64::from(low),
     ))
 }

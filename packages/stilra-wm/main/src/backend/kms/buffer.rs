@@ -1,6 +1,7 @@
 mod neutral;
 
 pub(super) use neutral::Record;
+use wm_commit_model::direct::Pixel;
 
 use super::dumb_gauge::DumbGauge;
 use super::{Pixels, Plan, plan::Result};
@@ -211,7 +212,10 @@ impl Buffer {
         for r in damage.iter() {
             let start = r.y as usize * pitch + r.x as usize * 4;
             let width = r.w as usize * 4;
-            let origin = (r.x as usize, r.y as usize);
+            let origin = Pixel {
+                x: r.x as usize,
+                y: r.y as usize,
+            };
 
             if !source.copy_rows(origin, &mut bytes[start..], pitch, width, r.h as usize) {
                 frame.fault();

@@ -6,10 +6,7 @@ use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
-/// Answers whether any surface still holds a buffer.
-pub(crate) trait Held {
-    fn holds(&mut self, buffer: &WlBuffer) -> bool;
-}
+pub(crate) use wm_commit_model::release::Held;
 
 impl Held for SurfaceHolds<'_> {
     fn holds(&mut self, buffer: &WlBuffer) -> bool {

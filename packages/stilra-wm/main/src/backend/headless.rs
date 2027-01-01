@@ -3,6 +3,7 @@ mod rotated;
 mod stress;
 
 pub use events::Events;
+use wm_commit_model::direct::Pixel;
 
 use std::{
     fs::File,
@@ -81,7 +82,7 @@ fn dump_presented(
             }
         } else if let Some(b) = &source
             && readable
-            && !b.copy_rows((0, y), &mut row, width, width, 1)
+            && !b.copy_rows(Pixel { x: 0, y }, &mut row, width, width, 1)
         {
             frame.fault();
             readable = false;

@@ -2,66 +2,11 @@
 
 use super::{Event, Resource, Surface, Trace};
 use wayland_protocols::wp::color_representation::v1::server::wp_color_representation_surface_v1 as repr;
-use wm_buffer::representation::{
-    AlphaMode, ChromaLocation, Coefficients, Range, SurfaceRepresentation,
-};
+use wm_buffer::representation::{Coefficients, SurfaceRepresentation};
 use wm_buffer::staged::Update;
 pub use wm_trace_model::RepresentationChange;
 
-#[derive(Clone, Copy, Default)]
-pub(crate) struct PendingRepresentation {
-    pub(crate) alpha_mode: Option<AlphaMode>,
-    pub(crate) coefficients_and_range: Option<(Coefficients, Range)>,
-    pub(crate) chroma_location: Update<ChromaLocation>,
-}
-
-impl PendingRepresentation {
-    fn apply(self, mut base: SurfaceRepresentation) -> SurfaceRepresentation {
-        if let Some(alpha) = self.alpha_mode {
-            base.alpha_mode = alpha;
-        }
-
-        if let Some((coefficients, range)) = self.coefficients_and_range {
-            base.coefficients = coefficients;
-            base.range = range;
-        }
-
-        self.chroma_location.apply(&mut base.chroma_location);
-
-        base
-    }
-}
-
-#[derive(Default)]
-pub struct RepresentationState {
-    pub(crate) object: Option<repr::WpColorRepresentationSurfaceV1>,
-    pub(crate) pending: Option<PendingRepresentation>,
-    pub(crate) cached: Option<SurfaceRepresentation>,
-    current: SurfaceRepresentation,
-}
-
-impl RepresentationState {
-    /// The representation applied by the last commit.
-    pub fn current(&self) -> SurfaceRepresentation {
-        self.current
-    }
-
-    pub(crate) fn next(&self) -> SurfaceRepresentation {
-        self.pending
-            .unwrap_or_default()
-            .apply(self.cached.unwrap_or(self.current))
-    }
-
-    pub fn cache(&mut self) {
-        if let Some(next) = self.pending.take() {
-            self.cached = Some(next.apply(self.cached.unwrap_or(self.current)));
-        }
-    }
-
-    pub fn discard_cache(&mut self) {
-        self.cached = None;
-    }
-}
+pub(crate) use wm_commit_model::representation::{PendingRepresentation, RepresentationState};
 
 impl Surface {
     /// The next commit shows an RGB buffer (shm, or a dma-buf in a packed RGB format).

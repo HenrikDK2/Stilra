@@ -1,10 +1,10 @@
 //! Protocol errors from buffer placement.
-use crate::scale::surface::Invalid;
 use wayland_protocols::wp::viewporter::server::wp_viewport;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface;
+use wm_output::scale::surface::Invalid;
 
-pub(super) fn post_placement_error(
+pub fn post_placement_error(
     surface: &wl_surface::WlSurface,
     viewport: Option<&wp_viewport::WpViewport>,
     problem: Invalid,

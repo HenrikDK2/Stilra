@@ -3,11 +3,10 @@
 mod crop;
 mod downscale;
 pub(crate) use downscale::Downscale;
-mod error;
-use error::post_placement_error;
+pub(crate) use wm_commit_model::sampling;
+use wm_commit_model::{placement_error::post_placement_error, sampling::MAX_SIDE};
 mod gpu;
 mod rescale;
-pub(crate) mod sampling;
 mod snapshot;
 mod texture;
 
@@ -16,9 +15,6 @@ use crate::commit::viewport::Swapped;
 use crate::scale::resample::{Source, resample};
 use wayland_server::Resource;
 use wm_buffer::SolidPixel;
-
-/// Largest buffer side imported for resampling.
-pub(crate) const MAX_SIDE: i32 = 8192;
 
 impl Swapped {
     fn swap_image(&mut self, surface: &mut super::Surface) {
