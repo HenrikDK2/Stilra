@@ -25,7 +25,7 @@ packages/<component>/<crate>/
     surface-model/   wm-surface-model: toplevel icons, xdg-foreign registry and configured-size, map-log and frame-callback state, shell roles, surface regions and look (decoration, material, corner radii), configure and window-geometry records, the session-lock surface role; no State
     capture-model/   wm-capture-model: capture sessions, streams, delivery, exclusion and shortcut-rule values; no State
     commit-model/    wm-commit-model: release queues, fences, timing, direct leases, explicit-sync and placement values, content hints, cursor pixels, the shm recovery source, the committed and HDR images and per-surface frame state, surface scale and downscale pacing, the dma-buf commit queue and subsurface trees; no State
-    gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters; no State
+    gpu-model/       wm-gpu-model: shm holds and udmabuf imports, panel scratch, simulated-work counters, banner, LUT and pointer-sprite texture records; no State
     seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, pointer motion coalescing, hit cache, hover-focus state, the input lock, pointer state, gesture, input-source, virtual-input and shortcut-recorder records; no State
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State

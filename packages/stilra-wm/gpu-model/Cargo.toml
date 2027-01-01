@@ -11,6 +11,7 @@ workspace = true
 testing = ["wm-buffer/testing", "wm-commit-model/testing", "wm-gpu/testing"]
 
 [dependencies]
+stilra-color = { workspace = true }
 stilra-log.workspace = true
 stilra-sys = { workspace = true }
 stilra-sys-dmabuf = { workspace = true }
@@ -20,7 +21,9 @@ wm-buffer = { workspace = true }
 wm-commit-model = { workspace = true }
 wm-core-api.workspace = true
 wm-gpu = { workspace = true }
+wm-input.workspace = true
 wm-profile-report-api.workspace = true
+wm-view-model.workspace = true
 wayland-server = "0.31"
 
 [lib]

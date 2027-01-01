@@ -3261,6 +3261,7 @@ dependencies = [
 name = "wm-gpu-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-log",
  "stilra-sys",
  "stilra-sys-dmabuf",
@@ -3272,7 +3273,9 @@ dependencies = [
  "wm-commit-model",
  "wm-core-api",
  "wm-gpu",
+ "wm-input",
  "wm-profile-report-api",
+ "wm-view-model",
 ]
 
 [[package]]

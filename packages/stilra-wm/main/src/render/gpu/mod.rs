@@ -228,7 +228,7 @@ impl State {
         let mut gpu = self.render.gpu.take().unwrap();
         let drawn =
             cursor::frames_cursor() && (self.render.output_color.is_some() || dumb::emulating());
-        gpu.cursor.sync(self, drawn);
+        cursor::sync(&mut gpu.cursor, self, drawn);
         display::damage(self);
         self.render.gpu = Some(gpu);
 

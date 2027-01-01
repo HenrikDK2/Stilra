@@ -8,13 +8,10 @@
 use super::scene::{area, visible};
 use crate::render::sprite::sdr_under;
 use crate::state::State;
-use std::io::Result;
-use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
+use stilra_sys_vulkan::vk::{Area, Shown};
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
-
-/// Texture id of the sprite; below the overview chrome, above surface ids.
-pub(super) const TEXTURE: u32 = u32::MAX - 5;
+pub(super) use wm_gpu_model::sprite::{Sprite, TEXTURE};
 
 /// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
 /// drawn by the GPU light pass, as on a plane-less KMS output.
@@ -28,69 +25,35 @@ pub(super) fn frames_cursor() -> bool {
         .is_some_and(|path| std::path::Path::new(&path).exists())
 }
 
-#[derive(Default)]
-pub(super) struct Sprite {
-    /// Visible sprite rectangle of the last drawn frame.
-    drawn: Option<Rect>,
-    /// Cursor generation the texture holds.
-    uploaded: Option<u64>,
-}
+/// Decides whether this frame's light pass draws the pointer and damages the
+/// rectangles a moved, replaced or hidden sprite touches.
+pub(super) fn sync(sprite: &mut Sprite, state: &mut State, enabled: bool) {
+    state.pointer.cursor.pass = enabled.then(|| {
+        let (x, y) = state.pointer.hover.position;
 
-impl Sprite {
-    /// Decides whether this frame's light pass draws the pointer and damages the
-    /// rectangles a moved, replaced or hidden sprite touches.
-    pub(super) fn sync(&mut self, state: &mut State, enabled: bool) {
-        state.pointer.cursor.pass = enabled.then(|| {
-            let (x, y) = state.pointer.hover.position;
+        Rect::new(x as i32, y as i32, 1, 1)
+    });
+    let image = state.pointer.cursor.image();
+    let now = state
+        .pointer
+        .cursor
+        .pass
+        .map(|pointer| sprite_rect(pointer, image).clip(state.drawn_area()));
 
-            Rect::new(x as i32, y as i32, 1, 1)
-        });
-        let image = state.pointer.cursor.image();
-        let now = state
-            .pointer
-            .cursor
-            .pass
-            .map(|pointer| sprite_rect(pointer, image).clip(state.drawn_area()));
+    // Whole-frame damage (modeset, scene changes) covers the sprite itself; the
+    // sprite redraws whenever it intersects damage, so only its own changes count.
+    let changed = now != sprite.drawn
+        || (now.is_some() && sprite.uploaded != Some(state.pointer.cursor.generation()));
 
-        // Whole-frame damage (modeset, scene changes) covers the sprite itself; the
-        // sprite redraws whenever it intersects damage, so only its own changes count.
-        let changed = now != self.drawn
-            || (now.is_some() && self.uploaded != Some(state.pointer.cursor.generation()));
+    let redrawn = now.is_some() && state.capture.reads_frame() && !state.dirty.is_empty();
 
-        let redrawn = now.is_some() && state.capture.reads_frame() && !state.dirty.is_empty();
-
-        if changed || redrawn {
-            for rect in [self.drawn, now].into_iter().flatten() {
-                state.dirty.add(rect);
-            }
+    if changed || redrawn {
+        for rect in [sprite.drawn, now].into_iter().flatten() {
+            state.dirty.add(rect);
         }
-
-        self.drawn = now;
     }
 
-    pub(super) fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-        if state.pointer.cursor.pass.is_none() {
-            self.uploaded = None;
-
-            return Ok(());
-        }
-
-        let image = state.pointer.cursor.image();
-        let generation = state.pointer.cursor.generation();
-        let fresh = uploads.texture_as(TEXTURE, image.width, image.height, true, Format::AR24)?;
-
-        if fresh || self.uploaded != Some(generation) {
-            let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
-            for pixel in &image.pixels {
-                bytes.extend_from_slice(&pixel.to_le_bytes());
-            }
-            let bounds = Rect::new(0, 0, image.width as i32, image.height as i32);
-            uploads.write(TEXTURE, area(bounds), &bytes, &[])?;
-            self.uploaded = Some(generation);
-        }
-
-        Ok(())
-    }
+    sprite.drawn = now;
 }
 
 /// The sprite's display-only draws inside each of `damage` (ENCODE rewrote those codes
