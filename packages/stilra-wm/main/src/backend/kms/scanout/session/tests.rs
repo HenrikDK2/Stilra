@@ -6,6 +6,7 @@ use crate::{
         FakeDevice, Key, MAX_PLANES, Scanout, device,
         request::{Assignment, Prop},
     },
+    prelude::*,
     render::planes::{Format, PlaneModel},
 };
 use std::os::fd::AsRawFd;

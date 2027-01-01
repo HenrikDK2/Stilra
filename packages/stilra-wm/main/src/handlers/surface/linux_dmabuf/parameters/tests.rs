@@ -1,5 +1,6 @@
 //! Mapped images stay a direct-present lease.
 use super::Image;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn mapped_rgba_images_can_be_retained_for_direct_present() {

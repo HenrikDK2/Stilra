@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use stilra_config::WatchedConfig;
 use wayland_server::{Display, DisplayHandle, ListeningSocket};
 
-use crate::backend::kms::Start as _;
 use crate::{
     State, args, backend, config, diagnostics, handlers, profile, session, socket, spawn, trace,
     xwayland,
 };
+use crate::{backend::kms::Start as _, prelude::*};
 
 pub(super) struct Booted {
     pub state: State,

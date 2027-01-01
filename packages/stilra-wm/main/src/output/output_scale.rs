@@ -1,21 +1,52 @@
 //! Applying configured output scales and positions at startup and on reload.
 
-use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;
+use crate::{prelude::*, scale::Scale};
 use wm_core::config::{NamedOutput, XwaylandScale};
 use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 
-impl State {
+/// Output scale behaviour of the compositor.
+pub trait OutputScaleState {
     /// X root units use one scale across the packed canvas.
-    pub fn xscale(&self) -> Scale {
-        self.displays.scaling.xscale(self.scale)
-    }
-
+    fn xscale(&self) -> Scale;
     /// Applies each output's configured scale, position and transform (see
     /// [`apply_scales`]). A change re-places the outputs, resends output state,
     /// and moves every surface to its output's scale on the next arrange.
-    pub fn set_output_scales(
+    fn set_output_scales(
+        &mut self,
+        scale_120: Option<u32>,
+        named: &[NamedOutput],
+        xwayland: XwaylandScale,
+        startup: bool,
+    );
+    /// Applies named HDR switches on the headless backend. The backend default
+    /// fills unset switches, including for outputs that are currently unplugged.
+    fn set_named_hdr(
+        &mut self,
+        named: &[NamedOutput],
+        global: Option<wm_core::config::HdrMode>,
+        settings: &crate::render::output_color::Settings,
+    );
+    /// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
+    fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode>;
+    /// Re-evaluates every output's HDR switch: runtime mode, then config, then default.
+    fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings);
+    fn sync_per_output_hdr(&mut self, settings: &crate::render::output_color::Settings);
+    fn mixed_hdr(&self) -> bool;
+    fn trace_scale(&mut self);
+    fn sync_output_gap_scales(&mut self);
+    /// Loads cursor images for the scale of the output under the pointer.
+    fn follow_cursor_scale(&mut self);
+}
+
+impl OutputScaleState for State {
+    #[inline]
+    fn xscale(&self) -> Scale {
+        self.displays.scaling.xscale(self.scale)
+    }
+
+    fn set_output_scales(
         &mut self,
         scale_120: Option<u32>,
         named: &[NamedOutput],
@@ -86,9 +117,7 @@ impl State {
         }
     }
 
-    /// Applies named HDR switches on the headless backend. The backend default
-    /// fills unset switches, including for outputs that are currently unplugged.
-    pub(crate) fn set_named_hdr(
+    fn set_named_hdr(
         &mut self,
         named: &[NamedOutput],
         global: Option<wm_core::config::HdrMode>,
@@ -116,8 +145,7 @@ impl State {
         self.reapply_hdr(settings);
     }
 
-    /// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
-    pub(crate) fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode> {
+    fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode> {
         let description = self
             .outputs
             .iter()
@@ -130,8 +158,7 @@ impl State {
             .or(self.hdr.global)
     }
 
-    /// Re-evaluates every output's HDR switch: runtime mode, then config, then default.
-    pub(crate) fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings) {
+    fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings) {
         use wm_core::config::HdrMode;
 
         let Some(default) = self.hdr.per_output else {
@@ -191,7 +218,7 @@ impl State {
         }
     }
 
-    pub(crate) fn sync_per_output_hdr(&mut self, settings: &crate::render::output_color::Settings) {
+    fn sync_per_output_hdr(&mut self, settings: &crate::render::output_color::Settings) {
         use crate::render::output_color::{self, start_with_target};
 
         if self.hdr.per_output.is_none() {
@@ -211,27 +238,28 @@ impl State {
         }
     }
 
-    pub(crate) fn mixed_hdr(&self) -> bool {
+    #[inline]
+    fn mixed_hdr(&self) -> bool {
         self.hdr.per_output.is_some()
             && self.render.output_color.is_some()
             && self.outputs.iter().any(|output| !output.hdr)
     }
 
+    #[inline]
     fn trace_scale(&mut self) {
         let (width, height) = self.outputs[0].logical_size();
         let text = format!("output-scale {}@{width}x{height}", self.scale.label());
         self.trace.push(Event::Text(text.into()));
     }
 
-    pub(super) fn sync_output_gap_scales(&mut self) {
+    fn sync_output_gap_scales(&mut self) {
         for (index, output) in self.outputs.iter().enumerate() {
             self.model
                 .set_monitor_gap_scale(index, output.scale.units_120());
         }
     }
 
-    /// Loads cursor images for the scale of the output under the pointer.
-    pub(crate) fn follow_cursor_scale(&mut self) {
+    fn follow_cursor_scale(&mut self) {
         let index = self.output_at(self.pointer.hover.position);
         let scale = self.outputs[index].scale;
 

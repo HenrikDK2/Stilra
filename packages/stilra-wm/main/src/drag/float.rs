@@ -1,5 +1,5 @@
-use crate::state::State;
 use crate::trace::Event;
+use crate::{prelude::*, state::State};
 use wm_core::{floating::keep_corner, layout::Rect};
 
 impl State {

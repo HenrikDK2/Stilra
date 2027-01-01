@@ -1,7 +1,7 @@
 use super::positioner::Positioner;
-use crate::handlers::*;
 use crate::state::Configure;
 use crate::user_data::Data;
+use crate::{handlers::*, prelude::*};
 use crate::{state::Surface, trace::Event};
 use std::sync::{
     Mutex,

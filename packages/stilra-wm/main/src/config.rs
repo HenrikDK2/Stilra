@@ -1,5 +1,5 @@
 pub(crate) mod notice;
-use crate::{input::KeyRoute, state::State};
+use crate::{input::KeyRoute, prelude::*, state::State};
 use std::io;
 use std::path::Path;
 use stilra_desktop::ExecutableSearch;

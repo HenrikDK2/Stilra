@@ -1,3 +1,4 @@
+use crate::prelude::*;
 use wm_core::{config::Config, keymap::Mods};
 
 #[stilra_unit::test]

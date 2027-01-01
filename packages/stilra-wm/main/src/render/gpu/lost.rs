@@ -2,7 +2,7 @@
 //! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 //! The loss mechanics (`Recovery`, the test hook) live in `wm_gpu::lost`.
 use super::{Renderer, callbacks, options::Selection};
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use std::io::{Error, Result};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;

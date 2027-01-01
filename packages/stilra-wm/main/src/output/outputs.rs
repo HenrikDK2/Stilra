@@ -12,10 +12,23 @@ pub(crate) fn output_id(object: &WlOutput) -> u32 {
     object.data::<Data<u32>>().map(|d| d.0).unwrap_or(0)
 }
 
-impl crate::state::State {
+/// Outputs behaviour of the compositor.
+pub trait OutputsState {
     /// Adds `count` outputs the size of the primary output right of it.
     /// Startup only: their globals are registered with the first one.
-    pub fn add_outputs(&mut self, count: usize) {
+    fn add_outputs(&mut self, count: usize);
+    /// One trace line per output: canvas and logical rectangles and scale.
+    fn trace_outputs(&mut self);
+    /// Index of the output whose canvas rectangle holds the point, else the
+    /// nearest one.
+    fn output_at(&self, point: (f64, f64)) -> usize;
+    /// A floating window dropped with its center on another output joins
+    /// the workspace shown there.
+    fn drop_on_output(&mut self, id: u32);
+}
+
+impl OutputsState for crate::state::State {
+    fn add_outputs(&mut self, count: usize) {
         if count == 0 {
             return;
         }
@@ -38,8 +51,7 @@ impl crate::state::State {
         }
     }
 
-    /// One trace line per output: canvas and logical rectangles and scale.
-    pub(super) fn trace_outputs(&mut self) {
+    fn trace_outputs(&mut self) {
         crate::diagnostics::outputs(self);
 
         for output in &self.outputs {
@@ -67,15 +79,12 @@ impl crate::state::State {
         }
     }
 
-    /// Index of the output whose canvas rectangle holds the point, else the
-    /// nearest one.
-    pub fn output_at(&self, point: (f64, f64)) -> usize {
+    #[inline]
+    fn output_at(&self, point: (f64, f64)) -> usize {
         index_at(&self.outputs, point)
     }
 
-    /// A floating window dropped with its center on another output joins
-    /// the workspace shown there.
-    pub(crate) fn drop_on_output(&mut self, id: u32) {
+    fn drop_on_output(&mut self, id: u32) {
         if self.outputs.len() < 2 {
             return;
         }

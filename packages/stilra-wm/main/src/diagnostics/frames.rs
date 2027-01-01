@@ -2,8 +2,14 @@ use crate::State;
 use stilra_sys::time::monotonic_ns;
 pub(crate) use wm_view_model::slow_frames::{Frames, VulkanStages};
 
-impl State {
-    pub(crate) fn log_compose(&mut self, start: Option<u64>) {
+/// Diagnostics frames behaviour of the compositor.
+pub(crate) trait DiagnosticsFramesState {
+    fn log_compose(&mut self, start: Option<u64>);
+    fn record_compose(&mut self, start: u64, now: u64, stages: Option<VulkanStages>);
+}
+
+impl DiagnosticsFramesState for State {
+    fn log_compose(&mut self, start: Option<u64>) {
         let Some(start) = start else {
             return;
         };
@@ -11,7 +17,7 @@ impl State {
         self.record_compose(start, monotonic_ns(), None);
     }
 
-    pub(crate) fn record_compose(&mut self, start: u64, now: u64, stages: Option<VulkanStages>) {
+    fn record_compose(&mut self, start: u64, now: u64, stages: Option<VulkanStages>) {
         let elapsed = now.saturating_sub(start);
         let refresh = self
             .outputs

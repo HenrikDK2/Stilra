@@ -1,8 +1,11 @@
 //! What happens to a capture of one output when another one, or its own, comes or goes.
 
 use super::{LockedCapture, SHOWN, STALE};
-use crate::capture::source::{Resolved, ShareSource};
 use crate::state::State;
+use crate::{
+    capture::source::{Resolved, ShareSource},
+    prelude::*,
+};
 use wm_core::config::NamedOutput;
 
 /// Two outputs of one size, and a captured frame waiting on the second.

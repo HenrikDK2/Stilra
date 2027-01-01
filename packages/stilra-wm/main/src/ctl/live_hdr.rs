@@ -3,6 +3,7 @@
 use super::live::Live;
 use crate::{
     backend::kms::{hdr_auto, hdr_switch},
+    prelude::*,
     render::hdr_surface::content_on,
 };
 
@@ -105,6 +106,7 @@ impl Live<'_, '_> {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::switch_preserving_white;
+    use crate::prelude::*;
     use crate::{
         State,
         render::output_color::{Settings, start_with_target},

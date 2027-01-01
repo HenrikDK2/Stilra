@@ -1,7 +1,7 @@
 //! Headless Wayland state harness (without Vulkan) for testing and benchmarking
 //! per-wake `State` pass costs.
 
-use crate::{State, handlers, spawn::PortalPeer, trace::Trace};
+use crate::{State, handlers, prelude::*, spawn::PortalPeer, trace::Trace};
 use std::{os::unix::net::UnixStream, sync::Arc, time::Duration};
 use wayland_server::Display;
 use wm_core::{config::Config, keymap::Mods, layout::Rect};

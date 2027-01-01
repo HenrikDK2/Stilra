@@ -1,5 +1,8 @@
 //! The picture that follows a drag.
-use crate::handlers::{State, wl_surface::WlSurface};
+use crate::{
+    handlers::{State, wl_surface::WlSurface},
+    prelude::*,
+};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 

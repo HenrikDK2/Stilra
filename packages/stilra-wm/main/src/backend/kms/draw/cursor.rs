@@ -1,7 +1,10 @@
-use crate::backend::kms::cursor::{ColorFacts, Target};
 use crate::backend::kms::{FlipMode, Head, frame_trace, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
+use crate::{
+    backend::kms::cursor::{ColorFacts, Target},
+    prelude::*,
+};
 use stilra_sys_display::drm;
 
 impl Head<'_> {

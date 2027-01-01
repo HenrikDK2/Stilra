@@ -1,7 +1,10 @@
 //! Outputs going away and coming back: `output NAME { enabled = no }` and monitors that
 //! are plugged and unplugged. Both run the same path.
 
-use crate::state::{Output, State};
+use crate::{
+    prelude::*,
+    state::{Output, State},
+};
 use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 

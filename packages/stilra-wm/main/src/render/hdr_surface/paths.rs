@@ -4,6 +4,7 @@ mod shadows;
 use super::{Path, foreground, hdr_content};
 use crate::{
     effects::Scene,
+    prelude::*,
     render::{
         animated::{Placement, reuse_vec},
         visibility,

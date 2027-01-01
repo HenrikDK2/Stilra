@@ -1,6 +1,6 @@
 use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use wm_core::pixels::Pixels;
 
 use super::hdr_white::description;

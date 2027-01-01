@@ -7,8 +7,15 @@ use wayland_server::DisplayHandle;
 
 use crate::{capture::policy::Origin, state::State};
 
-impl State {
-    pub(crate) fn start_screenshot(&mut self, display: &DisplayHandle) {
+/// Spawn screenshot behaviour of the compositor.
+pub(crate) trait SpawnScreenshotState {
+    fn start_screenshot(&mut self, display: &DisplayHandle);
+    fn launch_screenshot(&mut self, display: &DisplayHandle, full: bool) -> io::Result<()>;
+    fn screenshot_targets(&self, full: bool) -> Vec<OsString>;
+}
+
+impl SpawnScreenshotState for State {
+    fn start_screenshot(&mut self, display: &DisplayHandle) {
         let Some(full) = self.session.programs.take_screenshot_request() else {
             return;
         };

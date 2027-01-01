@@ -2,6 +2,7 @@
 //! output color on `State` from a discovered plan, and runs `--dry-run`.
 use super::{Options, Pixels, Plan, plan::Result, scanout::Scanout};
 use crate::{
+    prelude::*,
     render::output_color::{self, Settings},
     render::planes::{PlaneModel, Planner},
     state::State,

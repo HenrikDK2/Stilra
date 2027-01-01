@@ -1,7 +1,7 @@
 //! What a change of the output list does to the pointer and to a window drag.
 
 use super::outputs;
-use crate::state::State;
+use crate::{prelude::*, state::State};
 
 /// Where the pointer was before the outputs changed.
 pub(super) struct PointerSpot {

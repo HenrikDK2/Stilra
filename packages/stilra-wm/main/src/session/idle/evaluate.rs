@@ -5,7 +5,7 @@ use std::io;
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use wm_session::idle::{
     battery,
     stage::{self, Stage},
@@ -16,15 +16,51 @@ fn earliest(next: &mut Option<u64>, due: u64) {
     *next = Some(next.map_or(due, |current| current.min(due)));
 }
 
-impl State {
+/// Idle evaluate behaviour of the compositor.
+pub(crate) trait IdleEvaluateState {
     /// Registers the timers that wake the main loop on their own.
-    pub(crate) fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()> {
+    fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()>;
+    /// Applies the `idle { }` settings at startup and on reload.
+    fn idle_configure(&mut self, config: IdleConfig);
+    /// The timer reached a deadline: run what is due and re-arm for the rest.
+    fn idle_timer_fired(&mut self) -> io::Result<()>;
+    /// Records a key, button, motion or scroll; costs one store per event.
+    fn note_input(&mut self);
+    /// Suppress client idle watch transitions while locked or in the greeter so
+    /// background clients cannot observe password keystroke timing.
+    fn idle_watches_suppressed(&self) -> bool;
+    /// Session lock state changed: disarm watch deadlines on lock, and wake/re-arm on unlock.
+    fn idle_session_lock_changed(&mut self);
+    /// Whether the session is currently in an away/idle state that input must wake.
+    fn is_idle_away(&self) -> bool;
+    /// Consumes pending `input_seen`, updating `last_input_ns`/`reidle_after_ns`
+    /// and waking idle state when away. Returns `true` if idle state woke.
+    fn consume_idle_input(&mut self, now: u64) -> bool;
+    /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
+    fn idle_after_dispatch(&mut self);
+    #[cfg(feature = "testing")]
+    fn idle_was_inhibited(&self) -> bool;
+    /// An inhibitor with a visible surface, a portal inhibit, or a fullscreen window when
+    /// configured keeps the session awake.
+    fn idle_inhibited(&self) -> bool;
+    fn fullscreen_visible(&self) -> bool;
+    /// Ends idle states: stages undo, notifications resume. Input resumes every notification;
+    /// a new inhibitor resumes only those that respect inhibitors.
+    fn idle_wake(&mut self, input: bool);
+    /// Runs every stage and notification whose deadline passed and arms the timer for the next.
+    fn idle_evaluate(&mut self, now: u64);
+    fn run_due_stages(&mut self, now: u64, held: u64, inhibited: bool, next: &mut Option<u64>);
+    fn arm_idle_timer(&mut self, next: Option<u64>);
+}
+
+impl IdleEvaluateState for State {
+    #[inline]
+    fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()> {
         self.render.night.watch(poll)?;
         self.session.idle.watch(poll)
     }
 
-    /// Applies the `idle { }` settings at startup and on reload.
-    pub(crate) fn idle_configure(&mut self, config: IdleConfig) {
+    fn idle_configure(&mut self, config: IdleConfig) {
         // `WM_TEST_IDLE=off`: flows that are not about idle never dim, lock or blank.
         let stages_off =
             stilra_sys::fixture_var!("WM_TEST_IDLE").is_some_and(|value| value == "off");
@@ -45,8 +81,7 @@ impl State {
         self.idle_evaluate(stilra_sys::time::monotonic_ns());
     }
 
-    /// The timer reached a deadline: run what is due and re-arm for the rest.
-    pub(crate) fn idle_timer_fired(&mut self) -> io::Result<()> {
+    fn idle_timer_fired(&mut self) -> io::Result<()> {
         if !self.session.idle.timer.expired()? {
             return Ok(());
         }
@@ -56,20 +91,17 @@ impl State {
         Ok(())
     }
 
-    /// Records a key, button, motion or scroll; costs one store per event.
     #[inline]
-    pub(crate) fn note_input(&mut self) {
+    fn note_input(&mut self) {
         self.session.idle.input_seen = true;
     }
 
-    /// Suppress client idle watch transitions while locked or in the greeter so
-    /// background clients cannot observe password keystroke timing.
+    #[inline]
     fn idle_watches_suppressed(&self) -> bool {
         self.session.lock.locked() || self.session.greeter
     }
 
-    /// Session lock state changed: disarm watch deadlines on lock, and wake/re-arm on unlock.
-    pub(crate) fn idle_session_lock_changed(&mut self) {
+    fn idle_session_lock_changed(&mut self) {
         let now = stilra_sys::time::monotonic_ns();
 
         if !self.idle_watches_suppressed() {
@@ -83,13 +115,11 @@ impl State {
         self.idle_evaluate(now);
     }
 
-    /// Whether the session is currently in an away/idle state that input must wake.
-    pub(crate) fn is_idle_away(&self) -> bool {
+    #[inline]
+    fn is_idle_away(&self) -> bool {
         self.session.idle.away(!self.idle_watches_suppressed())
     }
 
-    /// Consumes pending `input_seen`, updating `last_input_ns`/`reidle_after_ns`
-    /// and waking idle state when away. Returns `true` if idle state woke.
     fn consume_idle_input(&mut self, now: u64) -> bool {
         if !self.session.idle.input_seen {
             return false;
@@ -109,8 +139,7 @@ impl State {
         false
     }
 
-    /// Once per main-loop pass: reads the clock when input arrived and watches inhibitors.
-    pub(crate) fn idle_after_dispatch(&mut self) {
+    fn idle_after_dispatch(&mut self) {
         if self.session.idle.input_seen {
             let now = stilra_sys::time::monotonic_ns();
 
@@ -136,12 +165,11 @@ impl State {
     }
 
     #[cfg(feature = "testing")]
-    pub(crate) fn idle_was_inhibited(&self) -> bool {
+    #[inline]
+    fn idle_was_inhibited(&self) -> bool {
         self.session.idle.was_inhibited
     }
 
-    /// An inhibitor with a visible surface, a portal inhibit, or a fullscreen window when
-    /// configured keeps the session awake.
     fn idle_inhibited(&self) -> bool {
         !self.session.idle.portal_inhibits.is_empty()
             || self.session.idle.screensaver_inhibited
@@ -171,8 +199,6 @@ impl State {
             .any(|s| s.rect.is_some() && self.model.fullscreen(s.id))
     }
 
-    /// Ends idle states: stages undo, notifications resume. Input resumes every notification;
-    /// a new inhibitor resumes only those that respect inhibitors.
     fn idle_wake(&mut self, input: bool) {
         let dimmed = self.session.idle.veil.active();
         let mut resumed = dimmed || !self.session.idle.outputs_off.is_empty();
@@ -215,8 +241,7 @@ impl State {
         }
     }
 
-    /// Runs every stage and notification whose deadline passed and arms the timer for the next.
-    pub(crate) fn idle_evaluate(&mut self, now: u64) {
+    fn idle_evaluate(&mut self, now: u64) {
         self.session.idle.cleanup();
         self.consume_idle_input(now);
 
@@ -327,6 +352,7 @@ impl State {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::super::{NANOS_PER_MILLISECOND, stage, test_client::Pair};
+    use crate::prelude::*;
     use std::time::Duration;
 
     #[stilra_unit::test]

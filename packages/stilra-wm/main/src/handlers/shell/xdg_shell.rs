@@ -7,8 +7,8 @@ mod role_tests;
 mod tests;
 
 use super::positioner::Positioner;
-use crate::handlers::*;
 use crate::state::NestingError;
+use crate::{handlers::*, prelude::*};
 use std::sync::Mutex;
 use wm_core::layout::Rect;
 

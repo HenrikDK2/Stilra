@@ -3,6 +3,7 @@ use super::{find::New, light::Ready};
 use crate::{
     backend::kms::{Head, Options, Plan, Session, devices::Devices, plan::Result},
     output::hotplug::Connected,
+    prelude::*,
     state::State,
 };
 use std::cell::RefCell;

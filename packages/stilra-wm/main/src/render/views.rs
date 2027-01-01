@@ -8,7 +8,7 @@ use super::{
     Damage, direct::DirectScanout, output_color::OutputColor, sdr_hardware::SdrHardware,
     sdr_output::SdrOutput,
 };
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::io;
 use stilra_color::ColorDescription;
 use wm_core::layout::Rect;

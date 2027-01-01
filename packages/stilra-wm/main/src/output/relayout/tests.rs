@@ -1,4 +1,4 @@
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_core::config::NamedOutput;
 use wm_core::layout::Rect;
 

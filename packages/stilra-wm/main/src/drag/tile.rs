@@ -1,5 +1,5 @@
 use super::{Drag, State};
-use crate::trace::Event;
+use crate::{prelude::*, trace::Event};
 use wm_core::{keymap::SHIFT, layout::Rect};
 
 impl State {

@@ -5,7 +5,7 @@ use super::{Clock, Phase};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-use crate::{backend::kms::power::Step, state::State, trace::Event};
+use crate::{backend::kms::power::Step, prelude::*, state::State, trace::Event};
 
 impl Clock {
     /// Whether no frame can come; the draw stops here.

@@ -8,7 +8,7 @@ use super::{
     plan::{Options, hdr::Auto},
 };
 
-use crate::{render::hdr_surface::content_on, state::State};
+use crate::{prelude::*, render::hdr_surface::content_on, state::State};
 use std::{
     cell::{Cell, RefCell},
     io,

@@ -3,7 +3,7 @@
 //! control socket, profiler, config watch, screensaver bus or autostart.
 
 use super::{Fixture, Options, clock, fixture::Result, hdr, input};
-use crate::{State, backend, gpu, handlers, spawn, trace};
+use crate::{State, backend, gpu, handlers, prelude::*, spawn, trace};
 use backend::kms::Start as _;
 use std::os::fd::AsFd;
 use wayland_server::Display;

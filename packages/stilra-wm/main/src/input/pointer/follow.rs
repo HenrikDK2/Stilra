@@ -2,7 +2,10 @@
 //! window under the pointer. The hit test is the one `route_pointer` already
 //! ran for `wl_pointer.enter`; this module only decides what to do with it.
 
-use crate::state::{State, Surface};
+use crate::{
+    prelude::*,
+    state::{State, Surface},
+};
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
@@ -183,6 +186,7 @@ impl State {
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::prelude::*;
     #[stilra_unit::test]
     fn leaving_windows_clears_an_armed_hover_before_a_flush() {
         let (_display, mut state, _client) = crate::backend::kms::cursor_state();

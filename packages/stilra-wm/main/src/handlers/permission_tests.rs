@@ -1,5 +1,5 @@
 //! Private socket pairs against the real Wayland globals and request dispatch.
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
 use wayland_client::{

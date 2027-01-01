@@ -1,5 +1,6 @@
 //! Ordinary seat events reach an in-process client.
 use super::Client;
+use crate::prelude::*;
 
 #[stilra_unit::test]
 fn motion_and_wheel_reach_the_pointer_before_composition() {

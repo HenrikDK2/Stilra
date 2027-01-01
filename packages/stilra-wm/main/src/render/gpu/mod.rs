@@ -38,7 +38,7 @@ pub(crate) mod shm_holds;
 pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use view::View;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;

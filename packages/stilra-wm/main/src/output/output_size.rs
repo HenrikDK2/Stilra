@@ -2,19 +2,39 @@
 //! added at startup, a KMS output that comes back on another monitor).
 
 use super::outputs;
-use crate::render::Damage;
 use crate::state::{PixelStorage, State};
+use crate::{prelude::*, render::Damage};
 use wm_core::focus::ConnectedMonitor;
 
-impl State {
-    pub(crate) fn frame_bytes(&self) -> usize {
-        self.w as usize * self.h as usize * 4
-    }
-
+/// Output size behaviour of the compositor.
+pub(crate) trait OutputSizeState {
+    fn frame_bytes(&self) -> usize;
     /// Places outputs in the logical space and the canvas, and reallocates
     /// the canvas when its size changed.
     /// Returns whether the canvas has another size now.
-    pub(super) fn repack_outputs(&mut self) -> bool {
+    fn repack_outputs(&mut self) -> bool;
+    fn resize_canvas(&mut self, w: i32, h: i32);
+    /// The KMS output came back, possibly on another monitor.
+    fn display_replaced(&mut self, id: u32, size: (i32, i32), refresh_mhz: i32);
+    /// Resends output state, damages the canvas, gives every output its
+    /// monitor and relayouts.
+    fn outputs_changed(&mut self);
+    fn damage_output_layout(&mut self, area: wm_core::layout::Rect);
+    fn refresh_output_layout(&mut self);
+    /// Hands the connected outputs to the window model, which decides what each one shows.
+    /// Outputs it has no workspace for stay off.
+    fn sync_output_monitors(&mut self);
+    /// Returns the ids of the outputs without a workspace.
+    fn connect_monitors(&mut self) -> Vec<u32>;
+}
+
+impl OutputSizeState for State {
+    #[inline]
+    fn frame_bytes(&self) -> usize {
+        self.w as usize * self.h as usize * 4
+    }
+
+    fn repack_outputs(&mut self) -> bool {
         outputs::place_in_row(&mut self.outputs);
         let (w, h) = outputs::pack(&mut self.outputs);
         let resized = (w, h) != (self.w, self.h);
@@ -60,8 +80,7 @@ impl State {
         self.pointer.hover.position = (x, y);
     }
 
-    /// The KMS output came back, possibly on another monitor.
-    pub(crate) fn display_replaced(&mut self, id: u32, size: (i32, i32), refresh_mhz: i32) {
+    fn display_replaced(&mut self, id: u32, size: (i32, i32), refresh_mhz: i32) {
         // Of several outputs the display comes back with one; the others follow.
         let known = self.outputs.iter().position(|output| output.id == id);
         let output = &mut self.outputs[known.unwrap_or(0)];
@@ -81,26 +100,25 @@ impl State {
         self.outputs_changed();
     }
 
-    /// Resends output state, damages the canvas, gives every output its
-    /// monitor and relayouts.
-    pub(super) fn outputs_changed(&mut self) {
+    #[inline]
+    fn outputs_changed(&mut self) {
         self.damage_output_layout(self.bounds());
         self.refresh_output_layout();
     }
 
-    pub(super) fn damage_output_layout(&mut self, area: wm_core::layout::Rect) {
+    #[inline]
+    fn damage_output_layout(&mut self, area: wm_core::layout::Rect) {
         self.dirty.add(area);
     }
 
-    pub(super) fn refresh_output_layout(&mut self) {
+    #[inline]
+    fn refresh_output_layout(&mut self) {
         self.announce_scale();
         self.sync_output_monitors();
         self.arrange();
     }
 
-    /// Hands the connected outputs to the window model, which decides what each one shows.
-    /// Outputs it has no workspace for stay off.
-    pub(crate) fn sync_output_monitors(&mut self) {
+    fn sync_output_monitors(&mut self) {
         let left_out = self.connect_monitors();
         self.displays.dark.clear();
 
@@ -127,7 +145,6 @@ impl State {
         self.announce_primary_output();
     }
 
-    /// Returns the ids of the outputs without a workspace.
     fn connect_monitors(&mut self) -> Vec<u32> {
         let connected: Vec<_> = self
             .outputs

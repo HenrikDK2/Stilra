@@ -1,5 +1,5 @@
 use super::{PixelStorage, Rect, State, Surface};
-use crate::render::direct::DirectPresent;
+use crate::{prelude::*, render::direct::DirectPresent};
 use wayland_server::Resource;
 use wm_buffer::shm::{Buffer, DIFF_MIN_ROWS, Image};
 

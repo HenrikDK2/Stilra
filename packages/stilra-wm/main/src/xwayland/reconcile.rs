@@ -7,6 +7,7 @@ use wm_core::layout::Rect;
 use wm_xwayland::{Managed, Placement, Reconcile, Window};
 
 use crate::{
+    prelude::*,
     scale::Scale,
     state::{State, Surface},
 };

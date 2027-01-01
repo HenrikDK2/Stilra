@@ -1,7 +1,7 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
 use super::{lock, lock_surface};
-use crate::handlers::*;
+use crate::{handlers::*, prelude::*};
 
 pub(crate) use wm_surface_model::lock_surface::LockSurface;
 

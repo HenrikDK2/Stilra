@@ -2,7 +2,7 @@
 //! made with `stilra output` that hold until those blocks change.
 
 use super::outputs::{self, Output};
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_core::config::{Config, NamedOutput, WorkspaceMode, XwaylandScale};
 use wm_core::focus::{WorkspaceRules, WorkspaceSet};
 

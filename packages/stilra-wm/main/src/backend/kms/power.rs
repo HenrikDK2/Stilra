@@ -11,7 +11,7 @@ use super::{
     Head, Phase, Plan, Session, draw::reuse::Device, frame_trace::EBUSY, head::Company,
     plan::Result,
 };
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;

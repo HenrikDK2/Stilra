@@ -5,7 +5,10 @@ mod drm;
 use drm::{complete_kms_staging, complete_vblank_callback};
 
 use super::{chord, noop::is_noop, profile_input};
-use crate::backend::kms::{Seat, key_state::Record, plan::Result};
+use crate::{
+    backend::kms::{Seat, key_state::Record, plan::Result},
+    prelude::*,
+};
 use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;

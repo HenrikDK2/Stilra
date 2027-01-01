@@ -1,5 +1,5 @@
 //! `locked` follows the presentation of the first frame composed while locked.
-use crate::testing::pass::session_lock::LockPeer;
+use crate::{prelude::*, testing::pass::session_lock::LockPeer};
 use wm_core::config::NamedOutput;
 
 /// Locks and composes the locked scene; the earlier frame `seq` is still queued.

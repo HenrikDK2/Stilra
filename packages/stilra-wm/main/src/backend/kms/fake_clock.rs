@@ -12,7 +12,7 @@ mod sim_gpu;
 use super::{Options, Phase, plan::vrr, timing};
 use pause::note_pause;
 
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use std::{io, time::Duration};
 use stilra_sys::{
     event::{Poll, Timer},

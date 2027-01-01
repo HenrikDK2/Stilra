@@ -1,5 +1,6 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
 use crate::{
+    prelude::*,
     render::Damage,
     state::{Output, State, Surface},
 };

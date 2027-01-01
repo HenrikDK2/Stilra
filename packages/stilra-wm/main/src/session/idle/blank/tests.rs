@@ -1,6 +1,6 @@
 //! A blanked output composes its black frame once, then client damage under it is dropped.
 
-use crate::testing::PassHarness;
+use crate::{prelude::*, testing::PassHarness};
 use wm_core::layout::Rect;
 
 #[stilra_unit::test]

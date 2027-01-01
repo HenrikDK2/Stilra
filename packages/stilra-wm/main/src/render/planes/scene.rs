@@ -1,6 +1,7 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
 use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
 use crate::{
+    prelude::*,
     state::{State, Surface},
     trace::Event,
 };

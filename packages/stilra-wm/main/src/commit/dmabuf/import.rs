@@ -1,5 +1,6 @@
 use super::Image;
 use crate::{
+    prelude::*,
     render::direct::DirectPresent,
     state::{State, Surface},
     trace::Event,

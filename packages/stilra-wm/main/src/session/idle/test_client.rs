@@ -1,6 +1,7 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
 use crate::{
     State,
+    prelude::*,
     testing::{PassHarness, peer},
 };
 use std::{os::fd::AsFd, time::Duration};

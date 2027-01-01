@@ -6,7 +6,7 @@ use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
 
 use crate::diagnostics::{Frames, VulkanStages};
-use crate::state::{State, Surface};
+use crate::{prelude::*, state::State, state::Surface};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::{HdrSceneParams, Uploads};

@@ -1,6 +1,7 @@
 //! Callback coverage in paint order, sharing stack and rectangle scratch across targets.
 
 use super::{Rect, State, Surface};
+use crate::prelude::*;
 
 impl State {
     pub(super) fn occluded_where<'a>(

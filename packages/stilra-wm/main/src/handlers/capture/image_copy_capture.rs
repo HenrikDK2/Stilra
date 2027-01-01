@@ -10,7 +10,7 @@ use crate::capture::{
     fail_frame,
     policy::Verdict,
 };
-use crate::user_data::Data;
+use crate::{prelude::*, user_data::Data};
 
 use crate::handlers::*;
 

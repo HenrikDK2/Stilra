@@ -11,7 +11,6 @@ use super::{
 
 use std::os::fd::AsFd;
 
-use crate::handlers::*;
 use crate::{
     capture::{
         CaptureEvent,
@@ -22,6 +21,7 @@ use crate::{
     },
     trace::Event,
 };
+use crate::{handlers::*, prelude::*};
 
 use wayland_server::backend::ClientId;
 

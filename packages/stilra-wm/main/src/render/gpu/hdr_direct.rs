@@ -3,10 +3,10 @@
 //! reusable per-frame scratch storage for `hdr::submit`.
 use super::hdr::shader;
 use super::scene::{area, visible};
-use crate::effects::Scene;
 use crate::render::hdr_surface::Path;
 use crate::render::output_color::OutputColor;
 use crate::state::State;
+use crate::{effects::Scene, prelude::*};
 use stilra_sys_vulkan::shaders::Color;
 use stilra_sys_vulkan::vk::{Area, Shown};
 use wm_core::layout::Rect;

@@ -9,9 +9,14 @@ pub(crate) fn for_backend(backend: &str) -> u32 {
     }
 }
 
-impl State {
+/// Time scale behaviour of the compositor.
+pub trait TimeScaleState {
     /// Speeds up every product timeout by `scale` (`WM_TEST_TIME_SCALE`).
-    pub fn set_time_scale(&mut self, scale: u32) {
+    fn set_time_scale(&mut self, scale: u32);
+}
+
+impl TimeScaleState for State {
+    fn set_time_scale(&mut self, scale: u32) {
         self.diagnostics.time_scale = scale;
         self.overlays.bell.duration_ns /= u64::from(scale);
         self.overlays.notice.duration_ns /= u64::from(scale);

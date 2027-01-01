@@ -1,6 +1,6 @@
 //! Row conversion from native HDR pixels to the SDR shadow.
-use crate::render::animated::Placement;
 use crate::state::{State, Surface};
+use crate::{prelude::*, render::animated::Placement};
 use stilra_color::{ColorDescription, Options, Rows, Transform};
 
 pub(crate) use wm_commit_model::hdr_image::sdr_description;

@@ -11,7 +11,7 @@
 //! composed for them, and their wake repaints the locked scene first.
 
 use super::{State, lock};
-use crate::trace::Event;
+use crate::{prelude::*, trace::Event};
 use wayland_server::Resource;
 
 /// Progress of the locked scene towards the display.

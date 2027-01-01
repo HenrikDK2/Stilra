@@ -2,7 +2,7 @@
 
 use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
 
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 use std::os::fd::AsFd;
 use wayland_protocols::ext::image_copy_capture::v1::server::{
     ext_image_copy_capture_frame_v1::FailureReason,

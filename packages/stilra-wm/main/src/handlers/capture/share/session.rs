@@ -9,7 +9,7 @@ use super::{
         wm_share_v1::{self as manager, CursorMode, SizeMode, WmShareV1},
     },
 };
-use crate::capture::ResolveSource as _;
+use crate::{capture::ResolveSource as _, prelude::*};
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,

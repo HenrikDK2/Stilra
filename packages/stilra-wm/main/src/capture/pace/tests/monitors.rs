@@ -5,7 +5,7 @@ use super::{
     client::{Harness, Source},
     events::SIDE,
 };
-use crate::state::PixelStorage;
+use crate::{prelude::*, state::PixelStorage};
 use wm_core::layout::Rect;
 
 const LEFT: usize = 0;

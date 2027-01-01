@@ -11,7 +11,7 @@ use super::{
     exclude::{Exclusions, Scene},
     overlay::Overlay,
 };
-use crate::capture::ApplyExclusions as _;
+use crate::{capture::ApplyExclusions as _, prelude::*};
 
 use crate::state::State;
 pub(crate) use wm_capture_model::underlay::Underlay;

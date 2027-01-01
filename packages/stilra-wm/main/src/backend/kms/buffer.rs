@@ -10,7 +10,10 @@ use crate::{
     state::State,
 };
 
-use crate::render::sprite::{blend_xr30_row, expand_xr30};
+use crate::{
+    prelude::*,
+    render::sprite::{blend_xr30_row, expand_xr30},
+};
 
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;

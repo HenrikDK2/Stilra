@@ -10,8 +10,8 @@ mod space;
 mod state;
 pub(crate) use state::PointerState;
 
-use crate::handlers::input_lock::Motion;
 use crate::state::{State, Surface};
+use crate::{handlers::input_lock::Motion, prelude::*};
 use stilra_trace::profile::Span;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;

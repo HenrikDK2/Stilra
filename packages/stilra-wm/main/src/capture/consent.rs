@@ -7,7 +7,7 @@ use super::{
     CaptureEvent, StopReason,
     policy::{Grant, List, Origin, Verdict},
 };
-use crate::user_data::Data;
+use crate::{prelude::*, user_data::Data};
 
 use crate::{state::State, trace::Event};
 use stilra_protocols::server::share::{

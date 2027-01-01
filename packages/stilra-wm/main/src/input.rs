@@ -13,7 +13,7 @@ mod pass;
 pub(crate) mod pointer;
 pub(crate) mod seat;
 mod virtual_input;
-use crate::{state::State, trace::Event};
+use crate::{prelude::*, state::State, trace::Event};
 pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
 use wm_input::keyboard::KeyLane;

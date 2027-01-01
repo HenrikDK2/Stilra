@@ -5,6 +5,7 @@ use super::super::{
 };
 use crate::{
     capture::{Stream, hdr_stream::XR30, ring::Ring, source::ShareSource, stream::XRGB8888},
+    prelude::*,
     state::State,
 };
 use wayland_server::{Client, DisplayHandle, Resource};

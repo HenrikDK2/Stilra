@@ -1,7 +1,7 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use std::io;
 use stilra_trace::profile;
 

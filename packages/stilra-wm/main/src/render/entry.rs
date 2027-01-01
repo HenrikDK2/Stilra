@@ -1,6 +1,6 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 
 impl State {
     /// Presents a frame already selected by `prepare_present`.

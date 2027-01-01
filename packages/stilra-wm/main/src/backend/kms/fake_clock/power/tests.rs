@@ -2,7 +2,7 @@
 //! flip or callback while off, and back on with a full frame.
 
 use super::super::{Clock, clock};
-use crate::{backend::kms::Options, state::State, testing::PassHarness};
+use crate::{backend::kms::Options, prelude::*, state::State, testing::PassHarness};
 use stilra_sys::event::Timer;
 
 fn fake() -> (wayland_server::Display<State>, State, Clock) {

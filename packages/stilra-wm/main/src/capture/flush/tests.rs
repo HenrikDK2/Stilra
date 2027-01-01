@@ -3,6 +3,7 @@
 use crate::{
     backend::kms::Pixels,
     capture::{Content, Formats, Frame, FrameData, FrameObject, Session},
+    prelude::*,
     render::output_color::{self, Settings},
     state::State,
 };

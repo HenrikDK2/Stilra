@@ -5,6 +5,7 @@
 use super::super::held_by_login;
 use crate::{
     backend::kms::pacing::Pace,
+    prelude::*,
     state::State,
     testing::{PassHarness, peer},
 };

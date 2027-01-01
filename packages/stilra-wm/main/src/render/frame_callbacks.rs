@@ -1,4 +1,5 @@
 use super::{State, Surface};
+use crate::prelude::*;
 use wm_core::layout::Rect;
 
 mod occlusion;

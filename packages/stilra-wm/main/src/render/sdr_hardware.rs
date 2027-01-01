@@ -10,7 +10,7 @@
 //! untuned composed image either way.
 
 use super::sdr_output::SdrOutput;
-use crate::state::State;
+use crate::{prelude::*, state::State};
 pub(crate) use wm_kms::sdr_lut::Caps;
 pub(crate) use wm_view_model::sdr_stage::{Pending, SdrHardware};
 

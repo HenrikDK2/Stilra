@@ -5,6 +5,7 @@
 use super::{
     BlurCaches, GeometryMode, Grid, History, Rect, Scene, State, expand, filtered, visible,
 };
+use crate::prelude::*;
 
 #[derive(Default)]
 pub(super) struct Reference {

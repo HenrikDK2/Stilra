@@ -16,7 +16,7 @@ pub(super) fn blur_mix(amount: f32) -> f32 {
 use stilra_ui_core::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
 use wm_core::{focus::WORKSPACES, layout::Rect};
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 
 #[derive(Clone, Copy, Default)]
 struct Fade {

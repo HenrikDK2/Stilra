@@ -3,7 +3,7 @@
 //! own decoders turn into events (`State::device_records`, as KMS does for routed devices).
 
 use super::Input;
-use crate::{State, input_devices::Spec};
+use crate::{State, input_devices::Spec, prelude::*};
 use stilra_input::{
     Raw,
     codes::{

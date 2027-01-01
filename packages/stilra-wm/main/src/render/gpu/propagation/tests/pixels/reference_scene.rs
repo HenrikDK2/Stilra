@@ -1,5 +1,6 @@
 //! An analytical oracle for the real scene painter, independent of GPU reference passes.
 use super::{Canvas, QuadPipelines, Rc, Rect, State, scene, with_scene};
+use crate::prelude::*;
 
 const WIDTH: i32 = 101;
 const HEIGHT: i32 = 73;

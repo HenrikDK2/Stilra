@@ -9,10 +9,10 @@
 //! images over it, and the encode pass writes PQ codes.
 use super::coalesce;
 use super::scene::{area, visible};
-use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Path;
 use crate::state::{State, Surface};
+use crate::{prelude::*, profile::surfaces};
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::OwnedFd;

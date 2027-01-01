@@ -36,10 +36,18 @@ fn overlaps(outputs: &[Output], rect: Rect) -> (u32, Option<u32>) {
     (mask, primary)
 }
 
-impl State {
+/// Surface outputs behaviour of the compositor.
+pub(crate) trait SurfaceOutputsState {
     /// Sends `enter` and `leave` for every surface whose outputs changed.
     /// Runs after each arrange; unchanged surfaces cost one compare.
-    pub(crate) fn sync_surface_outputs(&mut self) {
+    fn sync_surface_outputs(&mut self);
+    /// A client bound `object` late (hotplug, or after mapping): its
+    /// surfaces already on that output enter it now.
+    fn enter_bound_output(&self, object: &wl_output::WlOutput);
+}
+
+impl SurfaceOutputsState for State {
+    fn sync_surface_outputs(&mut self) {
         for surface in &mut self.surfaces {
             let (mask, primary) = surface
                 .rect
@@ -103,9 +111,7 @@ impl State {
         }
     }
 
-    /// A client bound `object` late (hotplug, or after mapping): its
-    /// surfaces already on that output enter it now.
-    pub(crate) fn enter_bound_output(&self, object: &wl_output::WlOutput) {
+    fn enter_bound_output(&self, object: &wl_output::WlOutput) {
         let bit = output_bit(output_id(object));
 
         for surface in &self.surfaces {

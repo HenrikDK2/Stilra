@@ -5,8 +5,14 @@ use stilra_login::{PowerAction, RequestKind};
 
 pub(crate) const SUSPEND_TOKEN: u64 = 1 << 57;
 
-impl State {
-    pub(super) fn request_suspend(&mut self) {
+/// Idle logind behaviour of the compositor.
+pub(crate) trait IdleLogindState {
+    fn request_suspend(&mut self);
+    fn suspend_ready(&mut self);
+}
+
+impl IdleLogindState for State {
+    fn request_suspend(&mut self) {
         if self.session.idle.suspend.enabled
             && self.session.idle.suspend.request.is_none()
             && self.session.programs.lock_watcher_running()
@@ -23,7 +29,7 @@ impl State {
         }
     }
 
-    pub(crate) fn suspend_ready(&mut self) {
+    fn suspend_ready(&mut self) {
         let Some(mut suspend) = self.session.idle.suspend.request.take() else {
             return;
         };

@@ -1,3 +1,5 @@
+use crate::prelude::*;
+
 #[stilra_unit::test]
 fn a_tile_on_the_monitor_without_focus_can_be_dragged() {
     let mut scene = crate::testing::scene::Scene::new(1);

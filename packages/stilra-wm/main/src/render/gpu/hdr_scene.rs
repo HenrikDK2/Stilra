@@ -2,10 +2,10 @@
 //! for pure HDR GPU outputs: mode selection, native HDR surface quads, post-capture
 //! veil/pointer/indicator overlays, and scanout + on-demand SDR capture submission.
 use super::scene::{area, visible};
-use crate::render::animated::Placement;
 use crate::render::hdr_surface;
 use crate::render::output_color::SceneColor;
 use crate::state::{State, Surface};
+use crate::{prelude::*, render::animated::Placement};
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_sys_vulkan::vk::{

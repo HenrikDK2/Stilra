@@ -3,7 +3,7 @@
 mod lifecycle;
 
 use super::{Exclusions, Scene};
-use crate::capture::ApplyExclusions as _;
+use crate::{capture::ApplyExclusions as _, prelude::*};
 use crate::{render::Damage, state::State};
 use wm_core::{
     config::{ExcludeMatch, ExcludeMode, ExcludeRule},

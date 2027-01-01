@@ -5,7 +5,7 @@
 //! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
 
-use crate::state::State;
+use crate::{prelude::*, state::State};
 use wm_kms::sdr::read_profile;
 pub(crate) use wm_kms::sdr::{needed, needed_now, transform};
 pub(crate) use wm_view_model::sdr_stage::SdrOutput;

@@ -1,3 +1,5 @@
+#[cfg(feature = "unit-tests")]
+use crate::prelude::*;
 use crate::{
     render::presentation::Frame,
     state::{State, Surface},

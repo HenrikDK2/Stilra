@@ -1,10 +1,10 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
-use crate::handlers::tablet::Hardware;
 use crate::input::ownership::Source;
 use crate::output::outputs;
 use crate::state::State;
+use crate::{handlers::tablet::Hardware, prelude::*};
 use stilra_input::{Event, Raw};
 use wayland_server::{
     Resource,

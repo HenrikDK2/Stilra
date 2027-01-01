@@ -6,8 +6,13 @@ pub use wm_trace_model::{Event, Trace};
 
 use wayland_server::Resource;
 
-impl crate::State {
-    pub(crate) fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool) {
+/// Trace behaviour of the compositor.
+pub(crate) trait TraceState {
+    fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool);
+}
+
+impl TraceState for crate::State {
+    fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool) {
         if stilra_trace::profile::enabled() {
             if output.is_none() && !awaits_flip {
                 stilra_trace::profile::instant!("headless-composited", [sequence, 0, 0, 0]);

@@ -6,7 +6,7 @@ use super::{
     stream::Purpose,
     window,
 };
-use crate::capture::ApplyExclusions as _;
+use crate::{capture::ApplyExclusions as _, prelude::*};
 
 use crate::state::{State, Surface};
 

@@ -1,6 +1,9 @@
 //! Real resources; the completed renderer watermark is injected without Vulkan.
 
-use crate::render::gpu::test_client::{Event, Wire};
+use crate::{
+    prelude::*,
+    render::gpu::test_client::{Event, Wire},
+};
 
 fn counts(wire: &Wire) -> (usize, usize, usize, usize) {
     let surface = &wire.state.surfaces[0];

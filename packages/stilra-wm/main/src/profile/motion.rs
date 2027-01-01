@@ -1,4 +1,5 @@
 //! Per-pointer-motion evidence; the State-free probes live in `wm_profile_probe::motion`.
+use crate::prelude::*;
 use std::cell::Cell;
 use stilra_trace::profile;
 
@@ -8,10 +9,17 @@ thread_local! {
     static LAST_POSITION: Cell<(i32, i32)> = const { Cell::new((i32::MIN, 0)) };
 }
 
-impl crate::State {
+/// Profile motion behaviour of the compositor.
+pub(crate) trait ProfileMotionState {
     /// A headless output has no cursor plane: each frame after a pointer move presents the
     /// cursor through the GPU pass (Vulkan) or a CPU blend (software), and says why.
-    pub(crate) fn note_headless_cursor(&self) {
+    fn note_headless_cursor(&self);
+    /// Record the damage the next compose covers; empty damage is a redraw without damage.
+    fn note_compose_damage(&self);
+}
+
+impl ProfileMotionState for crate::State {
+    fn note_headless_cursor(&self) {
         if !profile::enabled() {
             return;
         }
@@ -31,8 +39,7 @@ impl crate::State {
         }
     }
 
-    /// Record the damage the next compose covers; empty damage is a redraw without damage.
-    pub(crate) fn note_compose_damage(&self) {
+    fn note_compose_damage(&self) {
         if !profile::enabled() {
             return;
         }
