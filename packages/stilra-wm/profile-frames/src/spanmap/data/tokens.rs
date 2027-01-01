@@ -36,7 +36,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         8,
         "config saved",
-        "packages/stilra-wm/main/src/config/notice.rs",
+        "packages/stilra-wm/view-model/src/notice.rs",
         None,
     ),
     (

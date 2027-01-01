@@ -7,7 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-config = { workspace = true }
+stilra-config = { workspace = true, features = ["watch"] }
 stilra-color.workspace = true
 stilra-display.workspace = true
 wm-kms-heads.workspace = true
