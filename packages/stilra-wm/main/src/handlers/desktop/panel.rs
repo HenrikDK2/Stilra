@@ -4,6 +4,7 @@ use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::handlers::desktop::panel::keyboard::PanelKeyboardState as _;
 use crate::handlers::desktop::panel::primary::PanelPrimaryState as _;
+use crate::handlers::desktop::trust::is_trusted_panel;
 use crate::handlers::*;
 use crate::input::commands::ActionState as _;
 use crate::input::layouts::LayoutState as _;
@@ -135,17 +136,6 @@ impl PanelRequestState for State {
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, Data(()));
-}
-
-pub(crate) fn is_trusted_panel(state: &State, client: &Client) -> bool {
-    client
-        .get_data::<crate::capture::policy::Origin>()
-        .is_some_and(|origin| {
-            state
-                .consent
-                .policy
-                .panel_allowed(origin, state.session.programs.panel_pid())
-        })
 }
 
 impl wayland_server::GlobalDispatch<WmPanelV1, Data<()>> for State {

@@ -230,7 +230,7 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, Data<()>> for State 
 
         // The panel lists windows without asking; every other client needs the consent
         // that `ext_foreign_toplevel_list_v1` needs.
-        if !crate::handlers::desktop::panel::is_trusted_panel(state, client) {
+        if !crate::handlers::desktop::trust::is_trusted_panel(state, client) {
             state.gate_list(client, handle, &List::Wlr(list.clone()));
         }
 
