@@ -3,6 +3,9 @@ use crate::{
     render::presentation::PresentationSurface as _,
     state::{Configure, *},
 };
+use wayland_protocols::xdg::shell::server::xdg_toplevel;
+use wayland_server::Resource;
+use wm_core::layout::Rect;
 
 /// `xdg_toplevel` version that has the `suspended` state.
 const SUSPENDED_SINCE: u32 = 6;
