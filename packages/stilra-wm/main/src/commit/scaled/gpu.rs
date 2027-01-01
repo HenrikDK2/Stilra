@@ -1,5 +1,5 @@
 use super::{Rect, fill_solid_rows, post_placement_error};
-use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     commit::{
         color::ColorSurfaceOps as _,

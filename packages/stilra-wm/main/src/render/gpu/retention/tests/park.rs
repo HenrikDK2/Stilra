@@ -1,6 +1,6 @@
 use super::*;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::render::gpu::compose::GpuCompose;
-use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::render::gpu::retention::snapshot::RetentionSnapshot as _;
 use crate::{
     commit::{apply::ApplyStateOps as _, scaled::downscale::ScaledDownscaleSurfaceOps as _},

@@ -1,7 +1,7 @@
 mod start;
 pub(crate) mod targets;
+use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
 use crate::render::gpu::dmabuf::ImportsStale as _;
-use crate::render::gpu::shm_holds::GpuShmHoldsNearRenderer;
 use crate::render::gpu::targets::GpuTargetState;
 use overview::OverviewLayers as _;
 use propagation::PropagationTrack as _;
@@ -53,7 +53,7 @@ use crate::state::State;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
-use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
+use wm_gpu::{coalesce, profile_jobs, profile_probe};
 
 pub use options::Selection;
 

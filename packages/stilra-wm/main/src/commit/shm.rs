@@ -1,6 +1,6 @@
 use super::{PixelStorage, Rect, State, Surface};
-use crate::render::gpu::lazy::GpuLazyRenderer;
-use crate::render::gpu::shm_holds::GpuShmHoldsRenderer;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
+use crate::commit::shm::holds::GpuShmHoldsRenderer;
 use crate::{
     commit::{
         lazy::LazyStateOps as _, lazy_leave::LazyLeaveStateOps as _, scaled::ScaledStateOps as _,
@@ -148,7 +148,7 @@ impl ShmStateOps for State {
         let image_bytes = width as usize * height as usize * 4;
         let skip_solid = surface.scaling.resample
             || (self.render.gpu.is_some()
-                && image_bytes >= crate::render::gpu::pinned::MIN_PINNED_BYTES);
+                && image_bytes >= crate::commit::shm::holds::MIN_PINNED_BYTES);
         surface.image.upload.lost = false;
 
         if new_image && skip_solid && self.apply_prepared_pixels(index, buffer, bounds) {
@@ -384,5 +384,6 @@ pub(super) fn set_copied(span: &mut Option<stilra_trace::profile::Span>, pixels:
     }
 }
 
+pub(crate) mod holds;
 #[cfg(feature = "unit-tests")]
 mod tests;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     commit::{
         scaled::{

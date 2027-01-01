@@ -1,7 +1,7 @@
 //! A fullscreen transition can change the matte without a new client buffer.
 use super::*;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::render::gpu::compose::GpuCompose;
-use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::{render::gpu::Renderer, state::access::AccessState as _};
 
 fn prepare(state: &mut State, native: bool, patch: bool) {

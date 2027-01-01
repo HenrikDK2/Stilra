@@ -2,6 +2,7 @@
 
 use super::{PixelStorage, Rect, State, Surface};
 use crate::capture::WindowQueries as _;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::scaled::downscale::{
     ScaledDownscaleStateOps as _, ScaledDownscaleSurfaceOps as _,
 };
@@ -11,7 +12,6 @@ use crate::commit::shm_restore::{ShmRestoreStateOps as _, ShmRestoreSurfaceOps a
 use crate::profile::storage::{
     Read, {self},
 };
-use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use wm_buffer::shm::Buffer;
 

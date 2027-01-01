@@ -5,6 +5,7 @@
 //! call `materialize_pixels`, which reads the texture back.
 use super::{Damage, PixelStorage, Rect, State, Surface};
 use crate::commit::color::ColorSurfaceOps as _;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::scaled::downscale::ScaledDownscaleSurfaceOps as _;
 use crate::commit::scaled::gpu::ScaledGpuSurfaceOps as _;
@@ -14,13 +15,13 @@ use crate::commit::shm_gpu::ShmGpuStateOps as _;
 use crate::commit::shm_restore::ShmRestoreStateOps as _;
 use crate::render::corner_key::{corner_key_supported, has_pixel_corners};
 use crate::render::direct::DirectPresent;
-use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::Prepared;
 use wm_buffer::shm::rows::PendingRows;
 
+pub(crate) mod renderer;
 mod staging;
 use staging::{copy_inline_damage, take_damage};
 

@@ -1,12 +1,13 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::{Rect, State};
-use crate::render::gpu::shm_holds::GpuShmHoldsRenderer;
+use crate::commit::shm::holds::GpuShmHoldsRenderer;
 use crate::{
     commit::{lazy::LazySurfaceOps as _, shm::ShmSurfaceOps as _},
-    render::{direct::DirectPresent, gpu::shm_holds::Miss},
+    render::direct::DirectPresent,
 };
 use stilra_sys_dmabuf::shm_route::Cause;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_gpu_model::holds::Miss;
 
 /// `shm-route` stage of a commit being prepared (arg1).
 const PREPARE: u64 = 0;

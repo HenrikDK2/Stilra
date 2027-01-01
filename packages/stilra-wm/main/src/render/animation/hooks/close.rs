@@ -1,5 +1,5 @@
 use super::{Event, Ghost, State, window};
-use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::{
     animation::Visual,
     capture::ApplyExclusions as _,
