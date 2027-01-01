@@ -2,36 +2,12 @@
 
 use crate::handlers::ModalBlocks;
 use crate::state::{State, Surface};
-use std::cell::Cell;
 use wm_core::layout::Rect;
 
 /// Layer and place in the window stack: orders surfaces from the bottom to the top.
 type StackKey = (i8, Option<usize>);
 
-#[derive(Clone, Copy, Debug)]
-struct HitCacheEntry {
-    index: usize,
-    surface_id: u32,
-    surface_rect: Rect,
-    valid_rect: Rect,
-    surface_count: usize,
-    locked: bool,
-    generation: u64,
-}
-
-#[derive(Default)]
-pub(super) struct HitCacheState {
-    generation: Cell<u64>,
-    entry: Cell<Option<HitCacheEntry>>,
-}
-
-impl HitCacheState {
-    #[inline]
-    pub(super) fn invalidate(&self) {
-        self.generation.set(self.generation.get().wrapping_add(1));
-        self.entry.set(None);
-    }
-}
+use wm_seat_model::coalesce::HitCacheEntry;
 
 #[inline]
 fn rect_contains(rect: Rect, x: i32, y: i32) -> bool {

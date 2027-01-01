@@ -3,17 +3,7 @@ use crate::render::animated::Placement;
 use crate::state::{State, Surface};
 use stilra_color::{ColorDescription, Options, Rows, Transform};
 
-/// Default SDR description anchored to `white` cd/m², clamped defensively.
-pub(crate) fn sdr_description(white: f32) -> ColorDescription {
-    let default = ColorDescription::default();
-    let white = if white.is_finite() {
-        white.clamp(1., 10_000.)
-    } else {
-        default.luminance.reference_white
-    };
-
-    default.with_reference_white(white)
-}
+pub(crate) use wm_commit_model::hdr_image::sdr_description;
 
 /// Owning output id for `surface`: largest canvas overlap while placed, else last known output.
 fn primary_output(state: &State, surface: &Surface) -> Option<u32> {

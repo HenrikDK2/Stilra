@@ -26,6 +26,7 @@ wm-buffer = { workspace = true }
 wm-core-api.workspace = true
 wm-gpu.workspace = true
 wm-trace-model.workspace = true
+wm-view-model.workspace = true
 wm-output = { workspace = true }
 wm-surface-model.workspace = true
 wayland-server = "0.31"
