@@ -3,7 +3,6 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, shadow};
-use crate::capture::WindowIntake as _;
 use crate::commit::dmabuf::sampled::half_float::PQ_COPY;
 #[cfg(feature = "unit-tests")]
 pub(crate) use crate::commit::dmabuf::sampled::half_float::reread_half_float_with;
@@ -97,8 +96,10 @@ fn read_color(source: &ColorDescription, alpha: bool, white: f32) -> shaders::Co
 }
 
 /// Lands the reads of the frame that just completed; one not yet readable
-/// waits for the next frame that binds its buffer.
-pub(crate) fn land_reads(state: &mut State) {
+/// waits for the next frame that binds its buffer. `capture` feeds a landed
+/// surface to the window captures showing it.
+#[inline]
+pub(crate) fn land_reads(state: &mut State, capture: fn(&mut State, usize)) {
     let Some(gpu) = state.render.gpu.as_mut() else {
         return;
     };
@@ -125,7 +126,7 @@ pub(crate) fn land_reads(state: &mut State) {
         let half_float = buffer.data::<Image>().is_some_and(Image::half_float);
 
         if let Some(index) = index.filter(|_| half_float) {
-            state.land_half_float(index, &buffer, &pixels, white, State::capture_commit);
+            state.land_half_float(index, &buffer, &pixels, white, capture);
         }
     }
 }
