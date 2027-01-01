@@ -8,7 +8,6 @@ use crate::{
         scaled::{crop::ScaledCropSurfaceOps as _, texture::ScaledTextureSurfaceOps as _},
         viewport::Swapped,
     },
-    gpu::Renderer,
     render::corner_key::{corner_key_supported, has_pixel_corners},
     scale::surface::Placement,
     state::{PixelStorage, State, Surface},
@@ -16,6 +15,7 @@ use crate::{
 use wm_buffer::dmabuf::Image;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_ops_base::pixels::PhysicalPixels as _;
+use wm_state::GpuRenderer as Renderer;
 
 use wayland_server::Resource;
 
@@ -225,7 +225,7 @@ mod tests {
             .unwrap();
         drop(uploads.paint().unwrap().submit().unwrap());
         canvas.reap_completed().unwrap();
-        let mut gpu = crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas));
+        let mut gpu = wm_state::GpuRenderer::new(wm_gpu::Renderer::new(canvas));
 
         let placement = Placement {
             subpixels: [0; 4],

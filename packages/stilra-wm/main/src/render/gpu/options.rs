@@ -99,7 +99,7 @@ pub(crate) trait GpuOptionsRenderer {
     fn idle_import_deadline(&self, state: &State, now: u64) -> Option<u64>;
 }
 
-impl GpuOptionsRenderer for super::Renderer {
+impl GpuOptionsRenderer for wm_state::GpuRenderer {
     fn idle_import_deadline(&self, state: &State, now: u64) -> Option<u64> {
         let dmabuf = self.imports.next_idle_deadline(state, now);
         let shm = super::shm_holds::next_idle_deadline(&self.shm_holds, state);

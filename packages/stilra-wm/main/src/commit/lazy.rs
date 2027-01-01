@@ -61,7 +61,7 @@ pub(crate) trait LazyStateOps {
 
     /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
     /// surfaces; later commits go to staging and readers read the texture back.
-    fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer);
+    fn release_uploaded_pixels(&mut self, gpu: &wm_state::GpuRenderer);
 
     /// Copies `buffer`'s damage into staging for the next frame's texture upload.
     /// Returns false when the shm buffer is unreadable.
@@ -152,7 +152,7 @@ impl LazyStateOps for State {
     }
 
     #[inline]
-    fn release_uploaded_pixels(&mut self, gpu: &crate::gpu::Renderer) {
+    fn release_uploaded_pixels(&mut self, gpu: &wm_state::GpuRenderer) {
         self.release_uploaded_pixels_with(|surface| gpu.takes_commits(surface));
     }
 
@@ -298,7 +298,7 @@ trait LazyStateLocal {
     fn lazy_commit_gate(&self, index: usize, buffer: &Buffer, size: (i32, i32)) -> u32;
 
     /// `gate` bits for every reason the texture cannot be the surface's only copy.
-    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32;
+    fn texture_gate(&self, surface: &Surface, gpu: &wm_state::GpuRenderer) -> u32;
 
     fn release_uploaded_pixels_with(&mut self, uploaded: impl Fn(&Surface) -> bool);
 }
@@ -323,7 +323,7 @@ impl LazyStateLocal for State {
             })
     }
 
-    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
+    fn texture_gate(&self, surface: &Surface, gpu: &wm_state::GpuRenderer) -> u32 {
         self.texture_gate_with_upload(surface, gpu.takes_commits(surface))
     }
 

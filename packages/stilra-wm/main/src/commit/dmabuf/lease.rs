@@ -209,7 +209,7 @@ impl DmabufLeaseStateOps for State {
         surface.damage.clear();
 
         if import(image, surface, width, height, false) {
-            crate::render::direct::trace_import(&mut self.trace, surface.id);
+            trace_import(&mut self.trace, surface.id);
         }
 
         crate::commit::dmabuf::sampled::stop_sampling(&mut self.render.gpu, surface.id);
@@ -239,4 +239,10 @@ impl DmabufLeaseStateOps for State {
 
         self.recover_dma(index)
     }
+}
+
+/// Counts copies of client dma-buf pixels into surface pixels; flows assert none while
+/// the buffer is scanned out.
+pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
+    trace.push(Event::Number("dmabuf-import", id.into()));
 }

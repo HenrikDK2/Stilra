@@ -14,7 +14,7 @@ use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::profile::storage::Change;
-use crate::render::gpu::GpuFramePlan;
+use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::presentation::PresentationSurface as _;
 use crate::state::contracts::ForeignLinkState as _;
 use crate::state::contracts::SeatCursorShapeState as _;

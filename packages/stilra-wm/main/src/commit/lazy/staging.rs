@@ -31,7 +31,7 @@ pub(super) fn take_damage(
 
 /// Stage every inline rectangle through the operation's one lazily selected view.
 pub(super) fn copy_inline_damage<'a>(
-    gpu: &mut crate::gpu::Renderer,
+    gpu: &mut wm_state::GpuRenderer,
     id: u32,
     buffer: &Buffer,
     damages: Vec<Rect>,

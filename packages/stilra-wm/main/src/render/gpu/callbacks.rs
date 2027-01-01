@@ -191,7 +191,7 @@ impl GpuCallbacksOwnState for State {
         let frame =
             Frame::software_period(&mut self.clock.presentation_seq, output.refresh_period_ns());
         let now = (frame.ns / 1_000_000) as u32;
-        let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+        let direct = self.present_path() == wm_trace_model::PresentPath::Direct;
         let overview = self.render.anim.overview.visible();
         let hidden = (!busy).then(|| self.occluded_ids());
         let cursor = self.pointer.cursor.surface();

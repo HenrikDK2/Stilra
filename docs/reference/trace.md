@@ -143,7 +143,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `prepare-draw` | cpu | scene | `handlers/pass.rs::before_draw` |
 | `wayland-flush` | cpu | dispatch | `handlers/pass.rs::flush_wayland` |
 | `compose` | cpu | compose | `render/src/entry.rs::compose` |
-| `damage` | cpu | compose | `render/gpu/mod.rs::merge_dirty` |
+| `damage` | cpu | compose | `render/gpu/frame_plan.rs::merge_dirty` |
 | `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
 | `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
 | `scale` | cpu | compose | `commit/scaled.rs::finish_scaled_import` |

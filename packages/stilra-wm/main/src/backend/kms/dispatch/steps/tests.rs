@@ -1,6 +1,6 @@
 use super::complete_kms_staging;
+use crate::render::gpu::frame_loop::GpuLostState;
 use crate::render::gpu::lost::GpuLostPeerState as _;
-use crate::render::gpu::lost::GpuLostState;
 use crate::render::gpu::{CAPTURE, STAGING_IDLE, capture::CaptureStateOps as _};
 use crate::state::State;
 use std::rc::Rc;
