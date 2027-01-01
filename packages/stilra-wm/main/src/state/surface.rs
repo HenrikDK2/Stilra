@@ -1,18 +1,17 @@
 //! Per-surface state: roles, committed image, layout and protocol bookkeeping, grouped by what
 //! it describes.
 
-mod frames;
 mod image;
 mod look;
 mod roles;
 mod traits;
 
-pub(crate) use frames::{SurfaceFrames, SurfaceTrace};
 pub(crate) use image::{InputRegionUpdate, StagedCommit, SurfaceImage, SurfaceRegions};
 pub(crate) use look::{ContentHints, Decoration, FocusIndicator, Material};
 pub(crate) use roles::{
     Configures, ContentArea, DragIcon, LayerRole, PopupRoles, StackOrder, WindowRole, XwaylandRole,
 };
+pub(crate) use wm_commit_model::frames::{SurfaceFrames, SurfaceTrace};
 
 use super::*;
 

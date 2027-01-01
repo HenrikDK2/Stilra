@@ -11,8 +11,6 @@ packages/stilra-wm/main/src/state/init.rs render
 packages/stilra-wm/main/src/state/surface.rs commit
 packages/stilra-wm/main/src/state/surface.rs handlers
 packages/stilra-wm/main/src/state/surface.rs render
-packages/stilra-wm/main/src/state/surface/frames.rs commit
-packages/stilra-wm/main/src/state/surface/frames.rs render
 packages/stilra-wm/main/src/state/surface/image.rs commit
 packages/stilra-wm/main/src/state/surface/image.rs render
 packages/stilra-wm/main/src/state/surface/look.rs commit

@@ -3160,6 +3160,7 @@ dependencies = [
  "wm-core-api",
  "wm-gpu",
  "wm-output",
+ "wm-surface-model",
  "wm-testkit",
 ]
 

@@ -12,6 +12,7 @@ pub mod direct;
 
 pub mod fallback;
 pub mod feedback;
+pub mod frames;
 pub mod gate;
 pub mod hints;
 pub mod placement_error;

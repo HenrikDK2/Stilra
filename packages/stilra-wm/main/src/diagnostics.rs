@@ -3,7 +3,7 @@ use std::process::ExitCode;
 mod frames;
 mod mapping;
 pub(crate) use frames::{Frames, VulkanStages};
-pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
+pub(crate) use mapping::{MAP_TIMEOUT, Mapping};
 pub(crate) use wm_core::phase::phase;
 pub(crate) use wm_seat_model::client::disconnected;
 

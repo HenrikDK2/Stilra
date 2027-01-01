@@ -25,6 +25,7 @@ wm-buffer = { workspace = true }
 wm-core-api.workspace = true
 wm-gpu.workspace = true
 wm-output = { workspace = true }
+wm-surface-model.workspace = true
 wayland-server = "0.31"
 # Viewporter, commit timing, fifo, color representation and syncobj objects.
 wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }

@@ -11,22 +11,6 @@ use wayland_server::{Resource, protocol::wl_output};
 
 const SECOND: u64 = 1_000_000_000;
 
-#[derive(Default)]
-pub struct Feedback {
-    pub(crate) pending: Vec<WpPresentationFeedback>,
-    pub(crate) cached: Vec<WpPresentationFeedback>,
-    pub(crate) ready: Vec<WpPresentationFeedback>,
-    submitted: Vec<WpPresentationFeedback>,
-    submitted_zero_copy: bool,
-}
-
-impl Feedback {
-    /// No feedback a commit would move or discard: only `submitted` may be waiting.
-    pub(crate) fn idle(&self) -> bool {
-        self.pending.is_empty() && self.cached.is_empty() && self.ready.is_empty()
-    }
-}
-
 impl Surface {
     pub fn cache_feedback(&mut self, trace: &mut Trace) {
         let f = &mut self.frames.presentation;

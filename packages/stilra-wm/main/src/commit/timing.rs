@@ -3,7 +3,7 @@
 use super::State;
 use stilra_sys::time::monotonic_ns;
 
-pub(crate) use wm_commit_model::timing::{Constraint, Scheduler, SurfaceTiming, TOKEN};
+pub(crate) use wm_commit_model::timing::{Constraint, Scheduler, TOKEN};
 
 impl State {
     pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
