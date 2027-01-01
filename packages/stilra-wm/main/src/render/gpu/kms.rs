@@ -1,5 +1,4 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
-use super::cursor::SpriteFrame;
 use super::lost;
 use crate::state::State;
 use std::os::fd::AsFd;
@@ -65,8 +64,8 @@ impl State {
                 self.dirty.add(self.drawn_area());
             }
 
-            gpu.cursor
-                .sync(self, in_pass || self.scanout_cursor_refused());
+            let drawn = in_pass || self.scanout_cursor_refused();
+            super::cursor::sync(&mut gpu.cursor, self, drawn);
             super::display::damage(self);
             gpu.prepare_frame(self);
 

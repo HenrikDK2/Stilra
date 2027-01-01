@@ -1,7 +1,6 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
-use super::cursor::SpriteFrame;
-use super::{Renderer, lost};
+use super::{Renderer, cursor, lost};
 use crate::state::State;
 use std::io::Result;
 use wm_core::layout::Rect;
@@ -33,7 +32,7 @@ impl State {
         }
 
         self.retire_gpu_targets_for_dumb();
-        gpu.cursor.sync(self, cursor);
+        cursor::sync(&mut gpu.cursor, self, cursor);
         super::display::damage(self);
         gpu.prepare_frame(self);
         let frame = gpu

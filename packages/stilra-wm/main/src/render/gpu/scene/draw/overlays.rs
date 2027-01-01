@@ -22,7 +22,7 @@ pub(in super::super) fn paint_overlays(
         }
     }
 
-    if show_banner && super::super::super::banner::Texture::shown(state).is_some() {
+    if show_banner && super::super::super::banner::shown(state).is_some() {
         super::super::super::banner::draw(state, frame, damage)?;
         drew = true;
     }

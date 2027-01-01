@@ -18,6 +18,7 @@ stilra-sys-vulkan-canvas.workspace = true
 stilra-color.workspace = true
 wm-commit-model.workspace = true
 wm-gpu.workspace = true
+wm-gpu-model.workspace = true
 wm-settings.workspace = true
 wm-core-api.workspace = true
 wm-input.workspace = true

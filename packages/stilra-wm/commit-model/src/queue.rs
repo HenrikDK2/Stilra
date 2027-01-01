@@ -184,7 +184,6 @@ impl Commit {
     }
 }
 
-/// A retry permission belongs only to content currently showing a placeholder.
 impl Pending {
     /// Merges `next` into the commit at the tail of the queue when that commit has
     /// not started and nothing it carries is observable. The superseded buffer is
@@ -226,6 +225,7 @@ impl Pending {
         self.fallback.replace(placeholder)
     }
 
+    /// A retry permission belongs only to content currently showing a placeholder.
     #[inline]
     pub fn request_recovery(&mut self) {
         if self.placeholder() && self.current.is_some() {

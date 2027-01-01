@@ -19,11 +19,13 @@ stilra-sys-display = { workspace = true }
 wm-session-api.workspace = true
 wm-core-api.workspace = true
 wm-desktop-model.workspace = true
+wm-input.workspace = true
 wm-output.workspace = true
 wm-spawn.workspace = true
 wm-settings.workspace = true
 wayland-server = "0.31"
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
 
 [lib]

@@ -20,7 +20,7 @@ use wayland_server::protocol::wl_surface::WlSurface;
 /// Poll token of the timer that sends a held motion.
 pub(crate) const TOKEN: u64 = (1 << 57) + 20;
 
-pub(crate) use wm_seat_model::coalesce::{Coalesce, interval};
+pub(crate) use wm_seat_model::coalesce::interval;
 use wm_seat_model::coalesce::{Held, due};
 
 impl State {

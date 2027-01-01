@@ -3263,6 +3263,7 @@ dependencies = [
 name = "wm-gpu-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-log",
  "stilra-sys",
  "stilra-sys-dmabuf",
@@ -3274,7 +3275,9 @@ dependencies = [
  "wm-commit-model",
  "wm-core-api",
  "wm-gpu",
+ "wm-input",
  "wm-profile-report-api",
+ "wm-view-model",
 ]
 
 [[package]]
@@ -3527,6 +3530,7 @@ dependencies = [
  "wm-commit-model",
  "wm-core-api",
  "wm-gpu",
+ "wm-gpu-model",
  "wm-input",
  "wm-kms-plan",
  "wm-kms-scanout",
@@ -3544,10 +3548,12 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "wayland-protocols",
+ "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-core-api",
  "wm-desktop-model",
+ "wm-input",
  "wm-output",
  "wm-session-api",
  "wm-settings",

@@ -4,12 +4,12 @@
 pub struct SeatHandlers {
     /// Fractional horizontal and vertical wheel steps per device, in 120ths.
     pub(crate) wheel_remainders: Vec<[i32; 2]>,
-    pub(crate) virtual_input: super::virtual_input::VirtualInput,
-    pub(crate) ownership: super::ownership::Ownership,
+    pub(crate) virtual_input: wm_seat_model::sources::VirtualInput,
+    pub(crate) ownership: wm_seat_model::sources::Ownership,
     pub(crate) tablets: crate::handlers::tablet::Tablets,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
     pub(crate) grab_press: Option<crate::handlers::dnd_grab::Press>,
-    pub(super) recorder: super::pointer::Recorder,
+    pub(super) recorder: wm_seat_model::recorder::Recorder,
 }
 
 pub type Seat = wm_input::Seat<SeatHandlers>;

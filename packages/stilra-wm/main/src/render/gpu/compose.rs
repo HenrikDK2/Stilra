@@ -1,7 +1,6 @@
 mod downscale;
 mod surface;
 
-use super::cursor::SpriteFrame;
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
 use super::{Renderer, color, cursor, effects, ghost, hdr, hdr_scene, lost, overview, scene};
@@ -156,14 +155,14 @@ impl Renderer {
 
         uploads.retain(self.retention.for_frame(state));
 
-        self.cursor.upload(state, &mut uploads)?;
+        self.cursor.upload(&state.pointer.cursor, &mut uploads)?;
 
         if state.render.output_color.is_none() {
             uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
         }
 
-        self.banner.upload(state, &mut uploads)?;
-        self.color.upload(state, &mut uploads)?;
+        super::banner::upload(&mut self.banner, state, &mut uploads)?;
+        color::upload(&mut self.color, state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
         self.core.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);

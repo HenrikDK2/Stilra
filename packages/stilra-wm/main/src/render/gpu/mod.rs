@@ -39,7 +39,6 @@ pub(crate) mod test_vulkan;
 mod underlay;
 mod view;
 use crate::{state::State, trace::Event};
-use cursor::SpriteFrame;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) const HIDDEN_SNAPSHOT: u64 = (1 << 57) + 22;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
@@ -228,7 +227,7 @@ impl State {
         let mut gpu = self.render.gpu.take().unwrap();
         let drawn =
             cursor::frames_cursor() && (self.render.output_color.is_some() || dumb::emulating());
-        gpu.cursor.sync(self, drawn);
+        cursor::sync(&mut gpu.cursor, self, drawn);
         display::damage(self);
         self.render.gpu = Some(gpu);
 

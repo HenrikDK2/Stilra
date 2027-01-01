@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
+pub mod banner;
 pub mod holds;
+pub mod luts;
 pub mod panel;
 pub mod sim;
+pub mod sprite;

@@ -8,6 +8,7 @@ use crate::direct::DirectScanout;
 use stilra_color::{ColorDescription, IccProfile};
 use stilra_sys_vulkan_canvas as vk;
 use wm_core_api::{damage::Damage, layout::Rect};
+use wm_gpu_model::sprite::Sprite;
 use wm_settings::config::ColorTuning;
 use wm_view_model::{
     color_control::MonitorColor,
@@ -197,14 +198,6 @@ impl Views {
                 .filter_map(|parts| parts.gpu.as_ref())
                 .any(|view| view.capture_fresh(epoch))
     }
-}
-
-#[derive(Default)]
-pub struct Sprite {
-    /// Visible sprite rectangle of the last drawn frame.
-    pub drawn: Option<Rect>,
-    /// Cursor generation the texture holds.
-    pub uploaded: Option<u64>,
 }
 
 /// The images and readback of a monitor that is not being drawn.

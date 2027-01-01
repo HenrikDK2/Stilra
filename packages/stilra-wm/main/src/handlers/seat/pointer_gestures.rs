@@ -12,75 +12,8 @@ use wayland_protocols::wp::pointer_gestures::zv1::server::{
 
 use wayland_server::protocol::wl_pointer::WlPointer;
 use wm_core::{action::Action, config::SwipeAction};
-
-/// Finger travel in pixels that switches a workspace.
-const SWITCH_PX: f64 = 80.0;
-
-const FLICK_PX: f64 = 24.0;
-const FLICK_PX_PER_MS: f64 = 0.6;
-const FLICK_AGE_US: u64 = 50_000;
-
-#[derive(Default)]
-enum Swipe {
-    #[default]
-    Idle,
-    Pending(u32, u64),
-    Client,
-    Local(SwipeAction, Travel),
-}
-
-struct Travel {
-    distance: f64,
-    velocity: f64,
-    at: u64,
-}
-
-impl Travel {
-    fn update(&mut self, dx: f64, time: u64) {
-        let elapsed = time.saturating_sub(self.at);
-
-        if dx != 0.0 {
-            self.distance += dx;
-            self.velocity = if (1..=FLICK_AGE_US).contains(&elapsed) {
-                dx * 1000.0 / elapsed as f64
-            } else {
-                0.0
-            };
-            self.at = time;
-        }
-    }
-
-    fn commits(&self, time: u64) -> bool {
-        self.distance.abs() >= SWITCH_PX
-            || self.distance.abs() >= FLICK_PX
-                && time.saturating_sub(self.at) <= FLICK_AGE_US
-                && self.velocity * self.distance.signum() >= FLICK_PX_PER_MS
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Gestures {
-    pub(super) swipes: Vec<(WlPointer, swipe::ZwpPointerGestureSwipeV1)>,
-    pub(super) pinches: Vec<(WlPointer, pinch::ZwpPointerGesturePinchV1)>,
-    pub(super) holds: Vec<(WlPointer, hold::ZwpPointerGestureHoldV1)>,
-    route: Swipe,
-    device: Option<usize>,
-    /// Where the running gesture of a client began. Its events keep going there, whatever
-    /// comes under the pointer meanwhile.
-    target: Option<wl_surface::WlSurface>,
-    actions: [[SwipeAction; 2]; 2],
-}
-
-impl Gestures {
-    pub fn configure(&mut self, workspace: bool, actions: [[Option<SwipeAction>; 2]; 2]) {
-        let fallback = if workspace {
-            SwipeAction::Workspace
-        } else {
-            SwipeAction::Client
-        };
-        self.actions = actions.map(|pair| pair.map(|action| action.unwrap_or(fallback)));
-    }
-}
+pub(crate) use wm_seat_model::gestures::Gestures;
+use wm_seat_model::gestures::{Swipe, Travel};
 
 /// Where one event of a client's gesture stands in it.
 #[derive(Clone, Copy, PartialEq)]

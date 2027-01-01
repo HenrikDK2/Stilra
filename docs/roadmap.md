@@ -180,7 +180,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 - `[x]` **1A: Logging, Flight Recorder, Stall Warnings & Diagnostic Bundle** (`libs/support/log` + `packages/stilra-wm/session/src/report/`)
   - Lock-free fixed-size flight-recorder ring in `stilra-log` (**0 heap allocs** in steady state, proved by `CountingAlloc`).
   - Structured error-chain logging + rate-limited repeat suppression.
-  - Zero-alloc `StallGuard` slow-op warnings (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
+  - Zero-alloc `StallGuard` slow-op records (e.g., main-loop block >16 ms, slow KMS/D-Bus/disk ops).
   - Upgraded `stilra report` bundle (recent error logs + flight-recorder tail + dropped-log counts + redacted config/hardware summary).
 - `[x]` **1B: Tooling & Policy Enforcement** (`tools/dev/`, `tools/scripts/checks/baselines/`, `docs/development/`)
   - **Exempt all roadmaps under `docs/` from the 400-word doc budget** (`docs_style.rs` + docs and tests), keeping the 400-word cap on regular guides and preserving link, reachability, and unfree checks.
@@ -304,7 +304,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - 6.2c: the renderer slice. `render/renderer.rs` holds the GPU `Renderer` and the dma-buf `Copier`, so it follows 6.2a and 6.2b.
 - `[ ]` **6.3 `wm-state` (serial; all other Wave 6 work waits).** `State`, `Surface`, `state/surface/`, id index, parents and geometry. Then `wm-dispatch-base`.
   - **Done (prerequisite):** `State::model` is `focus::Desktop`, and `check-crates` refuses a library's normal dependency on `wm-core` (it has an API sibling). The focus model, with `Desktop` and `TileDrop`, moved unchanged into `wm-desktop-model`, which `wm-core` re-exports. Libraries depend on it directly.
-  Before `State` can move, each type its fields name must live in a library crate. Still defined in `stilra-wm`: `Diagnostics`, `Consent`, `ShellState`, `Panel`, `Selection`, `SessionState`, `PointerState`, `InputMethod`, `Renderer`, `DirectScanout`, `Views`, `Displays`, `parents::Scratch` and `Surface` itself (of the `Surface` field types only `XSurface` and `PopupRoles`, which names the shell `Popup` and the input-method `PopupRole`, are still compositor types) (not a complete list; type aliases and re-exported paths were not traced). Their `State` impls and protocol dispatch stay behind, so each needs its records split from its behaviour first.
+  Before `State` can move, each type its fields name must live in a library crate. Still defined in `stilra-wm`: `Diagnostics`, `Consent`, `SessionState`, `Renderer`, `parents::Scratch` and `Surface` itself (not a complete list; type aliases and re-exported paths were not traced). Their `State` impls and protocol dispatch stay behind, so each needs its records split from its behaviour first.
 - `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`
