@@ -7,7 +7,7 @@
     unsafe_code,
     reason = "Transparent wrappers of the frame types, whose constructor is unsafe."
 )]
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
 pub use stilra_sys_dmabuf::fence_info::fence_signal_ns;
 pub use stilra_sys_vulkan_api::vk::Category;
