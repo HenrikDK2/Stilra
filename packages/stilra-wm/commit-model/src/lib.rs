@@ -17,6 +17,7 @@ pub mod readback;
 pub mod release;
 pub mod representation;
 pub mod sampling;
+pub mod shm_state;
 pub mod subsurface;
 pub mod sync;
 pub mod syncobj;

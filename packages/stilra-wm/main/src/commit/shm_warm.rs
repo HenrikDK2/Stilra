@@ -7,12 +7,11 @@ use stilra_sys::event::Timer;
 use {
     std::sync::Arc,
     stilra_sys::memory::Mapping,
-    wm_commit_model::warm::{MIN_DISCARD_BYTES, TRACKED_RESERVE},
+    wm_commit_model::warm::{MIN_DISCARD_BYTES, TRACKED_RESERVE, WarmPools},
 };
 
 use crate::commit::PixelStorage;
 use crate::state::State;
-pub(crate) use wm_commit_model::warm::WarmPools;
 pub(crate) use wm_commit_model::warm::{PERIOD_NS, TOKEN};
 
 const _: () = assert!(TOKEN == crate::capture::IDLE_PAGES + 1);

@@ -21,7 +21,7 @@ mod shm;
 mod shm_copy;
 mod shm_gpu;
 pub(crate) mod shm_restore;
-pub(crate) mod shm_state;
+pub(crate) use wm_commit_model::shm_state;
 pub(crate) mod shm_warm;
 pub(crate) mod subsurfaces;
 pub(crate) mod sync;

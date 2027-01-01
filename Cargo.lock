@@ -3150,6 +3150,7 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
  "stilra-sys-vulkan-device",
  "stilra-sys-vulkan-import",
  "wayland-protocols",
