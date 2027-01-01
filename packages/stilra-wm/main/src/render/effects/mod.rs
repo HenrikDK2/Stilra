@@ -8,32 +8,12 @@ use crate::{
 };
 
 use wm_core::{config::Effects, layout::Rect};
-pub use wm_effects::{
-    BackgroundBlur, Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region,
-};
+pub use wm_effects::{Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region};
 
 /// The paint order of `State`'s surfaces.
 pub type Scene<'a> = wm_effects::Scene<'a, Surface, wm_core::focus::Desktop>;
 
-/// Only client-requested regions on native Stilra surfaces opt into a
-/// specialized backdrop. Explicit window rules keep sampling the normal scene.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Backdrop {
-    #[default]
-    Scene,
-    Smooth,
-    Window,
-}
-
-impl Backdrop {
-    pub(crate) fn smooth(self) -> bool {
-        matches!(self, Self::Smooth | Self::Window)
-    }
-
-    pub(crate) fn full_window(self) -> bool {
-        self == Self::Window
-    }
-}
+pub(crate) use wm_surface_model::look::Backdrop;
 
 impl Surface {
     /// A size change can expose an unfilled edge or change whether a region

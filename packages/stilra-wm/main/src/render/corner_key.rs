@@ -9,22 +9,13 @@
 //! (`State::detect_corners`).
 
 use super::Rect;
-use super::outline::Corners;
+use super::outline::{Corners, corner_probe_area, corners_from_surface};
 use crate::output::scale::surface::Placement;
 use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
 use stilra_sys::memory::Mapping;
 use wm_buffer::shm::Buffer;
-
-/// Inputs of one corner detection.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CornerKey {
-    geometry: Rect,
-    image: (i32, i32),
-    placement: Option<Placement>,
-    /// Alpha of the corner blocks; None when no buffer was read for the current content.
-    alpha: Option<u64>,
-}
+pub(crate) use wm_surface_model::look::CornerKey;
 
 impl Surface {
     /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
@@ -51,99 +42,94 @@ impl Surface {
             alpha: None,
         };
 
-        key.alpha = source.and_then(|(buffer, map)| key.hash(self, buffer, map));
+        key.alpha = source.and_then(|(buffer, map)| corner_alpha_hash(&key, self, buffer, map));
 
         key
     }
 }
 
-impl CornerKey {
-    /// Same geometry and placement: an unchanged image has unchanged corners.
-    pub(crate) fn same_shape(&self, other: &Self) -> bool {
-        (self.geometry, self.image, self.placement)
-            == (other.geometry, other.image, other.placement)
+/// Hash of the alpha bytes of every buffer pixel a corner probe can sample.
+fn corner_alpha_hash(
+    key: &CornerKey,
+    surface: &Surface,
+    buffer: &Buffer,
+    map: &Mapping,
+) -> Option<u64> {
+    if !surface.corner_key_supported() {
+        return None;
     }
 
-    pub(crate) fn with_alpha_of(mut self, other: &Self) -> Self {
-        self.alpha = other.alpha;
-        self
-    }
+    let geometry = key.geometry;
+    let limit = (geometry.w.min(geometry.h) / 2 - 1).min(surface.scale.to_physical(36));
+    // Probes reach `limit` pixels in from a corner; bilinear taps add one more.
+    let reach = limit.max(0) + 2;
+    let across = probe_span(key, geometry.x, geometry.w, reach, true, buffer.w);
+    let down = probe_span(key, geometry.y, geometry.h, reach, false, buffer.h);
+    let mut hash = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut block = Vec::new();
 
-    pub(crate) fn alpha_known(&self) -> bool {
-        self.alpha.is_some()
-    }
+    for (y, rows) in down {
+        for (x, columns) in across {
+            let width = columns as usize * 4;
+            let source = buffer.offset + y as usize * buffer.stride + x as usize * 4;
+            hash = hash_block(
+                hash,
+                map,
+                (source, buffer.stride),
+                (width, rows as usize),
+                &mut block,
+            )?;
 
-    /// Hash of the alpha bytes of every buffer pixel a corner probe can sample.
-    fn hash(&self, surface: &Surface, buffer: &Buffer, map: &Mapping) -> Option<u64> {
-        if !surface.corner_key_supported() {
-            return None;
+            hash ^= hash >> 29;
         }
-
-        let geometry = self.geometry;
-        let limit = (geometry.w.min(geometry.h) / 2 - 1).min(surface.scale.to_physical(36));
-        // Probes reach `limit` pixels in from a corner; bilinear taps add one more.
-        let reach = limit.max(0) + 2;
-        let across = self.span(geometry.x, geometry.w, reach, true, buffer.w);
-        let down = self.span(geometry.y, geometry.h, reach, false, buffer.h);
-        let mut hash = 0x9E37_79B9_7F4A_7C15_u64;
-        let mut block = Vec::new();
-
-        for (y, rows) in down {
-            for (x, columns) in across {
-                let width = columns as usize * 4;
-                let source = buffer.offset + y as usize * buffer.stride + x as usize * 4;
-                hash = hash_block(
-                    hash,
-                    map,
-                    (source, buffer.stride),
-                    (width, rows as usize),
-                    &mut block,
-                )?;
-
-                hash ^= hash >> 29;
-            }
-        }
-
-        Some(hash)
     }
 
-    /// The two buffer ranges `(start, length)` along one axis that hold the probes near
-    /// the geometry edges at `start` and `start + size` (image pixels).
-    fn span(&self, start: i32, size: i32, reach: i32, across: bool, limit: i32) -> [(i32, i32); 2] {
-        let map = |value: i32, up: bool| -> i32 {
-            let Some(placement) = self.placement else {
-                return value;
-            };
+    Some(hash)
+}
 
-            let (crop, physical) = if across {
-                ((placement.crop.0, placement.crop.2), placement.physical.0)
-            } else {
-                ((placement.crop.1, placement.crop.3), placement.physical.1)
-            };
-            let scaled = i64::from(value) * i64::from(crop.1);
-            let physical = i64::from(physical.max(1));
-
-            let mapped = if up {
-                (scaled + physical - 1).div_euclid(physical) + 1
-            } else {
-                scaled.div_euclid(physical) - 1
-            };
-
-            (i64::from(crop.0) + mapped).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+/// The two buffer ranges `(start, length)` along one axis that hold the probes near
+/// the geometry edges at `start` and `start + size` (image pixels).
+fn probe_span(
+    key: &CornerKey,
+    start: i32,
+    size: i32,
+    reach: i32,
+    across: bool,
+    limit: i32,
+) -> [(i32, i32); 2] {
+    let map = |value: i32, up: bool| -> i32 {
+        let Some(placement) = key.placement else {
+            return value;
         };
 
-        let range = |from: i32, to: i32| {
-            let low = map(from, false).clamp(0, limit);
-            let high = map(to, true).clamp(low, limit);
+        let (crop, physical) = if across {
+            ((placement.crop.0, placement.crop.2), placement.physical.0)
+        } else {
+            ((placement.crop.1, placement.crop.3), placement.physical.1)
+        };
+        let scaled = i64::from(value) * i64::from(crop.1);
+        let physical = i64::from(physical.max(1));
 
-            (low, high - low)
+        let mapped = if up {
+            (scaled + physical - 1).div_euclid(physical) + 1
+        } else {
+            scaled.div_euclid(physical) - 1
         };
 
-        [
-            range(start - 1, start + reach),
-            range(start + size - reach, start + size + 1),
-        ]
-    }
+        (i64::from(crop.0) + mapped).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    };
+
+    let range = |from: i32, to: i32| {
+        let low = map(from, false).clamp(0, limit);
+        let high = map(to, true).clamp(low, limit);
+
+        (low, high - low)
+    };
+
+    [
+        range(start - 1, start + reach),
+        range(start + size - reach, start + size + 1),
+    ]
 }
 
 /// A size-sealed mapping lends the checked span. Only hash the pixels of
@@ -188,7 +174,7 @@ impl State {
     /// detection input changed; `buffer` is the commit's shm buffer.
     pub(crate) fn detect_corners(&mut self, index: usize, buffer: Option<&Buffer>) -> Corners {
         let surface = &self.surfaces[index];
-        let probed = Corners::probe_area(surface).is_some();
+        let probed = corner_probe_area(surface).is_some();
         let mapping = buffer
             .filter(|_| probed && surface.corner_key_supported())
             .and_then(|buffer| buffer.read_mapping().ok());
@@ -206,7 +192,7 @@ impl State {
         if !(surface.image.upload.lazy && probed) {
             self.surfaces[index].decoration.corner_key = key;
 
-            return Corners::from_surface(&self.surfaces[index]);
+            return corners_from_surface(&self.surfaces[index]);
         }
 
         if key == surface.decoration.corner_key && key.is_some_and(|key| key.alpha_known()) {
@@ -278,7 +264,7 @@ impl State {
         };
 
         surface.restore_pixels(pixels);
-        let corners = Corners::from_surface(surface);
+        let corners = corners_from_surface(surface);
         surface.image.pixels = PixelStorage::default();
         surface.drop_native_pixels();
 
@@ -300,7 +286,7 @@ fn buffer_corners(surface: &Surface, buffer: &Buffer, map: &Mapping) -> Option<C
         return None;
     }
 
-    let Some((geometry, limit)) = Corners::probe_area(surface) else {
+    let Some((geometry, limit)) = corner_probe_area(surface) else {
         return Some(Corners::default());
     };
 

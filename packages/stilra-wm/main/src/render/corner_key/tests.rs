@@ -1,5 +1,5 @@
 //! Corner detection from the probe blocks alone, as `buffer_corners` copies them.
-use super::{Corners, Rect};
+use super::{Corners, Rect, corner_probe_area};
 use std::cell::Cell;
 
 /// Alpha of a window at `geometry` whose corners are rounded by `radius`, inside an
@@ -207,7 +207,7 @@ fn too_small_for_a_corner_probe_does_not_create_a_readback_key() {
     small.image.h = 8;
     small.image.upload.lazy = true;
     assert!(small.has_pixel_corners());
-    assert!(Corners::probe_area(small).is_none());
+    assert!(corner_probe_area(small).is_none());
     assert!(state.detect_corners(1, None) == Corners::default());
     assert!(state.surfaces[1].decoration.corner_key.is_none());
 }
