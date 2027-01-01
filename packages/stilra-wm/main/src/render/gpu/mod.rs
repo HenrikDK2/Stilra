@@ -32,6 +32,7 @@ mod ghost;
 mod hdr;
 mod hdr_direct;
 pub(crate) mod hdr_scene;
+mod hdr_submit;
 pub(crate) mod kms;
 pub(crate) mod lazy;
 pub mod lost;

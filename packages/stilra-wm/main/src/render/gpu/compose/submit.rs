@@ -1,6 +1,7 @@
 //! Recording and submitting the composed frame.
 
 use super::*;
+use crate::render::gpu::hdr_submit;
 
 pub(super) struct SubmitFrame<'a> {
     pub(super) hdr_params: Option<HdrSceneParams>,
@@ -81,5 +82,5 @@ pub(super) fn record_and_submit(
     let _submit =
         stilra_trace::profile::span!("submit", [state.clock.seq.wrapping_add(1), 0, 0, 0]);
 
-    hdr::submit(state, paint)
+    hdr_submit::submit(state, paint)
 }
