@@ -7,7 +7,6 @@ pub(crate) use scene_color::SceneColor;
 use super::scene::{area, visible};
 use crate::render::animated::Placement;
 use crate::render::effects::animated::EffectsAnimatedSurface as _;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::hdr_surface;
 use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::render::views::frame::ViewsFrameState as _;
@@ -20,6 +19,7 @@ use stilra_sys_vulkan::vk::{
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 use wm_core::sprite::sprite_rect;
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 /// Re-exports `hdr::shader` for `OutputColor`'s unified HDR transform helpers.
 pub(crate) fn shader_color(
@@ -239,7 +239,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         .map(area)
         .collect();
 
-    let icc = output.icc_grid().map(|_| super::color::HDR_LUT);
+    let icc = output.icc_grid().map(|_| wm_gpu_paint::color::HDR_LUT);
     let sdr_capture = matches!(
         state.gpu_capture_planes(),
         CapturePlanes::Scene | CapturePlanes::SceneAndPq

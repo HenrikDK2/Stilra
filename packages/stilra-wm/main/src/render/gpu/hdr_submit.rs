@@ -108,7 +108,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         scratch.prepare_sdr(state);
         let tuning = state.render.sdr_output.as_ref().map(|tuned| {
             (
-                super::color::SDR_LUT,
+                wm_gpu_paint::color::SDR_LUT,
                 shader(&tuned.transform, true),
                 scratch.sdr_damage.as_slice(),
             )
@@ -120,7 +120,8 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
 
         let result = light.submit(
             scratch.pq.iter().copied().map(area),
-            icc.as_ref().map(|params| (super::color::HDR_LUT, params)),
+            icc.as_ref()
+                .map(|params| (wm_gpu_paint::color::HDR_LUT, params)),
             (&frame, &scratch.shown),
             super::scene::indicator(state, true),
         );

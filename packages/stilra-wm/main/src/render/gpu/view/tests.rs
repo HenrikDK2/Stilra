@@ -3,7 +3,6 @@ use crate::capture::FlushCaptures as _;
 use crate::capture::underlay::UnderlayState as _;
 use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
-use crate::render::gpu::capture::CaptureStateOps as _;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::views::ViewsState as _;
@@ -14,6 +13,7 @@ use crate::user_data::Data;
 use stilra_sys::event::Poll;
 use stilra_sys::eventfd::EventFd;
 use wm_core::layout::Rect;
+use wm_render::gpu_capture::CaptureStateOps as _;
 
 /// There is one command slot: a monitor whose turn comes while the frame of another one
 /// still runs keeps its damage, and the loop is woken when the slot is free.

@@ -8,9 +8,7 @@ use wm_gpu_paint::banner;
 pub(crate) mod callbacks;
 #[cfg(feature = "unit-tests")]
 pub(crate) use callbacks::test_client;
-pub(crate) use capture::CAPTURE;
-use wm_gpu_paint::color;
-pub(crate) use wm_render::gpu_capture as capture;
+pub(crate) use wm_render::gpu_capture::CAPTURE;
 mod compose;
 mod cursor;
 use wm_gpu_paint::display;
@@ -47,7 +45,6 @@ mod underlay;
 pub(crate) mod view;
 pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
-use wm_gpu::coalesce;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
 
 pub use options::Selection;
