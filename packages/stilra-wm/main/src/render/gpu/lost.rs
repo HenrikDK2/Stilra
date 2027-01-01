@@ -81,7 +81,7 @@ impl GpuLostPeerState for State {
 
             if !self.clock.fake_kms {
                 self.finish_dma_release();
-                callbacks::retire(self, false);
+                callbacks::retire(self, false, crate::output::outputs::output_id);
             }
         }
 

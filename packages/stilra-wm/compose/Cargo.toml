@@ -10,6 +10,7 @@ workspace = true
 unit-tests = ["wm-state/unit-tests", "wm-render/unit-tests"]
 
 [dependencies]
+stilra-log.workspace = true
 wm-commit.workspace = true
 wm-gpu.workspace = true
 wm-window.workspace = true

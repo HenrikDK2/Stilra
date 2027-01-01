@@ -117,8 +117,8 @@ impl GpuAuditState for State {
             .append(true)
             .open(path);
 
-        if let Ok(mut file) = file {
-            let _ = file.write_all(report.as_bytes());
+        if let Err(error) = file.and_then(|mut file| file.write_all(report.as_bytes())) {
+            stilra_log::warn!("app", "audit report: {error}");
         }
     }
 }

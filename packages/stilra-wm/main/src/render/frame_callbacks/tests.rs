@@ -73,7 +73,7 @@ fn callbacks_drain_clears_completed_callbacks_and_prevents_underflow() {
     assert_eq!(surface.frames.submitted, 0);
 
     // Subsequent headless tick must not underflow `committed -= completed`.
-    state.headless_tick(60);
+    state.headless_tick(60, crate::output::outputs::output_id);
     assert_eq!(state.surfaces[0].frames.committed, 0);
     assert_eq!(state.surfaces[0].frames.completed, 0);
 }

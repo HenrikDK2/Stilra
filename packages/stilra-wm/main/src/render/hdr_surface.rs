@@ -1,11 +1,11 @@
 use crate::commit::color::ColorStateOps as _;
 use crate::render::frame_callbacks::occlusion::FrameCallbacksOcclusionState as _;
-pub(crate) use foreground::Foregrounds;
+#[cfg(feature = "unit-tests")]
 use wm_gpu_paint::foreground;
-mod gpu;
 #[cfg(feature = "unit-tests")]
 mod gpu_tests;
 pub(crate) use wm_scene::pixels::{hdr_content, sdr_description, shadow_white};
+#[cfg(feature = "unit-tests")]
 mod paths;
 #[cfg(feature = "unit-tests")]
 mod pixels;
@@ -15,19 +15,22 @@ use crate::state::PixelStorage;
 use crate::state::State;
 pub(crate) use wm_render::hdr_shown as shown;
 
-pub(crate) use gpu::invalidate_shadows;
-use gpu::reread_stale_half_floats;
-#[cfg(feature = "unit-tests")]
-pub(crate) use paths::plan_unified;
-pub(crate) use paths::{ensure_shadow, plan, release_shadow};
 #[cfg(feature = "unit-tests")]
 use stilra_color::ColorDescription;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::hdr_import::sampled_with as mark_gpu_sampled;
 pub(crate) use wm_commit_pixels::hdr_import::{begin, import, import_with};
 use wm_core::layout::Rect;
+pub(crate) use wm_hdr::gpu::invalidate_shadows;
+#[cfg(feature = "unit-tests")]
+use wm_hdr::gpu::reread_stale_half_floats;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_hdr::paths::plan_unified;
+pub(crate) use wm_hdr::paths::{ensure_shadow, plan, release_shadow};
 
-pub(crate) use wm_commit_model::hdr_image::{Image, Path, ReadWhite};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_model::hdr_image::Image;
+pub(crate) use wm_commit_model::hdr_image::{Path, ReadWhite};
 
 /// Whether a visible surface whose image description is HDR content (`hdr_content`:
 /// PQ, HLG, wider gamut or extended range, set through the colour-management

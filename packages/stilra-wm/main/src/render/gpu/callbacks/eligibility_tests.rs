@@ -2,11 +2,12 @@
 
 use super::*;
 use crate::capture::underlay::UnderlayState as _;
-use crate::output::outputs::add_outputs;
+use crate::output::outputs::{add_outputs, output_id};
 use crate::state::output_bit;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use crate::window_management::overview::OverviewControlState as _;
 use wm_core::layout::Rect;
+use wm_render::presentation::PresentationSurface as _;
 
 use super::test_client::{Event, Wire};
 
@@ -44,7 +45,7 @@ fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
     let mut wire = covered();
     submit(&mut wire.state);
     assert_eq!(wire.state.surfaces[0].frames.submitted, 0);
-    assert!(!complete(&mut wire.state, Some(60)));
+    assert!(!complete(&mut wire.state, Some(60), output_id));
     assert_eq!(wire.state.surfaces[0].frames.completed, 0);
     assert!(wire.events().is_empty());
 }
@@ -52,7 +53,7 @@ fn fully_covered_waiters_do_not_enter_a_gpu_submission() {
 #[stilra_unit::test]
 fn fully_covered_waiters_do_not_complete_on_an_output_tick() {
     let mut wire = covered();
-    wire.state.headless_tick_output(0);
+    wire.state.headless_tick_output(0, output_id);
     assert!(wire.events().is_empty());
     assert_eq!(wire.state.surfaces[0].frames.committed, 1);
 }
@@ -76,8 +77,8 @@ fn an_unplaced_overview_window_keeps_its_callback_clock() {
     );
     submit(&mut wire.state);
     assert_eq!(wire.state.surfaces[0].frames.submitted, 1);
-    assert!(complete(&mut wire.state, Some(60)));
-    wire.state.headless_tick_output(0);
+    assert!(complete(&mut wire.state, Some(60), output_id));
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
@@ -106,9 +107,9 @@ fn a_visible_submission_remains_deliverable_after_unplacing() {
     wire.commit(0);
     submit(&mut wire.state);
     wire.state.surfaces[0].rect = None;
-    assert!(complete(&mut wire.state, Some(60)));
+    assert!(complete(&mut wire.state, Some(60), output_id));
     assert_ne!(wire.state.pending_headless_outputs(), 0);
-    wire.state.headless_tick_output(0);
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(wire.state.surfaces[0].frames.committed, 0);
 }
@@ -118,13 +119,13 @@ fn a_completed_visible_prefix_does_not_include_new_covered_requests() {
     let mut wire = covered();
     wire.state.surfaces[1].rect = Some(Rect::new(32, 0, 16, 16));
     submit(&mut wire.state);
-    assert!(complete(&mut wire.state, Some(60)));
+    assert!(complete(&mut wire.state, Some(60), output_id));
     wire.callback(0, 2);
     wire.commit(0);
     wire.state.surfaces[1].rect = Some(Rect::new(0, 0, 16, 16));
     wire.state.dirty.clear();
     assert_ne!(wire.state.pending_headless_outputs(), 0);
-    wire.state.headless_tick_output(0);
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(wire.state.surfaces[0].frames.committed, 1);
     assert_eq!(wire.state.pending_headless_outputs(), 0);
@@ -143,7 +144,7 @@ fn partial_and_translucent_cover_keep_callbacks_running() {
 
         assert!(wire.state.pending_callbacks());
         assert_ne!(wire.state.pending_headless_outputs(), 0);
-        wire.state.headless_tick_output(0);
+        wire.state.headless_tick_output(0, output_id);
         assert_eq!(wire.events(), [Event::Callback(1)]);
     }
 }
@@ -165,9 +166,9 @@ fn covered_callbacks_do_not_throttle_presentation_or_fifo() {
         if composed {
             submit(&mut wire.state);
             assert!(wire.state.surfaces[0].frames.timing.submitted);
-            assert!(!complete(&mut wire.state, Some(60)));
+            assert!(!complete(&mut wire.state, Some(60), output_id));
         } else {
-            wire.state.headless_tick_output(0);
+            wire.state.headless_tick_output(0, output_id);
         }
 
         assert_eq!(wire.events(), [Event::Sync(2), Event::Presented(2, 1)]);
@@ -187,7 +188,7 @@ fn feedback_without_callbacks_still_enters_and_completes_a_submission() {
     submit(&mut wire.state);
     assert!(wire.state.surfaces[0].frames.timing.submitted);
     assert_eq!(wire.state.surfaces[0].frames.submitted, 0);
-    assert!(!complete(&mut wire.state, Some(60)));
+    assert!(!complete(&mut wire.state, Some(60), output_id));
     assert_eq!(wire.events(), [Event::Sync(1), Event::Presented(1, 1)]);
     assert!(!wire.state.surfaces[0].frames.timing.submitted);
 }
@@ -205,13 +206,13 @@ fn output_blanking_holds_callbacks_until_unblanked() {
     wire.state.dirty.clear();
     assert_eq!(wire.state.pending_headless_outputs(), 0);
     submit(&mut wire.state);
-    assert!(!complete(&mut wire.state, Some(60)));
-    wire.state.headless_tick_output(0);
+    assert!(!complete(&mut wire.state, Some(60), output_id));
+    wire.state.headless_tick_output(0, output_id);
     assert!(wire.events().is_empty());
 
     wire.state.session.idle.outputs_off.clear();
     assert_ne!(wire.state.pending_headless_outputs(), 0);
-    wire.state.headless_tick_output(0);
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
@@ -236,8 +237,8 @@ fn output_capture_exclusion_keeps_underlay_callbacks_running() {
     assert!(wire.state.pending_callbacks());
     assert_ne!(wire.state.pending_headless_outputs(), 0);
     submit(&mut wire.state);
-    assert!(complete(&mut wire.state, Some(60)));
-    wire.state.headless_tick_output(0);
+    assert!(complete(&mut wire.state, Some(60), output_id));
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
 }
 
@@ -257,10 +258,10 @@ fn each_output_tick_releases_only_its_own_callbacks() {
         wire.state.pending_headless_outputs(),
         output_bit(primary) | output_bit(secondary)
     );
-    wire.state.headless_tick_output(1);
+    wire.state.headless_tick_output(1, output_id);
     assert_eq!(wire.events(), [Event::Callback(2)]);
     assert_eq!(wire.state.pending_headless_outputs(), output_bit(primary));
-    wire.state.headless_tick_output(0);
+    wire.state.headless_tick_output(0, output_id);
     assert_eq!(wire.events(), [Event::Callback(1)]);
     assert_eq!(wire.state.pending_headless_outputs(), 0);
 }

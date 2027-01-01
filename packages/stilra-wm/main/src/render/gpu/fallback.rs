@@ -97,7 +97,7 @@ impl GpuFallbackState for State {
 
                 if !self.clock.fake_kms {
                     self.finish_dma_release();
-                    callbacks::retire(self, completed);
+                    callbacks::retire(self, completed, crate::output::outputs::output_id);
                 }
             }
 

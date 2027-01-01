@@ -8,7 +8,7 @@ use wayland_server::Resource;
 
 use crate::state::State;
 use crate::user_data::Data;
-use crate::window_management::panel_capture::hold::PanelCaptureHold as _;
+use crate::window_management::panel_capture_hold::PanelCaptureHold as _;
 
 thread_local! {
     static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };

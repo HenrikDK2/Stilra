@@ -1,0 +1,31 @@
+[package]
+name = "wm-hdr"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-state/unit-tests", "wm-scene/unit-tests", "wm-render/unit-tests", "wm-commit-model/unit-tests"]
+
+[dependencies]
+wm-commit-pixels.workspace = true
+stilra-color.workspace = true
+wayland-server = "0.31"
+wm-buffer.workspace = true
+wm-commit.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-model.workspace = true
+wm-core-api.workspace = true
+wm-gpu-model.workspace = true
+wm-gpu-paint.workspace = true
+wm-ops-base.workspace = true
+wm-render.workspace = true
+wm-scene.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+
+[lib]
+doctest = false

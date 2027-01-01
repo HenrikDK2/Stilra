@@ -6,6 +6,7 @@
 
 pub mod backdrop_rules;
 pub mod banner;
+pub mod callbacks;
 pub mod color;
 pub mod display;
 pub mod fake_cursor;

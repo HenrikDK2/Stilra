@@ -3,6 +3,8 @@
 use super::*;
 use crate::handlers::desktop::panel::{PanelRequestState as _, WmPanelV1};
 use crate::handlers::pass::PassState as _;
+use wayland_server::Resource as _;
+use wm_links::{panel_capture::PanelCaptureLive as _, panel_hold::PanelHoldStateLocal as _};
 
 use crate::user_data::Data;
 use std::io::Read;
