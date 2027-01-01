@@ -152,6 +152,7 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::render::direct::DirectState;
     use crate::{
         capture::policy::{Origin, Sandbox},
         testing::{PassHarness, peer},

@@ -1,4 +1,5 @@
 use super::complete_kms_staging;
+use crate::render::gpu::lost::GpuLostState;
 use crate::render::gpu::{CAPTURE, STAGING_IDLE, capture::CaptureStateOps as _};
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};

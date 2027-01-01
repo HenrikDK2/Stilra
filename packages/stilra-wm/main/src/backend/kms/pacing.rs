@@ -1,4 +1,5 @@
 use super::{Head, Phase, frame_trace, timing};
+use crate::render::direct::DirectState;
 use crate::{
     commit::hints::{ContentKind, HintsStateOps as _},
     render::{frame_callbacks::FrameCallbacksState as _, views::frame::ViewsFrameState as _},

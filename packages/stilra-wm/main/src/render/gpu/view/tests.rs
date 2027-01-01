@@ -1,3 +1,4 @@
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
     capture::{CaptureLifecycle as _, FlushCaptures as _},
     output::{output_size::display_replaced, outputs::add_outputs},

@@ -1,3 +1,4 @@
+use crate::render::gpu::options::GpuOptionsRenderer;
 use crate::{
     backend::kms::{
         FlipMode, Head, Session, frame_trace, head::Company, plan::Result,

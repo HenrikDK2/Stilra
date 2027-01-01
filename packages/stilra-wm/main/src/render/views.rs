@@ -5,6 +5,7 @@
 //! its view with what `State` holds ([`State::in_view`]). The parts of one of them, its home,
 //! stay in `State` in between. A single monitor has no view, and nothing is exchanged.
 use super::Damage;
+use crate::render::gpu::view::GpuViewRenderer;
 use crate::{
     handlers::surface::color_management::ColorState as _,
     state::{State, access::AccessState as _},

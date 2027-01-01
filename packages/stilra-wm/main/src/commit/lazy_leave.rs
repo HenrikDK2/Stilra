@@ -1,6 +1,7 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
 use super::{PixelStorage, Rect, State, Surface};
+use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::{
     capture::WindowQueries as _,
     commit::{

@@ -6,6 +6,7 @@ use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::peek::AnimationPeekState as _;
 use crate::render::damage::DamageSurface as _;
 use crate::render::effects::EffectsState as _;
+use crate::render::hdr_surface::HdrState;
 use crate::state::Configure;
 use crate::state::arrange::configure::ArrangeConfigureSurface as _;
 use crate::state::layers::LayersState as _;

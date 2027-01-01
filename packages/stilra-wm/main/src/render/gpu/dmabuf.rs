@@ -291,11 +291,16 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     pq_read::adopt_on(gpu, &mut state.surfaces[index], adjust, buffer)
 }
 
-impl Renderer {
+/// Gpu dmabuf behaviour of the renderer.
+trait GpuDmabufRenderer {
     /// Imports `buffer` for sampling unless the renderer cannot draw it:
     /// inverted buffers and failed imports keep the copier path. Ten-bit RGB
     /// samples only through `Sampling::Convert` (`color::sampling`). Y'CbCr buffers sample through the conversion
     /// `key` (`Surface::next_key` at commit, `Surface::current_key` once applied).
+    fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32, key: Option<Key>) -> bool;
+}
+
+impl GpuDmabufRenderer for Renderer {
     fn import(&mut self, buffer: &WlBuffer, image: &Image, surface: u32, key: Option<Key>) -> bool {
         let eligible = !image.inverted && (image.yuv.is_none() || image.format[2] != b'3');
 

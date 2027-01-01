@@ -1,3 +1,4 @@
+use crate::render::direct::DirectState;
 use crate::{
     render::{
         frame_callbacks::{FrameCallbacksState as _, FrameCallbacksSurface as _},
@@ -119,8 +120,14 @@ fn callback_output(surface: &Surface, primary: u32, pointer: bool) -> u32 {
     }
 }
 
-impl State {
-    pub(crate) fn pending_headless_outputs(&self) -> u32 {
+/// Gpu callbacks behaviour of the compositor.
+pub(crate) trait GpuCallbacksCrateState {
+    fn pending_headless_outputs(&self) -> u32;
+    fn headless_tick_output(&mut self, index: usize);
+}
+
+impl GpuCallbacksCrateState for State {
+    fn pending_headless_outputs(&self) -> u32 {
         use crate::state::output_bit;
 
         let busy = self.gpu_busy();
@@ -164,10 +171,19 @@ impl State {
         pending
     }
 
-    pub(crate) fn headless_tick_output(&mut self, index: usize) {
+    #[inline]
+    fn headless_tick_output(&mut self, index: usize) {
         self.headless_tick_output_ready(index, self.gpu_busy());
     }
+}
 
+/// Gpu callbacks behaviour of the compositor.
+trait GpuCallbacksOwnState {
+    fn headless_tick_output_ready(&mut self, index: usize, busy: bool);
+    fn headless_tick_ready(&mut self, refresh: u32, busy: bool);
+}
+
+impl GpuCallbacksOwnState for State {
     fn headless_tick_output_ready(&mut self, index: usize, busy: bool) {
         let output = &self.outputs[index];
         let id = output.id;
@@ -218,25 +234,6 @@ impl State {
         }
     }
 
-    pub fn needs_headless_tick(&self) -> bool {
-        self.render
-            .gpu
-            .as_ref()
-            .is_some_and(|gpu| gpu.core.completed_callbacks)
-            || !self.gpu_busy() && self.pending_callbacks()
-    }
-
-    pub fn headless_tick(&mut self, refresh: u32) {
-        let Some(gpu) = &mut self.render.gpu else {
-            self.callbacks(Some(refresh));
-            return;
-        };
-
-        gpu.core.completed_callbacks = false;
-
-        self.headless_tick_ready(refresh, self.gpu_busy());
-    }
-
     fn headless_tick_ready(&mut self, refresh: u32, busy: bool) {
         // Newer work may be in flight. Deliver only requests covered by a
         // previous fence and move the in-flight watermark by the same count.
@@ -249,6 +246,33 @@ impl State {
         if !busy {
             self.callbacks(Some(refresh));
         }
+    }
+}
+
+/// Gpu callbacks behaviour of the compositor.
+pub trait GpuCallbacksState {
+    fn needs_headless_tick(&self) -> bool;
+    fn headless_tick(&mut self, refresh: u32);
+}
+
+impl GpuCallbacksState for State {
+    fn needs_headless_tick(&self) -> bool {
+        self.render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.core.completed_callbacks)
+            || !self.gpu_busy() && self.pending_callbacks()
+    }
+
+    fn headless_tick(&mut self, refresh: u32) {
+        let Some(gpu) = &mut self.render.gpu else {
+            self.callbacks(Some(refresh));
+            return;
+        };
+
+        gpu.core.completed_callbacks = false;
+
+        self.headless_tick_ready(refresh, self.gpu_busy());
     }
 }
 

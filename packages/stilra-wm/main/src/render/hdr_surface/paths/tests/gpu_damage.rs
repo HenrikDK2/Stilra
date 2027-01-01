@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::{color_control::set_reference_white, output_color};
 
 #[stilra_unit::test]

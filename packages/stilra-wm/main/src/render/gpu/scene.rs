@@ -1,3 +1,4 @@
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::render::{
     animation::preview::AnimationPreviewState as _, tile_preview::TilePreviewState as _,
     views::frame::ViewsFrameState as _,

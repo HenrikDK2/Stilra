@@ -64,9 +64,14 @@ pub(crate) fn content_on(state: &State, area: Rect) -> bool {
         })
 }
 
-impl State {
+/// Hdr behaviour of the compositor.
+pub(crate) trait HdrState {
     /// Notes whether a shown or captured window has HDR content, once every window has its place.
-    pub(crate) fn note_hdr_visibility(&mut self) {
+    fn note_hdr_visibility(&mut self);
+}
+
+impl HdrState for State {
+    fn note_hdr_visibility(&mut self) {
         self.hdr.active = self.surfaces.iter().any(|surface| {
             (surface.rect.is_some() || surface.visual.is_some() || surface.captured)
                 && surface

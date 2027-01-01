@@ -6,6 +6,7 @@ use crate::commit::{
     },
     shm_restore::ShmRestoreStateOps as _,
 };
+use crate::render::gpu::damage::GpuDamageRenderer;
 
 /// `State` operations of this module.
 pub(crate) trait ScaledRescaleStateOps {

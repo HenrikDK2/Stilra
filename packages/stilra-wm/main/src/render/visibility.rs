@@ -1,4 +1,5 @@
 use super::{Damage, Surface, image_rect};
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     state::{State, window::WindowSurface as _},

@@ -4,6 +4,7 @@
 //! codes, and the pointer drawn into HDR frames.
 
 use super::{Codes, Control, Fixture};
+use crate::render::gpu::dump::GpuDumpState;
 use crate::{
     backend::{
         self,

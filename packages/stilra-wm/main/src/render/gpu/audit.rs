@@ -1,6 +1,7 @@
 //! Test audit (`WM_TEST_IMAGE_AUDIT=<file>`): after each scanout frame every swapchain
 //! image must equal the image just rendered everywhere outside its own stale damage.
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
 use crate::state::State;
 use std::io::Write;
 use stilra_sys_vulkan::vk::Canvas;
@@ -18,7 +19,20 @@ fn covered(rects: &[Rect], x: i32, y: i32) -> bool {
         .any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
 }
 
-impl State {
+/// Gpu audit behaviour of the compositor.
+trait GpuAuditOwnState {
+    fn dump_image(&self, canvas: &mut Canvas, index: usize) -> Option<Vec<u32>>;
+    /// Mismatch lines of image `index` against `reference`, outside its stale `rects`.
+    fn audit_image(
+        &self,
+        canvas: &mut Canvas,
+        index: usize,
+        reference: &[u32],
+        rects: &[Rect],
+    ) -> String;
+}
+
+impl GpuAuditOwnState for State {
     fn dump_image(&self, canvas: &mut Canvas, index: usize) -> Option<Vec<u32>> {
         canvas.select(index);
 
@@ -31,7 +45,6 @@ impl State {
         }
     }
 
-    /// Mismatch lines of image `index` against `reference`, outside its stale `rects`.
     fn audit_image(
         &self,
         canvas: &mut Canvas,
@@ -66,8 +79,15 @@ impl State {
             )
         })
     }
+}
 
-    pub(super) fn audit_images(&mut self, canvas: &mut Canvas) {
+/// Gpu audit behaviour of the compositor.
+pub(super) trait GpuAuditState {
+    fn audit_images(&mut self, canvas: &mut Canvas);
+}
+
+impl GpuAuditState for State {
+    fn audit_images(&mut self, canvas: &mut Canvas) {
         let Some(path) = stilra_sys::test_var!("WM_TEST_IMAGE_AUDIT") else {
             return;
         };

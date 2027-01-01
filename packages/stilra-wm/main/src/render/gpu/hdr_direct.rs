@@ -5,6 +5,7 @@ use super::{
     hdr::shader,
     scene::{area, visible},
 };
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     effects::Scene,
     output::output_scale::mixed_hdr,

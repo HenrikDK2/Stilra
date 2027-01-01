@@ -19,7 +19,7 @@ pub(crate) mod output_color;
 pub(crate) mod output_icc;
 mod output_kernel;
 use wm_view_model::parallel;
-mod plane_lease;
+pub(crate) mod plane_lease;
 pub(crate) mod planes;
 pub(crate) mod presentation;
 mod renderer;

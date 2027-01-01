@@ -1,3 +1,5 @@
+use crate::render::gpu::lazy::GpuLazyRenderer;
+use crate::render::gpu::shm_holds::GpuShmHoldsNearState;
 use crate::{
     commit::{
         lazy::LazyStateOps as _,

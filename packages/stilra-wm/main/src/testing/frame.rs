@@ -1,6 +1,7 @@
 //! The presented frame as 8-bit pixels, copied from memory (no file, no encode).
 
 use super::Frame;
+use crate::render::gpu::dump::GpuDumpState;
 use crate::{State, commit::dmabuf::lease::DmabufLeaseStateOps as _};
 use wm_commit_model::direct::Pixel;
 

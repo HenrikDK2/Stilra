@@ -1,4 +1,5 @@
 use super::State;
+use crate::render::gpu::damage::GpuDamageRenderer;
 use crate::{
     capture::WindowIntake as _,
     commit::damage::DamageStateOps as _,

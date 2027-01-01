@@ -1,5 +1,6 @@
 //! The dumb buffer of a frame no plane scans out from Vulkan.
 use super::super::plan::{Plan, Result};
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
     backend::kms::buffer::BufferPaint,
     render::{entry::EntryState as _, views::frame::ViewsFrameState as _},

@@ -8,6 +8,7 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
+use crate::render::gpu::dump::GpuDumpState;
 use crate::{
     handlers::shell::foreign_toplevel::requests::ForeignRequestState as _, state::State,
     user_data::Data,

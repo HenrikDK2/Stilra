@@ -43,12 +43,23 @@ use wm_core::layout::Rect;
 /// A plane the plan could not use: blamed slot, optional client surface, and format.
 struct Refused(Slot, Option<u32>, Format);
 
-impl State {
+/// Kms scanout behaviour of the compositor.
+pub(crate) trait KmsScanoutState {
     /// Builds this frame's plane request on `device`.
     ///
     /// Returns the client framebuffer on the primary plane, or `None` when the backend
     /// shows its composed buffer there.
-    pub(crate) fn scan_out(
+    fn scan_out(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+    ) -> Option<u32>;
+    /// Fake-device frame for headless runs: build, commit and flip at once.
+    fn scan_out_fake(&mut self);
+}
+
+impl KmsScanoutState for State {
+    fn scan_out(
         &mut self,
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
@@ -125,11 +136,8 @@ impl State {
         self.direct.scanout = Some(scanout);
         primary
     }
-}
 
-impl State {
-    /// Fake-device frame for headless runs: build, commit and flip at once.
-    pub(crate) fn scan_out_fake(&mut self) {
+    fn scan_out_fake(&mut self) {
         let Some(mut device) = self
             .direct
             .scanout

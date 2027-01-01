@@ -1,3 +1,4 @@
+use crate::render::direct::DirectState;
 use crate::{
     handlers::surface::color_management::ColorState as _,
     render::views::frame::ViewsFrameState as _,

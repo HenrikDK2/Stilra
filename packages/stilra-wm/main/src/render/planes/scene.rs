@@ -1,5 +1,6 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
 use super::{Cursor, Format, Layer, MAX_OVERLAYS, Primary};
+use crate::render::direct::DirectState;
 #[cfg(feature = "unit-tests")]
 use crate::state::access::AccessState as _;
 use crate::{

@@ -73,6 +73,7 @@ pub(crate) fn forget_output_power(state: &mut State, id: u32) {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
+    use crate::render::direct::DirectState;
     use crate::testing::{PassHarness, peer};
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;

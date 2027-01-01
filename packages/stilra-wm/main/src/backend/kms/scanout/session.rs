@@ -1,4 +1,6 @@
 //! KMS session glue: builds the plane request each frame and merges it into the commit.
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::kms::GpuKmsState;
 use crate::render::views::frame::ViewsFrameState as _;
 #[cfg(feature = "unit-tests")]
 mod tests;

@@ -1,5 +1,6 @@
 //! Which shm commits are left to the frame's GPU copy (`render::gpu::shm_holds`).
 use super::{Rect, State};
+use crate::render::gpu::shm_holds::GpuShmHoldsRenderer;
 use crate::{
     commit::{lazy::LazySurfaceOps as _, shm::ShmSurfaceOps as _},
     render::{direct::DirectPresent, gpu::shm_holds::Miss},

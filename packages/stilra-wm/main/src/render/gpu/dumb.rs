@@ -1,20 +1,36 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
 use super::{Renderer, cursor, lost};
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::lost::GpuLostPeerState;
+use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
 use wm_core::layout::Rect;
 
-impl State {
+/// Gpu dumb behaviour of the compositor.
+pub(crate) trait GpuDumbState {
     /// Composes this frame on Vulkan with its displayed image mirrored, and waits for
     /// it: a dumb buffer takes no fence. `cursor` draws the pointer in the frame (a
     /// sprite the plane cannot take). Returns the damage the frame read back. A lost
     /// renderer is rebuilt on lavapipe (`State::gpu_fallback`) and the frame composed
     /// there; `None` only without a renderer (the CPU path draws then).
-    pub(crate) fn gpu_compose_dumb(&mut self, cursor: bool) -> Option<Vec<Rect>> {
+    fn gpu_compose_dumb(&mut self, cursor: bool) -> Option<Vec<Rect>>;
+}
+
+impl GpuDumbState for State {
+    #[inline]
+    fn gpu_compose_dumb(&mut self, cursor: bool) -> Option<Vec<Rect>> {
         self.gpu_compose_dumb_inner(cursor, true)
     }
+}
 
+/// Gpu dumb behaviour of the compositor.
+trait GpuDumbOwnState {
+    fn gpu_compose_dumb_inner(&mut self, cursor: bool, retry: bool) -> Option<Vec<Rect>>;
+}
+
+impl GpuDumbOwnState for State {
     fn gpu_compose_dumb_inner(&mut self, cursor: bool, retry: bool) -> Option<Vec<Rect>> {
         let mut gpu = self.render.gpu.take()?;
         gpu.imports.begin_compose(&mut self.trace);
@@ -61,9 +77,14 @@ impl State {
     }
 }
 
-impl Renderer {
+/// Gpu dumb behaviour of the renderer.
+pub(super) trait GpuDumbRenderer {
     /// The next frame reads its damage back into the mirror.
-    pub(super) fn request_mirror(&mut self, state: &State) {
+    fn request_mirror(&mut self, state: &State);
+}
+
+impl GpuDumbRenderer for Renderer {
+    fn request_mirror(&mut self, state: &State) {
         self.core.request_mirror(
             state.render.output_color.is_some(),
             state.drawn_area().w as usize,
@@ -71,18 +92,16 @@ impl Renderer {
     }
 }
 
-/// Headless frames present through emulated dumb buffers (testing only).
-pub(super) fn emulating() -> bool {
-    #[cfg(feature = "testing")]
-    return super::emulated::active();
-
-    #[cfg(not(feature = "testing"))]
-    false
+/// Gpu dumb behaviour of the compositor.
+pub(super) trait GpuDumbPeerState {
+    /// An emulated dumb buffer has the same synchronous presentation boundary as KMS.
+    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()>;
+    /// After a mirrored headless frame's fence, copies it into the emulated buffers.
+    fn present_emulated(&mut self) -> Result<()>;
 }
 
-impl State {
-    /// An emulated dumb buffer has the same synchronous presentation boundary as KMS.
-    pub(super) fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()> {
+impl GpuDumbPeerState for State {
+    fn finish_emulated_frame(&mut self, poll: &stilra_sys::event::Poll) -> Result<()> {
         if emulating()
             && let Some(gpu) = &self.render.gpu
             && gpu.core.pending.is_some()
@@ -94,8 +113,7 @@ impl State {
         Ok(())
     }
 
-    /// After a mirrored headless frame's fence, copies it into the emulated buffers.
-    pub(super) fn present_emulated(&mut self) -> Result<()> {
+    fn present_emulated(&mut self) -> Result<()> {
         #[cfg(feature = "testing")]
         if let Some(gpu) = self.render.gpu.as_mut()
             && emulating()
@@ -113,4 +131,13 @@ impl State {
 
         Ok(())
     }
+}
+
+/// Headless frames present through emulated dumb buffers (testing only).
+pub(super) fn emulating() -> bool {
+    #[cfg(feature = "testing")]
+    return super::emulated::active();
+
+    #[cfg(not(feature = "testing"))]
+    false
 }

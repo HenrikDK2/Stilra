@@ -1,6 +1,9 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
+use crate::render::gpu::lost::GpuLostState;
+use crate::render::gpu::options::GpuOptionsCrateState;
+use crate::render::gpu::shm_holds::GpuShmHoldsState;
 use crate::{
     State, capture,
     capture::FlushCaptures as _,

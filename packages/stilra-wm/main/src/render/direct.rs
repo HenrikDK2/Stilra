@@ -1,4 +1,9 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
+use crate::render::direct_source::DirectSourceState;
+use crate::render::gpu::options::GpuOptionsCrateState;
+use crate::render::hdr_surface::shown::HdrShownState;
+use crate::render::plane_lease::PlaneLeasePeerState;
+use crate::render::plane_lease::PlaneLeaseState;
 use crate::{
     commit::{color::ColorStateOps as _, hints::HintsSurfaceOps as _},
     render::{
@@ -23,10 +28,15 @@ use wm_buffer::shm::Buffer;
 pub(crate) use wm_commit_model::direct::DirectPresent;
 pub(crate) use wm_trace_model::PresentPath;
 
-impl Surface {
+/// Direct behaviour of the surface.
+pub(crate) trait DirectSurface {
     /// Copies a CPU-readable held buffer into surface pixels; true when it was a dma-buf.
     /// GPU leases go through `State::restore_lease`.
-    pub(crate) fn restore_direct(&mut self) -> bool {
+    fn restore_direct(&mut self) -> bool;
+}
+
+impl DirectSurface for Surface {
+    fn restore_direct(&mut self) -> bool {
         let Some(frame) = self.held.take() else {
             return false;
         };
@@ -67,65 +77,28 @@ impl Surface {
     }
 }
 
-/// Counts copies of client dma-buf pixels into surface pixels; flows assert none while
-/// the buffer is scanned out.
-pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
-    trace.push(Event::Number("dmabuf-import", id.into()));
-}
-
-impl State {
-    pub(crate) fn present_path(&self) -> PresentPath {
-        self.direct.path.unwrap_or(PresentPath::Compose)
-    }
-
-    fn top_candidate(&self) -> Option<&Surface> {
-        if self.bell_flash_rect().is_some()
-            || self.overlays.banner.is_some()
-            || self.veil_active()
-            || self.render.anim.moving()
-        {
-            return None;
-        }
-
-        let bounds = self.drawn_area();
-        let scene = crate::effects::Scene {
-            surfaces: &self.surfaces,
-            model: &self.model,
-            bounds,
-            background: self.desktop_pixel(),
-        };
-
-        let surface = scene
-            .ordered()
-            .filter(|surface| surface.rect.is_some() && self.reaches_drawn(surface))
-            .last()?;
-
-        (surface.mapped
-            && !surface.decoration.border
-            && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
-            && surface.full_opacity()
-            && surface.material.effects == Default::default()
-            && surface.scaling.placement.is_none()
-            && image_rect(surface) == bounds
-            && surface.buffer_rect() == bounds)
-            .then_some(surface)
-    }
-
-    fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
-        self.render.sdr_output.is_none()
-            && self
-                .render
-                .output_color
-                .as_ref()
-                .is_none_or(|output| !output.needs_icc_pass())
-            && ten_bit == self.render.output_color.is_some()
-            && self.color_reaches_output(surface)
-    }
-
+/// Direct behaviour of the compositor.
+pub(crate) trait DirectState {
+    fn present_path(&self) -> PresentPath;
     /// A plane must show the same colors as composition. Only the opaque
     /// fullscreen copy path in `hdr_surface::plan` bypasses output tuning.
     /// Even that path must preserve every possible PQ code to use a plane.
-    pub(crate) fn color_reaches_output(&self, surface: &Surface) -> bool {
+    fn color_reaches_output(&self, surface: &Surface) -> bool;
+    fn retain_candidate(&self, index: usize) -> bool;
+    fn prepare_import(&mut self, index: usize, retain: bool);
+    /// Whether this frame may submit an async page flip: either the previous
+    /// present was already async or the current direct-scanout candidate wants one.
+    fn may_async_flip(&self) -> bool;
+    fn prepare_present(&mut self);
+}
+
+impl DirectState for State {
+    #[inline]
+    fn present_path(&self) -> PresentPath {
+        self.direct.path.unwrap_or(PresentPath::Compose)
+    }
+
+    fn color_reaches_output(&self, surface: &Surface) -> bool {
         let source = self.surface_color(surface);
 
         match self.render.output_color.as_deref() {
@@ -143,7 +116,7 @@ impl State {
         }
     }
 
-    pub(crate) fn retain_candidate(&self, index: usize) -> bool {
+    fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let Some(buffer) = surface.staged.buffer.as_set() else {
             return false;
@@ -183,7 +156,7 @@ impl State {
             && self.lease_path(buffer) != PresentPath::Compose
     }
 
-    pub(crate) fn prepare_import(&mut self, index: usize, retain: bool) {
+    fn prepare_import(&mut self, index: usize, retain: bool) {
         if retain {
             return;
         }
@@ -201,35 +174,7 @@ impl State {
         }
     }
 
-    fn direct_surface(&self) -> Option<usize> {
-        let surface = self
-            .top_candidate()
-            .filter(|_| !self.capture.blocks_direct())
-            .filter(|surface| self.primary_allows(surface.id))?;
-        let ten_bit = surface.held.as_ref()?.ten_bit();
-
-        (visibility::opaque_image(surface, self.drawn_area())
-            && self.matches_output(surface, ten_bit))
-        .then(|| {
-            self.surfaces
-                .iter()
-                .position(|w| w.id == surface.id)
-                .unwrap()
-        })
-    }
-
-    fn wants_async_flip(&self, index: usize) -> bool {
-        let surface = &self.surfaces[index];
-        let wants_async = surface.hints.tearing.current
-            || (!surface.hints.tearing.requested()
-                && surface.hints.content_type.current() == ContentKind::Game);
-
-        wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
-    }
-
-    /// Whether this frame may submit an async page flip: either the previous
-    /// present was already async or the current direct-scanout candidate wants one.
-    pub(crate) fn may_async_flip(&self) -> bool {
+    fn may_async_flip(&self) -> bool {
         self.direct.async_flip
             || (self.direct.allow_tearing
                 && self
@@ -237,7 +182,7 @@ impl State {
                     .is_some_and(|index| self.wants_async_flip(index)))
     }
 
-    pub(crate) fn prepare_present(&mut self) {
+    fn prepare_present(&mut self) {
         self.show_renderer_notice();
         self.lock_composing();
         self.render
@@ -292,6 +237,92 @@ impl State {
         self.restore_composing_leases(direct_index);
         self.direct.presented = direct_index.and_then(|index| self.surfaces[index].held.clone());
     }
+}
+
+/// Direct behaviour of the compositor.
+trait DirectOwnState {
+    fn top_candidate(&self) -> Option<&Surface>;
+    fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool;
+    fn direct_surface(&self) -> Option<usize>;
+    fn wants_async_flip(&self, index: usize) -> bool;
+}
+
+impl DirectOwnState for State {
+    fn top_candidate(&self) -> Option<&Surface> {
+        if self.bell_flash_rect().is_some()
+            || self.overlays.banner.is_some()
+            || self.veil_active()
+            || self.render.anim.moving()
+        {
+            return None;
+        }
+
+        let bounds = self.drawn_area();
+        let scene = crate::effects::Scene {
+            surfaces: &self.surfaces,
+            model: &self.model,
+            bounds,
+            background: self.desktop_pixel(),
+        };
+
+        let surface = scene
+            .ordered()
+            .filter(|surface| surface.rect.is_some() && self.reaches_drawn(surface))
+            .last()?;
+
+        (surface.mapped
+            && !surface.decoration.border
+            && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
+            && surface.full_opacity()
+            && surface.material.effects == Default::default()
+            && surface.scaling.placement.is_none()
+            && image_rect(surface) == bounds
+            && surface.buffer_rect() == bounds)
+            .then_some(surface)
+    }
+
+    fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
+        self.render.sdr_output.is_none()
+            && self
+                .render
+                .output_color
+                .as_ref()
+                .is_none_or(|output| !output.needs_icc_pass())
+            && ten_bit == self.render.output_color.is_some()
+            && self.color_reaches_output(surface)
+    }
+
+    fn direct_surface(&self) -> Option<usize> {
+        let surface = self
+            .top_candidate()
+            .filter(|_| !self.capture.blocks_direct())
+            .filter(|surface| self.primary_allows(surface.id))?;
+        let ten_bit = surface.held.as_ref()?.ten_bit();
+
+        (visibility::opaque_image(surface, self.drawn_area())
+            && self.matches_output(surface, ten_bit))
+        .then(|| {
+            self.surfaces
+                .iter()
+                .position(|w| w.id == surface.id)
+                .unwrap()
+        })
+    }
+
+    fn wants_async_flip(&self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let wants_async = surface.hints.tearing.current
+            || (!surface.hints.tearing.requested()
+                && surface.hints.content_type.current() == ContentKind::Game);
+
+        wants_async && !surface.frames.timing.ready && self.model.fullscreen(surface.id)
+    }
+}
+
+/// Counts copies of client dma-buf pixels into surface pixels; flows assert none while
+/// the buffer is scanned out.
+pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
+    trace.push(Event::Number("dmabuf-import", id.into()));
 }
 
 #[cfg(feature = "unit-tests")]

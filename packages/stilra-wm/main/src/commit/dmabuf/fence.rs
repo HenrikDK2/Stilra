@@ -1,3 +1,4 @@
+use crate::render::direct::DirectState;
 use crate::{
     commit::{
         color::ColorSurfaceOps as _,

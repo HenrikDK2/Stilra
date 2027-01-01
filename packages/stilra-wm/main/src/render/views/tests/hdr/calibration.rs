@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
     output::output_scale::{mixed_hdr, reapply_hdr},
     render::{night_light::night_temperature, views::frame::ViewsFrameState as _},

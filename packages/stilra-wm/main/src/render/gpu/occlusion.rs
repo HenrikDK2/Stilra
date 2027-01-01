@@ -1,6 +1,7 @@
 //! Front-to-back visibility of one damage rectangle: which part of each
 //! surface can still show, and which part nothing opaque covers.
 use super::{effects, lazy};
+use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
     commit::hints::HintsSurfaceOps as _,
     render::{animated::Placement, visibility},

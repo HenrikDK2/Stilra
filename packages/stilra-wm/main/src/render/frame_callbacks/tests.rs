@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::gpu::callbacks::GpuCallbacksState;
 
 #[stilra_unit::test]
 fn hidden_waiter_ids_survive_surface_reordering_and_changed_coverage() {

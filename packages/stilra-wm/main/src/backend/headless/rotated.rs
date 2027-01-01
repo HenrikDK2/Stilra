@@ -2,6 +2,7 @@
 
 use super::{io, write_codes};
 use crate::State;
+use crate::render::gpu::dump::GpuDumpState;
 use std::io::Write;
 
 pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {

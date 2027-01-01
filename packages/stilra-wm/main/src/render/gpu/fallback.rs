@@ -2,6 +2,8 @@
 //! composes every frame while the GPU backs off, and the retry hands over to the GPU.
 //! Surface pixels are read back on a healthy device or restored after a failure.
 use super::{Renderer, callbacks, lost::Recovery, options};
+use crate::backend::kms::scanout::composed::ScanoutComposedState;
+use crate::render::gpu::lazy::GpuLazyPeerRenderer;
 use crate::{
     commit::{
         dmabuf::{
@@ -28,12 +30,20 @@ fn prepare_pixels(state: &mut State, completed: bool, prepare: impl FnOnce(&mut 
     }
 }
 
-impl State {
+/// Gpu fallback behaviour of the compositor.
+pub(super) trait GpuFallbackState {
     /// Rebuilds the renderer on lavapipe after a loss (a fresh lavapipe device when the
     /// fallback itself was lost), or on the GPU at once where lavapipe is not installed. The
     /// session ends when neither opens: there is no other way to compose. A lost GPU raises
     /// the session's lavapipe notice.
-    pub(super) fn gpu_fallback(&mut self, lost_gpu: bool) {
+    fn gpu_fallback(&mut self, lost_gpu: bool);
+    /// Retires the renderer for `next` after recovering surface pixels. A failed
+    /// completion restores lost textures from their source or requests a repaint.
+    fn gpu_replace(&mut self, next: Renderer, poll: &Poll);
+}
+
+impl GpuFallbackState for State {
+    fn gpu_fallback(&mut self, lost_gpu: bool) {
         let (renderer, software) = match options::Selection::open_fallback((self.w, self.h)) {
             Ok(renderer) => (renderer, true),
             Err(error) => match self.gpu_reopen() {
@@ -76,18 +86,7 @@ impl State {
         }
     }
 
-    /// Opens the GPU again right after its loss, as often as retries are left.
-    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>> {
-        let backend = self.render.gpu_recovery.as_mut()?.now()?;
-
-        options::Selection::open_vulkan(backend, (self.w, self.h))
-            .inspect_err(|error| stilra_log::warn!("renderer", "GPU not reopened: {error}"))
-            .ok()
-    }
-
-    /// Retires the renderer for `next` after recovering surface pixels. A failed
-    /// completion restores lost textures from their source or requests a repaint.
-    pub(super) fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
+    fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
         if let Some(mut old) = self.render.gpu.take() {
             let completed = old.core.canvas.completed().is_ok();
 
@@ -119,5 +118,21 @@ impl State {
             .replace(crate::gpu::device(&self.render.gpu));
         self.recover_dma_placeholders();
         self.dirty.add(self.bounds());
+    }
+}
+
+/// Gpu fallback behaviour of the compositor.
+trait GpuFallbackOwnState {
+    /// Opens the GPU again right after its loss, as often as retries are left.
+    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>>;
+}
+
+impl GpuFallbackOwnState for State {
+    fn gpu_reopen(&mut self) -> Option<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>> {
+        let backend = self.render.gpu_recovery.as_mut()?.now()?;
+
+        options::Selection::open_vulkan(backend, (self.w, self.h))
+            .inspect_err(|error| stilra_log::warn!("renderer", "GPU not reopened: {error}"))
+            .ok()
     }
 }

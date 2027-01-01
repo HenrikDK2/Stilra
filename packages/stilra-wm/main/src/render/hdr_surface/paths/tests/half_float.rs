@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::hdr_surface::HdrState;
 use crate::{
     commit::{apply::ApplyStateOps as _, dmabuf::half::DmabufHalfStateOps as _},
     gpu::dmabuf::pq_read,

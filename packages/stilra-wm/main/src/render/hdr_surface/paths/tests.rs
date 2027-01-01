@@ -1,3 +1,4 @@
+use crate::render::hdr_surface::HdrState;
 use crate::{capture::WindowIntake as _, handlers::ShareSessions as _};
 mod capture;
 mod gpu_damage;

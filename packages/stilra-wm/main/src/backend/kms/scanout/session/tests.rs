@@ -1,6 +1,7 @@
 //! Regression tests for C6: stale scanout requests and closed fences across modesets.
 
 use super::{apply_with, reset_for_modeset};
+use crate::backend::kms::scanout::KmsScanoutState;
 use crate::{
     backend::kms::scanout::{
         FakeDevice, Key, MAX_PLANES, Scanout, device, fake_cursor,
