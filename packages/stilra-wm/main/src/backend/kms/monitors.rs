@@ -29,8 +29,6 @@ use wm_kms_heads::rest;
 mod settings;
 use wm_kms_scanout::stop;
 
-pub(super) use wm_kms_heads::rest::Pauses;
-
 /// Wakeup of the probe that ended.
 const PROBE: u64 = (1 << 55) + 8;
 

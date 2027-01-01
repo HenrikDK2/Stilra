@@ -72,5 +72,5 @@ pub fn main() -> std::process::ExitCode {
     if keeper {
         return wm_kms::keeper::serve();
     }
-    diagnostics::run(run::run)
+    run::entry()
 }

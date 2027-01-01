@@ -5,6 +5,7 @@ use super::{
     session::SessionData,
 };
 use crate::capture::WindowIntake as _;
+use crate::handlers::capture::share::session::ShareSessions as _;
 
 use crate::{
     capture::{

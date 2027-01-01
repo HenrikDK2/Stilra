@@ -12,10 +12,10 @@ use crate::output::output_scale::sync_output_gap_scales;
 use crate::output::outputs::trace_outputs;
 use crate::render::Damage;
 use crate::render::views::ViewsState as _;
-use crate::session::notice::SessionNoticeState as _;
 use crate::state::{PixelStorage, State};
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::focus::ConnectedMonitor;
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 pub(crate) fn frame_bytes(state: &State) -> usize {
     state.w as usize * state.h as usize * 4

@@ -1,11 +1,9 @@
 //! `xdg_system_bell_v1`: a client rings the system bell.
 use crate::state::contracts::SessionSystemBellState as _;
-use crate::{
-    handlers::*, output::outputs::output_at, session::notice::SessionNoticeState as _,
-    trace::Event, user_data::Data,
-};
+use crate::{handlers::*, output::outputs::output_at, trace::Event, user_data::Data};
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::xdg::system_bell::v1::server::xdg_system_bell_v1 as bell;
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 1;
 

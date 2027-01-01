@@ -66,6 +66,7 @@ impl Control {
         state: &State,
         restricted: bool,
         backend: &str,
+        loop_tokens: &[(u64, &'static str)],
     ) -> io::Result<Option<Self>> {
         if restricted {
             return Ok(None);
@@ -83,11 +84,14 @@ impl Control {
         let poll: &Poll = &state.sync.poll;
         let socket = profile::Endpoint::bind(path.clone())?;
         profile::resources::set_component_socket(path.clone());
-        evidence::name_wakeups([
-            (TOKEN, "profile control"),
-            (BISECT_TIMER, "profile bisect timer"),
-            (issue::TOKEN, "issue report"),
-        ]);
+        evidence::name_wakeups(
+            loop_tokens,
+            [
+                (TOKEN, "profile control"),
+                (BISECT_TIMER, "profile bisect timer"),
+                (issue::TOKEN, "issue report"),
+            ],
+        );
         let control = Self {
             socket,
             path,

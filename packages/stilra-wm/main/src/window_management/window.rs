@@ -1,9 +1,9 @@
 use super::*;
-use crate::commit::subsurfaces::cache::SubsurfacesCacheSurfaceOps as _;
 use crate::drag::DragState as _;
 use crate::drag::float::DragFloatState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::toplevel::ToplevelSurface as _;
+use wm_render::subsurface_cache::SubsurfacesCacheSurfaceOps as _;
 use wm_surface_model::roles::Dialog;
 
 /// Window behaviour of the surface.

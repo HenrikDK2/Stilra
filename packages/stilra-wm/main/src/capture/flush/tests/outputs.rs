@@ -6,7 +6,7 @@ use crate::{
         FlushCaptures as _,
         source::{Resolved, ShareSource},
     },
-    handlers::ShareSessions as _,
+    handlers::capture::share::ShareSessions as _,
     output::{
         hotplug::apply_output_states, output_scale::set_output_scales, output_size::frame_bytes,
         outputs::add_outputs,

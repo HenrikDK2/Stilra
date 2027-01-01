@@ -89,15 +89,15 @@ impl DrainStateOps for State {
 trait DrainStateLocal {
     fn drain_commits(&mut self, index: usize) -> bool;
 
-    fn apply_ready_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool;
+    fn apply_ready_tree(&mut self, tree: &std::rc::Rc<wm_commit_model::queue::Tree>) -> bool;
 
     fn apply_ready_tree_with(
         &mut self,
-        tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>,
+        tree: &std::rc::Rc<wm_commit_model::queue::Tree>,
         recover: impl FnMut(&mut Self, usize) -> bool,
     ) -> bool;
 
-    fn prepare_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool;
+    fn prepare_tree(&mut self, tree: &std::rc::Rc<wm_commit_model::queue::Tree>) -> bool;
 
     fn prepare_commit(&mut self, index: usize) -> bool;
 
@@ -127,13 +127,13 @@ impl DrainStateLocal for State {
         progress
     }
 
-    fn apply_ready_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool {
+    fn apply_ready_tree(&mut self, tree: &std::rc::Rc<wm_commit_model::queue::Tree>) -> bool {
         self.apply_ready_tree_with(tree, Self::recover_dma)
     }
 
     fn apply_ready_tree_with(
         &mut self,
-        tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>,
+        tree: &std::rc::Rc<wm_commit_model::queue::Tree>,
         mut recover: impl FnMut(&mut Self, usize) -> bool,
     ) -> bool {
         if !self.prepare_tree(tree) {
@@ -169,7 +169,7 @@ impl DrainStateLocal for State {
         true
     }
 
-    fn prepare_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool {
+    fn prepare_tree(&mut self, tree: &std::rc::Rc<wm_commit_model::queue::Tree>) -> bool {
         // perf-ok: tree members are the few surfaces of one subsurface tree; commits reorder `surfaces`.
         for member in tree.members() {
             let Some(index) = self

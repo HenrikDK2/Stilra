@@ -10,7 +10,6 @@ use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::session::session_lock::presented::display_unlit;
 use crate::render::views::ViewsState as _;
 use crate::scanout::Retirement;
-use crate::session::notice::SessionNoticeState as _;
 use crate::state::State;
 use std::cell::RefCell;
 use std::io;
@@ -19,6 +18,7 @@ use stilra_sys_display::drm;
 use wm_kms::heads::{ladder, off};
 use wm_kms::plan::Wanted;
 use wm_kms::plan::hdr::Request;
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 /// This long after its CRTC went off the driver has let go of the last picture of a monitor.
 pub(super) const LETTING_GO_NS: u64 = 1_000_000_000;

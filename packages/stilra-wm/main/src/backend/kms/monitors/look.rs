@@ -4,13 +4,13 @@ use crate::{
     backend::kms::{Head, Options, Plan, Session, devices::Devices, plan::Result},
     output::hotplug::{Connected, monitors_connected},
     render::views::ViewsState as _,
-    session::notice::SessionNoticeState as _,
     state::State,
 };
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 use wm_kms::{heads::absence, plan::rotation};
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 /// `drmModeConnection`: nothing is plugged in.
 const DISCONNECTED: u32 = 2;

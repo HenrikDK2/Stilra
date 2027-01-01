@@ -1,7 +1,8 @@
 //! Facts of the live output for the HDR report: display, monitor identity and state.
 
-use super::{live::Live, report::Facts};
+use super::live::Live;
 use std::path::PathBuf;
+use wm_kms_api::report::Facts;
 
 impl Live<'_, '_> {
     /// The facts that come from the display itself: the KMS session, else the fixture EDID.
@@ -38,8 +39,8 @@ impl Live<'_, '_> {
             caps.as_ref().map(stilra_display::EdidIdentity::of).as_ref(),
             &facts.output,
         );
-        let path = super::persist::path(&id);
-        let state = super::persist::load(&id);
+        let path = wm_kms::persist::path(&id);
+        let state = wm_kms::persist::load(&id);
         facts.monitor = Some(id.as_str().to_owned());
         facts.state_file = Some(match &path {
             Some(path) if path.is_file() => path.display().to_string(),

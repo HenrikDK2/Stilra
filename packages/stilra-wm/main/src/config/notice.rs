@@ -1,10 +1,8 @@
 //! Shortcut launches and the short-lived banner telling the user a program was not found.
 
-use crate::{
-    capture::share::ShareActions as _, handlers::panel::launch_started,
-    session::notice::SessionNoticeState as _, state::State,
-};
+use crate::{capture::share::ShareActions as _, handlers::panel::launch_started, state::State};
 use std::io;
+use wm_ops_base::session::notice::SessionNoticeState as _;
 
 pub trait ConfigNoticeStateApi {
     fn launch_program(&mut self, terminal: bool);
