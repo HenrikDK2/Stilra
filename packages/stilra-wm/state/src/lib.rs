@@ -9,6 +9,7 @@ mod id_index;
 mod outline;
 mod parents;
 pub mod picture;
+mod queries;
 mod renderer;
 mod state;
 mod surface;

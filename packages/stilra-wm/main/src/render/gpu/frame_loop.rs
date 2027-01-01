@@ -16,6 +16,7 @@ use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsPeerState;
 use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
+use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::fake::ComposedFakeState;
 use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::state::State;
@@ -150,6 +151,7 @@ impl GpuModState for State {
             // target through the mode switch.
             if self.direct.presented.is_some() {
                 self.render.gpu = Some(gpu);
+                self.scan_out_fake();
                 self.present_direct();
                 gpu = self
                     .render

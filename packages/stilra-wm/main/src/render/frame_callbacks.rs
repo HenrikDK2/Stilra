@@ -6,7 +6,19 @@ use crate::render::presentation::{PresentationState as _, PresentationSurface as
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::render::white_ease::WhiteEaseState as _;
 use crate::window_management::window::WindowSurface as _;
+use std::sync::OnceLock;
 use wm_core::layout::Rect;
+
+#[inline]
+pub(crate) fn verify_fast_path() -> bool {
+    static VERIFY: OnceLock<bool> = OnceLock::new();
+
+    if !stilra_sys::test_switch::ENABLED {
+        return false;
+    }
+
+    *VERIFY.get_or_init(|| stilra_sys::test_var!("WM_TEST_VERIFY_COMMIT").is_some_and(|v| v == "1"))
+}
 
 pub(crate) mod occlusion;
 pub(crate) mod overdue;
@@ -224,7 +236,7 @@ impl FrameCallbacksState for State {
         );
         hidden.sort_unstable();
 
-        if crate::commit::fast::verify() {
+        if verify_fast_path() {
             let mut expected = self.occluded_where(waiting).collect::<Vec<_>>();
             expected.sort_unstable();
             assert_eq!(hidden, expected, "cached occlusion is stale");

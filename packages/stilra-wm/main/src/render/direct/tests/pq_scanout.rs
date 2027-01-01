@@ -58,7 +58,7 @@ fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {
         state.surfaces[1].hints.color = Some(Box::new(
             crate::commit::color::SurfaceColor::described_for_test(source),
         ));
-        state.plan_planes();
+        state.plan_planes(State::color_reaches_output);
         assert_eq!(
             state.retain_candidate(1),
             direct,

@@ -1,10 +1,7 @@
 //! What a frame is for: one monitor's part of the desktop, or all of it.
 use crate::{
     output::outputs::output_at,
-    render::{
-        Damage, gpu::capture::CaptureStateOps as _, presentation::PresentationSurface as _,
-        views::ViewsState as _,
-    },
+    render::{Damage, presentation::PresentationSurface as _, views::ViewsState as _},
     state::{Output, State, Surface},
 };
 use wm_core::layout::Rect;

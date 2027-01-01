@@ -9,8 +9,6 @@ mod tests;
 
 /// Gpu view behaviour of the renderer.
 pub(crate) trait GpuViewRenderer {
-    /// Whether the active monitor's GPU readback completed cleanly for `epoch`.
-    fn capture_fresh(&self, epoch: u64) -> bool;
     /// Images for the monitor that shows `area`; nothing is drawn in them yet.
     fn new_view(&self, area: Rect) -> Result<View>;
     /// Exchanges the monitor this renderer draws with the one of `view`.
@@ -20,12 +18,6 @@ pub(crate) trait GpuViewRenderer {
 }
 
 impl GpuViewRenderer for Renderer {
-    fn capture_fresh(&self, epoch: u64) -> bool {
-        !self.core.direct
-            && !self.core.capture.pending()
-            && self.core.capture.completed_epoch() == Some(epoch)
-    }
-
     fn new_view(&self, area: Rect) -> Result<View> {
         Ok(View {
             screen: self.core.canvas.new_screen(super::scene::area(area))?,

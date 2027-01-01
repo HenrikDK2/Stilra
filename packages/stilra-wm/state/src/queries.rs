@@ -1,0 +1,59 @@
+//! Reads of state and surfaces that modules on both sides of a crate cut share.
+
+use crate::{GpuRenderer, State, Surface};
+use wm_buffer::dmabuf::Image;
+use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_trace_model::PresentPath;
+
+impl Surface {
+    /// The Y'CbCr key of `image` under the applied representation.
+    #[inline]
+    pub fn current_key(&self, image: &Image) -> Option<Key> {
+        let representation = self.hints.representation.as_ref();
+
+        image.key(representation.map(|state| state.current()))
+    }
+
+    /// Like `current_key`, under the representation the next commit applies.
+    #[inline]
+    pub fn next_key(&self, image: &Image) -> Option<Key> {
+        let representation = self.hints.representation.as_ref();
+
+        image.key(representation.map(|state| state.next()))
+    }
+}
+
+impl GpuRenderer {
+    /// Whether the active monitor's GPU readback completed cleanly for `epoch`.
+    #[inline]
+    pub fn capture_fresh(&self, epoch: u64) -> bool {
+        !self.core.direct
+            && !self.core.capture.pending()
+            && self.core.capture.completed_epoch() == Some(epoch)
+    }
+}
+
+impl State {
+    #[inline]
+    pub fn present_path(&self) -> PresentPath {
+        self.direct.path.unwrap_or(PresentPath::Compose)
+    }
+
+    #[inline]
+    pub fn gpu_capture_ready(&self) -> bool {
+        self.render
+            .gpu
+            .as_ref()
+            .is_none_or(|gpu| gpu.core.direct || !gpu.core.capture.pending())
+    }
+
+    #[inline]
+    pub fn gpu_capture_fresh(&self) -> bool {
+        self.views.entered_has_gpu()
+            && self
+                .render
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| gpu.capture_fresh(self.capture.epoch))
+    }
+}

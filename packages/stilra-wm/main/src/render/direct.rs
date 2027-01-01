@@ -80,7 +80,6 @@ impl DirectSurface for Surface {
 
 /// Direct behaviour of the compositor.
 pub(crate) trait DirectState {
-    fn present_path(&self) -> PresentPath;
     /// A plane must show the same colors as composition. Only the opaque
     /// fullscreen copy path in `hdr_surface::plan` bypasses output tuning.
     /// Even that path must preserve every possible PQ code to use a plane.
@@ -94,11 +93,6 @@ pub(crate) trait DirectState {
 }
 
 impl DirectState for State {
-    #[inline]
-    fn present_path(&self) -> PresentPath {
-        self.direct.path.unwrap_or(PresentPath::Compose)
-    }
-
     fn color_reaches_output(&self, surface: &Surface) -> bool {
         let source = self.surface_color(surface);
 
@@ -199,7 +193,7 @@ impl DirectState for State {
         });
 
         if self.direct.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
-            self.plan_planes();
+            self.plan_planes(Self::color_reaches_output);
         }
 
         if self.direct.path == Some(PresentPath::Compose)

@@ -2,7 +2,6 @@
 
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::diagnostics::frames::DiagnosticsFramesState as _;
-use crate::scanout::KmsScanoutState;
 use crate::state::State;
 use crate::state::contracts::SessionLockPresentedState as _;
 use crate::trace::TraceState as _;
@@ -18,7 +17,6 @@ pub trait EntryState {
 
 impl EntryState for State {
     fn present_direct(&mut self) {
-        self.scan_out_fake();
         if self.direct.presented.is_none() {
             return;
         }

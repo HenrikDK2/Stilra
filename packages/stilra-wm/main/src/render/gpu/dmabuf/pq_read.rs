@@ -6,10 +6,7 @@ use super::{Imports, Sampling, samples_current, shadow};
 use crate::render::gpu::dmabuf::GpuDmabufRenderer;
 use crate::render::gpu::dmabuf::{ImportsPlacement as _, ImportsStale as _};
 use crate::{
-    commit::{
-        color::ColorSurfaceOps as _,
-        dmabuf::{half::DmabufHalfStateOps as _, yuv::DmabufYuvSurfaceOps as _},
-    },
+    commit::{color::ColorSurfaceOps as _, dmabuf::half::DmabufHalfStateOps as _},
     state::{State, Surface},
 };
 use std::{io::Result, sync::LazyLock};
