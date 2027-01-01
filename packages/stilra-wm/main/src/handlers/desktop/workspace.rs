@@ -159,8 +159,12 @@ impl Announce for Subscription {
     }
 }
 
-impl State {
-    pub(crate) fn sync_workspace_groups(&mut self, dh: &DisplayHandle) {
+pub(crate) trait WorkspaceState {
+    fn sync_workspace_groups(&mut self, dh: &DisplayHandle);
+}
+
+impl WorkspaceState for State {
+    fn sync_workspace_groups(&mut self, dh: &DisplayHandle) {
         let mut subscriptions = std::mem::take(&mut self.panel.groups);
 
         for sub in &mut subscriptions {

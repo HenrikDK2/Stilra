@@ -1,5 +1,6 @@
 mod caps;
 mod commands;
+use crate::prelude::*;
 pub(crate) use wm_input::cursor_theme;
 pub(crate) mod input_devices;
 pub(crate) mod key_delivery;

@@ -2,6 +2,7 @@
 
 use super::Rig;
 use crate::handlers::dnd_grab::Grab;
+use crate::prelude::*;
 use wayland_client::protocol::{
     wl_compositor::WlCompositor,
     wl_data_device_manager::{DndAction, WlDataDeviceManager},

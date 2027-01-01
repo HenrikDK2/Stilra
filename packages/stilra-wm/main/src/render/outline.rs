@@ -1,4 +1,5 @@
 use super::{Rect, State, Surface, strips};
+use crate::prelude::*;
 use crate::scale::resample::Source;
 use wm_buffer::shm::Buffer;
 

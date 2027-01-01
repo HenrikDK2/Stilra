@@ -255,8 +255,14 @@ impl OutputColor {
     }
 }
 
-impl State {
-    pub fn set_output_color(&mut self, description: ColorDescription) {
+pub(crate) trait ColorState {
+    fn set_output_color(&mut self, description: ColorDescription);
+
+    fn announce_output_color(&mut self);
+}
+
+impl ColorState for State {
+    fn set_output_color(&mut self, description: ColorDescription) {
         // Each monitor has its own; the views know them.
         if self.views.several() {
             return self.announce_output_color();
@@ -273,7 +279,7 @@ impl State {
         self.announce_output_color();
     }
 
-    pub(crate) fn announce_output_color(&mut self) {
+    fn announce_output_color(&mut self) {
         self.displays.color.cleanup();
 
         for output in &self.displays.color.outputs {
@@ -295,7 +301,15 @@ impl State {
             self.displays.color.feedback[index].preferred_changed(image);
         }
     }
+}
 
+trait ColorStateLocal {
+    fn sdr_description(&self, id: Option<u32>) -> bool;
+
+    fn output_description(&mut self, id: Option<u32>) -> Image;
+}
+
+impl ColorStateLocal for State {
     fn sdr_description(&self, id: Option<u32>) -> bool {
         self.hdr.per_output.is_some()
             && self.render.output_color.is_some()

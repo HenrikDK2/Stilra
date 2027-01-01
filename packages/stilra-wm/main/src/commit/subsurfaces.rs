@@ -1,6 +1,7 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
 use super::{Resource, State, Surface, WlSurface};
+use crate::prelude::*;
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 use wayland_server::backend::ObjectId;
 use wm_commit_model::queue::Layout;

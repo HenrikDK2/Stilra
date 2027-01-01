@@ -10,6 +10,7 @@
 use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
 use crate::handlers::panel::launch_started;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::trace::Event;
 use crate::trace::protocol::ProtocolEvent;
 use crate::user_data::Data;
@@ -97,8 +98,49 @@ requests!(
     }
 );
 
-impl State {
+pub(crate) trait ActivationState {
+    /// The next process the wm starts gets a valid token.
+    fn pass_activation_token(&mut self);
+
+    /// Urgency ends when the window gets focus or goes away.
+    fn activation_cleanup(&mut self);
+}
+
+impl ActivationState for State {
+    fn pass_activation_token(&mut self) {
+        let token = self.shell.activation.issue(true);
+        self.session.programs.set_activation_token(token);
+    }
+
+    fn activation_cleanup(&mut self) {
+        if self.shell.activation.urgent.is_empty() {
+            return;
+        }
+
+        let focused = self.focused.as_ref();
+        let surfaces = &self.surfaces;
+        let before = self.shell.activation.urgent.len();
+
+        // perf-ok: `urgent` holds the few windows demanding attention; an index would cost more.
+        self.shell.activation.urgent.retain(|id| {
+            surfaces
+                .iter()
+                .find(|s| s.id == *id)
+                .is_some_and(|s| s.obj.is_alive() && Some(&s.obj) != focused)
+        });
+
+        self.panel.dirty |= self.shell.activation.urgent.len() != before;
+    }
+}
+
+trait ActivationStateLocal {
     /// Whether the client of `object` may pass focus on with this request.
+    fn token_valid(&self, object: &token::XdgActivationTokenV1, request: &TokenRequest) -> bool;
+
+    fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface);
+}
+
+impl ActivationStateLocal for State {
     fn token_valid(&self, object: &token::XdgActivationTokenV1, request: &TokenRequest) -> bool {
         if self.session.lock.locked() {
             return false;
@@ -173,33 +215,6 @@ impl State {
 
         let event = ProtocolEvent::Activation { surface: id, focus };
         self.trace.push(Event::Protocol(event));
-    }
-
-    /// The next process the wm starts gets a valid token.
-    pub(crate) fn pass_activation_token(&mut self) {
-        let token = self.shell.activation.issue(true);
-        self.session.programs.set_activation_token(token);
-    }
-
-    /// Urgency ends when the window gets focus or goes away.
-    pub(crate) fn activation_cleanup(&mut self) {
-        if self.shell.activation.urgent.is_empty() {
-            return;
-        }
-
-        let focused = self.focused.as_ref();
-        let surfaces = &self.surfaces;
-        let before = self.shell.activation.urgent.len();
-
-        // perf-ok: `urgent` holds the few windows demanding attention; an index would cost more.
-        self.shell.activation.urgent.retain(|id| {
-            surfaces
-                .iter()
-                .find(|s| s.id == *id)
-                .is_some_and(|s| s.obj.is_alive() && Some(&s.obj) != focused)
-        });
-
-        self.panel.dirty |= self.shell.activation.urgent.len() != before;
     }
 }
 

@@ -1,8 +1,14 @@
 use super::{State, WmPanelV1};
 use wayland_server::Resource;
 
-impl State {
-    pub(super) fn send_keyboard_layout(&self, obj: &WmPanelV1) {
+pub(crate) trait PanelKeyboardState {
+    fn send_keyboard_layout(&self, obj: &WmPanelV1);
+
+    fn broadcast_keyboard_layout(&self);
+}
+
+impl PanelKeyboardState for State {
+    fn send_keyboard_layout(&self, obj: &WmPanelV1) {
         if obj.version() < 4 {
             return;
         }
@@ -29,7 +35,7 @@ impl State {
         obj.keyboard_layout(index, name);
     }
 
-    pub(crate) fn broadcast_keyboard_layout(&self) {
+    fn broadcast_keyboard_layout(&self) {
         for obj in &self.panel.clients {
             self.send_keyboard_layout(obj);
         }

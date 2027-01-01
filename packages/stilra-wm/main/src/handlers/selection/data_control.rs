@@ -5,6 +5,7 @@
 //! they see every selection and primary selection change and may set either at any time.
 mod types;
 
+use crate::prelude::*;
 pub(crate) use types::OwnerData;
 pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
 #[cfg(feature = "unit-tests")]
@@ -69,6 +70,7 @@ macro_rules! control_protocol {
         use crate::capture::policy::access;
         use $crate::handlers::OwnerData;
         use $crate::handlers::selection::data_control::control_select;
+        use $crate::handlers::selection::primary_selection::PrimaryControlState;
         global_impl!(
             $manager::$Manager,
             |_state, _object| {},

@@ -12,6 +12,7 @@ use crate::capture::{
     consent::{Held, Permission, Subject},
     policy::Verdict,
 };
+use crate::prelude::*;
 use crate::user_data::Data;
 
 use crate::handlers::*;

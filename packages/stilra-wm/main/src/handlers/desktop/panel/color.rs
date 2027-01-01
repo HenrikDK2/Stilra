@@ -6,9 +6,16 @@ use wayland_server::Resource;
 /// First interface version that carries color events.
 const SINCE: u32 = 3;
 
-impl State {
+pub(crate) trait PanelColorState {
     /// Sends the current color state to one client that just bound.
-    pub(super) fn send_color_to(&self, obj: &WmPanelV1) {
+    fn send_color_to(&self, obj: &WmPanelV1);
+
+    /// Sends the current color state to every panel client.
+    fn send_color_state(&self);
+}
+
+impl PanelColorState for State {
+    fn send_color_to(&self, obj: &WmPanelV1) {
         if obj.version() < SINCE {
             return;
         }
@@ -23,8 +30,7 @@ impl State {
         }
     }
 
-    /// Sends the current color state to every panel client.
-    pub(crate) fn send_color_state(&self) {
+    fn send_color_state(&self) {
         for obj in &self.panel.clients {
             self.send_color_to(obj);
         }

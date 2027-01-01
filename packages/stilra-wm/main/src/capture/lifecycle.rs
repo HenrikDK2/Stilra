@@ -1,6 +1,7 @@
 //! Capture session start and stop, and the buffer constraints a session advertises.
 
 use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
+use crate::prelude::*;
 
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;

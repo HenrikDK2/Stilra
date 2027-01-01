@@ -10,6 +10,7 @@ use super::{
     },
 };
 use crate::capture::ResolveSource as _;
+use crate::prelude::*;
 
 use crate::capture::{
     CaptureEvent, StopReason, Stream,

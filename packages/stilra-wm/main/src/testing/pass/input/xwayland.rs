@@ -1,4 +1,5 @@
 use super::*;
+use crate::prelude::*;
 
 fn pending(fixture: &mut Fixture) {
     let id = fixture.peer(0).probe.window;

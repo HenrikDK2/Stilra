@@ -1,5 +1,6 @@
 use super::workspace::Announce;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
 use ::wayland_server;
 use wm_core::action::Action;
@@ -11,9 +12,9 @@ use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 mod icons;
 
 pub(crate) mod capture;
-mod color;
-mod hold;
-mod keyboard;
+pub(crate) mod color;
+pub(crate) mod hold;
+pub(crate) mod keyboard;
 mod launch;
 mod peek;
 pub(crate) mod primary;
@@ -38,8 +39,12 @@ impl PanelOutputs for Panel {
     }
 }
 
-impl State {
-    pub fn show_panel(&mut self, action: Action) {
+pub(crate) trait PanelState {
+    fn show_panel(&mut self, action: Action);
+}
+
+impl PanelState for State {
+    fn show_panel(&mut self, action: Action) {
         let origin = if action == Action::PanelClock {
             Origin::Clock
         } else {
@@ -82,8 +87,12 @@ impl State {
     }
 }
 
-impl State {
-    pub fn flush_panel(&mut self) {
+pub(crate) trait PanelRequestState {
+    fn flush_panel(&mut self);
+}
+
+impl PanelRequestState for State {
+    fn flush_panel(&mut self) {
         if !std::mem::take(&mut self.panel.dirty) {
             return;
         }

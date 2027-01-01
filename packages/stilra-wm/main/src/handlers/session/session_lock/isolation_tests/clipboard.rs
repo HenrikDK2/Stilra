@@ -1,6 +1,7 @@
 //! Regression tests for C2 (Wayland clipboard & primary selection lock isolation).
 
 use super::{PrimaryManager, PrimarySource, Rig};
+use crate::prelude::*;
 use std::os::{fd::AsFd, unix::net::UnixStream};
 use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager,

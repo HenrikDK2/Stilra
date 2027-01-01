@@ -10,6 +10,6 @@ pub(crate) mod linux_drm_syncobj;
 pub(crate) mod presentation;
 pub(super) mod shm;
 pub(crate) mod single_pixel_buffer;
-pub(super) mod subcompositor;
+pub(crate) mod subcompositor;
 pub(crate) mod tearing_control;
 pub(crate) mod viewporter;

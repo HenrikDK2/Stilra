@@ -3,6 +3,7 @@
 mod frame;
 
 use super::wake;
+use crate::prelude::*;
 use crate::xwayland::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,

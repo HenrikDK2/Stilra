@@ -2,6 +2,7 @@
 
 use super::super::commit::{CopyState, swap_commit};
 use super::*;
+use crate::prelude::*;
 
 impl State {
     pub(crate) fn ready_dma(&mut self) {

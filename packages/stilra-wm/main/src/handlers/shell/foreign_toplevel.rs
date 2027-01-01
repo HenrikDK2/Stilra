@@ -109,7 +109,45 @@ const MAX_SUBSCRIPTIONS_PER_CLIENT: usize = 16;
 /// Hard cap across all clients on live or retained subscriptions.
 const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
 
-impl State {
+pub(crate) trait ForeignToplevelState {
+    fn flush_foreign(&mut self, display: &DisplayHandle);
+}
+
+impl ForeignToplevelState for State {
+    fn flush_foreign(&mut self, display: &DisplayHandle) {
+        if self.session.lock.locked() {
+            return;
+        }
+
+        flush_panel_icons(self, display, self.shell.foreign.dirty);
+
+        if !std::mem::take(&mut self.shell.foreign.dirty) {
+            return;
+        }
+
+        let mut subscriptions = std::mem::take(&mut self.shell.foreign.subscriptions);
+        subscriptions.retain_mut(|sub| {
+            // Stopping the manager ends announcements. Its handles have their own lifetime.
+            sub.stopped |= !sub.manager.alive();
+
+            if sub.stopped && !sub.entries.values().any(Entry::alive) {
+                return false;
+            }
+
+            update(sub, self, display);
+            !sub.stopped || !sub.entries.is_empty()
+        });
+        self.shell.foreign.subscriptions = subscriptions;
+    }
+}
+
+trait ForeignToplevelStateLocal {
+    fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool;
+
+    fn subscribe(&mut self, manager: Manager);
+}
+
+impl ForeignToplevelStateLocal for State {
     fn too_many_foreign_subscriptions(&mut self, client: &Client) -> bool {
         self.shell
             .foreign
@@ -153,32 +191,6 @@ impl State {
             update(&mut subscription, self, &display);
         }
         self.shell.foreign.subscriptions.push(subscription);
-    }
-
-    pub fn flush_foreign(&mut self, display: &DisplayHandle) {
-        if self.session.lock.locked() {
-            return;
-        }
-
-        flush_panel_icons(self, display, self.shell.foreign.dirty);
-
-        if !std::mem::take(&mut self.shell.foreign.dirty) {
-            return;
-        }
-
-        let mut subscriptions = std::mem::take(&mut self.shell.foreign.subscriptions);
-        subscriptions.retain_mut(|sub| {
-            // Stopping the manager ends announcements. Its handles have their own lifetime.
-            sub.stopped |= !sub.manager.alive();
-
-            if sub.stopped && !sub.entries.values().any(Entry::alive) {
-                return false;
-            }
-
-            update(sub, self, display);
-            !sub.stopped || !sub.entries.is_empty()
-        });
-        self.shell.foreign.subscriptions = subscriptions;
     }
 }
 
@@ -241,10 +253,12 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, Data<()>> for State 
     }
 }
 
-mod requests;
+pub(crate) mod requests;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
+    use crate::prelude::*;
+
     #[stilra_unit::test]
     fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
         let (harness, _peer) = crate::testing::PassHarness::new(false);

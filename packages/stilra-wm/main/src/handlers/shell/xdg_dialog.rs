@@ -48,8 +48,12 @@ requests!(
     }
 );
 
-impl Surface {
-    pub(crate) fn is_dialog(&self) -> bool {
+pub(crate) trait DialogSurface {
+    fn is_dialog(&self) -> bool;
+}
+
+impl DialogSurface for Surface {
+    fn is_dialog(&self) -> bool {
         self.window
             .toplevel
             .as_ref()
@@ -88,10 +92,21 @@ requests!(
     }
 );
 
-impl State {
+pub(crate) trait DialogState {
     /// Whether `parent` may become window `child`'s parent: no cycle, and no chain of
     /// child windows too deep to walk.
-    pub(crate) fn parent_allowed(&self, child: u32, parent: u32) -> bool {
+    fn parent_allowed(&self, child: u32, parent: u32) -> bool;
+
+    /// The modal dialog blocking window `id`, if any: the innermost mapped
+    /// modal child, so nested dialogs block the whole chain.
+    fn modal_child(&self, id: u32) -> Option<u32>;
+
+    /// What a pointer must pass over while a modal dialog is mapped; `None` without one.
+    fn modal_blocks(&self) -> Option<ModalBlocks>;
+}
+
+impl DialogState for State {
+    fn parent_allowed(&self, child: u32, parent: u32) -> bool {
         check_nesting(
             &self.surfaces,
             child,
@@ -102,17 +117,7 @@ impl State {
         .is_ok()
     }
 
-    /// Mapped modal dialogs with the window each one blocks.
-    fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
-        self.surfaces
-            .iter()
-            .filter(|s| s.window.modal && s.rect.is_some())
-            .filter_map(|s| Some((s.window.parent_id?, s.id)))
-    }
-
-    /// The modal dialog blocking window `id`, if any: the innermost mapped
-    /// modal child, so nested dialogs block the whole chain.
-    pub(crate) fn modal_child(&self, id: u32) -> Option<u32> {
+    fn modal_child(&self, id: u32) -> Option<u32> {
         let mut dialogs = HashMap::new();
         for (window, dialog) in self.blocking_dialogs() {
             dialogs.entry(window).or_insert(dialog);
@@ -130,8 +135,7 @@ impl State {
         found
     }
 
-    /// What a pointer must pass over while a modal dialog is mapped; `None` without one.
-    pub(crate) fn modal_blocks(&self) -> Option<ModalBlocks> {
+    fn modal_blocks(&self) -> Option<ModalBlocks> {
         self.surfaces
             .iter()
             .any(|s| s.window.modal && s.mapped)
@@ -139,6 +143,20 @@ impl State {
                 windows: self.blocking_dialogs().map(|(window, _)| window).collect(),
                 parents: SurfaceIndex::build(&self.surfaces),
             })
+    }
+}
+
+trait DialogStateLocal {
+    /// Mapped modal dialogs with the window each one blocks.
+    fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)>;
+}
+
+impl DialogStateLocal for State {
+    fn blocking_dialogs(&self) -> impl Iterator<Item = (u32, u32)> {
+        self.surfaces
+            .iter()
+            .filter(|s| s.window.modal && s.rect.is_some())
+            .filter_map(|s| Some((s.window.parent_id?, s.id)))
     }
 }
 

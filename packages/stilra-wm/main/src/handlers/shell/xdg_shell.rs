@@ -1,6 +1,6 @@
 #[cfg(feature = "unit-tests")]
 mod nesting_tests;
-mod popup;
+pub(crate) mod popup;
 #[cfg(feature = "unit-tests")]
 mod role_tests;
 #[cfg(feature = "unit-tests")]
@@ -8,6 +8,7 @@ mod tests;
 
 use super::positioner::Positioner;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::state::NestingError;
 use std::sync::Mutex;
 use wm_core::layout::Rect;

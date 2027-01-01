@@ -1,6 +1,7 @@
 //! Global pointer/touch/tablet hit-testing against arranged surfaces.
 
 use crate::handlers::ModalBlocks;
+use crate::prelude::*;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 

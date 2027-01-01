@@ -3,16 +3,22 @@
 
 use std::collections::HashMap;
 use wayland_server::{Resource, backend::ClientId};
-use wm_core::layout::Rect;
 use wm_xwayland::{Managed, Placement, Reconcile, Window};
+
+mod floating;
+use floating::XFloatingState;
 
 use crate::{
     scale::Scale,
     state::{State, Surface},
 };
 
-impl State {
-    pub(super) fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement {
+pub(crate) trait XReconcileState {
+    fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement;
+}
+
+impl XReconcileState for State {
+    fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement {
         let windows = view.windows;
         let xscale = self.xscale();
         let mapped = self.pair_x_surfaces(windows, view.peer, view.resource_mask, xscale);
@@ -36,8 +42,26 @@ impl State {
 
         Placement { focus, managed }
     }
+}
 
+trait XReconcileStateLocal {
     /// Pairs new Xwayland surfaces with their X windows and applies class, metadata and first-map requests. Returns whether a window mapped.
+    fn pair_x_surfaces(
+        &mut self,
+        windows: &mut HashMap<u32, Window>,
+        peer: &ClientId,
+        resource_mask: u32,
+        xscale: Scale,
+    ) -> bool;
+
+    /// Resolves parents and size hints; returns whether a hint changed geometry.
+    fn update_x_parents(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) -> bool;
+
+    /// Syncs urgency and frame extents and reports each window's state to the X side.
+    fn collect_x_managed(&mut self, windows: &mut HashMap<u32, Window>) -> (u32, Vec<Managed>);
+}
+
+impl XReconcileStateLocal for State {
     fn pair_x_surfaces(
         &mut self,
         windows: &mut HashMap<u32, Window>,
@@ -128,7 +152,6 @@ impl State {
         mapped
     }
 
-    /// Resolves parents and size hints; returns whether a hint changed geometry.
     fn update_x_parents(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) -> bool {
         let mut geometry_changed = false;
         let mut x_index = None;
@@ -162,99 +185,6 @@ impl State {
         geometry_changed
     }
 
-    /// Places transients and override-redirect windows relative to their parents.
-    fn place_x_floating(&mut self, windows: &mut HashMap<u32, Window>, xscale: Scale) {
-        let mut transient_focus = None;
-        let keyboard_on_toplevel = self.focused.as_ref().is_none_or(|focused| {
-            self.surfaces
-                .iter()
-                .any(|surface| &surface.obj == focused && Some(surface.id) == self.model.current())
-        });
-        let mut x_index = None;
-
-        for i in 0..self.surfaces.len() {
-            if !self.surfaces[i].mapped || !self.surfaces[i].x.floating {
-                continue;
-            }
-
-            let Some(w) = self.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
-                continue;
-            };
-
-            let parent = w.parent.and_then(|id| {
-                let x_index = x_index.get_or_insert_with(|| x_window_index(&self.surfaces));
-                x_index.get(&id).map(|&p| &self.surfaces[p])
-            });
-            let parent_id = parent.map(|surface| surface.id);
-
-            let base = if self.session.lock.locked() || self.surfaces[i].x.transient_minimized {
-                None
-            } else {
-                parent.map_or_else(|| Some(self.bounds()), |p| p.rect)
-            };
-
-            // X root units: output pixels at native scale, logical units otherwise.
-            let requested = w.requested;
-            let (left, top, width, height) =
-                xscale.rect_to_physical((requested.x, requested.y, requested.w, requested.h));
-            let requested = Rect::new(left, top, width, height);
-
-            let r = base.map(|p| {
-                if w.override_redirect {
-                    requested
-                } else {
-                    let (width, height) = w
-                        .preferred_size(xscale)
-                        .unwrap_or((requested.w, requested.h));
-                    let width = width.clamp(1, p.w.max(1));
-                    let height = height.clamp(1, p.h.max(1));
-                    Rect::new(
-                        p.x + (p.w - width) / 2,
-                        p.y + (p.h - height) / 2,
-                        width,
-                        height,
-                    )
-                }
-            });
-
-            // A metadata/geometry update is not a new activation request. In
-            // particular, a transient must not take the keyboard from a layer or lock.
-            let parent_focused = parent.is_some_and(|p| Some(&p.obj) == self.focused.as_ref());
-            let independent = w.parent.is_none() && keyboard_on_toplevel;
-
-            if !w.override_redirect
-                && !self.session.lock.locked()
-                && self.surfaces[i].rect.is_none()
-                && r.is_some()
-                && (parent_focused || independent)
-            {
-                transient_focus = Some(self.surfaces[i].id);
-            }
-
-            let surf = &mut self.surfaces[i];
-            surf.window.parent_id = parent_id;
-
-            if r != surf.rect {
-                if let Some(old) = surf.rect {
-                    self.dirty.add(old);
-                }
-
-                if let Some(new) = r {
-                    self.dirty.add(new);
-                }
-
-                surf.rect = r;
-                surf.decoration.border = false;
-                self.pointer.motion.invalidate_hit_cache();
-            }
-        }
-
-        if transient_focus.is_some() {
-            self.change_focus(transient_focus);
-        }
-    }
-
-    /// Syncs urgency and frame extents and reports each window's state to the X side.
     fn collect_x_managed(&mut self, windows: &mut HashMap<u32, Window>) -> (u32, Vec<Managed>) {
         let mut focus = 0;
         let mut managed = Vec::new();

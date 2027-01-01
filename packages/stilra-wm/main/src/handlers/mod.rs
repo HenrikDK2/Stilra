@@ -161,14 +161,14 @@ macro_rules! surface_extension {
 }
 
 mod capture;
-mod desktop;
+pub(crate) mod desktop;
 pub(crate) mod output;
 pub(crate) mod pending;
 mod seat;
-mod selection;
+pub(crate) mod selection;
 mod session;
-mod shell;
-mod surface;
+pub(crate) mod shell;
+pub(crate) mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 

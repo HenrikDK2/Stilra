@@ -2,6 +2,7 @@ use super::data_control::OwnerData;
 use super::data_control::announce_controls;
 use super::dnd::source;
 use crate::handlers::*;
+use crate::prelude::*;
 use crate::user_data::Data;
 use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
@@ -210,8 +211,16 @@ impl ClipboardData for Clipboard {
     }
 }
 
-impl State {
-    pub fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
+pub(crate) trait DataDeviceState {
+    fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>);
+
+    fn clipboard_focus(&mut self);
+
+    fn clipboard_cleanup(&mut self, policy_changed: bool);
+}
+
+impl DataDeviceState for State {
+    fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>) {
         if let Some(old) = self.selection.clipboard.take_wl_source()
             && old.is_alive()
         {
@@ -227,7 +236,7 @@ impl State {
         announce_controls(self);
     }
 
-    pub fn clipboard_focus(&mut self) {
+    fn clipboard_focus(&mut self) {
         self.selection.clipboard.next_generation();
         let locked = self.session.lock.locked();
 
@@ -248,7 +257,7 @@ impl State {
         }
     }
 
-    pub fn clipboard_cleanup(&mut self, policy_changed: bool) {
+    fn clipboard_cleanup(&mut self, policy_changed: bool) {
         if self.selection.clipboard.is_unused() {
             return;
         }

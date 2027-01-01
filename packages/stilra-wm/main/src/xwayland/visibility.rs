@@ -1,5 +1,6 @@
 //! X11 requests that change compositor windows: visibility, activation, unmap and destroy.
 
+use crate::prelude::*;
 use stilra_x11::{Event, wm::Atoms};
 
 use crate::state::State;

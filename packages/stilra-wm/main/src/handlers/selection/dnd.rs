@@ -1,6 +1,7 @@
 use super::dnd_offer::DragOffer;
 use super::toplevel_drag::AttachedSurface;
 use crate::handlers::*;
+use crate::prelude::*;
 use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
@@ -18,8 +19,29 @@ pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
         .expect("data source state")
 }
 
-impl State {
-    pub(crate) fn update_dnd_modifiers(&mut self) {
+pub(crate) trait DndState {
+    fn update_dnd_modifiers(&mut self);
+
+    fn update_dnd_cursor(&mut self);
+
+    fn start_dnd(
+        &mut self,
+        device: &WlDataDevice,
+        origin: WlSurface,
+        offered: Option<WlDataSource>,
+        icon: Option<WlSurface>,
+        serial: u32,
+    );
+
+    fn update_dnd(&mut self, time: u32) -> bool;
+
+    fn cleanup_dnd(&mut self);
+
+    fn end_dnd(&mut self, drag: DragDrop, drop: bool);
+}
+
+impl DndState for State {
+    fn update_dnd_modifiers(&mut self) {
         if let Some(offer) = self
             .selection
             .drag_drop
@@ -33,7 +55,7 @@ impl State {
         self.update_dnd_cursor();
     }
 
-    pub(super) fn update_dnd_cursor(&mut self) {
+    fn update_dnd_cursor(&mut self) {
         let Some(drag) = self.selection.drag_drop.as_ref() else {
             return;
         };
@@ -60,7 +82,7 @@ impl State {
         self.set_cursor_shape(shape as u32);
     }
 
-    pub(super) fn start_dnd(
+    fn start_dnd(
         &mut self,
         device: &WlDataDevice,
         origin: WlSurface,
@@ -140,7 +162,7 @@ impl State {
         self.update_dnd_cursor();
     }
 
-    pub(crate) fn update_dnd(&mut self, time: u32) -> bool {
+    fn update_dnd(&mut self, time: u32) -> bool {
         let Some(mut drag) = self.selection.drag_drop.take() else {
             return false;
         };
@@ -209,36 +231,7 @@ impl State {
         true
     }
 
-    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, (x, y): (f64, f64)) {
-        let attached = drag
-            .source
-            .as_ref()
-            .and_then(|object| source(object).lock().unwrap().extension.attached.clone());
-        let Some(attached) = attached else { return };
-        let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
-            if drag.moving.take().is_some() {
-                self.take_drag();
-            }
-
-            return;
-        };
-
-        let id = surface.id;
-        let position = (x as i32, y as i32);
-
-        if drag.moving != Some(id) {
-            let offset = (
-                surface.scale.to_physical(attached.offset.0),
-                surface.scale.to_physical(attached.offset.1),
-            );
-            self.start_attached_move(id, drag.grab.code(), position, offset);
-            drag.moving = Some(id);
-        }
-
-        self.drag_motion(position.0, position.1);
-    }
-
-    pub(crate) fn cleanup_dnd(&mut self) {
+    fn cleanup_dnd(&mut self) {
         let dead = self.selection.drag_drop.as_ref().is_some_and(|drag| {
             !drag.origin.is_alive() || drag.source.as_ref().is_some_and(|s| !s.is_alive())
         });
@@ -247,7 +240,7 @@ impl State {
         }
     }
 
-    pub(super) fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
+    fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
         self.position_drag_icon(drag.icon.as_ref(), None);
 
         if matches!(drag.grab, Grab::Pointer(_)) && drag.source.is_some() {
@@ -294,6 +287,41 @@ impl State {
                 object.cancelled();
             }
         }
+    }
+}
+
+trait DndStateLocal {
+    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, pos: (f64, f64));
+}
+
+impl DndStateLocal for State {
+    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, (x, y): (f64, f64)) {
+        let attached = drag
+            .source
+            .as_ref()
+            .and_then(|object| source(object).lock().unwrap().extension.attached.clone());
+        let Some(attached) = attached else { return };
+        let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
+            if drag.moving.take().is_some() {
+                self.take_drag();
+            }
+
+            return;
+        };
+
+        let id = surface.id;
+        let position = (x as i32, y as i32);
+
+        if drag.moving != Some(id) {
+            let offset = (
+                surface.scale.to_physical(attached.offset.0),
+                surface.scale.to_physical(attached.offset.1),
+            );
+            self.start_attached_move(id, drag.grab.code(), position, offset);
+            drag.moving = Some(id);
+        }
+
+        self.drag_motion(position.0, position.1);
     }
 }
 

@@ -1,5 +1,6 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
+use crate::prelude::*;
 use std::{fs::File, os::fd::OwnedFd, sync::Arc};
 
 use super::visibility::x_window_gone;

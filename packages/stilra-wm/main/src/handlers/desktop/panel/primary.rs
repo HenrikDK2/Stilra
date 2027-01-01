@@ -13,21 +13,21 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmMonitorsV1, _>(1, Data(()));
 }
 
-impl State {
-    fn primary_output_name(&self) -> &str {
-        self.outputs
-            .get(self.displays.monitors.primary(&self.outputs))
-            .map_or("", |output| &output.name)
-    }
+pub(crate) trait PanelPrimaryState {
+    fn send_primary_output(&self, panel: &WmPanelV1);
 
-    pub(super) fn send_primary_output(&self, panel: &WmPanelV1) {
+    /// Tells everyone who asked which output is the primary one when that changed.
+    fn announce_primary_output(&mut self);
+}
+
+impl PanelPrimaryState for State {
+    fn send_primary_output(&self, panel: &WmPanelV1) {
         if panel.version() >= PANEL_VERSION {
             panel.primary_output(self.primary_output_name().to_owned());
         }
     }
 
-    /// Tells everyone who asked which output is the primary one when that changed.
-    pub(crate) fn announce_primary_output(&mut self) {
+    fn announce_primary_output(&mut self) {
         if self.panel.primary.sent == self.primary_output_name() {
             return;
         }
@@ -41,6 +41,18 @@ impl State {
         for screen in &self.panel.primary.screens {
             screen.primary(self.panel.primary.sent.clone());
         }
+    }
+}
+
+trait PanelPrimaryStateLocal {
+    fn primary_output_name(&self) -> &str;
+}
+
+impl PanelPrimaryStateLocal for State {
+    fn primary_output_name(&self) -> &str {
+        self.outputs
+            .get(self.displays.monitors.primary(&self.outputs))
+            .map_or("", |output| &output.name)
     }
 }
 

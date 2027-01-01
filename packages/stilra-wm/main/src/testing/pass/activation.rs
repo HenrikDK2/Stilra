@@ -1,4 +1,5 @@
 use super::PassHarness;
+use crate::prelude::*;
 use crate::testing::Client;
 use wm_core::layout::Rect;
 

@@ -3,13 +3,13 @@
 
 pub use wm_xwayland::*;
 
-mod buttons;
+pub(crate) mod buttons;
 mod host;
 #[cfg(feature = "testing")]
 pub(crate) use host::GLAMOR_STUB;
 pub(crate) mod interactive;
-mod keys;
-mod reconcile;
+pub(crate) mod keys;
+pub(crate) mod reconcile;
 mod visibility;
 
 pub(crate) use host::XwmState;

@@ -1,2 +1,2 @@
 pub(crate) mod panel;
-pub(super) mod workspace;
+pub(crate) mod workspace;
