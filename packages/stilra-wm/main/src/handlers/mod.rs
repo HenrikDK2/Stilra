@@ -180,7 +180,7 @@ pub(crate) mod test_control;
 pub(crate) use desktop::panel;
 pub(crate) use seat::{input_method, tablet};
 pub(crate) use selection::data_control::OwnerData;
-pub(crate) use selection::data_device::ClipboardData;
+pub(crate) use selection::data_control::focus::ClipboardData;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::security_context;
 
