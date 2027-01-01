@@ -6,7 +6,7 @@ use wm_buffer::representation::{Coefficients, SurfaceRepresentation};
 use wm_buffer::staged::Update;
 pub use wm_trace_model::RepresentationChange;
 
-pub(crate) use wm_commit_model::representation::{PendingRepresentation, RepresentationState};
+pub(crate) use wm_commit_model::representation::PendingRepresentation;
 
 impl Surface {
     /// The next commit shows an RGB buffer (shm, or a dma-buf in a packed RGB format).

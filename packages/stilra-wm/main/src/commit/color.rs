@@ -31,29 +31,9 @@ fn undescribed(
     if half { &SCRGB } else { &SDR }
 }
 
-#[derive(Default)]
-pub struct SurfaceColor {
-    pub(crate) managed: bool,
-    pub(crate) pending: Update<ColorDescription>,
-    pub(crate) cached: Update<ColorDescription>,
-    current: Option<ColorDescription>,
-}
-
-impl SurfaceColor {
-    #[cfg(feature = "unit-tests")]
-    pub(crate) fn described_for_test(description: ColorDescription) -> Self {
-        Self {
-            current: Some(description),
-            ..Self::default()
-        }
-    }
-}
-
-pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
-    if let Some(c) = color {
-        c.cached.cache(&mut c.pending);
-    }
-}
+#[cfg(feature = "unit-tests")]
+pub use wm_commit_model::content_hints::SurfaceColor;
+pub use wm_commit_model::content_hints::cache;
 
 impl State {
     pub fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {

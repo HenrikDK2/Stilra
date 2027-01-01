@@ -3145,6 +3145,7 @@ dependencies = [
 name = "wm-commit-model"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-log",
  "stilra-scale",
  "stilra-sys",
@@ -3162,6 +3163,7 @@ dependencies = [
  "wm-output",
  "wm-surface-model",
  "wm-testkit",
+ "wm-trace-model",
 ]
 
 [[package]]
@@ -3577,6 +3579,7 @@ dependencies = [
  "wayland-server",
  "wm-buffer",
  "wm-core-api",
+ "wm-effects",
  "wm-output",
  "wm-settings",
  "wm-trace-model",

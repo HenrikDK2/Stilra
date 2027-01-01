@@ -2,10 +2,8 @@
 
 use super::super::PixelStorage;
 use crate::commit::shm_restore;
-use crate::effects::Region;
-use wayland_server::protocol::wl_buffer::WlBuffer;
 
-pub(crate) type InputRegionUpdate = wm_buffer::staged::Update<Region>;
+pub(crate) use wm_surface_model::regions::{InputRegionUpdate, StagedCommit, SurfaceRegions};
 
 /// The committed image: its pixels, where they live and what is known about them.
 #[derive(Default)]
@@ -39,30 +37,4 @@ pub(crate) struct UploadState {
     pub(crate) rows: wm_buffer::shm::rows::RowHistory,
     /// Monotonic timestamp (ns) of the last completed >=8 MiB mapped SHM CPU read/hash.
     pub(crate) last_large_shm_ns: Option<u64>,
-}
-
-/// Opaque and input regions, committed and pending.
-#[derive(Default)]
-pub(crate) struct SurfaceRegions {
-    pub(crate) opaque: Region,
-    pub(crate) pending_opaque: Option<Region>,
-    pub(crate) input: Option<Region>,
-    pub(crate) pending_input: InputRegionUpdate,
-}
-
-/// What the next commit applies.
-pub(crate) struct StagedCommit {
-    pub(crate) buffer: wm_buffer::staged::Update<WlBuffer>,
-    /// A request since the last commit may have changed double-buffered state
-    /// (`handlers::pending`); clean means the next commit carries only frame callbacks.
-    pub(crate) dirty: bool,
-}
-
-impl Default for StagedCommit {
-    fn default() -> Self {
-        Self {
-            buffer: Default::default(),
-            dirty: true,
-        }
-    }
 }

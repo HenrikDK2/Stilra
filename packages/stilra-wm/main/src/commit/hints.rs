@@ -2,7 +2,7 @@
 //! commit boundaries of the surface's buffer.
 use crate::state::{State, Surface};
 
-pub use wm_commit_model::hints::{OPAQUE, Tearing};
+pub use wm_commit_model::hints::OPAQUE;
 pub use wm_trace_model::ContentKind;
 
 impl State {

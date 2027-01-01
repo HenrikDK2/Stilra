@@ -48,6 +48,8 @@ pub struct SurfaceTrace {
     pub oversized: std::cell::Cell<(i32, i32)>,
     pub mapped: bool,
 }
+
+/// Presentation feedback objects at each stage from commit to scanout.
 #[derive(Default)]
 pub struct Feedback {
     pub pending: Vec<WpPresentationFeedback>,

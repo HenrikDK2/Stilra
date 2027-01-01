@@ -1,4 +1,4 @@
-//! Seat, window-drag, idle, client and cleanup values the compositor keeps. No `State`.
+//! Seat, window-drag, resize-axis, idle, client and cleanup values the compositor keeps. No `State`.
 
 #![forbid(unsafe_code)]
 

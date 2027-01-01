@@ -15,6 +15,7 @@ wayland-server = "0.31"
 wm-buffer = { workspace = true }
 wm-trace-model = { workspace = true }
 wm-core-api.workspace = true
+wm-effects.workspace = true
 wm-output.workspace = true
 wm-settings.workspace = true
 

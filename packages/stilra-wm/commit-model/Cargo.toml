@@ -13,6 +13,7 @@ testing = ["wm-buffer/testing", "wm-gpu/testing"]
 unit-tests = ["testing"]
 
 [dependencies]
+stilra-color.workspace = true
 stilra-log.workspace = true
 stilra-scale.workspace = true
 stilra-sys = { workspace = true }
@@ -24,6 +25,7 @@ stilra-sys-vulkan-import = { workspace = true }
 wm-buffer = { workspace = true }
 wm-core-api.workspace = true
 wm-gpu.workspace = true
+wm-trace-model.workspace = true
 wm-output = { workspace = true }
 wm-surface-model.workspace = true
 wayland-server = "0.31"
