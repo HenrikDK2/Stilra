@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod client;
+pub mod coalesce;
 pub mod drag;
 pub mod fixed_axis;
 pub mod idle;
