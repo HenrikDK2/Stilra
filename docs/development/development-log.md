@@ -4,7 +4,7 @@
 
 [Panel](../usage/panel.md) keeps launch bounces, trims drawers, bounds hover damage, paces preview captures, skips title-only layouts. [Profiles](../reference/trace.md) timestamp PSS. Reports mark redactions; quieter logs.
 
-WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`.
+WM compacts hidden scaled images off-loop; occlusion culling; KMS flip recovery (3 modesets), descriptor-shortage retries, DPMS `link-status`, 250ms outputless rescans; GPU capture epoch/pre-draw flush, wake guards. Hermetic fonts; relative crash `file:line`; exit stops portal.
 
 [Switch registry](../../libs/platform/sys/src/opt/registry.rs): SDR night-tint, Vulkan cache/prebuild, `FB_DAMAGE_CLIPS`/`GAMMA_LUT`/`STAGING_IDLE`, HDR/SHM retention, pinned-DSO trim.
 
@@ -32,7 +32,7 @@ Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines,
 
 Apps share clipboard readiness, keysyms, menu sizing, configs, link-watches. Compiled catalogs, simulated syncobj/flips, Nix component/unit-macro checks.
 
-Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps. WM tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
+Wayland [reparenting](wm-pixels.md) keeps queued commits; [downscaled SHM](hidden-workspaces.md) handles overlaps; tracks generations/retries, callbacks, retention, frosted bindings; opaque wallpapers skip blur.
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events). [HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
