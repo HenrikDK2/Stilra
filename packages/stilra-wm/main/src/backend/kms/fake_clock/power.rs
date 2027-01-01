@@ -5,6 +5,7 @@ use super::{Clock, Phase};
 
 #[cfg(feature = "unit-tests")]
 mod tests;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::{backend::kms::power::Step, state::State, trace::Event};
 
 impl Clock {

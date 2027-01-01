@@ -1,35 +1,43 @@
 //! Shows Y'CbCr buffers under the color representation of their surface.
 use super::Image;
+use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::state::{State, Surface};
 use wayland_server::Resource;
 use wm_buffer::dmabuf::yuv::conversion::Key;
 use wm_core::layout::Rect;
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(crate) trait DmabufYuvSurfaceOps {
     /// The conversion of the Y'CbCr buffer `image` under the representation the last
     /// commit applied; `None` for packed RGB.
-    pub(crate) fn current_key(&self, image: &Image) -> Option<Key> {
+    fn current_key(&self, image: &Image) -> Option<Key>;
+
+    /// Like `current_key`, under the representation the next commit applies.
+    fn next_key(&self, image: &Image) -> Option<Key>;
+
+    /// Decodes the damaged rows of the Y'CbCr buffer `image` into the surface's pixels
+    /// (`w` per row), from its mappings or from `copied`, the copier's host copy. A new
+    /// representation damages the whole surface. False when client memory is unreadable.
+    fn import_yuv(&mut self, image: &Image, _: (i32, i32), copied: Option<&[u8]>) -> bool;
+}
+
+impl DmabufYuvSurfaceOps for Surface {
+    #[inline]
+    fn current_key(&self, image: &Image) -> Option<Key> {
         let representation = self.hints.representation.as_ref();
 
         image.key(representation.map(|state| state.current()))
     }
 
-    /// Like `current_key`, under the representation the next commit applies.
-    pub(crate) fn next_key(&self, image: &Image) -> Option<Key> {
+    #[inline]
+    fn next_key(&self, image: &Image) -> Option<Key> {
         let representation = self.hints.representation.as_ref();
 
         image.key(representation.map(|state| state.next()))
     }
 
-    /// Decodes the damaged rows of the Y'CbCr buffer `image` into the surface's pixels
-    /// (`w` per row), from its mappings or from `copied`, the copier's host copy. A new
-    /// representation damages the whole surface. False when client memory is unreadable.
-    pub(super) fn import_yuv(
-        &mut self,
-        image: &Image,
-        (w, h): (i32, i32),
-        copied: Option<&[u8]>,
-    ) -> bool {
+    fn import_yuv(&mut self, image: &Image, (w, h): (i32, i32), copied: Option<&[u8]>) -> bool {
         let Some(key) = self.current_key(image) else {
             return false;
         };
@@ -53,12 +61,17 @@ impl Surface {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait DmabufYuvStateOps {
     /// A commit changed the color representation without attaching a buffer:
     /// shows the current Y'CbCr buffer with the new conversion. The renderer
     /// imports it again, mapped buffers decode again, and GPU buffers the
     /// renderer does not sample are copied again (`State::import_lease`).
-    pub(crate) fn reconvert_yuv(&mut self, index: usize) {
+    fn reconvert_yuv(&mut self, index: usize);
+}
+
+impl DmabufYuvStateOps for State {
+    fn reconvert_yuv(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
 
         // Scanned-out buffers convert on the plane (`render::planes`).

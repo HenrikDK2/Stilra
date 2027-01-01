@@ -26,6 +26,7 @@ use stilra_sys_display::drm::Card;
 
 mod left;
 mod wait;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 pub(super) use left::Left;
 pub(super) use wait::Wait;
 

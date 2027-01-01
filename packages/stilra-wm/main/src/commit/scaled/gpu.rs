@@ -10,6 +10,7 @@ use crate::{
 };
 use wm_buffer::dmabuf::Image;
 
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use wayland_server::Resource;
 
 impl State {

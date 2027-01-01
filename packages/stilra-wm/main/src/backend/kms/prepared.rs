@@ -6,6 +6,7 @@ use super::{
     plan::Result,
 };
 use crate::State;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use stilra_sys_display::drm;
 
 pub(super) struct Prepared {

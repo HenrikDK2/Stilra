@@ -2,6 +2,8 @@
 //! composes every frame while the GPU backs off, and the retry hands over to the GPU.
 //! Surface pixels are read back on a healthy device or restored after a failure.
 use super::{Renderer, callbacks, lost::Recovery, options};
+use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;

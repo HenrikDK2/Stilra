@@ -2,9 +2,17 @@
 
 use super::super::commit::{CopyState, swap_commit};
 use super::*;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
+use crate::commit::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
 
-impl State {
-    pub(crate) fn ready_dma(&mut self) {
+/// `State` operations of this module.
+pub(crate) trait DmabufFenceReadyStateOps {
+    fn ready_dma(&mut self);
+}
+
+impl DmabufFenceReadyStateOps for State {
+    fn ready_dma(&mut self) {
         self.sync.readback.drain();
         self.sync
             .release
@@ -62,7 +70,27 @@ impl State {
 
         self.trace_shm_copies();
     }
+}
 
+trait DmabufFenceReadyStateLocal {
+    fn drain_commits(&mut self, index: usize) -> bool;
+
+    fn apply_ready_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool;
+
+    fn apply_ready_tree_with(
+        &mut self,
+        tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>,
+        recover: impl FnMut(&mut Self, usize) -> bool,
+    ) -> bool;
+
+    fn prepare_tree(&mut self, tree: &std::rc::Rc<crate::commit::subsurfaces::Tree>) -> bool;
+
+    fn prepare_commit(&mut self, index: usize) -> bool;
+
+    fn apply_queued_commit(&mut self, index: usize);
+}
+
+impl DmabufFenceReadyStateLocal for State {
     fn drain_commits(&mut self, index: usize) -> bool {
         if self.finish_lease_import(index) {
             return false;

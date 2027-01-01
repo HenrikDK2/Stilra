@@ -3,6 +3,8 @@
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
 use super::{Imports, Sampling, samples_current, shadow};
+use crate::commit::dmabuf::half::DmabufHalfStateOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use crate::state::{State, Surface};
 use std::collections::{HashMap, HashSet};
 use std::io::Result;

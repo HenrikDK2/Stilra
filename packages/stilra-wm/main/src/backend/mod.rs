@@ -2,6 +2,7 @@ pub mod headless;
 pub mod kms;
 
 use crate::State;
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use std::{cell::RefCell, io};
 use stilra_sys::event::{Poll, StallWatchdog};
 

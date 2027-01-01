@@ -5,6 +5,7 @@ mod stress;
 pub use events::Events;
 use wm_commit_model::direct::Pixel;
 
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use std::{
     fs::File,
     io::{self, BufWriter, Write},

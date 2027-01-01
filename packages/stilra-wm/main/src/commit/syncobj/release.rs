@@ -11,11 +11,16 @@ use {
     wm_commit_model::syncobj::{MAX_RELEASE_POINTS_PER_CLIENT, MAX_TIMELINES_PER_CLIENT},
 };
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait SyncobjReleaseStateOps {
     /// Signals the release point of every buffer that is no longer shown, queued,
     /// cached by a subsurface, read by a copy or waiting for a frame to retire it.
     /// Runs where wl_buffer.release is sent (`State::finish_dma_release`).
-    pub(crate) fn signal_release_points(&mut self) {
+    fn signal_release_points(&mut self);
+}
+
+impl SyncobjReleaseStateOps for State {
+    fn signal_release_points(&mut self) {
         if self.sync.release.syncobj.points.is_empty() {
             return;
         }

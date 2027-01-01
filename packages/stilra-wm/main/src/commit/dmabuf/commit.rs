@@ -7,8 +7,13 @@ use crate::{
 use std::os::fd::OwnedFd;
 use wm_buffer::staged::Update;
 
-impl State {
-    pub(crate) fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
+/// `State` operations of this module.
+pub(crate) trait DmabufCommitStateOps {
+    fn timed_queue_state(&self) -> (bool, Option<u64>, bool);
+}
+
+impl DmabufCommitStateOps for State {
+    fn timed_queue_state(&self) -> (bool, Option<u64>, bool) {
         let mut queued = false;
         let mut next = None;
         let mut ready = false;
@@ -29,7 +34,13 @@ impl State {
 
         (queued, next, ready)
     }
+}
 
+trait DmabufCommitStateLocal {
+    fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64>;
+}
+
+impl DmabufCommitStateLocal for State {
     fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64> {
         let Some(tree) = &head.tree else {
             return head_deadline(surface, head);

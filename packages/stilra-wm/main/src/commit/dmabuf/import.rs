@@ -5,6 +5,8 @@ use crate::{
     trace::Event,
 };
 
+use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
+use crate::commit::dmabuf::yuv::DmabufYuvSurfaceOps as _;
 use std::{io, os::fd::AsFd};
 use stilra_sys_dmabuf::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -72,10 +74,15 @@ fn an_unavailable_host_copy_is_a_recoverable_placeholder() {
     }
 }
 
-impl Surface {
+/// `Surface` operations of this module.
+pub(super) trait DmabufImportSurfaceOps {
     /// Copies the damaged pixels of `image` into the surface's own; `new` replaces them
     /// all. False when client memory is unreadable.
-    pub(super) fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
+    fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool;
+}
+
+impl DmabufImportSurfaceOps for Surface {
+    fn import_cpu(&mut self, image: &Image, w: i32, h: i32, new: bool) -> bool {
         let copy = self.dma.active_copy.take();
         let readback = copy.as_ref().map_or(Ok(None), |copy| {
             copy.pixels()
@@ -85,7 +92,28 @@ impl Surface {
         self.dma.active_copy = copy;
         imported
     }
+}
 
+trait DmabufImportSurfaceLocal {
+    fn import_cpu_readback(
+        &mut self,
+        image: &Image,
+        size: (i32, i32),
+        new: bool,
+        attempted: bool,
+        readback: io::Result<Option<(&[u8], usize)>>,
+    ) -> bool;
+
+    fn import_cpu_pixels(
+        &mut self,
+        image: &Image,
+        _: (i32, i32),
+        new: bool,
+        copied: Option<(&[u8], usize)>,
+    ) -> bool;
+}
+
+impl DmabufImportSurfaceLocal for Surface {
     fn import_cpu_readback(
         &mut self,
         image: &Image,
@@ -173,9 +201,14 @@ impl Surface {
     }
 }
 
-impl State {
+/// `State` operations of this module.
+pub(crate) trait DmabufImportStateOps {
     /// `retain` keeps the buffer as a direct-present lease instead of copying its pixels.
-    pub(crate) fn import_dma(&mut self, index: usize, buffer: &WlBuffer, retain: bool) -> bool {
+    fn import_dma(&mut self, index: usize, buffer: &WlBuffer, retain: bool) -> bool;
+}
+
+impl DmabufImportStateOps for State {
+    fn import_dma(&mut self, index: usize, buffer: &WlBuffer, retain: bool) -> bool {
         let _tag = stilra_sys_profiling::heap_profile::Tag::new(
             stilra_sys_profiling::heap_profile::Subsystem::Dmabuf,
         );
@@ -247,9 +280,15 @@ impl State {
 
         true
     }
+}
 
+trait DmabufImportStateLocal {
     /// Lease a direct-present candidate instead of copying it; readers copy only when
     /// they need pixels (`Surface::restore_direct`, dumps, window capture).
+    fn hold_dma(&mut self, index: usize, buffer: &WlBuffer, new_image: bool);
+}
+
+impl DmabufImportStateLocal for State {
     fn hold_dma(&mut self, index: usize, buffer: &WlBuffer, new_image: bool) {
         let output = self.bounds();
         let surface = &mut self.surfaces[index];

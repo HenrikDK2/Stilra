@@ -3,6 +3,8 @@
 use super::State;
 use stilra_sys::time::monotonic_ns;
 
+use crate::commit::dmabuf::commit::DmabufCommitStateOps as _;
+use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
 pub(crate) use wm_commit_model::timing::{Scheduler, TOKEN};
 
 impl State {

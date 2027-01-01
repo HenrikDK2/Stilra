@@ -1,5 +1,6 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
 use super::{Head, Phase, Seat, Session, plan::Result};
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::state::State;
 use std::{io, os::fd::AsFd};
 

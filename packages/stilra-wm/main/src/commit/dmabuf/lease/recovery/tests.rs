@@ -1,4 +1,8 @@
 use super::*;
+use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
+use crate::commit::dmabuf::fence::ready::DmabufFenceReadyStateOps as _;
+use crate::commit::dmabuf::half::DmabufHalfSurfaceOps as _;
+use crate::commit::dmabuf::import::DmabufImportStateOps as _;
 use crate::{
     commit::dmabuf::commit::{CopyState, enqueue_commit, snapshot_commit},
     state::PixelStorage,

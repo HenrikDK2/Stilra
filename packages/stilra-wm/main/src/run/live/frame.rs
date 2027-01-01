@@ -1,6 +1,7 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
 use super::{Live, Pass, Result, Source};
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
 use crate::xwayland::XwmState;
 use crate::{backend, profile, session};
 

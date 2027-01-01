@@ -1,5 +1,5 @@
-mod acquire;
-mod ready;
+pub(crate) mod acquire;
+pub(crate) mod ready;
 
 use super::{
     Image,
@@ -28,10 +28,23 @@ pub(crate) use wm_commit_model::readback::TOKEN;
 /// Fenced GPU commits one client may keep queued across its surfaces.
 const FENCED_PER_CLIENT: usize = 128;
 
+use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
+use crate::commit::syncobj::SyncobjSurfaceOps as _;
+use crate::commit::syncobj::acquire::SyncobjAcquireStateOps as _;
 pub(crate) use wm_commit_model::queue::Pending;
 
-impl State {
-    pub(crate) fn defer_dma(
+/// `State` operations of this module.
+pub(crate) trait DmabufFenceStateOps {
+    fn defer_dma(
+        &mut self,
+        index: usize,
+        callbacks: Option<usize>,
+        tree: Option<&std::rc::Rc<crate::commit::subsurfaces::Tree>>,
+    ) -> bool;
+}
+
+impl DmabufFenceStateOps for State {
+    fn defer_dma(
         &mut self,
         index: usize,
         callbacks: Option<usize>,
@@ -151,10 +164,28 @@ impl State {
 
         true
     }
+}
 
+trait DmabufFenceStateLocal {
     /// Latches the commit for a KMS plane with its acquire fence (`None`), or hands
     /// `acquire` back. KMS can wait on an acquire point's fence, but not on a point
     /// no fence was submitted for.
+    fn latch_with(&mut self, index: usize, acquire: Acquire) -> Option<Acquire>;
+
+    /// A dma-buf bound for a KMS plane (primary or overlay) latches at once: KMS waits on
+    /// its acquire fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor, and
+    /// GPU dma-bufs skip the Vulkan copier while on the plane. Composed buffers keep the
+    /// CPU wait until the renderer can wait on fences. With explicit sync
+    /// (`linux-drm-syncobj-v1`) KMS waits on the acquire point's fence instead.
+    ///
+    /// A CPU-readable buffer qualifies only on a mapped surface already on a plane: one
+    /// that ends up composed waits for its fence when its pixels are read. A GPU buffer
+    /// may also map a surface: if composition needs it, the Vulkan import waits for the
+    /// fence on the device (`State::import_lease`).
+    fn latch_for_scanout(&mut self, index: usize) -> bool;
+}
+
+impl DmabufFenceStateLocal for State {
     fn latch_with(&mut self, index: usize, acquire: Acquire) -> Option<Acquire> {
         let unsubmitted = matches!(acquire, Acquire::Unsubmitted(_));
 
@@ -179,16 +210,6 @@ impl State {
         None
     }
 
-    /// A dma-buf bound for a KMS plane (primary or overlay) latches at once: KMS waits on
-    /// its acquire fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor, and
-    /// GPU dma-bufs skip the Vulkan copier while on the plane. Composed buffers keep the
-    /// CPU wait until the renderer can wait on fences. With explicit sync
-    /// (`linux-drm-syncobj-v1`) KMS waits on the acquire point's fence instead.
-    ///
-    /// A CPU-readable buffer qualifies only on a mapped surface already on a plane: one
-    /// that ends up composed waits for its fence when its pixels are read. A GPU buffer
-    /// may also map a surface: if composition needs it, the Vulkan import waits for the
-    /// fence on the device (`State::import_lease`).
     fn latch_for_scanout(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let image = surface
@@ -214,12 +235,13 @@ impl State {
     }
 }
 
-impl crate::state::Surface {
-    pub(crate) fn retire_dma(
-        &mut self,
-        releases: &mut super::Release,
-        trace: &mut crate::trace::Trace,
-    ) {
+/// `Surface` operations of this module.
+pub(crate) trait DmabufFenceSurfaceOps {
+    fn retire_dma(&mut self, releases: &mut super::Release, trace: &mut crate::trace::Trace);
+}
+
+impl DmabufFenceSurfaceOps for crate::state::Surface {
+    fn retire_dma(&mut self, releases: &mut super::Release, trace: &mut crate::trace::Trace) {
         let id = self.id;
         let dma = &mut self.dma;
         dma.cancel_recovery();

@@ -1,5 +1,6 @@
 mod finish;
 use super::*;
+use crate::commit::dmabuf::yuv::DmabufYuvStateOps as _;
 
 mod attach;
 mod steps;

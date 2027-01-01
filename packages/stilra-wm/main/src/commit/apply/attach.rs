@@ -1,5 +1,6 @@
 use super::steps::Pass;
 use super::*;
+use crate::commit::dmabuf::import::DmabufImportStateOps as _;
 use crate::render::direct::DirectPresent;
 use crate::state::Configure;
 use finish::FirstMap;

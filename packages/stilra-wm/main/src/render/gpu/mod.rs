@@ -54,6 +54,7 @@ use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 use wm_gpu_model::sim;
 
+use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 pub use wm_gpu::COMPLETE;
 
 /// The device of the open renderer, which the dma-buf copier shares.

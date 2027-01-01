@@ -1,5 +1,6 @@
 use super::{arm_callbacks, dump};
 use crate::backend::kms::fake_clock;
+use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use std::io;
 
 pub struct Events {

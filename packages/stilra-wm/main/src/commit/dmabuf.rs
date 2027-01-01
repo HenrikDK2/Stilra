@@ -2,15 +2,15 @@
 
 use wm_buffer::dmabuf::Image;
 
-mod commit;
+pub(crate) mod commit;
 pub(crate) mod copier;
 pub(crate) mod fence;
-mod half;
+pub(crate) mod half;
 pub(crate) mod held;
-mod import;
-mod lease;
+pub(crate) mod import;
+pub(crate) mod lease;
 use wm_commit_model::readback;
-mod release;
+pub(crate) mod release;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
 

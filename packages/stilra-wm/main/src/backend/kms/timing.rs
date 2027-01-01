@@ -1,3 +1,4 @@
+use crate::commit::syncobj::release::SyncobjReleaseStateOps as _;
 use crate::{render::presentation::Frame, state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
