@@ -1,9 +1,9 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
 use super::{cursor, lost};
-use crate::render::gpu::GpuFramePlan;
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::dmabuf::ImportsSample as _;
+use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::targets::GpuTargetState;

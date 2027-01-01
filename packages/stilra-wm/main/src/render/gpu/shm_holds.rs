@@ -1,7 +1,7 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
 use crate::commit::lazy::renderer::GpuLazyRenderer;
 use crate::commit::shm_restore::ShmRestoreStateOps as _;
-use crate::render::gpu::GpuFramePlan;
+use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::state::State;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use stilra_sys::time::monotonic_ns;
