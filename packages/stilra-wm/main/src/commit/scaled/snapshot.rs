@@ -2,10 +2,7 @@
 //! buffer at a different resolution. Protocol geometry stays in client units.
 use crate::render::hdr_surface::shown::HdrShownState;
 use crate::{
-    commit::{
-        lazy::{LazyStateOps as _, LazySurfaceOps as _},
-        viewport::Swapped,
-    },
+    commit::viewport::Swapped,
     scale::surface::{Geometry, Invalid, Placement, WHOLE_BUFFER},
     state::{State, Surface},
 };
@@ -18,7 +15,8 @@ pub(crate) trait ScaledSnapshotSurfaceOps {
 
     fn place_source(&self, size: (i32, i32)) -> Result<Placement, Invalid>;
 
-    /// Publish only once the upload to the physical target was submitted.
+    /// Publish only once the upload to the physical target was submitted; the
+    /// caller then makes the surface lazy.
     fn adopt_snapshot_target(&mut self, placement: Placement);
 }
 
@@ -89,14 +87,14 @@ impl ScaledSnapshotSurfaceOps for Surface {
             pixels: Default::default(),
         }));
         self.scaling.gpu_pixels = Some(Default::default());
-        self.enter_lazy();
     }
 }
 
 /// `State` operations of this module.
 pub(crate) trait ScaledSnapshotStateOps {
     /// A physical snapshot whose original, complete placement is unchanged
-    /// can directly seed a render target for later native damage.
+    /// can directly seed a render target for later native damage, unless the
+    /// caller's texture gate rejects the surface.
     fn snapshot_target(&self, surface: &Surface) -> Option<Placement>;
 }
 
@@ -112,7 +110,6 @@ impl ScaledSnapshotStateOps for State {
                 || surface.visual.is_some()
                 || self.render.anim.overview.visible())
             || self.overlay_shows(surface.id)
-            || self.texture_gate_with_upload(surface, true) != 0
         {
             return None;
         }

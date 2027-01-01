@@ -1,7 +1,7 @@
 mod submit;
 use super::overview::OverviewLayers as _;
-use crate::commit::lazy::LazyStateOps as _;
 use crate::commit::lazy::renderer::GpuLazyRenderer;
+use crate::commit::lazy::{LazyStateOps as _, LazySurfaceOps as _};
 use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
 use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
 use crate::diagnostics::frames::DiagnosticsFramesState as _;
@@ -233,7 +233,9 @@ impl GpuCompose for Renderer {
         let mut seeded = None;
         for (index, surf) in state.surfaces.iter().enumerate() {
             if seeded.is_none()
-                && let Some(place) = state.snapshot_target(surf)
+                && let Some(place) = state
+                    .snapshot_target(surf)
+                    .filter(|_| state.texture_gate_with_upload(surf, true) == 0)
                 && !parts.holds.holds(surf.id)
             {
                 parts.seed_snapshot(&mut uploads, surf, place)?;
@@ -299,6 +301,7 @@ impl GpuCompose for Renderer {
             let size = (place.physical.0 as u32, place.physical.1 as u32);
             if self.core.canvas.downscale_target_matches(surface.id, size) {
                 surface.adopt_snapshot_target(place);
+                surface.enter_lazy();
             }
         }
 
