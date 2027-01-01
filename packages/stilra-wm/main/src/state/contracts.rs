@@ -130,3 +130,8 @@ pub(crate) trait ForeignLinkState {
     /// Invalidate dead handles before cleanup removes their surfaces.
     fn cleanup_foreign_links(&mut self);
 }
+
+/// What device removal and reset ask of event delivery (input_devices/apply); implemented there.
+pub(crate) trait DeviceApplyStateParent {
+    fn apply_input(&mut self, id: usize, time: u32, raw_time: u64, event: Input, monotonic: bool);
+}
