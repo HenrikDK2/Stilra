@@ -24,7 +24,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 [Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON.
 
-Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys split, `journey-wm`.
+Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-seat-model` splits, `journey-wm`.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main PRs. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 
@@ -40,7 +40,6 @@ Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](harde
 
 Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [crate splits](architecture.md). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 
-[`wm-capture-model`](../reference/source-map.md).
 
 ## CI performance
 

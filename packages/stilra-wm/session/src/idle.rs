@@ -4,5 +4,4 @@
 
 pub mod battery;
 pub mod screensaver;
-pub mod stage;
-pub mod veil;
+pub use wm_session_api::idle::{stage, veil};

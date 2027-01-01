@@ -9,10 +9,9 @@ mod host;
 pub(crate) use host::GLAMOR_STUB;
 pub(crate) mod interactive;
 mod keys;
-mod peer;
 mod reconcile;
 mod visibility;
 
 pub(crate) use host::XwmState;
 pub use host::launch;
-pub use peer::Peer;
+pub use wm_seat_model::peer::Peer;

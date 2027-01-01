@@ -235,6 +235,7 @@ wm-trace-model = { path = "packages/stilra-wm/trace-model" }
 wm-view-model = { path = "packages/stilra-wm/view-model" }
 wm-surface-model = { path = "packages/stilra-wm/surface-model" }
 wm-capture-model = { path = "packages/stilra-wm/capture-model" }
+wm-seat-model = { path = "packages/stilra-wm/seat-model" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
 profile-stacks = { path = "packages/stilra-wm/profile-stacks" }
@@ -355,6 +356,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-trace-model]
+opt-level = 1
+
+[profile.dev.package.wm-seat-model]
 opt-level = 1
 
 [profile.dev.package.stilra-raster]
