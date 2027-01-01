@@ -1,11 +1,11 @@
 //! A consent dialog the portal has not answered, and what waits for it.
 
-use crate::Source;
+use crate::{Source, share::Share};
 use stilra_protocols::server::share::{
     wm_share_consent_v1::WmShareConsentV1, wm_share_v1::SourceKind,
 };
 use wayland_server::Client;
-use wm_capture::policy::{Grant, List};
+use wm_capture::policy::{Grant, List, Policy};
 
 /// What waits for an answer.
 pub enum Held {
@@ -72,4 +72,22 @@ pub struct Subject<'a> {
     pub permission: Permission,
     pub kind: SourceKind,
     pub label: &'a str,
+}
+
+/// Who may capture the screen: the owner's choices and the open share pickers.
+pub struct Consent {
+    pub share: Share,
+    pub policy: Policy,
+    /// Direct clients whose dialog the portal has not answered.
+    pub pending: Vec<Pending>,
+}
+
+impl Consent {
+    pub fn new(policy: Policy) -> Self {
+        Self {
+            share: Default::default(),
+            policy,
+            pending: Vec::new(),
+        }
+    }
 }

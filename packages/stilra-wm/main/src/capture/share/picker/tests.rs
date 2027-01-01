@@ -1,5 +1,6 @@
 use super::*;
 use crate::user_data::Data;
+use wayland_server::protocol::wl_surface;
 
 #[stilra_unit::test]
 fn restoration_keeps_focus_order_without_an_open_picker() {

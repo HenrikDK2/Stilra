@@ -5,8 +5,7 @@
 
 use super::{
     CaptureEvent, StopReason,
-    policy::{Grant, List, Origin, Policy, Verdict},
-    share::Share,
+    policy::{Grant, List, Origin, Verdict},
 };
 use crate::user_data::Data;
 
@@ -18,25 +17,7 @@ use stilra_protocols::server::share::{
 
 use wayland_server::{Client, DisplayHandle, Resource};
 
-pub(crate) use wm_capture_model::consent::{Held, Pending, Permission, Subject};
-
-/// Who may capture the screen: the owner's choices and the open share pickers.
-pub(crate) struct Consent {
-    pub(crate) share: Share,
-    pub(crate) policy: Policy,
-    /// Direct clients whose dialog the portal has not answered.
-    pub(crate) pending: Vec<Pending>,
-}
-
-impl Consent {
-    pub(crate) fn load() -> Self {
-        Self {
-            share: Default::default(),
-            policy: Policy::load(crate::diagnostics::disconnected),
-            pending: Vec::new(),
-        }
-    }
-}
+pub(crate) use wm_capture_model::consent::{Consent, Held, Pending, Permission, Subject};
 
 impl State {
     /// Hold `held` until the portal answers. One dialog per client and source:

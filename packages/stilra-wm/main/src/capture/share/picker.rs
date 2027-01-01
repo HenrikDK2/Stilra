@@ -8,84 +8,15 @@ use crate::{
     state::{State, Surface},
 };
 
-use std::collections::{HashMap, HashSet};
 use stilra_protocols::server::share::wm_share_picker_v1::{
     EVT_FOCUSED_OUTPUT_SINCE, ToplevelState, WmSharePickerV1,
 };
 use stilra_share_protocol::picker::Outputs;
-use wayland_server::{Resource, protocol::wl_surface};
+use wayland_server::Resource;
 use wm_core::layout::Rect;
 
 mod output;
-
-/// One toplevel as last sent to the pickers.
-struct Toplevel {
-    handle: u32,
-    focus_serial: u32,
-    app_id: String,
-    title: String,
-    workspace: u32,
-    visible: bool,
-    output: String,
-    rect: Rect,
-}
-
-/// A toplevel's current picker data, borrowed: comparing it allocates nothing.
-#[derive(Clone, Copy)]
-struct View<'a> {
-    handle: u32,
-    focus_serial: u32,
-    app_id: &'a str,
-    title: &'a str,
-    workspace: u32,
-    visible: bool,
-    output: &'a str,
-    rect: Rect,
-}
-
-impl Toplevel {
-    fn matches(&self, view: &View<'_>) -> bool {
-        self.handle == view.handle
-            && self.focus_serial == view.focus_serial
-            && self.app_id == view.app_id
-            && self.title == view.title
-            && self.workspace == view.workspace
-            && self.visible == view.visible
-            && self.output == view.output
-            && self.rect == view.rect
-    }
-}
-
-impl From<View<'_>> for Toplevel {
-    fn from(view: View<'_>) -> Self {
-        Self {
-            handle: view.handle,
-            focus_serial: view.focus_serial,
-            app_id: view.app_id.to_owned(),
-            title: view.title.to_owned(),
-            workspace: view.workspace,
-            visible: view.visible,
-            output: view.output.to_owned(),
-            rect: view.rect,
-        }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Pickers {
-    pub(crate) objects: Vec<WmSharePickerV1>,
-    sent: Vec<Toplevel>,
-    sent_outputs: Outputs,
-    sent_region: Option<(String, Rect)>,
-    /// Region of the newest region session, output-local logical pixels.
-    last_region: Option<(String, Rect)>,
-    /// Keyboard focus as last seen, and the wm-wide focus counter.
-    pub(crate) focused: Option<wl_surface::WlSurface>,
-    focus_counter: u32,
-    /// Scratch sets reused across `flush_share` passes.
-    listed_ids: HashSet<u32>,
-    slots: HashMap<u32, usize>,
-}
+use wm_capture_model::share::picker::{Toplevel, View};
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(crate) fn listed(surface: &Surface) -> bool {
