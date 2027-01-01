@@ -21,7 +21,8 @@ use std::{
     path::PathBuf,
 };
 
-use stilra_desktop::{Children, ExecutableSearch, Launch, executable, is_executable};
+use stilra_desktop_entries::{Children, Launch};
+use stilra_desktop_launch::{ExecutableSearch, executable, is_executable};
 use stilra_sys::event::Signals;
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).

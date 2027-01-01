@@ -2,7 +2,7 @@ use std::{
     ffi::OsString, io, os::unix::net::UnixStream, process::Child, sync::Arc, time::Duration,
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 use stilra_sys::{
     event::{Poll, Timer},
     inherit::descriptor,

@@ -3571,7 +3571,8 @@ dependencies = [
 name = "wm-spawn"
 version = "0.1.0"
 dependencies = [
- "stilra-desktop",
+ "stilra-desktop-entries",
+ "stilra-desktop-launch",
  "stilra-log",
  "stilra-sys",
  "stilra-test",

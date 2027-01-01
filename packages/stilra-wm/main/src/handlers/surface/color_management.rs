@@ -38,11 +38,9 @@ global!(manager::WpColorManagerV1, |_s, obj| {
 });
 
 #[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::MAX_OUTPUTS_PER_CLIENT;
-pub use wm_view_model::color_protocol::OutputColor;
-use wm_view_model::color_protocol::{
-    MAX_DESCRIBED, MAX_FEEDBACK_PER_CLIENT, MAX_TOTAL_FEEDBACK, client_count,
-};
+use wm_view_model::color_protocol::OutputColor;
+#[cfg(feature = "unit-tests")]
+use wm_view_model::color_protocol::{MAX_FEEDBACK_PER_CLIENT, MAX_OUTPUTS_PER_CLIENT};
 
 requests!(
     manager::WpColorManagerV1,
@@ -69,9 +67,8 @@ requests!(
                 }
             }
             GetSurfaceFeedback { id, surface } => {
-                s.displays
-                    .color
-                    .track_feedback(init.init(id, Data(surface)));
+                let feedback = init.init(id, Data(surface.clone()));
+                s.displays.color.track_feedback(feedback, surface);
             }
             CreateParametricCreator { obj } => {
                 init.init(obj, Data(Mutex::new(creator::Params::default())));
@@ -88,128 +85,12 @@ requests!(
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-/// The parts of [`OutputColor`] that read user data or build images.
-pub(crate) trait ColorProtocol {
-    fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool;
-    fn image(&mut self) -> Image;
-    /// The image of a monitor with the colours `color`, one identity for equal ones.
-    fn image_of(&mut self, color: ColorDescription) -> Image;
-    fn sdr_image(&mut self) -> Image;
-    fn cleanup(&mut self);
-    /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
-    /// HDR frame, `color` what it shows when each monitor has its own.
-    fn surface_preferred(
-        &mut self,
-        surface: &WlSurface,
-        sdr: bool,
-        color: Option<ColorDescription>,
-    );
-}
-
-impl ColorProtocol for OutputColor {
-    fn track_feedback(&mut self, handle: feedback::WpColorManagementSurfaceFeedbackV1) -> bool {
-        if self.feedback.len() >= MAX_FEEDBACK_PER_CLIENT {
-            self.feedback.retain(|entry| {
-                entry.is_alive()
-                    && entry
-                        .data::<Data<WlSurface>>()
-                        .is_some_and(|surface| surface.is_alive())
-            });
-        }
-        if self.feedback.len() >= MAX_TOTAL_FEEDBACK
-            || client_count(&self.feedback, &handle) >= MAX_FEEDBACK_PER_CLIENT
-        {
-            return false;
-        }
-        self.feedback.push(handle);
-        true
-    }
-
-    fn image(&mut self) -> Image {
-        if self.identity == 0 {
-            self.identity = self.next_id();
-        }
-
-        Image {
-            color: self.description,
-            id: self.identity,
-            information: true,
-        }
-    }
-
-    /// The image of a monitor with the colours `color`, one identity for equal ones.
-    fn image_of(&mut self, color: ColorDescription) -> Image {
-        if color == self.description {
-            return self.image();
-        }
-
-        // perf-ok: small fixed list (`MAX_DESCRIBED`).
-        let known = self.others.iter().find(|(known, _)| *known == color);
-        let id = known.map(|(_, id)| *id).unwrap_or_else(|| {
-            let id = self.next_id();
-
-            if self.others.len() == MAX_DESCRIBED {
-                self.others.remove(0);
-            }
-
-            self.others.push((color, id));
-            id
-        });
-
-        Image {
-            color,
-            id,
-            information: true,
-        }
-    }
-
-    fn sdr_image(&mut self) -> Image {
-        if self.sdr_identity == 0 {
-            self.sdr_identity = self.next_id();
-        }
-
-        Image {
-            color: ColorDescription::default(),
-            id: self.sdr_identity,
-            information: true,
-        }
-    }
-
-    fn cleanup(&mut self) {
-        if self.pending_done.is_empty() && self.outputs.is_empty() && self.feedback.is_empty() {
-            return;
-        }
-
-        self.flush_pending_done();
-        self.outputs.retain(Resource::is_alive);
-        self.feedback.retain(|f| {
-            f.is_alive()
-                && f.data::<Data<WlSurface>>()
-                    .is_some_and(|surface| surface.is_alive())
-        });
-    }
-
-    /// The surface shows on another monitor. `sdr` is whether that one is an SDR part of an
-    /// HDR frame, `color` what it shows when each monitor has its own.
-    fn surface_preferred(
-        &mut self,
-        surface: &WlSurface,
-        sdr: bool,
-        color: Option<ColorDescription>,
-    ) {
-        let id = match color {
-            Some(color) => self.image_of(color).id,
-            None if sdr => self.sdr_image().id,
-            None => self.image().id,
-        };
-
-        for feedback in &self.feedback {
-            if feedback.is_alive()
-                && feedback.data::<Data<WlSurface>>().map(|data| &data.0) == Some(surface)
-            {
-                feedback.preferred_changed(id);
-            }
-        }
+/// An image description the compositor sends for `color` under the identity `id`.
+fn described(color: ColorDescription, id: u32) -> Image {
+    Image {
+        color,
+        id,
+        information: true,
     }
 }
 
@@ -245,12 +126,16 @@ impl State {
         }
 
         for index in 0..self.displays.color.feedback.len() {
-            let preferred = self.displays.color.feedback[index]
-                .data::<Data<WlSurface>>()
-                .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == object.0))
+            let object = &self.displays.color.feedback[index].1;
+            let preferred = self
+                .surfaces
+                .iter()
+                .find(|surface| surface.obj == *object)
                 .and_then(|surface| surface.output);
             let image = self.output_description(preferred).id;
-            self.displays.color.feedback[index].preferred_changed(image);
+            self.displays.color.feedback[index]
+                .0
+                .preferred_changed(image);
         }
     }
 
@@ -263,12 +148,14 @@ impl State {
     }
 
     fn output_description(&mut self, id: Option<u32>) -> Image {
-        if let Some(color) = self.views.color_of(id, &self.render) {
-            self.displays.color.image_of(color)
-        } else if self.sdr_description(id) {
-            self.displays.color.sdr_image()
-        } else {
-            self.displays.color.image()
+        let several = self.views.color_of(id, &self.render);
+        let sdr = several.is_none() && self.sdr_description(id);
+        let c = &mut self.displays.color;
+
+        match several {
+            Some(color) => described(color, c.id_of(color)),
+            None if sdr => described(ColorDescription::default(), c.sdr_id()),
+            None => described(c.description, c.current_id()),
         }
     }
 }

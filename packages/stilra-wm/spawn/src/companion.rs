@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 use stilra_sys::event::Signals;
 
 /// Uptime after which a companion crash is treated as an isolated incident

@@ -1,7 +1,6 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
-use crate::handlers::ColorProtocol as _;
 use crate::profile::storage::Change;
 use std::collections::HashMap;
 

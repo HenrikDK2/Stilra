@@ -169,7 +169,6 @@ mod selection;
 mod session;
 mod shell;
 mod surface;
-pub(crate) use surface::color_management::ColorProtocol;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 

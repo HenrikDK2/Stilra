@@ -1,4 +1,4 @@
-use stilra_desktop::Launch;
+use stilra_desktop_entries::Launch;
 
 /// Hand the pending activation token to `launch`; without one the child gets none.
 pub(super) fn pass_token(token: &mut Option<String>, launch: &mut Launch) -> Option<String> {
