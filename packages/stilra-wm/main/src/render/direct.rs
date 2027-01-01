@@ -14,7 +14,6 @@ use crate::state::contracts::SessionLockPresentedState as _;
 use crate::state::contracts::SessionSystemBellState as _;
 mod scanout;
 use crate::render::hdr_surface::shown::hdr_output_copy;
-pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
 use super::direct_source::BufferInfo;

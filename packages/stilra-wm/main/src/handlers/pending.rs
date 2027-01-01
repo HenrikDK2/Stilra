@@ -36,7 +36,7 @@ use wayland_server::{
         wl_surface::{self, WlSurface},
     },
 };
-use wm_buffer::{SolidPixel, dmabuf::Account};
+use wm_buffer::dmabuf::Account;
 
 /// Which surface an object's requests leave with pending state, told by its user data.
 ///
@@ -85,7 +85,6 @@ unbound!(
     std::sync::Mutex<Region>,
     Option<std::sync::Arc<Timeline>>,
     Option<WlPointer>,
-    SolidPixel,
     SyncDevice,
     WlDataSource,
     WlOutput,

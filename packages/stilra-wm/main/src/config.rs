@@ -24,7 +24,7 @@ use std::io;
 use std::path::Path;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
-pub(crate) use wm_view_model::{overlay, style};
+pub(crate) use wm_view_model::overlay;
 
 mod source;
 pub(crate) mod startup;

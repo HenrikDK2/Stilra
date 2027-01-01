@@ -9,42 +9,7 @@ use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 pub(crate) use wm_view_model::login_note::{HoldEnd, Note, Wait};
 
-const MS: u64 = 1_000_000;
-/// A monitor first drawn later than this after the desktop starts is no part of
-/// its login.
-const WINDOW_NS: u64 = 10_000 * MS;
-/// A wallpaper still missing after this long is no longer looked for.
-const GIVE_UP_NS: u64 = 60_000 * MS;
-
-/// The last composed frame of a monitor of the greeter's compositor.
-struct Composed {
-    output: u32,
-    at: u64,
-    login_screen: bool,
-}
-
-/// A monitor of the desktop whose login is being told.
-struct Watch {
-    output: u32,
-    /// When its first frame was committed.
-    first_at: u64,
-    plain_since: Option<u64>,
-    done: bool,
-}
-
-/// Holds one entry per monitor, made with its first frame.
-#[derive(Default)]
-pub(super) struct Report {
-    /// When the desktop first revealed itself.
-    pub(super) started: Option<u64>,
-    pub(super) wait: Option<Wait>,
-    composed: Vec<Composed>,
-    watches: Vec<Watch>,
-    /// Wallpaper surfaces and when each first mapped.
-    mapped: Vec<(u32, u64)>,
-    #[cfg(feature = "unit-tests")]
-    notes: Vec<Note>,
-}
+pub(crate) use wm_state::anim::report::{Composed, GIVE_UP_NS, MS, WINDOW_NS, Watch};
 
 fn offset_ms(at: u64, from: u64) -> i64 {
     (at as i64).saturating_sub(from as i64) / MS as i64

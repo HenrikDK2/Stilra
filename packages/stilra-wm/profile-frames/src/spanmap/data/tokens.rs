@@ -156,7 +156,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855888,
         "workspace indicator",
-        "packages/stilra-wm/main/src/render/animation/indicator.rs",
+        "packages/stilra-wm/state/src/anim/indicator.rs",
         Some("TOKEN"),
     ),
     (

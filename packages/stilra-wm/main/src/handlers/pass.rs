@@ -8,6 +8,7 @@ use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::handlers::desktop::workspace::WorkspaceState as _;
 use crate::handlers::session::session_lock::recovery::SessionLockRecoveryState as _;
 use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
+#[cfg(feature = "testing")]
 use crate::handlers::test_control::HandlersTestControlState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::output::hotplug::HotplugState as _;

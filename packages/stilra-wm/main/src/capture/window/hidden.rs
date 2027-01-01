@@ -96,8 +96,8 @@ impl HiddenWindowCapture for State {
 /// Whether two frame objects are the same protocol frame.
 fn same_frame(first: &FrameObject, second: &FrameObject) -> bool {
     match (first, second) {
-        (FrameObject::Ext(first), FrameObject::Ext(second)) => first == second,
-        (FrameObject::Wlr(first), FrameObject::Wlr(second)) => first == second,
+        (FrameObject::Ext(first, _), FrameObject::Ext(second, _)) => first == second,
+        (FrameObject::Wlr(first, _), FrameObject::Wlr(second, _)) => first == second,
         _ => false,
     }
 }

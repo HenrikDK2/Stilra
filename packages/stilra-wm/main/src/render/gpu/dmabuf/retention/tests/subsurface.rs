@@ -1,6 +1,7 @@
 //! A synchronized child retains cached attachments until its parent applies them.
 use super::*;
 use crate::commit::subsurfaces::SubsurfacesStateOps as _;
+use wm_state::ImportsDestroy;
 
 #[stilra_unit::test]
 fn destroyed_subsurface_cached_attachment_survives_until_superseded() {

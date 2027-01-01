@@ -1,10 +1,12 @@
 //! Dead protocol buffers may still carry a current, pending or queued image.
-use super::{Imports, Surface, WlBuffer};
+use super::{Imports, WlBuffer};
 use crate::render::gpu::retention::surface_shown;
 use crate::state::State as WmState;
 use std::collections::HashMap;
 use wayland_server::Resource;
 use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_state::ImportsDestroy;
+use wm_state::attached;
 
 /// Compose frames an unheld live imported GPU texture may stay cached while idle.
 const IDLE_FRAMES: u64 = 64;
@@ -19,15 +21,6 @@ pub(super) use wm_gpu_model::dmabuf::Ages as State;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// Whether any surface still references `buffer` in a current, staged, queued, or cached slot.
-fn attached(surfaces: &[Surface], buffer: &WlBuffer) -> bool {
-    surfaces.iter().any(|surface| {
-        surface.staged.buffer.as_set() == Some(buffer)
-            || surface.dma.holds(buffer)
-            || surface.sub.as_ref().is_some_and(|sub| sub.caches(buffer))
-    })
-}
 
 /// Whether `buffer` must stay imported in Vulkan VRAM right now: pending/queued/cached
 /// commits that have not applied yet, or `dma.current` on a shown/captured/overview surface.
@@ -147,9 +140,6 @@ pub(in crate::render::gpu) trait ImportsRetention {
     fn purge_idle(&mut self, state: &WmState, now: u64) -> Option<u64>;
     /// Earliest monotonic deadline when an unheld/off-workspace import can be evicted.
     fn next_idle_deadline(&self, state: &WmState, now: u64) -> Option<u64>;
-    fn destroyed(&mut self, buffer: &WlBuffer);
-    /// Event cleanup visits only dead imports that could not be freed at destruction.
-    fn reap_destroyed(&mut self, surfaces: &[Surface]);
 }
 
 impl ImportsRetention for Imports {
@@ -186,38 +176,5 @@ impl ImportsRetention for Imports {
         }
 
         next_expiry(&self.buffers, &self.retention, state, now)
-    }
-
-    fn destroyed(&mut self, buffer: &WlBuffer) {
-        if self.buffers.contains_key(buffer) && !self.retention.destroyed.contains(buffer) {
-            self.retention.destroyed.push(buffer.clone());
-        }
-    }
-
-    fn reap_destroyed(&mut self, surfaces: &[Surface]) {
-        self.retention.destroyed.retain(|buffer| {
-            if attached(surfaces, buffer) {
-                true
-            } else {
-                self.buffers.remove(buffer);
-                self.retention.last_used.remove(buffer);
-                false
-            }
-        });
-    }
-}
-
-impl WmState {
-    pub(crate) fn forget_dmabuf_import(&mut self, buffer: &WlBuffer) {
-        if let Some(gpu) = &mut self.render.gpu {
-            gpu.imports.destroyed(buffer);
-            gpu.imports.reap_destroyed(&self.surfaces);
-        }
-    }
-
-    pub(crate) fn reap_dmabuf_imports(&mut self) {
-        if let Some(gpu) = &mut self.render.gpu {
-            gpu.imports.reap_destroyed(&self.surfaces);
-        }
     }
 }

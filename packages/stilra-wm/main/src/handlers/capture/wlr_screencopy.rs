@@ -99,8 +99,9 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
             .filter(|_| !crop.is_empty())
             .and_then(|selected| state.frame_session(client, handle, sessions, selected));
 
-        let object = init.init(frame, FrameData::new(session.unwrap_or(0)));
-        state.start_frame(session, object, crop);
+        let data = FrameData::new(session.unwrap_or(0));
+        let object = init.init(frame, Data(data.clone()));
+        state.start_frame(session, FrameObject::Wlr(object, data), crop);
     }
 
     fn destroyed(
@@ -136,7 +137,7 @@ impl Sessions {
 
 trait Screencopy {
     /// Announce the buffers a new frame accepts and make it the pending frame of `session`.
-    fn start_frame(&mut self, session: Option<u32>, object: ZwlrScreencopyFrameV1, crop: Rect);
+    fn start_frame(&mut self, session: Option<u32>, frame: FrameObject, crop: Rect);
 
     /// A session of this manager without a pending frame, else a new one.
     ///
@@ -151,9 +152,13 @@ trait Screencopy {
 }
 
 impl Screencopy for State {
-    fn start_frame(&mut self, session: Option<u32>, object: ZwlrScreencopyFrameV1, crop: Rect) {
+    fn start_frame(&mut self, session: Option<u32>, frame: FrameObject, crop: Rect) {
         let Some(session) = session.and_then(|id| self.capture.session_mut(id)) else {
-            FrameObject::Wlr(object).fail(FailureReason::Stopped);
+            frame.fail(FailureReason::Stopped);
+            return;
+        };
+
+        let FrameObject::Wlr(object, _) = &frame else {
             return;
         };
 
@@ -173,7 +178,7 @@ impl Screencopy for State {
             object.buffer_done();
         }
 
-        session.frame = Some(Frame::new(FrameObject::Wlr(object), crop));
+        session.frame = Some(Frame::new(frame, crop));
     }
 
     fn frame_session(
@@ -238,13 +243,13 @@ fn dmabuf_supported() -> bool {
     *SUPPORTED.get_or_init(|| wm_gpu::options::device_number().is_ok_and(|device| device != 0))
 }
 
-impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
+impl Dispatch<ZwlrScreencopyFrameV1, Data<FrameData>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &ZwlrScreencopyFrameV1,
         request: frame::Request,
-        data: &FrameData,
+        data: &Data<FrameData>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -267,7 +272,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
 
         let Some(session) = pending else {
             // Failed at creation, or its session stopped.
-            FrameObject::Wlr(object.clone()).fail(FailureReason::Stopped);
+            FrameObject::Wlr(object.clone(), (**data).clone()).fail(FailureReason::Stopped);
             return;
         };
 
@@ -294,7 +299,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
                 return;
             }
             Err(Refused::Unusable) => {
-                FrameObject::Wlr(object.clone()).fail(FailureReason::Unknown);
+                FrameObject::Wlr(object.clone(), (**data).clone()).fail(FailureReason::Unknown);
                 session.frame = None;
                 return;
             }
@@ -315,7 +320,7 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &ZwlrScreencopyFrameV1,
-        data: &FrameData,
+        data: &Data<FrameData>,
     ) {
         let Some(session) = state.capture.session_mut(data.session) else {
             return;

@@ -31,7 +31,6 @@ pub(crate) mod seat;
 pub(crate) mod virtual_input;
 use crate::state::State;
 use crate::trace::Event;
-pub use seat::Seat;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
 use wm_input::keyboard::KeyLane;
 use wm_input::route::KeyEvent;

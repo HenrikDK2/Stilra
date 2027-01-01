@@ -191,8 +191,9 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         };
 
         let Some(session) = session else {
-            let object = init.init(frame, FrameData::new(0));
-            fail_frame(&object, frame::FailureReason::Stopped);
+            let data = FrameData::new(0);
+            let object = init.init(frame, Data(data.clone()));
+            fail_frame(&object, &data, frame::FailureReason::Stopped);
             return;
         };
 
@@ -208,8 +209,9 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
                 .area(session.output.map_or(bounds, |(_, canvas)| canvas), sprite),
             |window| window.bounds(),
         );
-        let object = init.init(frame, FrameData::new(session.id));
-        session.frame = Some(Frame::new(FrameObject::Ext(object), crop));
+        let data = FrameData::new(session.id);
+        let object = init.init(frame, Data(data.clone()));
+        session.frame = Some(Frame::new(FrameObject::Ext(object, data), crop));
     }
 
     fn destroyed(

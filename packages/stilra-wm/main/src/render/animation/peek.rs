@@ -12,87 +12,21 @@
 //! out of occlusion culling and direct scanout.
 //! Behavior: `docs/usage/panel.md` `# Dock window previews`.
 
-use super::{Animations, Clock};
+use super::Animations;
 use crate::animation::Visual;
-use crate::state::{State, Surface, SurfaceIndex};
+use crate::state::{State, Surface};
 use crate::trace::Event;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 use wm_core::layout::Rect;
-
-pub(crate) use wm_effects::LIFT_MAX;
-
-/// Opacity in percent of a window fully faded for a peek.
-const FADED: f32 = 8.0;
-
-struct Owner {
-    id: u32,
-    /// Windows currently covering the owner, in real stacking order.
-    covers: Vec<u32>,
-    from: f32,
-    level: f32,
-    to: f32,
-    clock: Option<Clock>,
-}
-
-#[derive(Default)]
-pub(crate) struct Peek {
-    /// Lift order, lowest first.
-    owners: Vec<Owner>,
-    applied: HashMap<u32, (Option<Visual>, Visual)>,
-    applied_scratch: HashMap<u32, (Option<Visual>, Visual)>,
-    lifted: Vec<u32>,
-    index: SurfaceIndex,
-}
-
-impl Peek {
-    pub(super) fn active(&self) -> bool {
-        self.owners.iter().any(|owner| owner.clock.is_some())
-    }
-
-    /// A peek is held or still fading: shortcuts that present a client image 1:1 stay off.
-    pub(crate) fn shown(&self) -> bool {
-        !self.owners.is_empty() || !self.applied.is_empty() || !self.lifted.is_empty()
-    }
-
-    fn level(&self, id: u32) -> f32 {
-        self.owners
-            .iter()
-            .find(|owner| owner.id == id)
-            .map_or(0.0, |owner| owner.level)
-    }
-
-    /// How far the peeks fade `id`: 0 = untouched, 1 = fully faded.
-    fn fade(&self, id: u32) -> f32 {
-        self.owners
-            .iter()
-            .filter(|owner| owner.id != id && owner.covers.contains(&id))
-            .map(|owner| owner.level)
-            .fold(0.0, f32::max)
-            * (1.0 - self.level(id))
-    }
-
-    fn covered(&self, id: u32) -> bool {
-        self.owners
-            .iter()
-            .any(|owner| owner.id != id && owner.level > 0.0 && owner.covers.contains(&id))
-    }
-}
-
-/// Where `surface` is drawn this frame.
-fn drawn(surface: &Surface) -> Option<(Rect, Rect)> {
-    surface
-        .visual
-        .map(|visual| (visual.tile, visual.visible()))
-        .or(surface.rect.map(|rect| (rect, rect)))
-}
+pub(crate) use wm_state::anim::peek::{FADED, LIFT_MAX, Owner, drawn};
 
 /// Animation peek behaviour of the compositor.
 pub(crate) trait AnimationPeekState {
     /// A mapped, visible, non-fullscreen toplevel on a shown workspace.
     fn peekable(&self, id: u32) -> Option<Rect>;
     /// Windows above `id` in the real stacking order that overlap `rect`.
-    fn peek_covers(&self, id: u32, rect: Rect) -> Vec<u32>;
+    fn peek_covers(&self, id: u32, rect: Rect) -> HashSet<u32>;
     /// Peeks the toplevel `id` (`None` ends the peek). Windows that cannot or need
     /// not peek (fullscreen, minimized, another workspace, nothing above) end it.
     fn peek_window(&mut self, id: Option<u32>);
@@ -118,7 +52,7 @@ impl AnimationPeekState for State {
         .flatten()
     }
 
-    fn peek_covers(&self, id: u32, rect: Rect) -> Vec<u32> {
+    fn peek_covers(&self, id: u32, rect: Rect) -> HashSet<u32> {
         let mut order: Vec<&Surface> = self
             .surfaces
             .iter()

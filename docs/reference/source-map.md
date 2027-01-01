@@ -30,7 +30,7 @@ packages/<component>/<crate>/
     seat-model/      wm-seat-model: window drag, resize axis, idle values, MIME bounds, Xwayland client data, disconnect count, cleanup gate, session state, session lock and its surface role, pointer motion coalescing, hit cache, hover-focus state, the input lock, pointer state, gesture, input-source, virtual-input, shortcut-recorder, tablet and drag-grab records and the seat's handler parts (`SeatHandlers`); no State
     scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, primary-plane damage clips, composed targets, dumb buffers, cursor plane, retired framebuffers and the per-monitor views; no State
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
-    state/           wm-state: `Surface` with its parent and id indexes and window outline; above the model crates
+    state/           wm-state: `State`, `Surface`, the renderer and animation records, id index and parents; above the model crates
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State

@@ -10,7 +10,7 @@ use crate::{
     state::State,
 };
 pub(crate) use wm_view_model::color_control::{
-    ColorControl, ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, NightOverride,
+    ColorReport, KELVIN_RANGE, MIN_BRIGHTNESS, NightOverride,
 };
 
 /// Temperature of a panel switch-on while the config has no night light.

@@ -22,9 +22,10 @@ use wm_buffer::{dmabuf::Image, staged};
 pub(crate) mod acquire;
 pub(crate) mod release;
 
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_model::syncobj::SurfaceSync;
 pub(crate) use wm_commit_model::syncobj::{
     Acquire, FenceWaiter, MAX_RELEASE_POINTS_PER_CLIENT, Point, Points, Releases, ShownAcquire,
-    SurfaceSync,
 };
 
 /// `Surface` operations of this module.

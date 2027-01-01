@@ -4,54 +4,21 @@
 use crate::render::animation::login::AnimationLoginState as _;
 use crate::render::animation::login::report::LoginReportState as _;
 use crate::window_management::layers::LayersSurface as _;
-mod presentation;
 
-use super::{Animations, Clock, Motion, Settings};
 use crate::state::State;
 use crate::trace::Event;
-use presentation::Start;
 use std::collections::HashSet;
 use std::time::Duration;
 use stilra_color::Rgba;
+use wm_core::config::{Animations as Settings, Motion};
+#[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
 
 const LOGIN_MS: u64 = 300;
 const UNLOCK_MS: u64 = 260;
 
-enum Target {
-    LockSurface(u32),
-    DesktopOutput(u32),
-}
-
-/// An output's blank fill on entry or its readability scrim on return.
-pub(super) struct Reveal {
-    target: Target,
-    rect: Rect,
-    clock: Clock,
-    from: Rgba,
-    alpha: u8,
-    start: Start,
-}
-
-/// Opacity fade of one panel layer surface across login or unlock.
-pub(super) struct PanelFade {
-    id: u32,
-    clock: Clock,
-    start: Start,
-}
-
-impl Reveal {
-    fn new(target: Target, rect: Rect, clock: Clock, from: Rgba) -> Self {
-        Self {
-            target,
-            rect,
-            clock,
-            from,
-            alpha: from.alpha,
-            start: Start::Running,
-        }
-    }
-}
+pub(crate) use wm_state::anim::session::start::Start;
+pub(crate) use wm_state::anim::session::{PanelFade, Reveal, Target};
 
 // The configuration stores resolved values. Stock open/close durations
 // select the session defaults, while other durations (including off) win.
@@ -60,44 +27,6 @@ fn session_motion((mut motion, default): (Motion, Motion), ms: u64) -> Motion {
         motion.duration = Duration::from_millis(ms);
     }
     motion
-}
-
-impl Animations {
-    pub(crate) fn session_shades(&self, damage: Rect) -> impl Iterator<Item = (Rect, Rgba)> {
-        self.session.iter().map(move |run| {
-            let color = Rgba {
-                alpha: run.alpha,
-                ..run.from
-            };
-            (run.rect.clip(damage), color)
-        })
-    }
-
-    /// The client may take time to prepare a wallpaper. Start only once the
-    /// lock's first buffer actually maps, independently on each output.
-    pub(crate) fn reveal_lock(
-        &mut self,
-        surface: &crate::state::Surface,
-        output: Option<Rect>,
-        theme: &stilra_color::Theme,
-    ) {
-        let Some(rect) = output.filter(|_| surface.rect.is_none()) else {
-            return;
-        };
-
-        // Remaps before the next frame replace, never stack, the previous fill.
-        self.session.retain(|entry| entry.rect != rect);
-        if let Some(clock) = self.clock(self.settings.open, stilra_sys::time::monotonic_ns()) {
-            let [_, red, green, blue] = theme.desktop_background.premultiplied_argb().to_be_bytes();
-            let from = Rgba::opaque(red, green, blue);
-            self.session.push(Reveal::new(
-                Target::LockSurface(surface.id),
-                rect,
-                clock,
-                from,
-            ));
-        }
-    }
 }
 
 /// Animation session behaviour of the compositor.

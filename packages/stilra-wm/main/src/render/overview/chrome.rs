@@ -1,75 +1,8 @@
-use super::{Cards, Rect};
 use crate::{
     render::overview::{OverviewState as _, input::OverviewInputState as _},
     state::State,
 };
-use stilra_ui_core::{Painter, Shapes, Text, Theme};
-use wm_core::focus::WORKSPACES;
-
-#[derive(Default)]
-pub(super) struct Chrome {
-    key: Option<Key>,
-    text: Option<Text>,
-    shapes: Shapes,
-    argb: Vec<u32>,
-    generation: u64,
-}
-
-#[derive(PartialEq)]
-struct Key {
-    cards: Cards,
-    states: [[u8; 3]; WORKSPACES],
-    enabled: bool,
-    theme: [u32; 7],
-}
-
-impl Chrome {
-    fn prepare(&mut self, key: Key, theme: &Theme) {
-        if self.key.as_ref() == Some(&key) {
-            return;
-        }
-
-        let area = key.cards.grid.bounds();
-        self.argb.resize((area.width * area.height) as usize, 0);
-        self.argb.fill(0);
-        let text = self
-            .text
-            .get_or_insert_with(|| Text::new("Inter", "Noto Sans Mono"));
-        let mut painter = Painter::in_region(&mut self.argb, area, 1, &mut self.shapes);
-        let mut brush = painter.widgets(text, theme);
-        key.cards.grid.paint(
-            &mut brush,
-            |slot| {
-                let id = key.cards.workspaces[slot];
-                (id, key.states[id].map(|value| f32::from(value) / 255.0))
-            },
-            key.enabled,
-        );
-
-        self.generation = self.generation.wrapping_add(1);
-        self.key = Some(key);
-    }
-
-    pub(super) fn release(&mut self) {
-        if self.key.is_none() && self.text.is_none() && self.argb.capacity() == 0 {
-            return;
-        }
-
-        self.key = None;
-        self.text = None;
-        self.shapes = Shapes::default();
-        self.argb = Vec::new();
-    }
-
-    pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
-        let area = self.key.as_ref()?.cards.grid.bounds();
-        Some((
-            Rect::new(area.x, area.y, area.width, area.height),
-            stilra_sys::memory::pixel_bytes(&self.argb),
-            self.generation,
-        ))
-    }
-}
+pub(crate) use wm_state::anim::overview::chrome::Key;
 
 /// Overview chrome behaviour of the compositor.
 pub(crate) trait OverviewChromeState {
@@ -145,6 +78,9 @@ impl OverviewChromeState for State {
 mod tests {
     use super::*;
     use crate::{commit::damage::DamageStateOps as _, render::overview::Session};
+    use stilra_ui_core::Theme;
+    use wm_core::{focus::WORKSPACES, layout::Rect};
+    use wm_state::anim::overview::{Cards, chrome::Chrome};
 
     /// Only a mapped window can be on a card: an animated pointer image is on none.
     #[stilra_unit::test]

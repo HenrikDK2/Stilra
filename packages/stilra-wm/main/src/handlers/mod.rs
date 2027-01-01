@@ -183,9 +183,7 @@ pub(crate) use selection::data_control::OwnerData;
 pub(crate) use selection::data_device::ClipboardData;
 pub(crate) use selection::dnd_grab;
 pub(crate) use session::{security_context, session_lock, system_bell};
-pub(crate) use shell::ShellState;
 pub(crate) use shell::xdg_dialog::ModalBlocks;
-pub(crate) use wm_shell_model::selection::Selection;
 
 pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::Result<()> {
     if headless && fake_kms {

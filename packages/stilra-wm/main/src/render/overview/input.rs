@@ -7,11 +7,12 @@ use crate::state::access::AccessState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::state::contracts::SeatInputLockState as _;
 use crate::window_management::arrange::ArrangeState as _;
+use wm_state::anim::overview::Fade;
 mod api;
 mod cards;
 pub(crate) use api::OverviewInputState;
 
-use super::{Cards, Fade, Session};
+use super::{Cards, Session};
 use crate::state::State;
 use stilra_input::keys::{KEY_ESC, KEY_TAB, KEY_W};
 use stilra_sys::time::monotonic_ns;

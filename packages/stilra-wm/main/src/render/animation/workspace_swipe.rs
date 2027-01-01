@@ -6,41 +6,7 @@ use crate::state::State;
 use crate::window_management::window::WindowSurface as _;
 use wm_core::layout::Rect;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PreviewEnd {
-    Commit,
-    Restore,
-    AnimateBack,
-}
-
-struct Tile {
-    id: u32,
-    base: Rect,
-    entrance: i32,
-}
-
-#[derive(Default)]
-pub(crate) struct Preview {
-    tiles: Vec<Tile>,
-    target: Option<usize>,
-    offset: i32,
-    clip: Option<Rect>,
-    commit: Option<(i32, Rect)>,
-}
-
-impl Preview {
-    pub fn active(&self) -> bool {
-        self.clip.is_some()
-    }
-
-    pub fn shows(&self, id: u32) -> bool {
-        self.clip.is_some() && self.tiles.iter().any(|tile| tile.id == id)
-    }
-
-    pub fn take_commit(&mut self) -> Option<(i32, Rect)> {
-        self.commit.take()
-    }
-}
+pub(crate) use wm_state::anim::swipe::{PreviewEnd, Tile};
 
 /// Animation workspace swipe behaviour of the compositor.
 pub(crate) trait AnimationWorkspaceSwipeState {

@@ -1,6 +1,9 @@
 use crate::damage::FrameDamage;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::{
     ExtImageCopyCaptureFrameV1, FailureReason,
 };
@@ -19,34 +22,47 @@ use wm_core_api::layout::Rect;
 const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// The protocol object a frame is delivered through.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum FrameObject {
-    Ext(ExtImageCopyCaptureFrameV1),
-    Wlr(ZwlrScreencopyFrameV1),
+    Ext(ExtImageCopyCaptureFrameV1, FrameData),
+    Wlr(ZwlrScreencopyFrameV1, FrameData),
 }
+
+/// The protocol object identifies the frame.
+impl PartialEq for FrameObject {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Ext(first, _), Self::Ext(second, _)) => first == second,
+            (Self::Wlr(first, _), Self::Wlr(second, _)) => first == second,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for FrameObject {}
 
 impl FrameObject {
     pub fn is_alive(&self) -> bool {
         match self {
-            Self::Ext(object) => object.is_alive(),
-            Self::Wlr(object) => object.is_alive(),
+            Self::Ext(object, _) => object.is_alive(),
+            Self::Wlr(object, _) => object.is_alive(),
         }
     }
 
     pub fn is_ext(&self, object: &ExtImageCopyCaptureFrameV1) -> bool {
-        matches!(self, Self::Ext(held) if held == object)
+        matches!(self, Self::Ext(held, _) if held == object)
     }
 
     pub fn is_wlr(&self, object: &ZwlrScreencopyFrameV1) -> bool {
-        matches!(self, Self::Wlr(held) if held == object)
+        matches!(self, Self::Wlr(held, _) if held == object)
     }
 
     /// Send `failed` once; a frame gets exactly one `ready` or `failed`.
     pub fn fail(&self, reason: FailureReason) {
         match self {
-            Self::Ext(object) => fail_frame(object, reason),
-            Self::Wlr(object) => {
-                if mark_finished(object) {
+            Self::Ext(object, data) => fail_frame(object, data, reason),
+            Self::Wlr(object, data) => {
+                if data.mark_finished() {
                     object.failed();
                 }
             }
@@ -64,8 +80,8 @@ impl FrameObject {
         let nanos = (composed_ns % NANOS_PER_SECOND) as u32;
 
         match self {
-            Self::Ext(object) => {
-                if !mark_finished(object) {
+            Self::Ext(object, data) => {
+                if !data.mark_finished() {
                     return;
                 }
 
@@ -80,8 +96,8 @@ impl FrameObject {
                 object.presentation_time(high, low, nanos);
                 object.ready();
             }
-            Self::Wlr(object) => {
-                if !mark_finished(object) {
+            Self::Wlr(object, data) => {
+                if !data.mark_finished() {
                     return;
                 }
 
@@ -132,18 +148,20 @@ impl Frame {
 }
 
 /// User data of a frame object: its session and whether `ready` or `failed` was sent.
+/// Clones share the flags: the frame a session holds and the object's user data.
+#[derive(Clone)]
 pub struct FrameData {
     pub session: u32,
-    finished: AtomicBool,
-    captured: AtomicBool,
+    finished: Arc<AtomicBool>,
+    captured: Arc<AtomicBool>,
 }
 
 impl FrameData {
     pub fn new(session: u32) -> Self {
         Self {
             session,
-            finished: AtomicBool::new(false),
-            captured: AtomicBool::new(false),
+            finished: Arc::default(),
+            captured: Arc::default(),
         }
     }
 
@@ -151,18 +169,16 @@ impl FrameData {
     pub fn mark_captured(&self) -> bool {
         self.captured.swap(true, Ordering::Relaxed)
     }
-}
 
-/// Mark the frame finished; `false` if `ready` or `failed` was already sent.
-fn mark_finished(frame: &impl Resource) -> bool {
-    frame
-        .data::<FrameData>()
-        .is_some_and(|data| !data.finished.swap(true, Ordering::Relaxed))
+    /// Mark the frame finished; `false` if `ready` or `failed` was already sent.
+    fn mark_finished(&self) -> bool {
+        !self.finished.swap(true, Ordering::Relaxed)
+    }
 }
 
 /// Send `failed` once; a frame gets exactly one `ready` or `failed`.
-pub fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, reason: FailureReason) {
-    if mark_finished(frame) {
+pub fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, data: &FrameData, reason: FailureReason) {
+    if data.mark_finished() {
         frame.failed(reason);
     }
 }

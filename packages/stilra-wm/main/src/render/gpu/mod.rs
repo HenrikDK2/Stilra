@@ -66,47 +66,25 @@ use stilra_sys::event::Poll;
 
 pub use wm_gpu::COMPLETE;
 
-/// The root's renderer: the Vulkan renderer proper (`wm_gpu::Renderer`) and
-/// what painting `State`'s scene keeps between frames.
-pub struct Renderer {
-    /// Boxed: the renderer moves in and out of `State` several times a frame.
-    pub core: Box<wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>>,
-    propagation: propagation::Propagation,
-    retention: retention::Retention,
-    caches: effects::BlurCaches,
-    overview: overview::Overview,
-    imports: dmabuf::Imports,
-    /// Client buffers held for a GPU copy, and their imports.
-    shm_holds: shm_holds::Holds,
-    native: hdr::NativeImages,
-    cursor: cursor::Sprite,
-    banner: banner::Texture,
-    color: color::Textures,
-    /// Whether the last frame on the active view used the unified 10-bpc HDR scene.
-    hdr_scene: bool,
-}
+pub use wm_state::GpuRenderer as Renderer;
 
-impl Renderer {
-    pub(crate) fn new(core: wm_gpu::Renderer<stilra_sys_vulkan::vk::Canvas>) -> Self {
-        Self {
-            core: Box::new(core),
-            propagation: propagation::Propagation::default(),
-            retention: retention::Retention::default(),
-            caches: effects::BlurCaches::default(),
-            overview: overview::Overview::default(),
-            imports: dmabuf::Imports::default(),
-            shm_holds: shm_holds::Holds::default(),
-            native: hdr::NativeImages::default(),
-            cursor: cursor::Sprite::default(),
-            banner: banner::Texture::default(),
-            color: color::Textures::default(),
-            hdr_scene: false,
-        }
-    }
-
+/// Frame planning of the renderer over `State`.
+pub(crate) trait GpuFramePlan {
     /// Syncs unified HDR mode transitions, plans HDR paths, propagates backdrop
     /// damage, and coalesces output damage before drawing a frame.
-    pub(super) fn prepare_frame(&mut self, state: &mut State) {
+    fn prepare_frame(&mut self, state: &mut State);
+    fn forget(&mut self, id: u32);
+    /// Replaces the output damage with fewer, larger rects: the frame then
+    /// records a few draws per surface instead of a few per damaged line.
+    /// Grown damage repaints unchanged pixels identically, and effects
+    /// refilter stale cells under it before painting.
+    fn merge_dirty(&mut self, state: &mut State);
+}
+
+impl GpuFramePlan for Renderer {
+    /// Syncs unified HDR mode transitions, plans HDR paths, propagates backdrop
+    /// damage, and coalesces output damage before drawing a frame.
+    fn prepare_frame(&mut self, state: &mut State) {
         if hdr_scene::sync_mode(&mut self.hdr_scene, state) {
             self.caches.clear();
             self.overview.forget();
@@ -117,7 +95,7 @@ impl Renderer {
         self.merge_dirty(state);
     }
 
-    pub fn forget(&mut self, id: u32) {
+    fn forget(&mut self, id: u32) {
         self.propagation.forget(id);
         self.core.damage.remove(&id);
         self.drop_shm_hold(id);

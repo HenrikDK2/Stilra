@@ -21,7 +21,6 @@ pub(crate) mod hit;
 mod recorder;
 pub(crate) mod space;
 mod state;
-pub(crate) use state::PointerState;
 
 use crate::{
     handlers::input_lock::Motion,

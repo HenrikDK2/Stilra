@@ -2,6 +2,7 @@
 //! the new size, so a slow client never shows the old buffer at its old offset.
 use super::*;
 use crate::{render::animation::advance::AnimationAdvanceState as _, state::State};
+use wm_core::config::Curve;
 use wm_core::layout::Rect;
 
 const START: u64 = 1_000_000_000;

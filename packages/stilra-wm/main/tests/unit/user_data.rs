@@ -26,7 +26,7 @@ const OTHER_DATA: &[&str] = &[
     "Buffer",
     "ControlOffer",
     "CursorData",
-    "FrameData",
+    "Data<FrameData>",
     "Image",
     "LeaseRequest",
     "Data<Mutex<DragOffer>>",
@@ -61,8 +61,8 @@ const OTHER_DATA: &[&str] = &[
 ];
 
 /// User data declared outside `handlers/` that stays unwrapped because a lower crate
-/// reads it: these impls stay with `State` when the handlers move up.
-const READ_FROM_BELOW: &[&str] = &["Buffer", "Image", "SolidPixel", "FrameData"];
+/// reads it: these impls stay with `State` in `wm-state`.
+const READ_FROM_BELOW: &[&str] = &["Buffer", "Image", "SolidPixel"];
 
 /// A request handler in the source: interface, user data, and the text up to the next
 /// handler (the hand-written `Dispatch` body).
@@ -200,7 +200,11 @@ fn every_request_path_classifies_its_surface() {
 fn handlers() -> Vec<Handler> {
     let mut found = Vec::new();
 
-    for (file, text) in sources("src/handlers") {
+    // wm-state dispatches the `wl_buffer` data read below it.
+    for (file, text) in sources("src/handlers")
+        .into_iter()
+        .chain(sources("../state/src"))
+    {
         scan(&file, &text, &mut found);
     }
 

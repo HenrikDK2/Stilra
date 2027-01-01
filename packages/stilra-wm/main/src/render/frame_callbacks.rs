@@ -12,8 +12,6 @@ use wm_core::layout::Rect;
 pub(crate) mod occlusion;
 pub(crate) mod overdue;
 
-pub(crate) use wm_surface_model::frame_callbacks::FrameCallbacks;
-
 /// A 64-bit multiplicative hash of the occlusion inputs.
 #[derive(Default)]
 struct Mix(u64);

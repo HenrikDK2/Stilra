@@ -2,6 +2,7 @@ use super::*;
 use crate::commit::dmabuf::fence::{DmabufFenceStateOps as _, DmabufFenceSurfaceOps as _};
 use wayland_server::Display;
 use wm_buffer::{shm::Buffer, staged::Update};
+use wm_state::ImportsDestroy;
 
 fn buffer(display: &Display<WmState>, state: &WmState, index: usize) -> WlBuffer {
     let client = state.surfaces[index].obj.client().unwrap();

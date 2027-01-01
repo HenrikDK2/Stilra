@@ -1,4 +1,3 @@
-use super::{FIRST_STEP_NS, Settings};
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::render::animation::advance::AnimationAdvanceState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
@@ -6,7 +5,9 @@ use crate::state::State;
 use crate::testing::PassHarness;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
+use wm_core::config::Animations as Settings;
 use wm_core::config::{FocusIndicator, IndicatorStyle, Outline};
+use wm_state::anim::FIRST_STEP_NS;
 
 fn with_pair(style: IndicatorStyle, run: impl FnOnce(&mut State, u32, u32)) {
     let (harness, _client) = PassHarness::focus_pair();

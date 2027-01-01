@@ -1,17 +1,18 @@
 //! A GPU frame already in flight at map time may not have a sequence yet.
 //! Latch the first composition. Repainting a rejected modeset with a
 //! software cursor reuses its sequence, while a new modeset can skip it.
-use super::{Animations, Clock};
+
+use crate::anim::{Animations, Clock};
 
 #[derive(Clone, Copy)]
-pub(super) enum Start {
+pub enum Start {
     OnComposition,
     OnFlip(u64),
     Running,
 }
 
 impl Start {
-    pub(super) fn for_output(presentation_clock: bool) -> Self {
+    pub fn for_output(presentation_clock: bool) -> Self {
         if presentation_clock {
             Self::OnComposition
         } else {
@@ -19,13 +20,13 @@ impl Start {
         }
     }
 
-    pub(super) fn waiting(self) -> bool {
+    pub fn waiting(self) -> bool {
         !matches!(self, Self::Running)
     }
 }
 
 impl Animations {
-    fn session_clocks(&mut self) -> impl Iterator<Item = (&mut Start, &mut Clock)> {
+    pub fn session_clocks(&mut self) -> impl Iterator<Item = (&mut Start, &mut Clock)> {
         self.session
             .iter_mut()
             .map(|run| (&mut run.start, &mut run.clock))
@@ -36,7 +37,7 @@ impl Animations {
             )
     }
 
-    pub(crate) fn session_composing(&mut self, sequence: u64) {
+    pub fn session_composing(&mut self, sequence: u64) {
         for (start, _) in self.session_clocks() {
             if matches!(start, Start::OnComposition) {
                 *start = Start::OnFlip(sequence);
@@ -44,7 +45,7 @@ impl Animations {
         }
     }
 
-    pub(crate) fn session_presented(&mut self, sequence: u64) {
+    pub fn session_presented(&mut self, sequence: u64) {
         let mut now = None;
         for (start, clock) in self.session_clocks() {
             if matches!(*start, Start::OnFlip(frame) if sequence >= frame) {

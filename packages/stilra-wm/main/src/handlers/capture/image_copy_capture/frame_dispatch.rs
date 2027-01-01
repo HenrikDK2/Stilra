@@ -20,13 +20,15 @@ pub(crate) fn clip_buffer_damage(crop: Rect, x: i32, y: i32, width: i32, height:
     Rect::new(crop.x + local.x, crop.y + local.y, local.w, local.h)
 }
 
-impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
+use crate::user_data::Data;
+
+impl Dispatch<ExtImageCopyCaptureFrameV1, Data<FrameData>> for State {
     fn request(
         state: &mut Self,
         _: &Client,
         object: &ExtImageCopyCaptureFrameV1,
         request: frame::Request,
-        data: &FrameData,
+        data: &Data<FrameData>,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
@@ -41,7 +43,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
                 if data.mark_captured() {
                     object.post_error(frame::Error::AlreadyCaptured, "frame already captured");
                 } else {
-                    fail_frame(object, frame::FailureReason::Stopped);
+                    fail_frame(object, data, frame::FailureReason::Stopped);
                 }
             }
 
@@ -92,7 +94,7 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
         state: &mut Self,
         _: wayland_server::backend::ClientId,
         object: &ExtImageCopyCaptureFrameV1,
-        data: &FrameData,
+        data: &Data<FrameData>,
     ) {
         let Some(session) = state.capture.session_mut(data.session) else {
             return;

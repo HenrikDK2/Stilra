@@ -3,14 +3,13 @@
 use crate::{
     output::{output_size::display_replaced, outputs::add_outputs},
     render::animation::{
-        Settings,
         login::{AnimationLoginState as _, report::LoginReportState as _},
         session::AnimationSessionState as _,
     },
     state::State,
     testing::PassHarness,
 };
-use wm_core::layout::Rect;
+use wm_core::{config::Animations as Settings, layout::Rect};
 
 fn state() -> State {
     let (harness, _client) = PassHarness::new(false);

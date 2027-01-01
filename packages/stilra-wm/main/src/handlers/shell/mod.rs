@@ -11,5 +11,3 @@ pub(crate) mod xdg_dialog;
 pub(crate) mod xdg_foreign;
 pub(crate) mod xdg_shell;
 pub(super) mod xwayland_shell;
-
-pub(crate) use wm_shell_model::shell::ShellState;

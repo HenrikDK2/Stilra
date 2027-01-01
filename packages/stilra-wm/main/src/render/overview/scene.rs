@@ -1,9 +1,10 @@
-use super::{Overview, Rect};
+use super::Overview;
 use crate::animation::Visual;
 use crate::capture::ApplyExclusions as _;
 use crate::render::animated::Picture;
 use crate::state::{State, Surface};
 use crate::window_management::window::WindowSurface as _;
+use wm_core::layout::Rect;
 
 /// A miniature of the desktop scene, assembled in compositor paint order.
 pub(crate) struct Scene<'a> {

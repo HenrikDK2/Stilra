@@ -20,7 +20,6 @@ pub(crate) use frame::monitor_composed;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-pub(crate) use wm_scanout_model::views::Views;
 use wm_scanout_model::views::{Parts, View};
 
 /// Views behaviour of the compositor.

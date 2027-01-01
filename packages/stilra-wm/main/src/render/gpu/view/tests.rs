@@ -10,6 +10,7 @@ use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use crate::state::access::AccessState as _;
 use crate::testing::scene::Scene;
+use crate::user_data::Data;
 use stilra_sys::event::Poll;
 use stilra_sys::eventfd::EventFd;
 use wm_core::layout::Rect;
@@ -67,7 +68,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     use crate::capture::Content;
     use crate::capture::Frame;
     use crate::capture::FrameData;
-    use crate::capture::FrameObject;
+
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
     use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
@@ -99,9 +100,13 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
 
     let arm = |state: &mut State| {
         let object = client
-            .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(&handle, 1, FrameData::new(id))
+            .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
+                &handle,
+                1,
+                Data(FrameData::new(id)),
+            )
             .unwrap();
-        let mut frame = Frame::new(FrameObject::Ext(object), state.bounds());
+        let mut frame = Frame::new(crate::capture::ext_frame(object), state.bounds());
         frame.buffer = Some(buffer.clone());
         frame.captured = true;
         state.capture.sessions[0].frame = Some(frame);

@@ -1,5 +1,6 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
 use crate::commit::shm_restore::ShmRestoreStateOps as _;
+use crate::render::gpu::GpuFramePlan;
 use crate::render::gpu::Renderer;
 use crate::render::gpu::lazy::GpuLazyRenderer;
 use crate::render::gpu::shm_import::ShmImport;
@@ -8,7 +9,6 @@ use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use stilra_sys::event::Poll;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_dmabuf::shm_route::Cause;
-use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_commit_model::direct::DirectPresent;
 use wm_core::layout::Rect;
@@ -141,21 +141,12 @@ impl GpuShmHoldsNearRenderer for Renderer {
 
 /// Gpu shm holds behaviour of the compositor.
 pub(crate) trait GpuShmHoldsState {
-    /// A shm `wl_buffer` was destroyed.
-    fn forget_shm_import(&mut self, buffer: &ObjectId);
     /// The deadline timer fired: holds no frame copied go to the CPU copy.
     /// Returns whether any hold expired.
     fn expire_shm_holds(&mut self) -> bool;
 }
 
 impl GpuShmHoldsState for State {
-    fn forget_shm_import(&mut self, buffer: &ObjectId) {
-        if let Some(gpu) = &mut self.render.gpu {
-            gpu.shm_holds.forget_buffer(&mut gpu.core.canvas, buffer);
-            gpu.shm_holds.sync_timer();
-        }
-    }
-
     fn expire_shm_holds(&mut self) -> bool {
         let Some(gpu) = &mut self.render.gpu else {
             return false;

@@ -5,6 +5,7 @@ use crate::input::FocusStateApi as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::input::pointer::hit::PointerHitState as _;
+use crate::render::animation::hooks::AnimationHooks;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::peek::AnimationPeekState as _;
 use crate::render::damage::DamageSurface as _;

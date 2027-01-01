@@ -6,19 +6,35 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+unit-tests = []
+
 [dependencies]
+stilra-color.workspace = true
+stilra-sys-vulkan-canvas.workspace = true
+stilra-sys.workspace = true
+stilra-trace.workspace = true
+stilra-ui-core.workspace = true
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
 wayland-server = "0.31"
-wm-commit-model.workspace = true
+wm-buffer.workspace = true
+wm-capture-model.workspace = true
 wm-core-api.workspace = true
+wm-commit-model.workspace = true
 wm-desktop-model.workspace = true
+wm-diagnostics-model.workspace = true
 wm-effects.workspace = true
+wm-gpu-model.workspace = true
+wm-gpu.workspace = true
 wm-input.workspace = true
 wm-output.workspace = true
+wm-scanout-model.workspace = true
 wm-seat-model.workspace = true
 wm-settings.workspace = true
 wm-shell-model.workspace = true
+wm-spawn.workspace = true
 wm-surface-model.workspace = true
+wm-trace-model.workspace = true
 wm-view-model.workspace = true
 wm-xwayland.workspace = true
 

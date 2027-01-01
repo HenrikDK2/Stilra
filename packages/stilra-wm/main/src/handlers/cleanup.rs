@@ -16,6 +16,7 @@ use crate::input::pointer::grab::PointerGrabState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::profile::storage::Change;
 use crate::render::animation::hooks::close::HooksCloseState as _;
+use crate::render::gpu::GpuFramePlan;
 use crate::render::presentation::PresentationSurface as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::state::{PixelStorage, State, Surface};
@@ -25,6 +26,7 @@ use crate::window_management::window::WindowSurface as _;
 use quiet::LifecycleQuietState;
 use std::collections::HashMap;
 use wayland_server::Resource;
+use wm_state::BufferImports;
 use wm_surface_model::roles::Dialog;
 
 pub(crate) mod quiet;

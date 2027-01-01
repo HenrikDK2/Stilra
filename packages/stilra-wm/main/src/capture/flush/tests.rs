@@ -1,10 +1,10 @@
 //! A locked session shows no output, region or screencopy capture anything but black,
 //! SDR or HDR, and never reads PQ pixels.
+use crate::user_data::Data;
 use crate::{
     backend::kms::Pixels,
     capture::{
-        Content, FlushCaptures as _, Formats, Frame, FrameData, FrameObject, Session,
-        jobs::CaptureJobsDone as _,
+        Content, FlushCaptures as _, Formats, Frame, FrameData, Session, jobs::CaptureJobsDone as _,
     },
     output::output_size::frame_bytes,
     render::{
@@ -66,9 +66,13 @@ impl LockedCapture {
 
         let id = state.capture.allocate_id();
         let object = client
-            .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(&handle, 1, FrameData::new(id))
+            .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
+                &handle,
+                1,
+                Data(FrameData::new(id)),
+            )
             .unwrap();
-        let mut frame = Frame::new(FrameObject::Ext(object), Rect::new(0, 0, w, h));
+        let mut frame = Frame::new(crate::capture::ext_frame(object), Rect::new(0, 0, w, h));
         frame.buffer = Some(buffer.clone());
         frame.captured = true;
         let mut session = Session::new(id, None, Content::Output { cursor: false });
@@ -177,10 +181,14 @@ fn lock_repaints_every_pixel_of_buffers_already_captured() {
     let handle = case._display.handle();
     let object = case
         ._client
-        .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(&handle, 1, FrameData::new(id))
+        .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
+            &handle,
+            1,
+            Data(FrameData::new(id)),
+        )
         .unwrap();
     let crop = Rect::new(0, 0, case.state.w, case.state.h);
-    let mut frame = Frame::new(FrameObject::Ext(object), crop);
+    let mut frame = Frame::new(crate::capture::ext_frame(object), crop);
     frame.buffer = Some(case.buffer.clone());
     frame.captured = true;
     frame.wait_for_damage = true;
@@ -265,7 +273,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
             &handle,
             1,
-            FrameData::new(session_id),
+            Data(FrameData::new(session_id)),
         )
         .unwrap();
     let new_obj = case
@@ -273,7 +281,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
             &handle,
             1,
-            FrameData::new(session_id),
+            Data(FrameData::new(session_id)),
         )
         .unwrap();
 
@@ -281,7 +289,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
     let session = &mut case.state.capture.sessions[0];
     session.slots[0].target.begin().unwrap();
     session.copying = Some(InFlight {
-        frame: Some(FrameObject::Ext(old_obj)),
+        frame: Some(crate::capture::ext_frame(old_obj)),
         masked: false,
         index: 0,
         damage: FrameDamage::full(crop),
@@ -290,7 +298,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         submit_ns: 0,
     });
     // The earlier frame was destroyed and replaced by a newly created frame before finish().
-    session.frame = Some(Frame::new(FrameObject::Ext(new_obj.clone()), crop));
+    session.frame = Some(Frame::new(crate::capture::ext_frame(new_obj.clone()), crop));
 
     let done = Finished {
         owner: crate::capture::jobs::Owner::Session(session_id),

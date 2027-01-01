@@ -31,9 +31,47 @@ fn window(surface: &Surface) -> bool {
         && surface.layer_shell.role.is_none()
 }
 
-impl Animations {
+/// Where animations start.
+pub(crate) trait AnimationHooks {
     /// Called once at the start of an arrangement.
-    pub(crate) fn layout_change(&mut self, workspace: usize, dragging: bool) -> LayoutChange {
+    fn layout_change(&mut self, workspace: usize, dragging: bool) -> LayoutChange;
+
+    /// Starts a slide or retile when a window's tile changes. Returns the kind
+    /// of a started track, which needs the window's pixels in its own storage.
+    fn relayout(
+        &mut self,
+        surface: &mut Surface,
+        target: (Option<Rect>, bool),
+        floating: bool,
+        change: &LayoutChange,
+        dirty: &mut Damage,
+    ) -> Option<&'static str>;
+
+    /// Fades the border to the color of the new focus state. Returns whether a
+    /// fade started.
+    fn focus(
+        &mut self,
+        surface: &mut Surface,
+        state: (bool, bool),
+        change: &LayoutChange,
+        dirty: &mut crate::render::Damage,
+    ) -> bool;
+
+    /// Fades the border or handle toward the target of the new focus and
+    /// indicator state. Does nothing when it already heads there.
+    fn retarget(
+        &mut self,
+        surface: &mut Surface,
+        active: bool,
+        change: &LayoutChange,
+        dirty: &mut crate::render::Damage,
+        handle: bool,
+    ) -> bool;
+}
+
+impl AnimationHooks for Animations {
+    /// Called once at the start of an arrangement.
+    fn layout_change(&mut self, workspace: usize, dragging: bool) -> LayoutChange {
         let swipe = self.swipe.take_commit();
         let switched = workspace != self.workspace;
         let slide = swipe
@@ -59,7 +97,7 @@ impl Animations {
 
     /// Starts a slide or retile when a window's tile changes. Returns the kind
     /// of a started track, which needs the window's pixels in its own storage.
-    pub(crate) fn relayout(
+    fn relayout(
         &mut self,
         surface: &mut Surface,
         (rect, border): (Option<Rect>, bool),
@@ -148,7 +186,7 @@ impl Animations {
 
     /// Fades the border to the color of the new focus state. Returns whether a
     /// fade started.
-    pub(crate) fn focus(
+    fn focus(
         &mut self,
         surface: &mut Surface,
         (active, marked): (bool, bool),

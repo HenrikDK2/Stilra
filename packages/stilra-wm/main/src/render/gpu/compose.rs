@@ -43,9 +43,28 @@ use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::HdrSceneParams;
 use stilra_sys_vulkan::vk::Uploads;
 
-impl Renderer {
+/// Draws a composed frame.
+pub(super) trait GpuCompose {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
-    pub(super) fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
+    fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)>;
+    fn draw_scene(
+        &mut self,
+        state: &mut State,
+        prepared: Option<&mut (u64, u64)>,
+        probe: Probe,
+        job: u64,
+    ) -> Result<(OwnedFd, usize)>;
+    fn finish_snapshots(
+        &mut self,
+        state: &mut State,
+        seeded: Option<(usize, crate::scale::surface::Placement)>,
+        park: Option<usize>,
+    );
+}
+
+impl GpuCompose for Renderer {
+    /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
+    fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
         let _compose = stilra_trace::profile::span!("compose");
 
         if !state.capture.reads_frame() && !state.frame.is_empty() {

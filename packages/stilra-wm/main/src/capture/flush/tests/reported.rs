@@ -1,5 +1,6 @@
 //! The presentation times a client receives for successive frames.
 use super::*;
+use crate::user_data::Data;
 use std::io::Read;
 use stilra_sys::time::monotonic_ns;
 
@@ -15,11 +16,11 @@ impl LockedCapture {
             .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
                 &self._display.handle(),
                 1,
-                FrameData::new(session.id),
+                Data(FrameData::new(session.id)),
             )
             .unwrap();
         let crop = Rect::new(0, 0, self.state.w, self.state.h);
-        let mut frame = Frame::new(FrameObject::Ext(object), crop);
+        let mut frame = Frame::new(crate::capture::ext_frame(object), crop);
         frame.buffer = Some(self.buffer.clone());
         frame.captured = true;
         frame.wait_for_damage = false;

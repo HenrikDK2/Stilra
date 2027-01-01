@@ -1,7 +1,8 @@
 //! An outline-only repaint must reach an unchanged filtered backdrop above it.
 use super::equivalence::resize;
 use super::*;
-use crate::render::animated::{Placement, Visual};
+use crate::animation::Visual;
+use crate::render::animated::Placement;
 use crate::render::outline::{Corners, Outline};
 use crate::window_management::window::WindowSurface as _;
 

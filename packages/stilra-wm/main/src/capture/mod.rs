@@ -55,3 +55,16 @@ pub(crate) use pace::StreamPacing;
 pub(crate) use share::ShareStreams;
 pub(in crate::capture) use window::HiddenWindowCapture;
 pub(crate) use window::{DirectWindowCapture, WindowIntake, WindowQueries};
+
+/// The object of an ext frame with the flags its user data holds.
+#[cfg(feature = "unit-tests")]
+pub(crate) fn ext_frame(
+    object: wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1,
+) -> FrameObject {
+    use wayland_server::Resource;
+
+    let data = object.data::<crate::user_data::Data<FrameData>>();
+    let data = data.expect("frame data").0.clone();
+
+    FrameObject::Ext(object, data)
+}

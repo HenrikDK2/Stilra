@@ -7,8 +7,6 @@ pub(crate) use mapping::MAP_TIMEOUT;
 pub(crate) use wm_core::phase::phase;
 pub(crate) use wm_seat_model::client::disconnected;
 
-pub(crate) use wm_diagnostics_model::Diagnostics;
-
 pub(crate) fn session(name: &str, backend: &str) {
     stilra_log::info!(
         "startup",
