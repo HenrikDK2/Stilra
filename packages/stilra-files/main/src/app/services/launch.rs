@@ -46,7 +46,8 @@ impl LaunchImpl for files_app_state::App<App> {
             self.report(error.to_string());
             return;
         }
-        self.launch(Launch::file(path));
+
+        self.launch(Launch::program(path));
     }
 
     fn run_in_terminal(&mut self, path: &Path, stamp: Stamp) {
