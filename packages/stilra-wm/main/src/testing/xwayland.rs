@@ -6,8 +6,9 @@
 //! case serves its wakeups as they arrive with [`Fixture::wait_external`].
 
 use super::{Control, Fixture, fixture::Result};
-use crate::xwayland::XwmState;
-use crate::xwayland::{self as x, GLAMOR_STUB, Server};
+use crate::xwayland::host::GLAMOR_STUB;
+use crate::xwayland::host::XwmState;
+use crate::xwayland::{self as x, Server};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -121,7 +122,7 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
         x::LISTENER => {
             let signals = &fixture.state.session.programs.signals;
 
-            let launch = x::launch();
+            let launch = crate::xwayland::host::launch();
 
             if let Err(error) = server.start(
                 &fixture.poll,

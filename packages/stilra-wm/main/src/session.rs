@@ -10,7 +10,7 @@ pub(crate) use wm_ops_base::session::socket;
 pub(crate) mod spawn;
 pub(crate) use wm_session_api::{greeter, latency};
 
-use crate::xwayland::XwmState;
+use crate::xwayland::host::XwmState;
 use std::io::{
     Write, {self},
 };
@@ -87,7 +87,7 @@ pub(crate) fn start_x11(
                 poll,
                 &state.session.programs.signals,
                 handle,
-                &crate::xwayland::launch(),
+                &crate::xwayland::host::launch(),
             )?;
         }
     }
@@ -113,7 +113,7 @@ pub(crate) fn xwayland_listener(
         poll,
         &state.session.programs.signals,
         handle,
-        &crate::xwayland::launch(),
+        &crate::xwayland::host::launch(),
     ) {
         stilra_log::warn!("app", "Xwayland startup failed: {error}");
         xserver.reject_pending();
