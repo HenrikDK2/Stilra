@@ -2,8 +2,6 @@
 //! pass. Keep the SDR backdrop intact there and draw each upper texel once,
 //! even across several native images.
 use super::coverage::Coverage;
-use crate::handlers::system_bell::bell_flash_rect;
-use crate::render::hdr_surface::shown::overlay_shows;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
@@ -65,7 +63,7 @@ pub(super) fn stack<'a>(
         };
 
         let overlap = place.tile.clip(area);
-        if overlap.is_empty() || overlay_shows(state, upper.id) {
+        if overlap.is_empty() || state.overlay_shows(upper.id) {
             continue;
         }
 
@@ -107,7 +105,7 @@ pub(super) fn stack<'a>(
     if let Some(banner) = &state.overlays.banner {
         include(banner.rect.clip(area));
     }
-    if let Some(flash) = bell_flash_rect(state) {
+    if let Some(flash) = state.bell_flash_rect() {
         include(flash.clip(area));
     }
 

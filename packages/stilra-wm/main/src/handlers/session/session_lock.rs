@@ -8,9 +8,7 @@
 //! follows the first presented frame of the locked scene. Recovery runs on a
 //! supervised private connection.
 
-use crate::handlers::session_lock::presented::{
-    announce_lock, lock_presented, reset_lock_presentation,
-};
+use crate::handlers::session_lock::presented::{announce_lock, reset_lock_presentation};
 use crate::handlers::session_lock::surface::attach_lock_surface;
 use crate::handlers::system_bell::clear_bell_flash;
 use crate::user_data::Data;
@@ -78,7 +76,7 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
             }
             lock::Request::UnlockAndDestroy => unlock_from(state, object),
             // Before `locked` the owner may abandon the lock; it stays locked.
-            lock::Request::Destroy if state.session.lock.owns(object) && lock_presented(state) => {
+            lock::Request::Destroy if state.session.lock.owns(object) && state.lock_presented() => {
                 object.post_error(
                     lock::Error::InvalidDestroy,
                     "destroy while locked; use unlock_and_destroy",
@@ -144,7 +142,8 @@ fn unlock_from(state: &mut State, object: &lock::ExtSessionLockV1) {
     if !state.session.lock.owns(object) {
         return;
     }
-    if !lock_presented(state) {
+
+    if !state.lock_presented() {
         object.post_error(lock::Error::InvalidUnlock, "unlock before locked");
         return;
     }
@@ -156,6 +155,7 @@ fn unlock_from(state: &mut State, object: &lock::ExtSessionLockV1) {
         // The request alone does not establish a successful PAM check.
         return;
     }
+
     finish_unlock(state);
 }
 
@@ -189,6 +189,7 @@ pub(crate) fn session_changed(state: &mut State) {
         state.clipboard_focus();
         state.primary_focus();
     }
+
     state.pointer_leave();
     let (x, y) = state.pointer.hover.position;
     state.repoint(0, x, y);

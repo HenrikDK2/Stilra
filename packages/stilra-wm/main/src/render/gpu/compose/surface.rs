@@ -3,7 +3,6 @@
 use super::super::{coalesce, dmabuf, hdr, lazy, pinned, shm_holds};
 use super::{State, Surface, texture_alpha};
 use crate::profile::surfaces;
-use crate::render::hdr_surface::shown::overlay_shows;
 use lazy::upload_commits;
 use std::{collections::HashMap, io::Result};
 use stilra_sys_vulkan::vk::Uploads;
@@ -30,7 +29,7 @@ impl Parts<'_> {
             || surf.visual.is_some()
             || (state.render.anim.overview.visible() && surf.mapped);
 
-        if !shown || overlay_shows(state, surf.id) || lazy::without_texture(surf) {
+        if !shown || state.overlay_shows(surf.id) || lazy::without_texture(surf) {
             // A textured-only surface has no pixels to defer with: its commits go to
             // the texture now, so staging does not hold them while it is hidden.
             if surf.image.upload.lazy

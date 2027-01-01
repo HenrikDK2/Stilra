@@ -1,4 +1,3 @@
-use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::{render::presentation::Frame, state::State, trace::Event};
 use stilra_sys_display::drm::FlipEvent;
 pub(super) use wm_kms::timing::{Timing, note_flip_event, timestamp};
@@ -134,7 +133,7 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
 
     if event.page_flip {
         state.render.anim.session_presented(event.user_data);
-        lock_frame_shown(state, event.user_data);
+        state.lock_frame_shown(event.user_data);
         state.trace.push(Event::Number("present", event.user_data));
         state.trace.push(Event::Number("present_kernel_ns", ns));
         let period = state.drawn_output().refresh_period_ns();

@@ -4,7 +4,6 @@ use super::{
     Backdrops, Paint, Placement, Rect, Result, State, Surface, area, background, draw, effects,
     visible,
 };
-use crate::render::hdr_surface::shown::overlay_shows;
 
 /// Every sample in the clipped layer will be covered by the wallpaper blit.
 fn covers(wall: &Surface, place: &Placement, source: Rect) -> bool {
@@ -34,7 +33,7 @@ pub(in super::super) fn opaque_wallpaper(
     let mut walls = effects::scene(state)
         .ordered()
         .take_while(|s| s.id != target)
-        .filter(|s| !overlay_shows(state, s.id))
+        .filter(|s| !state.overlay_shows(s.id))
         .filter_map(|s| Some((s, Placement::of(s)?)))
         .filter(|(_, place)| visible(place.tile.clip(source)));
     let (wall, place) = walls.next()?;
@@ -62,7 +61,7 @@ pub(in super::super) fn paint_below(
     let covered = stilra_sys::opt!("vk-backdrop-fill")
         && lower.peek().is_some_and(|wall| {
             wall.image.hdr.is_none()
-                && !overlay_shows(state, wall.id)
+                && !state.overlay_shows(wall.id)
                 && Placement::of(wall).is_some_and(|place| covers(wall, &place, source))
                 && frame.opaque_blit(wall.id)
         });

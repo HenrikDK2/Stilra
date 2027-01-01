@@ -1,6 +1,5 @@
 //! A lock requested while the outputs are powered off needs no input to be confirmed.
-use crate::handlers::session_lock::lock_presented;
-use crate::handlers::session_lock::presented::{display_unlit, lock_frame_shown};
+use crate::handlers::session_lock::presented::display_unlit;
 use crate::testing::pass::session_lock::LockPeer;
 
 /// Screen-off: every output composed its black frame, so damage under it is dropped.
@@ -9,7 +8,7 @@ fn dark() -> LockPeer {
     peer.state.set_all_output_power(false);
     peer.state.discard_blanked_damage();
     let black = peer.compose();
-    lock_frame_shown(&mut peer.state, black);
+    peer.state.lock_frame_shown(black);
     peer.state.dirty.clear();
     peer.state.discard_blanked_damage();
     assert!(
@@ -25,7 +24,7 @@ fn turn(peer: &mut LockPeer) {
     if !peer.state.dirty.is_empty() {
         let frame = peer.compose();
         peer.state.dirty.clear();
-        lock_frame_shown(&mut peer.state, frame);
+        peer.state.lock_frame_shown(frame);
     }
     peer.pump();
 }
@@ -36,7 +35,7 @@ fn locked_arrives_without_input_while_the_outputs_are_powered_off() {
     peer.lock();
     turn(&mut peer);
     assert_eq!(peer.events.locked, 1, "off and showing nothing is safe");
-    assert!(lock_presented(&peer.state));
+    assert!(peer.state.lock_presented());
     assert!(
         !peer.state.session.idle.outputs_off.is_empty(),
         "still powered off"
@@ -90,12 +89,12 @@ fn a_lock_between_the_black_compose_and_its_flip_waits_for_the_flip() {
     // The old desktop frame may still be on screen: its flip does not count.
     peer.lock();
     turn(&mut peer);
-    lock_frame_shown(&mut peer.state, black - 1);
+    peer.state.lock_frame_shown(black - 1);
     peer.pump();
     assert_eq!(peer.events.locked, 0, "black not presented yet");
     assert!(!peer.state.output_may_sleep(peer.state.outputs[0].id));
 
-    lock_frame_shown(&mut peer.state, black);
+    peer.state.lock_frame_shown(black);
     peer.pump();
     assert_eq!(peer.events.locked, 1, "the flip confirms the lock");
     assert!(peer.state.output_may_sleep(peer.state.outputs[0].id));

@@ -7,7 +7,6 @@ use super::{
     hdr_switch::{self, Parts},
     plan::{Options, hdr::Auto},
 };
-use crate::handlers::output::globals::output_by_id;
 #[cfg(feature = "unit-tests")]
 use crate::output::output_scale::mixed_hdr;
 use crate::output::output_scale::{hdr_mode, reapply_hdr};
@@ -149,7 +148,7 @@ fn connector(
     state: &mut State,
     now: Instant,
 ) -> Option<Instant> {
-    let canvas = output_by_id(state, output)?.canvas;
+    let canvas = state.output_by_id(output)?.canvas;
 
     if options.hdr_mode(name) != Some(HdrMode::Auto) {
         state.hdr.auto.retain(|(held, _)| held != name);

@@ -190,26 +190,28 @@ pub(super) fn take_output(state: &mut State, index: usize) -> String {
     name
 }
 
-/// Removes the globals of unplugged outputs and creates missing ones.
-/// Runs before each draw, where the display handle is at hand.
-pub(crate) fn sync_output_globals(state: &mut State, display: &DisplayHandle) -> bool {
-    let mut changed = false;
+impl State {
+    /// Removes the globals of unplugged outputs and creates missing ones.
+    /// Runs before each draw, where the display handle is at hand.
+    pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
+        let mut changed = false;
 
-    for output in &mut state.displays.unplugged {
-        if let Some(global) = output.global.take() {
-            display.remove_global::<State>(global);
-            changed = true;
+        for output in &mut self.displays.unplugged {
+            if let Some(global) = output.global.take() {
+                display.remove_global::<State>(global);
+                changed = true;
+            }
         }
-    }
 
-    for index in 0..state.outputs.len() {
-        if state.outputs[index].global.is_none() {
-            register_output(state, display, index);
-            changed = true;
+        for index in 0..self.outputs.len() {
+            if self.outputs[index].global.is_none() {
+                register_output(self, display, index);
+                changed = true;
+            }
         }
-    }
 
-    changed
+        changed
+    }
 }
 
 #[cfg(feature = "unit-tests")]

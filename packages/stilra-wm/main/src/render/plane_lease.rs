@@ -6,7 +6,6 @@
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
 use super::direct::{DirectPresent, PresentPath, trace_import};
-use crate::render::hdr_surface::shown::overlay_shows;
 use crate::state::State;
 use crate::trace::Event;
 
@@ -38,7 +37,7 @@ impl State {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let leased = surface.held.is_some()
-                && !overlay_shows(self, surface.id)
+                && !self.overlay_shows(surface.id)
                 && surface.output.is_none_or(|output| self.views.draws(output));
 
             if Some(index) != direct_index && leased {

@@ -1,6 +1,5 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
-use crate::handlers::output::globals::output_by_id;
 use crate::handlers::*;
 use crate::user_data::Data;
 use wayland_protocols_wlr::output_power_management::v1::server::{
@@ -21,7 +20,7 @@ requests!(
             let output = crate::output::outputs::output_id(&output);
             let object = init.init(id, Data(output));
 
-            if output_by_id(state, output).is_none() {
+            if state.output_by_id(output).is_none() {
                 object.failed();
                 return;
             }
@@ -72,7 +71,6 @@ pub(crate) fn forget_output_power(state: &mut State, id: u32) {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::handlers::session_lock::presented::lock_frame_shown;
     use crate::testing::{PassHarness, peer};
     use std::collections::BTreeMap;
     use stilra_wlclient::noop_core;
@@ -131,7 +129,7 @@ mod tests {
         state.prepare_present();
         state.clock.seq += 1;
         let seq = state.clock.seq;
-        lock_frame_shown(&mut state, seq);
+        state.lock_frame_shown(seq);
         pump(&mut client, &mut state);
         lock.unlock_and_destroy();
         pump(&mut client, &mut state);

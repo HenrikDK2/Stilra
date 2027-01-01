@@ -1,6 +1,5 @@
 use crate::handlers::panel::PanelOutputs;
 use crate::handlers::*;
-use crate::output::output_scale::xscale;
 use crate::output::outputs::output_id;
 use crate::state::Output;
 use crate::user_data::Data;
@@ -101,7 +100,7 @@ fn client_output(state: &State, output: &Output, object: &wl_output::WlOutput) -
         .client()
         .is_some_and(|client| client.get_data::<crate::xwayland::Peer>().is_some())
     {
-        let scale = xscale(state);
+        let scale = state.xscale();
         let canvas = output.canvas;
         let (x, y) = scale.size_to_logical((canvas.x, canvas.y));
         let (right, bottom) = scale.size_to_logical((canvas.x + canvas.w, canvas.y + canvas.h));
@@ -199,7 +198,7 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bo
         return;
     };
 
-    let Some(output) = output_by_id(state, output_id(wl)) else {
+    let Some(output) = state.output_by_id(output_id(wl)) else {
         return;
     };
 
@@ -222,8 +221,10 @@ pub fn register_output(state: &mut State, display: &DisplayHandle, index: usize)
     state.outputs[index].global = Some(global);
 }
 
-pub fn output_by_id(state: &State, id: u32) -> Option<&Output> {
-    state.outputs.iter().find(|output| output.id == id)
+impl State {
+    pub fn output_by_id(&self, id: u32) -> Option<&Output> {
+        self.outputs.iter().find(|output| output.id == id)
+    }
 }
 
 /// Resends output geometry, scale, mode and logical size after the
@@ -234,7 +235,7 @@ pub fn announce_scale(state: &mut State) {
     state.displays.wl.retain(Resource::is_alive);
 
     for object in &state.displays.wl {
-        let Some(output) = output_by_id(state, output_id(object)) else {
+        let Some(output) = state.output_by_id(output_id(object)) else {
             continue;
         };
 

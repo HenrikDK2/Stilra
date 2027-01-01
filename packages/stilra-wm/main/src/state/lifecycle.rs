@@ -2,7 +2,6 @@ mod cleanup;
 pub(crate) mod quiet;
 
 use super::*;
-use crate::output::output_scale::xscale;
 
 /// Largest buffer side a surface tracks damage for, as for resampled buffers.
 const SURFACE_DAMAGE_SIDE: i32 = 8192;
@@ -25,7 +24,7 @@ impl State {
         let decoration_scale = self.focused_output_scale();
 
         let scale = if xclient.is_some() {
-            xscale(self)
+            self.xscale()
         } else {
             decoration_scale
         };

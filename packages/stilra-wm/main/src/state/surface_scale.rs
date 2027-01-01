@@ -3,9 +3,7 @@
 //! resamples the shown image, resends the preferred scale and reconfigures.
 
 use super::{State, Surface, SurfaceIndex};
-use crate::output::output_scale::xscale;
 use crate::output::outputs;
-use crate::render::outline::update_outline_corners;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;
@@ -166,7 +164,7 @@ impl State {
         let decoration_scale = self.target_scale_in(index, parents);
 
         let scale = if self.surfaces[index].x.client.is_some() {
-            xscale(self)
+            self.xscale()
         } else {
             decoration_scale
         };
@@ -269,7 +267,7 @@ impl State {
         }
 
         let text = format!("surface-scale {} {}", surface.id, scale.label());
-        update_outline_corners(self, index, None);
+        self.update_outline_corners(index, None);
         self.trace.push(Event::Text(text.into()));
     }
 }
@@ -298,7 +296,7 @@ fn retained_corners_are_detected_again_at_each_surface_scale() {
         }
     }
 
-    update_outline_corners(&mut state, 1, None);
+    state.update_outline_corners(1, None);
     let original = state.surfaces[1].decoration.corners.radius();
     assert!((9..=15).contains(&original));
     for units in [180, 240, 120] {

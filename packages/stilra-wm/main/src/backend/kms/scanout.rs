@@ -7,7 +7,6 @@
 //! composition. Headless runs use the same code with [`FakeDevice`] (`--kms-fake`) and
 //! trace every request that would be committed.
 use crate::backend::kms::scanout::fake_cursor::fake_cursor;
-use crate::backend::kms::scanout::refusal::repair_scanout_leases;
 use crate::backend::kms::scanout::show::show;
 pub(crate) use wm_kms::scanout::{caps, device, request};
 pub(crate) mod composed;
@@ -40,110 +39,116 @@ use wm_core::layout::Rect;
 /// A plane the plan could not use: blamed slot, optional client surface, and format.
 struct Refused(Slot, Option<u32>, Format);
 
-/// Builds this frame's plane request on `device`.
-///
-/// Returns the client framebuffer on the primary plane, or `None` when the backend
-/// shows its composed buffer there.
-pub(crate) fn scan_out(
-    state: &mut State,
-    device: &mut (impl Device + ?Sized),
-    cursor: Option<CursorImage>,
-) -> Option<u32> {
-    let mut scanout = state.direct.scanout.take()?;
+impl State {
+    /// Builds this frame's plane request on `device`.
+    ///
+    /// Returns the client framebuffer on the primary plane, or `None` when the backend
+    /// shows its composed buffer there.
+    pub(crate) fn scan_out(
+        &mut self,
+        device: &mut (impl Device + ?Sized),
+        cursor: Option<CursorImage>,
+    ) -> Option<u32> {
+        let mut scanout = self.direct.scanout.take()?;
 
-    if let (Some(planner), Some(c)) = (&mut state.direct.planes, cursor) {
-        planner.sync_cursor_refusal(state.pointer.cursor.generation(), c.rect);
-    }
+        if let (Some(planner), Some(c)) = (&mut self.direct.planes, cursor) {
+            planner.sync_cursor_refusal(self.pointer.cursor.generation(), c.rect);
+        }
 
-    let mut cursor_allowed = cursor;
-    let mut refused = false;
+        let mut cursor_allowed = cursor;
+        let mut refused = false;
 
-    // Each refusal scopes out one surface, cursor state, or GPU target, ending within MAX_PLANES.
-    let settled = retry::tested_within(MAX_PLANES + 1, || {
-        match build_request(state, &mut scanout, device, cursor_allowed) {
-            Ok(fb) => Some(fb),
-            Err(Refused(slot, surface, format)) => {
-                refused = true;
-                let fourcc = String::from_utf8_lossy(&format.fourcc);
-                let name = scanout.plane(slot).map_or_else(String::new, |p| p.name());
-                let text = format!("kms-reject {name} {fourcc}:{:#x}", format.modifier);
-                state.trace.push(Event::Text(text.into()));
+        // Each refusal scopes out one surface, cursor state, or GPU target, ending within MAX_PLANES.
+        let settled = retry::tested_within(MAX_PLANES + 1, || {
+            match build_request(self, &mut scanout, device, cursor_allowed) {
+                Ok(fb) => Some(fb),
+                Err(Refused(slot, surface, format)) => {
+                    refused = true;
+                    let fourcc = String::from_utf8_lossy(&format.fourcc);
+                    let name = scanout.plane(slot).map_or_else(String::new, |p| p.name());
+                    let text = format!("kms-reject {name} {fourcc}:{:#x}", format.modifier);
+                    self.trace.push(Event::Text(text.into()));
 
-                if slot == Slot::Cursor {
-                    cursor_allowed = None;
-                    if let (Some(planner), Some(c)) = (&mut state.direct.planes, cursor) {
-                        planner.refuse_cursor(state.pointer.cursor.generation(), c.rect);
+                    if slot == Slot::Cursor {
+                        cursor_allowed = None;
+                        if let (Some(planner), Some(c)) = (&mut self.direct.planes, cursor) {
+                            planner.refuse_cursor(self.pointer.cursor.generation(), c.rect);
+                        }
+                    } else if let Some(surface_id) = surface {
+                        if let Some(planner) = &mut self.direct.planes {
+                            planner.reject_surface(slot, surface_id, format);
+                        }
+                    } else {
+                        scanout.gpu.refused(slot, format, &mut self.trace);
                     }
-                } else if let Some(surface_id) = surface {
-                    if let Some(planner) = &mut state.direct.planes {
-                        planner.reject_surface(slot, surface_id, format);
-                    }
-                } else {
-                    scanout.gpu.refused(slot, format, &mut state.trace);
+
+                    // The next frame composes the refused surface; its lease is imported then.
+                    self.dirty.add(self.drawn_area());
+                    self.plan_planes();
+                    None
                 }
-
-                // The next frame composes the refused surface; its lease is imported then.
-                state.dirty.add(state.drawn_area());
-                state.plan_planes();
-                None
             }
-        }
-    });
+        });
 
-    // Never commit an untested request: fall back to composite-only for this frame,
-    // clearing the saved plan so composition paints overlays and preserving `self.planes`.
-    let primary = settled.unwrap_or_else(|| {
-        let mut saved = state.direct.planes.take();
-        let fb = match build_request(state, &mut scanout, device, None) {
-            Ok(fb) => fb,
-            Err(_) => {
-                scanout.clear_request();
-                None
+        // Never commit an untested request: fall back to composite-only for this frame,
+        // clearing the saved plan so composition paints overlays and preserving `self.planes`.
+        let primary = settled.unwrap_or_else(|| {
+            let mut saved = self.direct.planes.take();
+            let fb = match build_request(self, &mut scanout, device, None) {
+                Ok(fb) => fb,
+                Err(_) => {
+                    scanout.clear_request();
+                    None
+                }
+            };
+            if let Some(planner) = &mut saved {
+                planner.clear_current();
             }
-        };
-        if let Some(planner) = &mut saved {
-            planner.clear_current();
+            self.direct.planes = saved;
+            fb
+        });
+
+        scanout.repair_leases = refused;
+        scanout.note_cursor_request(cursor);
+
+        // A GPU frame traces its request once the render fence is attached.
+        if !scanout.gpu.awaits_fence(primary.is_some()) {
+            scanout.trace_request(&mut self.trace, primary.is_some());
         }
-        state.direct.planes = saved;
-        fb
-    });
 
-    scanout.repair_leases = refused;
-    scanout.note_cursor_request(cursor);
+        super::frame_trace::direct(self, primary);
 
-    // A GPU frame traces its request once the render fence is attached.
-    if !scanout.gpu.awaits_fence(primary.is_some()) {
-        scanout.trace_request(&mut state.trace, primary.is_some());
+        self.direct.scanout = Some(scanout);
+        primary
     }
-
-    super::frame_trace::direct(state, primary);
-
-    state.direct.scanout = Some(scanout);
-    primary
 }
 
-/// Fake-device frame for headless runs: build, commit and flip at once.
-pub(crate) fn scan_out_fake(state: &mut State) {
-    let Some(mut device) = state
-        .direct
-        .scanout
-        .as_mut()
-        .and_then(|scanout| scanout.fake.take())
-    else {
-        return;
-    };
+impl State {
+    /// Fake-device frame for headless runs: build, commit and flip at once.
+    pub(crate) fn scan_out_fake(&mut self) {
+        let Some(mut device) = self
+            .direct
+            .scanout
+            .as_mut()
+            .and_then(|scanout| scanout.fake.take())
+        else {
+            return;
+        };
 
-    let client = scan_out(state, &mut device, Some(fake_cursor(state))).is_some();
-    repair_scanout_leases(state, client);
+        let client = self
+            .scan_out(&mut device, Some(fake_cursor(self)))
+            .is_some();
+        self.repair_scanout_leases(client);
 
-    let scanout = state
-        .direct
-        .scanout
-        .as_mut()
-        .expect("scanout survives a frame");
-    scanout.committed();
-    scanout.flipped(&mut device);
-    scanout.fake = Some(device);
+        let scanout = self
+            .direct
+            .scanout
+            .as_mut()
+            .expect("scanout survives a frame");
+        scanout.committed();
+        scanout.flipped(&mut device);
+        scanout.fake = Some(device);
+    }
 }
 
 fn build_request(

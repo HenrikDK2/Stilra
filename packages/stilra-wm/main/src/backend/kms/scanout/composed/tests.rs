@@ -103,7 +103,7 @@ fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() 
         "an ordinary drop must retain the current renderer's refusal"
     );
     state.direct.scanout = Some(scanout);
-    drop_gpu_targets(&mut state);
+    state.drop_gpu_targets();
     let scanout = state.direct.scanout.as_mut().unwrap();
     assert!(
         !scanout.gpu.off,
@@ -140,7 +140,7 @@ fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
     scanout.committed();
 
     state.direct.scanout = Some(scanout);
-    drop_gpu_targets(&mut state);
+    state.drop_gpu_targets();
     let scanout = state.direct.scanout.as_mut().unwrap();
     assert!(scanout.gpu.targets.is_none());
     assert!(scanout.gpu.frame.is_none());
@@ -270,5 +270,5 @@ fn hold_error_drops_gpu_target_and_returns_no_gpu_primary() {
         !gpu_primary,
         "hold error must not report a valid GPU primary"
     );
-    assert!(!has_gpu_target(&state));
+    assert!(!state.has_gpu_target());
 }

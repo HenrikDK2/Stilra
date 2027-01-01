@@ -1,7 +1,6 @@
 //! Callback coverage in paint order, sharing stack and rectangle scratch across targets.
 
 use super::{Rect, State, Surface};
-use crate::render::hdr_surface::shown::overlay_shows;
 
 impl State {
     pub(super) fn occluded_where<'a>(
@@ -98,7 +97,7 @@ impl State {
         if target.visual.is_some()
             || self.capture.watches_surface(target.id)
             || self.capture.exclude.hides(target.id)
-            || overlay_shows(self, target.id)
+            || self.overlay_shows(target.id)
         {
             return false;
         }

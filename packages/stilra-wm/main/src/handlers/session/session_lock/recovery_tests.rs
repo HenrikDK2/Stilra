@@ -2,8 +2,6 @@
 //! fixture creates its resources and exercises the normal ownership transitions.
 use super::*;
 use crate::capture::policy::Origin;
-use crate::handlers::session_lock::presented::lock_frame_shown;
-use crate::handlers::session_lock::recovery::recover_lock;
 use std::{
     io::{Read, Write},
     os::{
@@ -63,7 +61,7 @@ fn disconnected() -> (wayland_server::Display<State>, State) {
     state.prepare_present();
     state.clock.seq += 1;
     let sequence = state.clock.seq;
-    lock_frame_shown(&mut state, sequence);
+    state.lock_frame_shown(sequence);
     // Sibling tests fork helper processes that briefly inherit this fd, so
     // dropping it alone may not hang up; shutdown acts on the shared socket.
     socket.shutdown(std::net::Shutdown::Both).unwrap();
@@ -122,7 +120,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
         command.args(["-c", if succeeds { "exit 0" } else { "exit 1" }]);
         state.session.lock.fixture = Some(command);
         state.session.lock.attempts = 1;
-        recover_lock(&mut state, &handle);
+        state.recover_lock(&handle);
         let recovery = state.session.lock.recovery().unwrap();
         let object = recovery
             .client
@@ -144,7 +142,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
             .child
             .wait()
             .unwrap();
-        recover_lock(&mut state, &handle);
+        state.recover_lock(&handle);
         assert_eq!(state.session.lock.locked(), !(request && succeeds));
     }
 }
@@ -174,7 +172,7 @@ fn respawn(state: &mut State, handle: &DisplayHandle) {
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "exit 1"]);
     state.session.lock.fixture = Some(command);
-    recover_lock(state, handle);
+    state.recover_lock(handle);
 }
 
 #[stilra_unit::test]

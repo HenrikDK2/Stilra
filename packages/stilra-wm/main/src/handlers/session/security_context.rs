@@ -138,6 +138,7 @@ fn listen_sandboxed(state: &mut State, pending: &mut Pending) {
     {
         return;
     }
+
     if state.sync.poll.watch(close.as_fd(), token + 1).is_err() {
         let _ = state.sync.poll.unwatch(socket.as_fd());
         return;

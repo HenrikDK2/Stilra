@@ -80,6 +80,7 @@ pub(crate) fn display_replaced(state: &mut State, id: u32, size: (i32, i32), ref
     if repack_outputs(state) {
         state.stop_direct_captures();
     }
+
     lock_outputs_changed(state);
     trace_outputs(state);
     outputs_changed(state);

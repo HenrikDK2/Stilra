@@ -12,9 +12,11 @@ use crate::trace::Event;
 use wm_core::config::{NamedOutput, XwaylandScale};
 use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 
-/// X root units use one scale across the packed canvas.
-pub fn xscale(state: &State) -> Scale {
-    state.displays.scaling.xscale(state.scale)
+impl State {
+    /// X root units use one scale across the packed canvas.
+    pub fn xscale(&self) -> Scale {
+        self.displays.scaling.xscale(self.scale)
+    }
 }
 
 /// Applies each output's configured scale, position and transform (see
@@ -53,6 +55,7 @@ pub fn set_output_scales(
     if repack_outputs(state) {
         state.stop_direct_captures();
     }
+
     keep_pointer(state, &pointer);
     trace_scale(state);
 

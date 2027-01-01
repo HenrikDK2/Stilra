@@ -1,7 +1,6 @@
 //! Front-to-back visibility of one damage rectangle: which part of each
 //! surface can still show, and which part nothing opaque covers.
 use super::{effects, lazy};
-use crate::render::hdr_surface::shown::overlay_shows;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::ops::Range;
@@ -104,7 +103,7 @@ fn cover(
 ) -> Option<Rect> {
     // This cover is used only while recording the Vulkan scene. Damage and
     // callback visibility still use the conservative committed geometry.
-    if state.capture.exclude.hides(surface.id) || overlay_shows(state, surface.id) {
+    if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
         return None;
     }
 

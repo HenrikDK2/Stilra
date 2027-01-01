@@ -7,7 +7,6 @@ use crate::output::outputs::add_outputs;
 use crate::render::color_control::{
     panel_color_report, set_brightness, set_night_light, set_reference_white,
 };
-use crate::render::hdr_surface::note_hdr_visibility;
 use crate::{
     backend::kms::Pixels,
     commit::color::SurfaceColor,
@@ -48,7 +47,7 @@ fn cinema() -> Option<Scene> {
         hdr_surface::import(&mut scene.state, index);
     }
 
-    note_hdr_visibility(&mut scene.state);
+    scene.state.note_hdr_visibility();
     Some(scene)
 }
 

@@ -42,27 +42,31 @@ pub(super) fn reset_lock_presentation(state: &mut State) {
     state.session.lock.presentation = Presentation::default();
 }
 
-/// The compositor showed the locked scene: owner may unlock and `D` may follow.
-pub(crate) fn lock_presented(state: &State) -> bool {
-    state.session.lock.locked() && state.session.lock.presentation.shown
+impl State {
+    /// The compositor showed the locked scene: owner may unlock and `D` may follow.
+    pub(crate) fn lock_presented(&self) -> bool {
+        self.session.lock.locked() && self.session.lock.presentation.shown
+    }
 }
 
-/// The frame about to be composed is `seq + 1`.
-pub(crate) fn lock_composing(state: &mut State) {
-    if !state.session.lock.locked() || state.session.lock.presentation.shown {
-        return;
-    }
+impl State {
+    /// The frame about to be composed is `seq + 1`.
+    pub(crate) fn lock_composing(&mut self) {
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
+            return;
+        }
 
-    let frame = state.clock.seq.wrapping_add(1);
+        let frame = self.clock.seq.wrapping_add(1);
 
-    for output in state.outputs.iter().map(|output| output.id) {
-        let presentation = &mut state.session.lock.presentation;
-        // perf-ok: small fixed list (one entry per output).
-        let known = presentation.seen.contains(&output)
-            || presentation.frames.iter().any(|(id, _)| *id == output);
+        for output in self.outputs.iter().map(|output| output.id) {
+            let presentation = &mut self.session.lock.presentation;
+            // perf-ok: small fixed list (one entry per output).
+            let known = presentation.seen.contains(&output)
+                || presentation.frames.iter().any(|(id, _)| *id == output);
 
-        if !known && state.views.draws(output) {
-            presentation.frames.push((output, frame));
+            if !known && self.views.draws(output) {
+                presentation.frames.push((output, frame));
+            }
         }
     }
 }
@@ -77,36 +81,38 @@ pub(crate) fn lock_outputs_changed(state: &mut State) {
     }
 }
 
-/// The display shows frame `sequence` on the outputs it was drawn for.
-pub(crate) fn lock_frame_shown(state: &mut State, sequence: u64) {
-    state.black_frame_shown(sequence);
+impl State {
+    /// The display shows frame `sequence` on the outputs it was drawn for.
+    pub(crate) fn lock_frame_shown(&mut self, sequence: u64) {
+        self.black_frame_shown(sequence);
 
-    if !state.session.lock.locked() || state.session.lock.presentation.shown {
-        return;
-    }
-
-    let views = &state.views;
-    let presentation = &mut state.session.lock.presentation;
-    presentation.frames.retain(|&(output, frame)| {
-        let landed = sequence >= frame && views.draws(output);
-
-        if landed {
-            presentation.seen.push(output);
+        if !self.session.lock.locked() || self.session.lock.presentation.shown {
+            return;
         }
 
-        !landed
-    });
-    let hidden = |output: &crate::state::Output| {
-        // perf-ok: small fixed list (one entry per output).
-        state.session.lock.presentation.seen.contains(&output.id)
-            || state.output_may_sleep(output.id)
-    };
+        let views = &self.views;
+        let presentation = &mut self.session.lock.presentation;
+        presentation.frames.retain(|&(output, frame)| {
+            let landed = sequence >= frame && views.draws(output);
 
-    if !state.outputs.iter().all(hidden) {
-        return;
+            if landed {
+                presentation.seen.push(output);
+            }
+
+            !landed
+        });
+        let hidden = |output: &crate::state::Output| {
+            // perf-ok: small fixed list (one entry per output).
+            self.session.lock.presentation.seen.contains(&output.id)
+                || self.output_may_sleep(output.id)
+        };
+
+        if !self.outputs.iter().all(hidden) {
+            return;
+        }
+
+        confirm_lock(self, sequence);
     }
-
-    confirm_lock(state, sequence);
 }
 
 /// The last monitor is gone and its CRTC off. The output stays for programs, but shows

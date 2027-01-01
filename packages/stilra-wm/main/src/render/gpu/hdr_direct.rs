@@ -6,7 +6,6 @@ use super::scene::{area, visible};
 use crate::effects::Scene;
 use crate::output::output_scale::mixed_hdr;
 use crate::render::hdr_surface::Path;
-use crate::render::hdr_surface::shown::overlay_shows;
 use crate::render::output_color::OutputColor;
 use crate::state::State;
 use stilra_sys_vulkan::shaders::Color;
@@ -83,7 +82,7 @@ impl HdrScratch {
         }
 
         for surface in scene.ordered() {
-            if overlay_shows(state, surface.id) {
+            if state.overlay_shows(surface.id) {
                 continue;
             }
 

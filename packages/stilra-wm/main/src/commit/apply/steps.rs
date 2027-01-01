@@ -1,6 +1,5 @@
 use super::*;
 use crate::render::direct::DirectPresent;
-use crate::render::outline::update_outline_corners;
 use crate::state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
@@ -227,7 +226,7 @@ impl State {
             crate::render::hdr_surface::import_with(self, index, read_white);
         }
 
-        update_outline_corners(self, index, lease.map(|lease| lease.shm()));
+        self.update_outline_corners(index, lease.map(|lease| lease.shm()));
         self.finish_commit_damage(index);
     }
 

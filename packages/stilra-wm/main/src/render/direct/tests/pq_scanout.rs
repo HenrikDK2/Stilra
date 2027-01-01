@@ -1,5 +1,4 @@
 use super::*;
-use crate::backend::kms::scanout::scan_out;
 use crate::backend::kms::{
     Pixels,
     scanout::{FakeDevice, Scanout, device},
@@ -68,7 +67,7 @@ fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {
             "panel {panel_peak}, source {tagged_peak}"
         );
         assert_eq!(
-            scan_out(&mut state, &mut device, None).is_some(),
+            state.scan_out(&mut device, None).is_some(),
             direct,
             "primary request for panel {panel_peak}, source {tagged_peak}",
         );

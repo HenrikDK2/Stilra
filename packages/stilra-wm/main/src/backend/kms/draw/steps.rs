@@ -6,7 +6,6 @@ use super::super::{
 };
 use super::{paint_dumb, reuse::Link};
 use crate::backend::kms::buffer::BufferPaint;
-use crate::backend::kms::scanout::refusal::scanout_cursor_refused;
 use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::event::StallWatchdog;
@@ -251,7 +250,7 @@ impl Head<'_> {
         state.direct.cpu_dmabuf = allow && state.direct.planes.is_some();
         state.prepare_present();
         let gpu = self.scan_out(state, software)?;
-        let software = software || self.cursor_in_software(state) || scanout_cursor_refused(state);
+        let software = software || self.cursor_in_software(state) || state.scanout_cursor_refused();
         let vulkan = gpu
             || paint_dumb(
                 &mut self.buffers,

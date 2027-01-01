@@ -1,5 +1,4 @@
 use super::PassHarness;
-use crate::render::outline::update_outline_corners;
 use crate::testing::Client;
 use wm_core::layout::Rect;
 
@@ -96,7 +95,7 @@ fn tiled_hover_marks_preserve_an_unrelated_floating_outline() {
     surface.image.pixels = crate::state::PixelStorage::new((content.w * content.h * 4) as usize);
     surface.image.pixels.fill(255);
     surface.image.pixels[..4].fill(0);
-    update_outline_corners(&mut state, index, None);
+    state.update_outline_corners(index, None);
 
     let outline = |state: &State| {
         let surface = state.surfaces.iter().find(|s| s.id == float).unwrap();

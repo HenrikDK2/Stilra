@@ -1,7 +1,6 @@
 use super::*;
 use crate::commit::subsurfaces::Subsurface;
 use crate::render::Damage;
-use crate::render::hdr_surface::note_hdr_visibility;
 use wayland_server::protocol::wl_subsurface::WlSubsurface;
 
 fn attach_subsurface(display: &Display<State>, state: &mut State, child: usize, parent: usize) {
@@ -65,7 +64,7 @@ fn mark_captured_populates_visible_and_off_workspace_hdr_shadows_without_plan() 
     state.surfaces[1].rect = None;
     state.surfaces[1].visual = None;
     state.mark_captured();
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     assert!(!state.hdr.active);
 
     hdr_surface::begin(&mut state.surfaces[1]);
@@ -79,7 +78,7 @@ fn mark_captured_populates_visible_and_off_workspace_hdr_shadows_without_plan() 
     state.surfaces[1].damage.add(Rect::new(0, 0, 8, 8));
     hdr_surface::import(&mut state, 1);
     state.surfaces[1].image.pixels.fill(0);
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     assert!(!state.hdr.active);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
 
@@ -118,7 +117,7 @@ fn capture_commit_populates_newly_attached_hdr_subsurface_without_plan() {
     setup_hdr_surface(&mut state, 1, Rect::new(0, 0, 8, 8), false);
     state.surfaces[1].rect = None;
     state.surfaces[1].visual = None;
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     state.dirty.clear();
     {
         let hdr = state.surfaces[1].image.hdr.as_ref().unwrap();

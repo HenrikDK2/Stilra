@@ -74,8 +74,8 @@ fn abandoned_gpu_chain_is_replaced_before_the_dumb_mirror_draws() {
         }
 
         state.direct.scanout = Some(scanout);
-        scan_out(&mut state, &mut refusing, None);
-        assert!(!owns_gpu_chain(&state), "{spec}");
+        state.scan_out(&mut refusing, None);
+        assert!(!state.owns_gpu_chain(), "{spec}");
         assert!(canvas.targets() > 0);
 
         state.render.gpu = Some(gpu);
@@ -128,7 +128,7 @@ fn mixed_hdr_with_a_software_cursor_retires_the_displayed_pq_chain() {
         state.kms_compose(&mut device, None, true, &mut Vec::new()),
         (false, false)
     );
-    assert!(owns_gpu_chain(&state), "KMS still owns the displayed chain");
+    assert!(state.owns_gpu_chain(), "KMS still owns the displayed chain");
     assert!(!state.gpu_compose_dumb(true).unwrap().is_empty());
     let scanout = state.direct.scanout.as_mut().unwrap();
     assert!(!scanout.gpu.off);

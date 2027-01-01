@@ -1,7 +1,6 @@
 //! Pairs Xwayland surfaces with tracked X windows and places them: tiling, transients,
 //! urgency, frame extents, class rules. The X side configures what this reports.
 
-use crate::output::output_scale::xscale;
 use std::collections::HashMap;
 use wayland_server::{Resource, backend::ClientId};
 use wm_core::layout::Rect;
@@ -15,7 +14,7 @@ use crate::{
 impl State {
     pub(super) fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement {
         let windows = view.windows;
-        let xscale = xscale(self);
+        let xscale = self.xscale();
         let mapped = self.pair_x_surfaces(windows, view.peer, view.resource_mask, xscale);
         let geometry_changed = self.update_x_parents(windows, xscale);
 

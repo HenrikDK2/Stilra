@@ -3,7 +3,7 @@ mod shadows;
 
 use super::{Path, foreground, hdr_content};
 use crate::output::output_scale::mixed_hdr;
-use crate::render::hdr_surface::shown::{hdr_output_copy, overlay_shows};
+use crate::render::hdr_surface::shown::hdr_output_copy;
 use crate::{
     effects::Scene,
     render::{
@@ -241,7 +241,7 @@ fn record_foregrounds(
     native: &[Rect],
 ) -> Option<()> {
     for upper in uppers.iter().copied().filter(|s| foreground::texture(s)) {
-        if overlay_shows(state, upper.id) {
+        if state.overlay_shows(upper.id) {
             continue;
         }
 

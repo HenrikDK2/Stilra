@@ -12,7 +12,7 @@ use crate::capture::{
 };
 use crate::commit::color::SurfaceColor;
 use crate::render::color_control::set_reference_white;
-use crate::render::hdr_surface::{self, Path, note_hdr_visibility};
+use crate::render::hdr_surface::{self, Path};
 use crate::render::output_color::{Settings, start_with_target};
 use crate::state::{PixelStorage, State};
 use std::sync::Arc;
@@ -252,7 +252,7 @@ fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
     // Leave workspace: HDR becomes inactive while shadow is still stale and blank.
     state.surfaces[1].rect = None;
     state.surfaces[1].visual = None;
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     assert!(!state.hdr.active);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     assert!(state.surfaces[1].image.pixels.iter().all(|&b| b == 0));
@@ -268,7 +268,7 @@ fn off_workspace_captured_hdr_surface_populates_shadow_after_hdr_inactive() {
     assert!(state.surfaces[1].image.pixels.iter().any(|&b| b != 0));
     assert!(state.hdr.active);
 
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     assert!(state.hdr.active);
 }
 

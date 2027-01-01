@@ -2,7 +2,6 @@
 //! flip or callback while off, and back on with a full frame.
 
 use super::super::{Clock, clock};
-use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::{backend::kms::Options, state::State, testing::PassHarness};
 use stilra_sys::event::Timer;
 
@@ -32,7 +31,7 @@ fn blank(state: &mut State, clock: &mut Clock) -> wm_core::layout::Rect {
     // The black frame is composed and its flip completes.
     state.note_black_composing();
     state.clock.seq += 1;
-    lock_frame_shown(state, state.clock.seq);
+    state.lock_frame_shown(state.clock.seq);
     state.dirty.clear();
     canvas
 }
@@ -86,7 +85,7 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     state.note_black_composing();
     state.clock.seq += 1;
     let sequence = state.clock.seq;
-    lock_frame_shown(&mut state, sequence);
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(!clock.power_gate(&mut state));
@@ -97,7 +96,7 @@ fn a_blanked_output_sleeps_again_after_a_capture() {
     state.note_black_composing();
     state.clock.seq += 1;
     let sequence = state.clock.seq;
-    lock_frame_shown(&mut state, sequence);
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));
@@ -140,7 +139,7 @@ fn locked_idle_screen_off_wakes_on_input_back_to_lock_screen() {
     state.note_black_composing();
     state.clock.seq += 1;
     let sequence = state.clock.seq;
-    lock_frame_shown(&mut state, sequence);
+    state.lock_frame_shown(sequence);
     state.dirty.clear();
     state.discard_blanked_damage();
     assert!(clock.power_gate(&mut state));

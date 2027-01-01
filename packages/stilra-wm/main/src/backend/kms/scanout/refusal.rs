@@ -43,23 +43,26 @@ pub(super) fn profile_refusal(scanout: &Scanout, current: u64) -> Refused {
     refusal
 }
 
-/// The built request detached a cursor that was offered to its plane.
-pub(crate) fn scanout_cursor_refused(state: &super::State) -> bool {
-    state
-        .direct
-        .scanout
-        .as_ref()
-        .is_some_and(|scanout| scanout.cursor_dropped)
+impl super::State {
+    /// The built request detached a cursor that was offered to its plane.
+    pub(crate) fn scanout_cursor_refused(&self) -> bool {
+        self.direct
+            .scanout
+            .as_ref()
+            .is_some_and(|scanout| scanout.cursor_dropped)
+    }
 }
 
-pub(crate) fn repair_scanout_leases(state: &mut super::State, client: bool) {
-    if state
-        .direct
-        .scanout
-        .as_mut()
-        .is_some_and(|scanout| std::mem::take(&mut scanout.repair_leases))
-    {
-        state.restore_refused_scanout_leases(client);
+impl super::State {
+    pub(crate) fn repair_scanout_leases(&mut self, client: bool) {
+        if self
+            .direct
+            .scanout
+            .as_mut()
+            .is_some_and(|scanout| std::mem::take(&mut scanout.repair_leases))
+        {
+            self.restore_refused_scanout_leases(client);
+        }
     }
 }
 

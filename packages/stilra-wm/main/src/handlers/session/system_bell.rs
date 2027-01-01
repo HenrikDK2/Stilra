@@ -17,13 +17,14 @@ pub(crate) fn configure_bell_flash(state: &mut State, enabled: bool) {
     state.overlays.bell.enabled = enabled;
 }
 
-pub(crate) fn bell_flash_rect(state: &State) -> Option<Rect> {
-    let id = state.overlays.bell.output?;
-    state
-        .outputs
-        .iter()
-        .find(|output| output.id == id)
-        .map(|output| output.canvas)
+impl State {
+    pub(crate) fn bell_flash_rect(&self) -> Option<Rect> {
+        let id = self.overlays.bell.output?;
+        self.outputs
+            .iter()
+            .find(|output| output.id == id)
+            .map(|output| output.canvas)
+    }
 }
 
 fn flash_bell(state: &mut State, surface: Option<u32>) -> std::io::Result<()> {
@@ -75,7 +76,7 @@ fn flash_bell(state: &mut State, surface: Option<u32>) -> std::io::Result<()> {
 }
 
 pub(crate) fn clear_bell_flash(state: &mut State) {
-    if let Some(rect) = bell_flash_rect(state) {
+    if let Some(rect) = state.bell_flash_rect() {
         state.dirty.add(rect);
     }
 
@@ -153,7 +154,6 @@ mod tests {
     use super::*;
     use crate::capture::policy::Origin;
     use crate::capture::policy::Sandbox;
-    use crate::handlers::session_lock::presented::lock_frame_shown;
     use crate::testing::{PassHarness, peer};
     use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
     use stilra_wlclient::noop_core;
@@ -230,7 +230,7 @@ mod tests {
         bell_b.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         assert!(
-            bell_flash_rect(&state).is_none(),
+            state.bell_flash_rect().is_none(),
             "unfocused client must be blocked"
         );
 
@@ -243,13 +243,13 @@ mod tests {
         bell_a.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         assert!(
-            bell_flash_rect(&state).is_none(),
+            state.bell_flash_rect().is_none(),
             "locked session must block bell"
         );
         state.prepare_present();
         state.clock.seq += 1;
         let seq = state.clock.seq;
-        lock_frame_shown(&mut state, seq);
+        state.lock_frame_shown(seq);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         lock.unlock_and_destroy();
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
@@ -263,14 +263,14 @@ mod tests {
         state.session.greeter = true;
         bell_a.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
-        assert!(bell_flash_rect(&state).is_none(), "greeter must block bell");
+        assert!(state.bell_flash_rect().is_none(), "greeter must block bell");
         state.session.greeter = false;
 
         // 5) Unlocked, non-greeter, unrestricted focused client succeeds.
         bell_a.ring(None);
         pump(&mut peer_a, &mut peer_b, &mut peer_s, &mut state);
         assert!(
-            bell_flash_rect(&state).is_some(),
+            state.bell_flash_rect().is_some(),
             "focused unrestricted client should ring bell when unlocked"
         );
     }

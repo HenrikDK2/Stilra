@@ -1,8 +1,6 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 mod scanout;
-use crate::handlers::session_lock::presented::lock_composing;
-use crate::handlers::system_bell::bell_flash_rect;
-use crate::render::hdr_surface::shown::{hdr_output_copy, overlay_shows};
+use crate::render::hdr_surface::shown::hdr_output_copy;
 pub(crate) use scanout::DirectScanout;
 use wm_commit_model::direct::Pixel;
 
@@ -72,7 +70,7 @@ impl State {
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
-        if bell_flash_rect(self).is_some()
+        if self.bell_flash_rect().is_some()
             || self.overlays.banner.is_some()
             || self.veil_active()
             || self.render.anim.moving()
@@ -155,7 +153,7 @@ impl State {
         // KMS overlay planes show dma-bufs as they are; the planner checked the colour.
         let dmabuf = buffer.data::<wm_buffer::dmabuf::Image>().is_some();
 
-        if dmabuf && surface.mapped && overlay_shows(self, surface.id) {
+        if dmabuf && surface.mapped && self.overlay_shows(surface.id) {
             return true;
         }
 
@@ -232,7 +230,7 @@ impl State {
 
     pub(crate) fn prepare_present(&mut self) {
         self.show_renderer_notice();
-        lock_composing(self);
+        self.lock_composing();
         self.render
             .anim
             .session_composing(self.clock.seq.wrapping_add(1));

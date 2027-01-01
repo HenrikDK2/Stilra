@@ -3,26 +3,29 @@ use crate::render::corner_key::detect_corners;
 use crate::scale::resample::Source;
 use wm_buffer::shm::Buffer;
 
-/// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
-pub(crate) fn update_outline_corners(state: &mut State, index: usize, buffer: Option<&Buffer>) {
-    let corners = detect_corners(state, index, buffer);
-    let surface = &mut state.surfaces[index];
-    let changed = corners != surface.decoration.corners;
+impl State {
+    /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
+    pub(crate) fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
+        let corners = detect_corners(self, index, buffer);
+        let surface = &mut self.surfaces[index];
+        let changed = corners != surface.decoration.corners;
 
-    if changed {
-        surface.decoration.corners = corners;
+        if changed {
+            surface.decoration.corners = corners;
 
-        if let Some(rect) = surface.rect {
-            state.dirty.add(rect);
+            if let Some(rect) = surface.rect {
+                self.dirty.add(rect);
+            }
         }
-    }
 
-    if surface.popups.xdg.is_some() && surface.mapped {
-        let content = surface.content();
-        let geometry = surface.geometry_rect();
+        if surface.popups.xdg.is_some() && surface.mapped {
+            let content = surface.content();
+            let geometry = surface.geometry_rect();
 
-        if changed || (corners.rounded() && (content.w, content.h) != (geometry.w, geometry.h)) {
-            state.position_popups();
+            if changed || (corners.rounded() && (content.w, content.h) != (geometry.w, geometry.h))
+            {
+                self.position_popups();
+            }
         }
     }
 }

@@ -3,9 +3,11 @@
 use crate::state::{State, Surface};
 use stilra_color::ColorDescription;
 
-/// A KMS overlay plane shows surface `id` this frame, so composition skips it.
-pub(crate) fn overlay_shows(state: &State, id: u32) -> bool {
-    plane_overlays(state).any(|overlay| overlay.is_some_and(|layer| layer.id == id))
+impl State {
+    /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
+    pub(crate) fn overlay_shows(&self, id: u32) -> bool {
+        plane_overlays(self).any(|overlay| overlay.is_some_and(|layer| layer.id == id))
+    }
 }
 
 /// The layers of this frame's overlay planes; empty unless KMS shows them.

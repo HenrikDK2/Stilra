@@ -1,5 +1,4 @@
 use super::{State, Surface};
-use crate::render::hdr_surface::shown::overlay_shows;
 use wm_core::layout::Rect;
 
 mod occlusion;
@@ -251,7 +250,7 @@ impl State {
                     | u64::from(surface.order.root.is_some()) << 4
                     | u64::from(self.capture.watches_surface(surface.id)) << 5
                     | u64::from(self.capture.exclude.hides(surface.id)) << 6
-                    | u64::from(overlay_shows(self, surface.id)) << 7
+                    | u64::from(self.overlay_shows(surface.id)) << 7
                     | u64::from(surface.decoration.border_color[3]) << 8
                     | u64::from(surface.order.lift) << 16
                     | u64::from(surface.full_opacity()) << 24

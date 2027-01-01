@@ -3,7 +3,6 @@
 mod tests;
 
 use super::{CardDevice, CursorImage, request::Assignment};
-use crate::backend::kms::scanout::composed::cancel_gpu_frame;
 use crate::backend::kms::scanout::fake_cursor::kms_cursor_rect;
 use crate::{
     backend::kms::{Head, plan::Result},
@@ -142,7 +141,7 @@ impl Head<'_> {
             gpu.core.capture.watch_held(self.poll)?;
         }
 
-        cancel_gpu_frame(state);
+        state.cancel_gpu_frame();
         if let Some(scanout) = &mut state.direct.scanout {
             scanout.request.clear();
             scanout.fences.clear();

@@ -1,11 +1,6 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
-use crate::handlers::output::globals::output_by_id;
-use crate::handlers::session_lock::presented::lock_presented;
-use crate::handlers::session_lock::recovery::recover_lock;
-use crate::handlers::session_lock::surface::lock_surface_id;
-use crate::output::hotplug::sync_output_globals;
 use wayland_server::{Display, DisplayHandle};
 
 impl State {
@@ -20,7 +15,7 @@ impl State {
             self.animate(stilra_sys::time::monotonic_ns());
         }
 
-        let outputs_changed = sync_output_globals(self, display);
+        let outputs_changed = self.sync_output_globals(display);
         let panel_dirty = self.panel.dirty;
 
         if outputs_changed || panel_dirty {
@@ -55,12 +50,12 @@ impl State {
             self.pointer.motion.note_client_event();
         }
 
-        recover_lock(self, display);
+        self.recover_lock(display);
 
         if self.session.programs.lock_watcher_running() {
             // `D` needs both a lock surface to unlock with and a presented lock.
             let recovering = self.session.lock.watcher_managed();
-            let drawn = lock_presented(self) && lock_surface_id(self).is_some();
+            let drawn = self.lock_presented() && self.lock_surface_id().is_some();
             self.session
                 .programs
                 .report_lock(recovering, recovering && drawn);
@@ -95,7 +90,7 @@ impl State {
         for index in 0..self.surfaces.len() {
             let layer = &self.surfaces[index].layer_shell;
 
-            if output_by_id(self, layer.output).is_none()
+            if self.output_by_id(layer.output).is_none()
                 && let Some(role) = &layer.role
             {
                 role.closed();

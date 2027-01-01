@@ -1,13 +1,11 @@
 //! Bookkeeping of a frame Vulkan does not compose: a client buffer presents directly.
 
-use crate::backend::kms::scanout::scan_out_fake;
-use crate::handlers::session_lock::presented::lock_frame_shown;
 use crate::state::State;
 
 impl State {
     /// Presents a frame already selected by `prepare_present`.
     pub(crate) fn present_direct(&mut self) {
-        scan_out_fake(self);
+        self.scan_out_fake();
         if self.direct.presented.is_none() {
             return;
         }
@@ -24,7 +22,7 @@ impl State {
             self.trace_frame(None, self.clock.seq, false);
             // A fake KMS clock reports the frame with its flip instead.
             if !self.clock.fake_kms {
-                lock_frame_shown(self, self.clock.seq);
+                self.lock_frame_shown(self.clock.seq);
             }
         }
     }

@@ -3,7 +3,6 @@ use crate::gpu::dmabuf::pq_read;
 use crate::output::output_scale::reapply_hdr;
 use crate::output::outputs::add_outputs;
 use crate::render::color_control::set_reference_white;
-use crate::render::hdr_surface::note_hdr_visibility;
 use crate::render::output_color;
 use stilra_color::pq_encode;
 use wayland_server::protocol::wl_buffer::WlBuffer;
@@ -211,7 +210,7 @@ fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu()
     // Move off-workspace while output white changes to 203 nits: no reread while hidden.
     state.surfaces[1].rect = None;
     state.surfaces[1].visual = None;
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     set_reference_white(&mut state, 203);
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     let mut triggered = Vec::new();
@@ -223,7 +222,7 @@ fn reread_half_float_and_off_workspace_return_transition_landed_surface_to_gpu()
 
     // Returning on-screen triggers reread_stale_half_floats and transitions back to GPU sampling.
     state.surfaces[1].rect = Some(rect);
-    note_hdr_visibility(&mut state);
+    state.note_hdr_visibility();
     state.dirty.clear();
     hdr_surface::reread_stale_half_floats(&mut state, |state, index| {
         triggered.push(index);
