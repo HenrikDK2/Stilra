@@ -1,11 +1,8 @@
 //! Client GPU dma-bufs the Vulkan renderer samples in place: no copier pass,
 //! no host copy, no texture upload. The frame waits for the client's writes
 //! on the GPU (`Uploads::dmabuf`).
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
 use crate::commit::syncobj::SyncobjSurfaceOps as _;
 pub(crate) use wm_gpu_model::dmabuf::Sampling;
-pub(crate) mod color;
 pub(crate) mod pq_read;
 mod retention;
 mod sample;
@@ -17,9 +14,9 @@ mod shadow;
 mod stale;
 
 use super::lost;
-pub(crate) use crate::commit::dmabuf::sampled::{adopt, samples_current};
+pub(crate) use crate::commit::dmabuf::sampled::adopt;
 use crate::commit::syncobj::ShownAcquire;
-use crate::state::{State, Surface};
+use crate::state::Surface;
 use crate::trace::{Event, Trace};
 pub(crate) use pq_read::land_reads;
 pub(crate) use shadow::{Bind, converted_area};
@@ -30,16 +27,3 @@ use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
 pub(super) use wm_gpu_model::dmabuf::Imports;
-
-/// Starts an async copy for a capture of an attachment already sampled by Vulkan.
-pub(crate) fn capture_pixels(state: &mut State, index: usize) {
-    // A textured-only surface keeps no pixels for the capture to read.
-    state.materialize_pixels(index, crate::profile::storage::Read::Capture);
-    let surface = &state.surfaces[index];
-
-    if samples_current(&state.render.gpu, surface)
-        && let Some(buffer) = surface.dma.current.clone()
-    {
-        state.import_lease(index, &buffer);
-    }
-}

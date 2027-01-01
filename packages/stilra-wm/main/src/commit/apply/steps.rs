@@ -245,7 +245,7 @@ impl ApplyStepsStateOps for State {
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {
-                crate::gpu::dmabuf::color::refresh_color(self, index);
+                crate::commit::dmabuf::recolor::refresh_color(self, index);
             }
 
             let read_white = if preserve_read_white {

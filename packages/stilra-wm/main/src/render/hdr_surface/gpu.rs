@@ -2,7 +2,7 @@
 //! (`gpu::dmabuf::Sampling::Convert`). They hold no native pixels: `plan`
 //! still picks their path, the renderer draws their SDR shadow and their
 //! output-space image from the buffer itself, and readers that need pixels
-//! read the buffer back first (`gpu::dmabuf::capture_pixels`).
+//! read the buffer back first (`recolor::capture_pixels`).
 use super::{Image, hdr_content};
 use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
 use crate::{
