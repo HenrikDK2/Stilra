@@ -1,0 +1,24 @@
+[package]
+name = "wm-testbed"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys.workspace = true
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wayland-server = "0.31"
+wm-capture.workspace = true
+wm-core-api.workspace = true
+wm-input.workspace = true
+wm-spawn.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+wm-window.workspace = true
+wm-output.workspace = true
+wm-settings.workspace = true
+
+[lib]
+doctest = false

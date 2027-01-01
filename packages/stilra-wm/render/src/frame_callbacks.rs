@@ -363,3 +363,6 @@ impl FrameCallbacksState for State {
         }
     }
 }
+
+#[cfg(test)]
+mod cache_tests;

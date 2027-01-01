@@ -178,3 +178,6 @@ impl FrameCallbacksOcclusionState for State {
         false
     }
 }
+
+#[cfg(test)]
+mod tests;

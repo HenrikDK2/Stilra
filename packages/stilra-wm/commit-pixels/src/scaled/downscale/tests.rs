@@ -1,14 +1,14 @@
 use super::*;
 use wm_commit_model::downscale::{BUSY_NS, Downscale};
 
-#[stilra_unit::test]
+#[test]
 fn only_large_savings_pay() {
     assert!(pays((4380, 2504), (2519, 1440)));
     assert!(!pays((1600, 1000), (1200, 750)));
     assert!(!pays((2519, 1440), (4380, 2504)));
 }
 
-#[stilra_unit::test]
+#[test]
 fn fast_commits_stay_busy_until_quiet() {
     let mut downscale = Downscale::default();
     let ms = 1_000_000;
@@ -23,9 +23,9 @@ fn fast_commits_stay_busy_until_quiet() {
     assert!(!downscale.busy(5_100 * ms));
 }
 
-#[stilra_unit::test]
+#[test]
 fn widened_damage_covers_every_changed_physical_pixel() {
-    use stilra_sys_vulkan::vk::{Area, downscale_inner};
+    use stilra_sys_vulkan_canvas::{Area, downscale_inner};
 
     let buffer = (23, 16);
     for physical in [(13, 9), (19, 13), (11, 8)] {
@@ -83,7 +83,7 @@ fn widened_damage_covers_every_changed_physical_pixel() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn hidden_downscale_bounds_target_source_and_time() {
     let mut pacing = Downscale::default();
     pacing.busy(1);

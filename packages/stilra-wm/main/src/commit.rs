@@ -31,7 +31,7 @@ pub(crate) mod timing;
 pub(crate) use wm_commit::viewport;
 
 #[cfg(feature = "unit-tests")]
-use crate::{render::Damage, state::PixelStorage};
+use crate::state::PixelStorage;
 use crate::{state::State, trace::Event};
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_core::layout::Rect;

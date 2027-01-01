@@ -3302,6 +3302,8 @@ dependencies = [
  "stilra-sys-profiling",
  "stilra-sys-vulkan-canvas",
  "stilra-trace",
+ "wayland-client",
+ "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
  "wm-capture-model",
@@ -3322,6 +3324,7 @@ dependencies = [
  "wm-scene",
  "wm-state",
  "wm-surface-model",
+ "wm-testbed",
  "wm-trace-model",
  "wm-view-model",
  "wm-window",
@@ -3902,7 +3905,9 @@ dependencies = [
  "wm-commit-shm",
  "wm-core-api",
  "wm-desktop-model",
+ "wm-effects",
  "wm-gpu",
+ "wm-idle",
  "wm-input",
  "wm-kms-scanout",
  "wm-links",
@@ -3912,6 +3917,7 @@ dependencies = [
  "wm-scene",
  "wm-settings",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
  "wm-view-model",
  "wm-window",
@@ -4103,6 +4109,24 @@ dependencies = [
  "wm-output",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-testbed"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-capture",
+ "wm-core-api",
+ "wm-input",
+ "wm-output",
+ "wm-settings",
+ "wm-spawn",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]

@@ -145,3 +145,6 @@ impl ScaledDownscaleStateLocal for State {
             && pays(buffer, placement.physical)
     }
 }
+
+#[cfg(test)]
+mod tests;

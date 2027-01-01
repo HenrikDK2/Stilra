@@ -44,3 +44,8 @@ wm-window.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-testbed.workspace = true
+wm-idle.workspace = true
+wm-effects.workspace = true

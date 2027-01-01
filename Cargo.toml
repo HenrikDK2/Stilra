@@ -228,6 +228,7 @@ wm-kms-plan = { path = "packages/stilra-wm/kms-plan" }
 wm-kms = { path = "packages/stilra-wm/kms" }
 wm-capture = { path = "packages/stilra-wm/capture" }
 wm-testkit = { path = "packages/stilra-wm/testkit" }
+wm-testbed = { path = "packages/stilra-wm/testbed" }
 wm-session-api = { path = "packages/stilra-wm/session/api" }
 wm-session = { path = "packages/stilra-wm/session" }
 wm-spawn = { path = "packages/stilra-wm/spawn" }
@@ -449,6 +450,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-commit-pixels]
+opt-level = 1
+
+[profile.dev.package.wm-testbed]
 opt-level = 1
 
 [profile.dev.package.wm-links]

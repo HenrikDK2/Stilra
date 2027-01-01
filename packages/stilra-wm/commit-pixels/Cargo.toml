@@ -44,3 +44,11 @@ wm-window.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-testbed.workspace = true
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wm-buffer = { workspace = true, features = ["testing"] }
+wm-commit-model = { workspace = true, features = ["unit-tests"] }
+wm-state = { workspace = true, features = ["unit-tests"] }

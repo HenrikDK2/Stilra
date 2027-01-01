@@ -1,7 +1,8 @@
 use super::*;
-use crate::commit::shm_restore::ShmRestoreSurfaceOps as _;
+use crate::shm_restore::ShmRestoreSurfaceOps as _;
+use wayland_server::Resource;
 
-#[stilra_unit::test]
+#[test]
 fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {
     let bounds = Rect::new(0, 0, 100, 100);
     let mut current = Damage::new(200, 200);
@@ -32,7 +33,7 @@ fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn clipped_import_drops_outside_damage_and_rejects_rows_for_the_full_buffer() {
     let source = Rect::new(0, 0, 83, 541);
     let extent = Rect::new(0, 0, 83, 540);
@@ -53,9 +54,9 @@ fn clipped_import_drops_outside_damage_and_rejects_rows_for_the_full_buffer() {
     assert_eq!(take_damage(&damage, source, 0, None).0, [edge, outside]);
 }
 
-#[stilra_unit::test]
+#[test]
 fn texture_only_transition_invalidates_cpu_rows_once_and_keeps_later_hashes() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.image.upload.lazy = false;
     surface.image.pixels = PixelStorage::new(12);
@@ -75,12 +76,12 @@ fn texture_only_transition_invalidates_cpu_rows_once_and_keeps_later_hashes() {
     assert_eq!(surface.image.solid_rows, [None; 3]);
 }
 
-#[stilra_unit::test]
+#[test]
 fn texture_loss_restores_padded_alpha_rows_without_old_solid_colors() {
     use std::os::unix::fs::FileExt;
     use wayland_server::protocol::wl_buffer::WlBuffer;
 
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let mut buffer = Buffer::test_shm(&client, 5, 3);

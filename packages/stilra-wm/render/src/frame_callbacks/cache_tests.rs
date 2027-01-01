@@ -3,7 +3,7 @@
 use super::*;
 
 fn with_cover(test: impl FnOnce(&mut State)) {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     state.pointer.cursor.source = None;
 
     for (index, surface) in state.surfaces.iter_mut().enumerate() {
@@ -55,7 +55,7 @@ fn floating(state: &mut State) {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_model_only_floating_raise() {
     for query_while_dirty in [false, true] {
         with_cover(|state| {
@@ -70,7 +70,7 @@ fn cached_cover_tracks_model_only_floating_raise() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_exact_floating_root_identity() {
     with_cover(|state| {
         floating(state);
@@ -81,7 +81,7 @@ fn cached_cover_tracks_exact_floating_root_identity() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
     with_cover(|state| {
         state.render.effects_enabled = true;
@@ -91,7 +91,7 @@ fn cached_cover_tracks_rule_opacity_without_a_buffer_commit() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_changed_content_insets() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
@@ -109,7 +109,7 @@ fn cached_cover_tracks_changed_content_insets() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_anchored_buffer_placement() {
     with_cover(|state| {
         let cover = &mut state.surfaces[1];
@@ -124,7 +124,7 @@ fn cached_cover_tracks_anchored_buffer_placement() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn cached_cover_tracks_blanked_output_canvas() {
     with_cover(|state| {
         state.surfaces[1].image.alpha = true;
@@ -135,7 +135,7 @@ fn cached_cover_tracks_blanked_output_canvas() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn dirty_frames_hit_occlusion_cache_without_rebuilding() {
     with_cover(|state| {
         prime(state);
@@ -180,7 +180,7 @@ fn dirty_frames_hit_occlusion_cache_without_rebuilding() {
     });
 }
 
-#[stilra_unit::test]
+#[test]
 fn pending_callback_check_early_exits_and_distinguishes_occluded_vs_visible() {
     with_cover(|state| {
         // Zero pending callbacks: early-exit without touching occlusion cache.

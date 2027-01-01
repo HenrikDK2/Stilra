@@ -1,10 +1,10 @@
-use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use wm_core::layout::Rect;
+use crate::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use wm_core_api::layout::Rect;
 use wm_idle::stages::IdleStagesState as _;
 
-#[stilra_unit::test]
+#[test]
 fn only_a_callback_that_waited_the_whole_time_is_answered() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let [first, second] =
         [0, 1].map(|index: usize| state.surfaces[index].frames.callbacks[0].clone());
     state.watch_overdue_frames().unwrap();
@@ -40,9 +40,9 @@ fn only_a_callback_that_waited_the_whole_time_is_answered() {
     assert!(!state.callbacks.overdue.armed, "nobody waits: no wakeups");
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_refresh_barrier_is_given_up_only_while_the_display_is_off() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let output = state.outputs[0].id;
 
     for surface in &mut state.surfaces {
@@ -66,7 +66,7 @@ fn a_refresh_barrier_is_given_up_only_while_the_display_is_off() {
 
 /// Both timers are made when first needed, on every pass of the main loop: an error there ends
 /// the session.
-#[stilra_unit::test]
+#[test]
 fn a_timer_that_cannot_be_made_waits_for_a_free_descriptor() {
     const CHILD: &str = "STILRA_TIMER_NOFILES_CHILD";
 
@@ -93,7 +93,7 @@ fn a_timer_that_cannot_be_made_waits_for_a_free_descriptor() {
         return;
     }
 
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[0];
     surface.rect = Some(Rect::new(0, 0, 16, 16));
     surface.frames.timing.ready = true;

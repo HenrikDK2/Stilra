@@ -382,3 +382,6 @@ pub fn set_copied(span: &mut Option<stilra_trace::profile::Span>, pixels: u64) {
 }
 
 pub use wm_commit_shm::holds;
+
+#[cfg(test)]
+mod tests;

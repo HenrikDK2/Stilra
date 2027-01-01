@@ -1,9 +1,9 @@
 use super::*;
-use crate::commit::viewport::Swapped;
+use wm_commit::viewport::Swapped;
 
-#[stilra_unit::test]
+#[test]
 fn hidden_uploaded_scaled_surface_drops_parked_pixels_without_gpu() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let native_bytes = 64 * 64 * 4;
     let surface = &mut state.surfaces[1];
     surface.mapped = true;
