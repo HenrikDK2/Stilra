@@ -20,6 +20,8 @@ fn count_allocs(mut work: impl FnMut()) -> u64 {
     after - before
 }
 
+/// One test: the counting thread is a process-wide choice, so parallel tests would take it
+/// from each other.
 #[test]
 fn a_callback_only_commit_allocates_nothing() {
     let mut scene = Scene::new(1);

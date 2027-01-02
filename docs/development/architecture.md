@@ -19,7 +19,7 @@ Packages use their component and libraries. Library dependencies run laterally o
 
 Confine unsafe to `sys*` wrappers. `stilra-dbus` drops forged answers. Use `stilra-log` for operators. Never copy across components. Test switches exclude overrides, virtual clocks and mount fixtures from releases. Fuzz crates stay standalone ([hardening](hardening.md)). Development shares `dev` (dependencies 1, macros 0, no ThinLTO), unified features and pinned nightly. `stilra-host` inherits `dev`. Releases/Nix pin stable ([checks](checks.md)).
 
-Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`/`stilra-fixtures`: benches. `stilra-sys`: `device_number`, identities, counters, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
+Harnesses reuse `stilra-test`; journeys drive `journey-wm`. `stilra-trace`/`stilra-microbench`/`stilra-fixtures`: benches. `stilra-sys`: `device_number`, identities, `CountingAlloc`, `user_paths`, lazy SHM (host pages), idle-parked watchdog; `sys-{dmabuf,net,proc}`: rarities (lazy pixel pool).
 
 Synchronize each DMA-BUF backing. `stilra-time` handles year-crossing transitions.
 
