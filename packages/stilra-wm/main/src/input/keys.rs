@@ -1,6 +1,6 @@
 //! Where a backend key enters and what an input reset releases.
 use crate::capture::share::shortcuts::PortalShortcuts as _;
-use crate::drag::tile::DragTileState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
 use crate::input::key_delivery::KeyDeliveryState as _;

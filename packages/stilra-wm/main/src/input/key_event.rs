@@ -1,7 +1,7 @@
 //! Key routing after the source has committed local modifier state.
 use super::*;
 use crate::capture::share::shortcuts::ShortcutOwners as _;
-use crate::drag::tile::DragTileState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::handlers::input_method::ImeGrab as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;

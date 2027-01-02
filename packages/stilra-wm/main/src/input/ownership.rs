@@ -1,6 +1,6 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
-use crate::drag::tile::DragTileState;
+use crate::drag::preview::DragPreviewState as _;
 use crate::input::key_event::KeyDispatch;
 use crate::input::key_event::KeyEventStateParent as _;
 use crate::input::keymap::KeymapStateParent as _;

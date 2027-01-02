@@ -1,6 +1,5 @@
 use super::*;
-use crate::drag::float::DragFloatState as _;
-use crate::drag::tile::DragTileState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::input::focus::FocusStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::render::animation::hooks::AnimationHooks;
@@ -16,6 +15,7 @@ use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::state::contracts::SessionLockSurfaceState as _;
 use crate::state::surface_outputs::SurfaceOutputsState as _;
 use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
+use crate::window_management::arrange::stack::StackRootState as _;
 use crate::window_management::layers::LayersState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
@@ -356,3 +356,4 @@ impl ArrangeState for State {
 
 pub(crate) mod configure;
 pub(crate) mod hooks;
+mod stack;

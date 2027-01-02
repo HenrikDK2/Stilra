@@ -2,7 +2,7 @@
 //! and the pointer. The cards and their fades are in `render::overview::input`.
 
 use crate::drag::DragState as _;
-use crate::drag::tile::DragTileState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::render::overview::OverviewState as _;
 use crate::render::overview::Session;

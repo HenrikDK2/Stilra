@@ -2,13 +2,11 @@ use crate::output::outputs::output_at;
 use crate::state::State;
 use crate::trace::Event;
 use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::surface_scale::SurfaceScaleSurface as _;
 use wm_core::floating::keep_corner;
 use wm_core::layout::Rect;
 
 /// Drag float behaviour of the compositor.
 pub trait DragFloatState {
-    fn update_stack_roots(&mut self);
     fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>);
     fn set_floating_at(
         &mut self,
@@ -20,30 +18,6 @@ pub trait DragFloatState {
 }
 
 impl DragFloatState for State {
-    fn update_stack_roots(&mut self) {
-        let mut floating = std::mem::take(&mut self.scratch.arrange.floating);
-        floating.clear();
-        floating.extend(self.model.stack());
-        if floating.is_empty() {
-            for s in &mut self.surfaces {
-                s.order.root = None;
-            }
-        } else if self.surfaces.iter().any(crate::state::Surface::is_child) {
-            let mut index = std::mem::take(&mut self.scratch.arrange.parents);
-            index.rebuild(&self.surfaces);
-            for i in 0..self.surfaces.len() {
-                let root = self.surfaces[index.root(&self.surfaces, i)].id;
-                self.surfaces[i].order.root = floating.contains(&root).then_some(root);
-            }
-            self.scratch.arrange.parents = index;
-        } else {
-            for s in &mut self.surfaces {
-                s.order.root = floating.contains(&s.id).then_some(s.id);
-            }
-        }
-        self.scratch.arrange.floating = floating;
-    }
-
     #[inline]
     fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {
         self.set_floating_at(id, on, center, None);

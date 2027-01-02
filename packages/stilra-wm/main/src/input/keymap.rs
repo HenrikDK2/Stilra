@@ -1,5 +1,5 @@
 use super::*;
-use crate::drag::tile::DragTileState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::handlers::{input_method::ImeGrab as _, selection::dnd::DndState as _};
 use crate::input::key_event::KeyDispatch;
 use crate::window_management::indicator::IndicatorArrangeState as _;
