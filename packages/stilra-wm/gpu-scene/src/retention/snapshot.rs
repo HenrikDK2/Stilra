@@ -41,18 +41,22 @@ impl RetentionSnapshot for Retention {
         if queue.busy() {
             return Ok(());
         }
-        if queue.worker.is_none() {
-            let worker = Background::new("hidden-scale")?;
-            state.sync.poll.watch(worker.as_fd(), HIDDEN_SNAPSHOT)?;
-            queue.worker = Some(worker);
-        }
+
+        let worker = match &mut queue.worker {
+            Some(worker) => worker,
+            none => {
+                let worker = Background::new("hidden-scale")?;
+                state.sync.poll.watch(worker.as_fd(), HIDDEN_SNAPSHOT)?;
+                none.insert(worker)
+            }
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         queue.cancel = Some(cancel.clone());
         let id = surface.id;
         let generation = (surface.map_generation, surface.commit_generation);
         let lease = image.pixels.lend();
         let opaque = !surface.image.alpha;
-        queue.worker.as_ref().unwrap().spawn(move || {
+        worker.spawn(move || {
             let (width, height) = placement.physical;
             let source = Source {
                 pixels: lease.bytes(),

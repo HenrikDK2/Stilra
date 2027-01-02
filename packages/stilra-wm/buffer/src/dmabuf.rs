@@ -318,7 +318,7 @@ impl Image {
         Self {
             metadata: Vec::new(),
             _permit: Descriptor(Arc::new(AtomicUsize::new(1))),
-            fd: stilra_sys::memory::anonymous_file().unwrap(),
+            fd: stilra_sys::memory::anonymous_file().expect("test dmabuf file"),
             map: None,
             exporter: "test-owner".into(),
             format: *b"XR24",

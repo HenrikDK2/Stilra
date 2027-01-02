@@ -2,7 +2,7 @@ use crate::Data;
 use crate::dnd::DndState as _;
 use crate::prelude::*;
 use std::sync::Mutex;
-use wm_selection::clipboard::source;
+use wm_selection::clipboard::lock_source;
 use wm_selection::data_control::announce_controls;
 use wm_selection::data_control::focus::{ClipboardData as _, ClipboardFocusState as _};
 use wm_shell_model::selection::Source;
@@ -71,7 +71,7 @@ tracked_requests!(
             }
 
             if let Some(object) = &selected {
-                let mut data = source(object).lock().unwrap();
+                let mut data = lock_source(object);
 
                 if data.extension.requested || data.actions.is_some() {
                     object.post_error(

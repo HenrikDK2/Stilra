@@ -156,13 +156,15 @@ impl ApplyAttachStateLocal for State {
                 );
                 self.model.recenter(s.id, rect);
 
-                if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
+                if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id)
+                    && let Some(rect) = self.model.rect(s.id)
+                {
                     d.geometry.rebase(
                         (
                             self.pointer.hover.position.0 as i32,
                             self.pointer.hover.position.1 as i32,
                         ),
-                        self.model.rect(s.id).unwrap(),
+                        rect,
                     );
                 }
 
