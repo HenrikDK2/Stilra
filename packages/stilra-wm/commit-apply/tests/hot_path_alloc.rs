@@ -2,7 +2,7 @@
 
 use std::os::unix::fs::FileExt;
 
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::{shm::Buffer, staged::Update};
 use wm_commit_apply::{CommitHooks, apply::apply_commit};
@@ -63,8 +63,8 @@ fn warm_changed_row_commits_do_not_allocate() {
     };
     (0..8).for_each(|step| frame(step, &mut state));
     let before = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     (8..108).for_each(|step| frame(step, &mut state));
-    count_allocations(false);
+    count_thread_allocations(false);
     assert_eq!(allocation_totals(), before);
 }

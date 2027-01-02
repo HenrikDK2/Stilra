@@ -1,7 +1,7 @@
 //! Isolated process proving pointer motion and keys reach a client without allocating once warm.
 
 use std::io::Read;
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_server::protocol::{wl_keyboard::WlKeyboard, wl_pointer::WlPointer};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 use wm_core_api::layout::Rect;
@@ -37,9 +37,9 @@ ignore_requests!(WlPointer, WlKeyboard);
 
 fn counted(work: impl FnOnce()) -> u64 {
     let (before, _) = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     work();
-    count_allocations(false);
+    count_thread_allocations(false);
     let (after, _) = allocation_totals();
 
     after - before

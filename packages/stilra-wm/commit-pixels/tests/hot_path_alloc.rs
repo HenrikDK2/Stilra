@@ -1,6 +1,6 @@
 //! Allocation counts of the commit fast path for a commit that only asks for a frame.
 
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_server::protocol::wl_callback::WlCallback;
 use wm_commit_pixels::fast::FastStateOps as _;
 use wm_core_api::layout::Rect;
@@ -12,15 +12,14 @@ static ALLOC: CountingAlloc = CountingAlloc;
 
 fn count_allocs(mut work: impl FnMut()) -> u64 {
     let (before, _) = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     work();
-    count_allocations(false);
+    count_thread_allocations(false);
     let (after, _) = allocation_totals();
 
     after - before
 }
 
-/// One test: the counter is process wide, so parallel tests would count each other.
 #[test]
 fn a_callback_only_commit_allocates_nothing() {
     let mut scene = Scene::new(1);

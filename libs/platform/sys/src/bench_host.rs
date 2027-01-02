@@ -91,8 +91,11 @@ unsafe impl GlobalAlloc for CountingAlloc {
 /// Switch counting on or off for every thread. Switched on from another thread than the main one,
 /// as in a libtest test, every thread counts but the main one.
 pub fn count_allocations(on: bool) {
-    SKIP_MAIN.store(on && !on_main_thread(), Relaxed);
-    COUNTING.store(on, Relaxed);
+    if on {
+        ONLY.store(0, Relaxed);
+    }
+
+    set_counting(on);
 }
 
 /// [`count_allocations`] for the calling thread alone, for work that stays on it: threads the
@@ -100,11 +103,16 @@ pub fn count_allocations(on: bool) {
 pub fn count_thread_allocations(on: bool) {
     if on {
         ONLY.store(thread_id(), Relaxed);
-        count_allocations(true);
-    } else {
-        count_allocations(false);
-        ONLY.store(0, Relaxed);
     }
+
+    set_counting(on);
+}
+
+/// Switching off keeps `ONLY`: a thread that saw counting on just before must still see the
+/// filter it counted under.
+fn set_counting(on: bool) {
+    SKIP_MAIN.store(on && !on_main_thread(), Relaxed);
+    COUNTING.store(on, Relaxed);
 }
 
 /// Allocations and requested bytes counted so far (they only grow).
