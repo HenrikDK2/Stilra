@@ -347,6 +347,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - **Done (`wm-surface-proto`):** the surface protocol handlers except `compositor` and `subcompositor` (they call main's subsurface, lifecycle and seat traits), `wl_shm`, `wl_region` and the deferred dma-buf fence path, which takes the scanout retain rule as a static hook. Their compositor-harness tests stay in `wm/main`.
   - **Done (`wm-boot`):** the command line (`args`) and `CAP_SYS_NICE` handling (`privilege`), unchanged. `backend/mod` stays: it drives the compositor's KMS session and headless backend. `render/gpu/{ghost,propagation/reference}` hold only test code.
   - **Done (`wm-selection`, first part):** data control (with `ext_data_control` and `wlr_data_control`), the primary selection, data sources and clipboard offers, and clipboard upkeep. `data_device` and drag and drop stay until their cycle is cut. HDR content visibility moved to `wm-hdr`. Cap is now `65,045`.
+  - **Done (`wm-boot`, second part):** the wait for a display and the startup deadline (`startup`). `Startup` stays: it holds the compositor's KMS devices. Cap is now `65,000`.
 - `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`

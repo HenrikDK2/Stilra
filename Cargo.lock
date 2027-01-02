@@ -3182,6 +3182,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-sys-dmabuf",
  "stilra-sys-vulkan-canvas",
  "wm-core-api",
