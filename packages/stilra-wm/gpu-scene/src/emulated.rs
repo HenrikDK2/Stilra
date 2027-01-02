@@ -1,45 +1,44 @@
 //! Headless stand-in for a pair of KMS dumb buffers (`Fixture::dumb_buffers`): each
 //! mirrored frame is copied into the next buffer by that buffer's own damage, the way
 //! `Session::draw` copies into its dumb buffers. Also the renderer's other test switch.
-use crate::render::Damage;
+use wm_core_api::damage::Damage;
 use wm_gpu::dumb::DumbTarget;
 
 /// While set, HDR frames include the pointer, as with `WM_TEST_FRAMES_CURSOR`.
-pub(crate) static FRAMES_CURSOR: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+pub static FRAMES_CURSOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
     /// Set while a case presents through emulated dumb buffers.
-    pub(crate) static BUFFERS: std::cell::RefCell<Option<Buffers>> =
+    pub static BUFFERS: std::cell::RefCell<Option<Buffers>> =
         const { std::cell::RefCell::new(None) };
 }
 
 /// Whether frames are mirrored into emulated dumb buffers.
-pub(crate) fn active() -> bool {
+pub fn active() -> bool {
     BUFFERS.with_borrow(Option::is_some)
 }
 
 /// Row padding past the frame width, so the copy must honour the pitch.
 const PADDING: usize = 64;
 
-pub(crate) struct Buffers {
+pub struct Buffers {
     bytes: [Vec<u8>; 2],
     damage: [Damage; 2],
     pitch: usize,
     width: usize,
     next: usize,
     /// Pixels copied into the last presented buffer.
-    pub(crate) copied: u64,
+    pub copied: u64,
     /// Real time the last copy took (mirror to buffer).
-    pub(crate) copy_time: std::time::Duration,
+    pub copy_time: std::time::Duration,
 }
 
 impl Buffers {
-    pub(crate) fn new(w: i32, h: i32) -> Self {
+    pub fn new(w: i32, h: i32) -> Self {
         let pitch = w as usize * 4 + PADDING;
         let full = || {
             let mut damage = Damage::new(w, h);
-            damage.add(wm_core::layout::Rect::new(0, 0, w, h));
+            damage.add(wm_core_api::layout::Rect::new(0, 0, w, h));
             damage
         };
 
@@ -55,10 +54,10 @@ impl Buffers {
     }
 
     /// Copies the frame's `damage` (and what this buffer missed) from the mirror.
-    pub(crate) fn present(
+    pub fn present(
         &mut self,
         gpu: &wm_state::GpuRenderer,
-        damage: &[wm_core::layout::Rect],
+        damage: &[wm_core_api::layout::Rect],
     ) -> std::io::Result<()> {
         for buffer in &mut self.damage {
             for &rect in damage {
@@ -85,7 +84,7 @@ impl Buffers {
     }
 
     /// The last presented buffer as tightly packed BGRA rows.
-    pub(crate) fn shown(&self) -> Vec<u8> {
+    pub fn shown(&self) -> Vec<u8> {
         let bytes = &self.bytes[self.next ^ 1];
 
         bytes

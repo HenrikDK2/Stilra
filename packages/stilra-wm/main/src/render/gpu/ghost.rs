@@ -1,8 +1,10 @@
 //! Lives in `wm_compose`; its tests need the whole compositor.
 
+#[cfg(feature = "unit-tests")]
+pub(super) use wm_compose::gpu_ghost::ghost_shown;
 #[cfg(any(feature = "unit-tests", test))]
 pub(super) use wm_compose::gpu_ghost::ghost_texture;
-pub(super) use wm_compose::gpu_ghost::{draw_ghost, ghost_shown, upload_ghosts};
+pub(super) use wm_compose::gpu_ghost::upload_ghosts;
 
 #[cfg(feature = "unit-tests")]
 use crate::window_management::lifecycle::LifecycleState as _;

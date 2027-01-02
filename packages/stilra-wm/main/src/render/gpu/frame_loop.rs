@@ -1,12 +1,11 @@
 //! Composing and completing a frame of the headless and fake-KMS paths.
 
 use super::start::watch_or_restore;
-use super::{callbacks, cursor, display, dmabuf, dumb, lost};
+use super::{callbacks, cursor, dmabuf, dumb, lost};
 use crate::capture::WindowIntake as _;
 use crate::profile::motion::ProfileMotionState as _;
 use crate::render::direct::DirectState;
 use crate::render::entry::EntryState as _;
-use crate::render::gpu::audit::GpuAuditState;
 use crate::render::gpu::compose::GpuCompose;
 use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::dumb::emulating;
@@ -18,7 +17,6 @@ use crate::render::gpu::lost::recover_or_fail;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsCrateState as _;
 use crate::render::gpu::options::GpuOptionsPeerState;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::fake::ComposedFakeState;
@@ -31,8 +29,11 @@ use std::io::Error;
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+use wm_compose::gpu_audit::GpuAuditState;
+use wm_compose::gpu_targets::GpuTargetState;
 use wm_gpu::COMPLETE;
 use wm_gpu_model::sim;
+use wm_gpu_paint::display;
 use wm_render::gpu_capture::CaptureStateOps as _;
 use wm_state::GpuRenderer as Renderer;
 

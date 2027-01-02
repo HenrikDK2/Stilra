@@ -1,16 +1,18 @@
 //! Session overlays (shades, notice banner, bell flash, veil) and resize padding strips.
-use super::super::{super::lazy, area, premultiplied, visible};
-use crate::state::contracts::SessionSystemBellState as _;
-use crate::{
-    render::animated::Placement,
-    session::idle::veil::IdleVeilState as _,
-    state::{State, Surface},
-};
+use super::super::super::lazy;
 use std::io::Result;
-use stilra_sys_vulkan::vk::Paint;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Paint;
+use wm_core_api::layout::Rect;
+use wm_gpu::area;
+use wm_gpu::visible;
+use wm_gpu_paint::primitives::premultiplied;
+use wm_links::contracts::SessionSystemBellState as _;
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_state::State;
+use wm_state::Surface;
+use wm_state::picture::Placement;
 
-pub(in super::super) fn paint_overlays(
+pub fn paint_overlays(
     state: &State,
     frame: &mut Paint<'_>,
     damage: Rect,
@@ -42,7 +44,7 @@ pub(in super::super) fn paint_overlays(
         drew = true;
     }
 
-    if state.veil_active() && !super::super::super::display::veil_after_capture(state) {
+    if state.veil_active() && !wm_gpu_paint::display::veil_after_capture(state) {
         for (shade, alpha) in state.veil_areas(damage) {
             frame.fill_sdr(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
             drew = true;
@@ -53,7 +55,7 @@ pub(in super::super) fn paint_overlays(
 }
 
 /// Only paint the exposed strips, never blend the client image twice.
-pub(super) fn draw_padding(
+pub fn draw_padding(
     frame: &mut Paint<'_>,
     surface: &Surface,
     place: &Placement,

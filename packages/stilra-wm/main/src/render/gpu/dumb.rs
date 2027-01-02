@@ -6,9 +6,9 @@ use crate::render::gpu::dmabuf::ImportsSample as _;
 use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
+use wm_compose::gpu_targets::GpuTargetState;
 use wm_core::layout::Rect;
 use wm_state::GpuRenderer as Renderer;
 
@@ -53,7 +53,7 @@ impl GpuDumbOwnState for State {
 
         self.retire_gpu_targets_for_dumb();
         cursor::sync(&mut gpu.cursor, self, cursor);
-        super::display::damage(self);
+        wm_gpu_paint::display::damage(self);
         gpu.prepare_frame(self);
         let frame = gpu
             .fit(self)

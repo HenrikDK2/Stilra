@@ -24,6 +24,5 @@ use stilra_sys_vulkan::vk::{DmabufDraw, Uploads, WriteFence};
 use wm_buffer::dmabuf::Image;
 
 use wayland_server::Resource;
-use wayland_server::protocol::wl_buffer::WlBuffer;
 
 pub(super) use wm_gpu_model::dmabuf::Imports;

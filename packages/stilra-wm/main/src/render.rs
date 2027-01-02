@@ -40,5 +40,6 @@ pub(crate) use wm_scene::fill;
 pub(crate) mod corner_key;
 pub(crate) mod outline;
 pub(crate) mod overview;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_anim::tile_preview;
 pub(crate) use wm_commit::pad;

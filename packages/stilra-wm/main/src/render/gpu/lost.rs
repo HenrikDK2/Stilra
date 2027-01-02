@@ -4,7 +4,6 @@
 use super::{callbacks, options::Selection};
 use crate::render::gpu::dmabuf::ImportsStale as _;
 use crate::render::gpu::fallback::GpuFallbackState;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::{
     commit::{dmabuf::release::DmabufReleaseStateOps as _, lazy::LazyStateOps as _},
     render::{animation::hooks::close::HooksCloseState as _, views::ViewsState as _},
@@ -16,6 +15,7 @@ use std::{
     os::fd::AsFd,
 };
 use stilra_sys::event::Poll;
+use wm_compose::gpu_targets::GpuTargetState;
 pub use wm_gpu::lost::*;
 use wm_state::GpuRenderer as Renderer;
 

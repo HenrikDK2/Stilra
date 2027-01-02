@@ -54,7 +54,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         11,
         "autostart",
-        "packages/stilra-wm/main/src/session/autostart.rs",
+        "packages/stilra-wm/capture-ops/src/autostart.rs",
         Some("TOKEN"),
     ),
     (

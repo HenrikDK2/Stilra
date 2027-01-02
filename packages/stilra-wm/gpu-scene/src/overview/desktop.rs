@@ -2,7 +2,7 @@
 
 use super::*;
 
-pub(super) fn blur_spec(amount: f32) -> BlurSpec {
+pub fn blur_spec(amount: f32) -> BlurSpec {
     let grid = Grid::overview(amount);
 
     BlurSpec {
@@ -15,7 +15,7 @@ pub(super) fn blur_spec(amount: f32) -> BlurSpec {
 }
 
 /// Paints all of the desktop, with the workspace that fades out over it.
-pub(super) fn paint_desktop(
+pub fn paint_desktop(
     state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,
@@ -51,7 +51,7 @@ pub(super) fn paint_desktop(
     Ok(image)
 }
 
-pub(super) fn build(
+pub fn build(
     state: &State,
     desktop: &Scene<'_>,
     uploads: &mut Uploads<'_>,

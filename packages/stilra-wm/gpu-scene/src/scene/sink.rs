@@ -2,12 +2,12 @@
 
 use super::*;
 
-pub(super) trait SceneSink {
+pub trait SceneSink {
     fn background(&mut self, piece: Rect, color: [f32; 4]) -> Result<()>;
     fn preview(
         &mut self,
-        zone: crate::animation::Zone,
-        colors: crate::render::tile_preview::Colors,
+        zone: wm_anim::preview::Zone,
+        colors: wm_anim::tile_preview::Colors,
         damage: Rect,
     ) -> Result<()>;
     fn surface(
@@ -17,7 +17,7 @@ pub(super) trait SceneSink {
         piece: Rect,
         backdrops: Option<&Backdrops>,
     ) -> Result<()>;
-    fn ghost(&mut self, ghost: &crate::animation::Ghost, damage: Rect) -> Result<()>;
+    fn ghost(&mut self, ghost: &wm_state::anim::ghost::Ghost, damage: Rect) -> Result<()>;
     fn overlays(&mut self, state: &State, damage: Rect, show_banner: bool) -> Result<bool>;
     fn gpu_boundary(&mut self, stage: &'static str, surface: u32);
 }
@@ -33,8 +33,8 @@ impl SceneSink for Paint<'_> {
 
     fn preview(
         &mut self,
-        zone: crate::animation::Zone,
-        colors: crate::render::tile_preview::Colors,
+        zone: wm_anim::preview::Zone,
+        colors: wm_anim::tile_preview::Colors,
         damage: Rect,
     ) -> Result<()> {
         paint_zone::<std::io::Error>(zone, colors, damage, |piece, color| {
@@ -55,7 +55,7 @@ impl SceneSink for Paint<'_> {
         draw::draw(state, self, target, piece, backdrops, true)
     }
 
-    fn ghost(&mut self, ghost: &crate::animation::Ghost, damage: Rect) -> Result<()> {
+    fn ghost(&mut self, ghost: &wm_state::anim::ghost::Ghost, damage: Rect) -> Result<()> {
         ghost::draw_ghost(self, ghost, damage)
     }
 

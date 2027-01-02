@@ -1,39 +1,37 @@
 mod desktop;
-use crate::render::{
-    overview::{OverviewState as _, chrome::OverviewChromeState as _},
-    views::frame::ViewsFrameState as _,
-};
 use desktop::{blur_spec, build, paint_desktop};
+use wm_render::overview::chrome::OverviewChromeState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_window::overview::OverviewState as _;
 mod cards;
 
-use super::{
-    effects::{self, Backdrops},
-    scene::{self, area, visible},
-};
+use super::effects;
+use super::scene;
 use cards::paint_workspace;
+use wm_gpu::area;
+use wm_gpu::visible;
+use wm_gpu_model::blur::Backdrops;
 
-use crate::{
-    render::{
-        effects::Grid,
-        overview::{SCRIM, Scene, blur_mix},
-    },
-    state::State,
-};
+use wm_scene::effects::Grid;
+use wm_state::State;
+use wm_state::anim::overview::SCRIM;
+use wm_state::anim::overview::blur_mix;
+use wm_window::overview::scene::Scene;
 
 use std::io::Result;
-use stilra_sys_vulkan::vk::{BlurSpec, Blurred, Canvas, LayerImage, Paint, Uploads};
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::{BlurSpec, Blurred, Canvas, LayerImage, Paint, Uploads};
+use wm_core_api::layout::Rect;
 
-pub(super) const CHROME_TEXTURE: u32 = u32::MAX - 4;
+pub const CHROME_TEXTURE: u32 = u32::MAX - 4;
 
 /// Ids of the layers kept from frame to frame.
 const DESKTOP: u32 = 0;
 const FROST: u32 = 1;
 
-pub(super) use wm_gpu_model::overview::{Kept, Overview, PreviewLayout};
+pub use wm_gpu_model::overview::{Kept, Overview, PreviewLayout};
 
 /// The kept layers of `Overview`, driven from `State`.
-pub(super) trait OverviewLayers {
+pub trait OverviewLayers {
     /// Before the damage of a frame is final: decides whether it draws on kept layers, and
     /// widens the damage when it does not.
     fn plan(&mut self, state: &mut State, canvas: &Canvas);
@@ -137,20 +135,20 @@ impl OverviewLayers for Overview {
     }
 }
 
-pub(super) struct DesktopLayers {
+pub struct DesktopLayers {
     bounds: Rect,
     image: LayerImage,
     frost: Blurred,
 }
 
-pub(super) struct Frame {
+pub struct Frame {
     frost: Option<(Rect, Blurred)>,
     transition: Option<(Rect, LayerImage)>,
     cards: Option<(Rect, LayerImage)>,
     amount: f32,
 }
 
-pub(super) fn prepare(
+pub fn prepare(
     state: &State,
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,

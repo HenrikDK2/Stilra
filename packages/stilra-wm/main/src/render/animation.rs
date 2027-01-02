@@ -19,9 +19,11 @@ pub(crate) mod peek;
 pub(crate) use wm_anim::preview;
 pub(crate) mod session;
 pub(crate) mod workspace_swipe;
+#[cfg(feature = "unit-tests")]
 pub(crate) use preview::Zone;
 pub(crate) use wm_state::anim::swipe::PreviewEnd;
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use ghost::Ghost;
 #[cfg(feature = "unit-tests")]
 pub use path::Visual;

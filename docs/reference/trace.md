@@ -153,10 +153,10 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
 | `frame-callbacks` | cpu | frame-callbacks | `render/src/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
-| `surface-scene` | cpu | scene | `render/gpu/scene/draw.rs::draw` |
+| `surface-scene` | cpu | scene | `gpu-scene/src/scene/draw.rs::draw` |
 | `focus-change` | marker | evidence | `profile/surfaces.rs::profile_focus_change` |
 | `window-grab` | cpu | evidence | `profile/surfaces.rs::set_drag` |
-| `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
+| `frame-paint-area` | marker | scene | `gpu-scene/src/scene.rs::paint_rects` |
 | `surface-import` | cpu | surface-import | `render/gpu/dmabuf/sample.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `commit/dmabuf/yuv.rs::import_yuv` |
 | `surface-resample` | cpu | surface-import | `profile-probe/src/surfaces.rs::resample` |

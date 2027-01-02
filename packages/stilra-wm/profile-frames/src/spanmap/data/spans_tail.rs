@@ -166,10 +166,7 @@ pub(super) const TAIL: &[Span] = &[
         "frame-paint-area",
         "marker",
         "scene",
-        &[(
-            "packages/stilra-wm/main/src/render/gpu/scene.rs",
-            "paint_rects",
-        )],
+        &[("packages/stilra-wm/gpu-scene/src/scene.rs", "paint_rects")],
     ),
     (
         "surface-upload-path",

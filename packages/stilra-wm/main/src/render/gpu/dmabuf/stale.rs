@@ -1,10 +1,10 @@
 //! Surfaces whose CPU pixels do not hold the buffer the renderer samples in place.
-use super::Imports;
-#[cfg(feature = "unit-tests")]
-use super::Sampling;
 #[cfg(feature = "unit-tests")]
 use crate::state::PixelStorage;
 use crate::{commit::dmabuf::lease::DmabufLeaseStateOps as _, state::State};
+use wm_gpu_model::dmabuf::Imports;
+#[cfg(feature = "unit-tests")]
+use wm_gpu_model::dmabuf::Sampling;
 
 pub(in crate::render::gpu) trait ImportsStale {
     /// A replacement renderer reads surface pixels, which in-place sampling never

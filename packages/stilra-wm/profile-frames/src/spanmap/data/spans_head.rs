@@ -151,10 +151,7 @@ pub(super) const HEAD: &[Span] = &[
         "surface-scene",
         "cpu",
         "scene",
-        &[(
-            "packages/stilra-wm/main/src/render/gpu/scene/draw.rs",
-            "draw",
-        )],
+        &[("packages/stilra-wm/gpu-scene/src/scene/draw.rs", "draw")],
     ),
     (
         "surface-import",

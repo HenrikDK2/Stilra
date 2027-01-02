@@ -1,5 +1,6 @@
-//! Lives in `wm_capture_ops::lazy`; its tests need the whole compositor.
-pub(crate) use wm_capture_ops::lazy::*;
+//! Lives in `wm_gpu_scene`; tests that need the whole compositor stay here.
+
+pub(crate) use wm_gpu_scene::lazy::*;
 
 #[cfg(feature = "unit-tests")]
 mod tests {

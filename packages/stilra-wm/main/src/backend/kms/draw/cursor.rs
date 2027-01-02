@@ -4,12 +4,12 @@ use crate::backend::kms::{FlipMode, Head, frame_trace, timing};
 use crate::profile::motion::{
     Refusal, {self},
 };
-use crate::render::gpu::targets::gpu_shown_clean;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::fake_cursor::kms_cursor_rect;
 use crate::state::State;
 use crate::trace::TraceState as _;
 use stilra_sys_display::drm;
+use wm_compose::gpu_targets::gpu_shown_clean;
 
 impl Head<'_> {
     /// The initial request attaches the cursor plane with the built-in arrow: `place`

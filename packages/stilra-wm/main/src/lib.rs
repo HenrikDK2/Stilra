@@ -30,7 +30,9 @@ use backend::kms::hdr_switch::Parts;
 use config::overlay;
 use input::{cursor_theme, input_devices};
 use output::scale;
-use render::{animation, effects, gpu};
+#[cfg(feature = "unit-tests")]
+use render::animation;
+use render::{effects, gpu};
 use session::{autostart, socket, spawn};
 use state::State;
 

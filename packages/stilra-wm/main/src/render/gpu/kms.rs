@@ -6,13 +6,13 @@ use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::gpu::lost::GpuLostPeerState;
 use crate::render::gpu::offscreen::GpuOffscreenRenderer;
 use crate::render::gpu::options::GpuOptionsState;
-use crate::render::gpu::targets::GpuTargetState;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::ScanoutComposedState;
 use crate::scanout::refusal::ScanoutRefusalState as _;
 use crate::state::State;
 use std::os::fd::AsFd;
+use wm_compose::gpu_targets::GpuTargetState;
 use wm_kms::scanout::device::Device;
 use wm_kms::scanout::request::CursorImage;
 
@@ -116,7 +116,7 @@ impl GpuKmsState for State {
 
             let drawn = in_pass || self.scanout_cursor_refused();
             super::cursor::sync(&mut gpu.cursor, self, drawn);
-            super::display::damage(self);
+            wm_gpu_paint::display::damage(self);
             gpu.prepare_frame(self);
 
             match gpu.draw(self) {

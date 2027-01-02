@@ -17,7 +17,6 @@ pub mod handoff {
 }
 pub mod indicator;
 pub mod jobs;
-pub mod lazy;
 pub mod lifecycle;
 pub mod pace;
 pub mod policy;

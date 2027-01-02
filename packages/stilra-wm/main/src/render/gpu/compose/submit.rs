@@ -61,7 +61,7 @@ pub(super) fn record_and_submit(
                 probe.before_submit(job);
                 lost::check(lost::Point::Submit)
             },
-            &super::super::display::sdr_shade(state),
+            &wm_gpu_paint::display::sdr_shade(state),
             scene::indicator(state, false),
         );
     }

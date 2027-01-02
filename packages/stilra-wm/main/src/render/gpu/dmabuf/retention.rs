@@ -1,10 +1,11 @@
 //! Dead protocol buffers may still carry a current, pending or queued image.
-use super::{Imports, WlBuffer};
 use crate::render::gpu::retention::surface_shown;
 use crate::state::State as WmState;
 use std::collections::HashMap;
 use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::dmabuf::yuv::conversion::Key;
+use wm_gpu_model::dmabuf::Imports;
 use wm_state::attached;
 
 /// Compose frames an unheld live imported GPU texture may stay cached while idle.

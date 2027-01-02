@@ -56,7 +56,7 @@ packages/stilra-wm/core/api/src/damage.rs
 packages/stilra-wm/capture-ops/src/autostart.rs
 packages/stilra-wm/main/src/session/autostart.rs
 # Moved from testing/emulated.rs (exempt there): testing-only, times a real CPU copy.
-packages/stilra-wm/main/src/render/gpu/emulated.rs
+packages/stilra-wm/gpu-scene/src/emulated.rs
 packages/stilra-wm/spawn/src/lib.rs
 packages/stilra-wm/main/src/bin/stilra/report.rs
 libs/platform/microbench/src/lib.rs

@@ -2,7 +2,7 @@
 //! that samples the buffer renders it into a ten-bit PQ copy
 //! (`Uploads::read_pq`), which lands in `surface.pixels` once that frame
 //! completes (`State::land_half_float`), described as PQ BT.2020.
-use super::{Imports, Sampling, shadow};
+use super::shadow;
 use crate::commit::dmabuf::half_float::PQ_COPY;
 #[cfg(feature = "unit-tests")]
 pub(crate) use crate::commit::dmabuf::half_float::reread_half_float_with;
@@ -15,6 +15,8 @@ use stilra_color::{ColorDescription, Options, Transfer, Transform};
 use stilra_sys_vulkan::{shaders, vk::Uploads};
 use wayland_server::Resource;
 use wm_buffer::dmabuf::Image;
+use wm_gpu_model::dmabuf::Imports;
+use wm_gpu_model::dmabuf::Sampling;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
