@@ -90,7 +90,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         18,
         "config reload",
-        "packages/stilra-wm/main/src/config/source.rs",
+        "packages/stilra-wm/boot/src/config_source.rs",
         Some("RELOAD_TOKEN"),
     ),
     (

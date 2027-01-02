@@ -31,7 +31,7 @@ pub(crate) mod timing;
 pub(crate) use wm_commit::viewport;
 
 use crate::state::State;
-use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+use wayland_server::protocol::wl_surface::WlSurface;
 #[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]

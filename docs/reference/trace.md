@@ -138,8 +138,8 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | Name | Kind | Stage | Entry points |
 | --- | --- | --- | --- |
 | `event-handler` | cpu | dispatch | `run/live.rs::pass` |
-| `client-commit` | cpu | client-commit | `commit/subsurfaces.rs::commit`, `buffer/src/shm.rs::copy_damage` |
-| `commit-schedule` | cpu | client-commit | `commit/timing.rs::schedule_commits` |
+| `client-commit` | cpu | client-commit | `commit-apply/src/subsurfaces.rs::commit`, `buffer/src/shm.rs::copy_damage` |
+| `commit-schedule` | cpu | client-commit | `commit-apply/src/timing.rs::schedule_commits` |
 | `prepare-draw` | cpu | scene | `handlers/pass.rs::before_draw` |
 | `wayland-flush` | cpu | dispatch | `handlers/pass.rs::flush_wayland` |
 | `compose` | cpu | compose | `render/src/entry.rs::compose` |

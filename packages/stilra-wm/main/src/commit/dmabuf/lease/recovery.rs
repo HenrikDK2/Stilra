@@ -10,7 +10,6 @@ use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 #[cfg(feature = "unit-tests")]
 use wm_buffer::dmabuf::Image;
-pub(crate) use wm_commit_pixels::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps;
 #[cfg(feature = "unit-tests")]
 mod tests;
 #[cfg(feature = "unit-tests")]

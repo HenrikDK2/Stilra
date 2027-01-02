@@ -14,6 +14,7 @@ pub(in crate::capture) use wm_capture_window::window::ComposeWindow;
 
 #[cfg(feature = "unit-tests")]
 pub(in crate::capture) use hidden::HiddenWindowCapture;
+#[cfg(feature = "unit-tests")]
 pub(crate) use intake::WindowIntake;
 
 #[cfg(feature = "unit-tests")]

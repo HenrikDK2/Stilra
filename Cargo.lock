@@ -3288,6 +3288,7 @@ dependencies = [
 name = "wm-boot"
 version = "0.1.0"
 dependencies = [
+ "stilra-config",
  "stilra-log",
  "stilra-sys",
  "stilra-sys-display",
@@ -3295,9 +3296,11 @@ dependencies = [
  "stilra-sys-vulkan-canvas",
  "wm-core-api",
  "wm-gpu",
+ "wm-input",
  "wm-kms-plan",
  "wm-kms-scanout",
  "wm-ops-base",
+ "wm-settings",
  "wm-xwayland",
 ]
 
@@ -3481,12 +3484,16 @@ name = "wm-commit-apply"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-log",
  "stilra-sys",
+ "stilra-sys-dmabuf",
  "stilra-sys-vulkan",
+ "stilra-trace",
  "wayland-backend",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
+ "wm-capture",
  "wm-capture-ops",
  "wm-commit",
  "wm-commit-dmabuf",
@@ -3508,6 +3515,7 @@ dependencies = [
  "wm-settings",
  "wm-state",
  "wm-surface-model",
+ "wm-surface-proto",
  "wm-testbed",
  "wm-trace-model",
  "wm-window",

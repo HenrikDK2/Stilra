@@ -15,7 +15,7 @@ pub(super) const HEAD: &[Span] = &[
         "client-commit",
         &[
             (
-                "packages/stilra-wm/main/src/commit/subsurfaces.rs",
+                "packages/stilra-wm/commit-apply/src/subsurfaces.rs",
                 "commit",
             ),
             ("packages/stilra-wm/buffer/src/shm.rs", "copy_damage"),
@@ -26,7 +26,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "client-commit",
         &[(
-            "packages/stilra-wm/main/src/commit/timing.rs",
+            "packages/stilra-wm/commit-apply/src/timing.rs",
             "schedule_commits",
         )],
     ),

@@ -75,6 +75,7 @@ pub(crate) use lifecycle::CaptureLifecycle;
 pub(crate) use share::ShareStreams;
 #[cfg(feature = "unit-tests")]
 pub(in crate::capture) use window::HiddenWindowCapture;
+#[cfg(feature = "unit-tests")]
 pub(crate) use window::WindowIntake;
 
 /// The object of an ext frame with the flags its user data holds.

@@ -3,7 +3,6 @@
 pub(crate) mod overdue;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_render::frame_callbacks::FrameCallbacksState;
-pub(crate) use wm_render::frame_callbacks::verify_fast_path;
 
 #[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
