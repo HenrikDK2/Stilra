@@ -152,7 +152,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `submit` | cpu | compose | `gpu-frame/src/compose/submit.rs::record_and_submit` |
 | `fence` | wait | compose | `gpu-frame/src/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
 | `frame-callbacks` | cpu | frame-callbacks | `render/src/frame_callbacks.rs::callbacks` |
-| `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
+| `presentation-feedback` | cpu | flip | `backend-kms/src/timing.rs::complete` |
 | `surface-scene` | cpu | scene | `gpu-scene/src/scene/draw.rs::draw` |
 | `focus-change` | marker | evidence | `profile/surfaces.rs::profile_focus_change` |
 | `window-grab` | cpu | evidence | `profile/surfaces.rs::set_drag` |
@@ -168,8 +168,8 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu_capture.rs::finish_gpu_capture` |
 | `syncobj-wait` | wait | client-commit | `surface-proto/src/dmabuf_fence.rs::defer_dma_with` |
-| `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
-| `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
+| `repaint-wait` | wait | pacing | `backend-kms/src/pacing.rs::profile_wait` |
+| `repaint-scheduled` | marker | pacing | `backend-kms/src/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-lazy-gate` | marker | evidence | `profile-probe/src/surfaces.rs::lazy_gate` |

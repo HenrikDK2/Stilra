@@ -5,6 +5,7 @@ use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use wm_kms::{plan::Plan, plan::Result};
+use wm_scanout_model::color_restore::ColorRestore;
 
 /// The display: the monitors and the input devices of the console this session has.
 pub struct Session<'a> {
@@ -47,7 +48,12 @@ impl<'a> Session<'a> {
     }
 
     pub(crate) fn inherit_link(&mut self) -> bool {
-        self.head.inherit_link()
+        let content = wm_kms::keeper::inherit(&mut self.head.plan);
+        if content.is_some() {
+            self.head.restore_color = ColorRestore::inherited();
+        }
+
+        content == Some(true)
     }
 
     pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {

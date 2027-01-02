@@ -8,6 +8,7 @@ use super::Scanout;
 use crate::render::planes::Format;
 #[cfg(feature = "unit-tests")]
 use crate::render::planes::Slot;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::scanout::refusal::*;
 
 #[cfg(feature = "unit-tests")]

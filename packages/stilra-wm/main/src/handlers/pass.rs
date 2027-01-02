@@ -75,7 +75,6 @@ pub(crate) trait PassState: Sized {
         quiet_pass: bool,
     ) -> bool;
     fn flush_client_events(&mut self, display: &mut Display<Self>) -> std::io::Result<()>;
-    fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()>;
 }
 
 impl PassState for State {
@@ -305,16 +304,7 @@ impl PassState for State {
     }
 
     fn flush_client_events(&mut self, display: &mut Display<Self>) -> std::io::Result<()> {
-        #[cfg(feature = "input-trace")]
-        self.trace.before_client_flush();
-        self.pointer.frame_queued.set(false);
-        Self::flush_wayland(display)
-    }
-
-    #[inline]
-    fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
-        let _flush = stilra_trace::profile::span!("wayland-flush");
-        display.flush_clients()
+        wm_backend_kms::flush_client_events(self, display)
     }
 }
 

@@ -2,9 +2,7 @@
 
 pub(crate) mod occlusion;
 pub(crate) mod overdue;
-pub(crate) use wm_render::frame_callbacks::{
-    FrameCallbacksState, FrameCallbacksSurface, PendingCallbacks, verify_fast_path,
-};
+pub(crate) use wm_render::frame_callbacks::{FrameCallbacksState, verify_fast_path};
 
 #[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;

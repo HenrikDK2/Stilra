@@ -56,7 +56,7 @@ pub(super) const TAIL: &[Span] = &[
         "wait",
         "pacing",
         &[(
-            "packages/stilra-wm/main/src/backend/kms/pacing.rs",
+            "packages/stilra-wm/backend-kms/src/pacing.rs",
             "profile_wait",
         )],
     ),
@@ -65,7 +65,7 @@ pub(super) const TAIL: &[Span] = &[
         "marker",
         "pacing",
         &[(
-            "packages/stilra-wm/main/src/backend/kms/pacing.rs",
+            "packages/stilra-wm/backend-kms/src/pacing.rs",
             "wait_for_repaint",
         )],
     ),

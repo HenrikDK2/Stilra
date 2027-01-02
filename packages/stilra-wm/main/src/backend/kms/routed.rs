@@ -203,3 +203,21 @@ impl Seat<'_> {
         state.remove_input_device(id);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn event_time_us_saturates_extreme_and_negative_timestamps() {
+    let huge = stilra_sys_display::evdev::InputEvent {
+        seconds: i64::MAX,
+        microseconds: 999_999,
+        ..Default::default()
+    };
+    assert_eq!(event_time_us(&huge), i64::MAX as u64);
+
+    let negative = stilra_sys_display::evdev::InputEvent {
+        seconds: -5,
+        microseconds: 100,
+        ..Default::default()
+    };
+    assert_eq!(event_time_us(&negative), 0);
+}

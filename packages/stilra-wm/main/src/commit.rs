@@ -13,6 +13,7 @@ pub(crate) use wm_render::commit_damage as damage;
 pub(crate) mod dmabuf;
 pub(crate) mod drain;
 pub(crate) mod fast;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit::hints;
 pub(crate) mod lazy;
 pub(crate) mod lazy_leave;

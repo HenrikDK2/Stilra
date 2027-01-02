@@ -44,8 +44,8 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "dispatch",
         &[(
-            "packages/stilra-wm/main/src/handlers/pass.rs",
-            "flush_wayland",
+            "packages/stilra-wm/backend-kms/src/lib.rs",
+            "flush_client_events",
         )],
     ),
     (
@@ -133,10 +133,7 @@ pub(super) const HEAD: &[Span] = &[
         "presentation-feedback",
         "cpu",
         "flip",
-        &[(
-            "packages/stilra-wm/main/src/backend/kms/timing.rs",
-            "complete",
-        )],
+        &[("packages/stilra-wm/backend-kms/src/timing.rs", "complete")],
     ),
     (
         "surface-scene",

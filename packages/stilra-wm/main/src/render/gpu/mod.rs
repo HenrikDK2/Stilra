@@ -11,6 +11,7 @@ use wm_gpu_frame::compose;
 use wm_gpu_scene::cursor;
 pub(crate) use wm_render::gpu_capture::CAPTURE;
 pub(crate) mod dmabuf;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::dumb;
 pub(crate) use wm_gpu_frame::dump;
 mod effects;
@@ -24,6 +25,7 @@ mod ghost;
 use wm_gpu_scene::hdr;
 mod hdr_direct;
 pub(crate) mod hdr_scene;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::kms;
 pub(crate) mod lazy;
 pub mod lost;
