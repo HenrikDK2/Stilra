@@ -1,6 +1,6 @@
 //! Compositor CPU per animated frame, stepped at 60 Hz of virtual time with the product's
-//! default animations: a workspace switch, the overview opening and closing, and a window
-//! opening then closing. The reported time covers the whole cycle, so divide by its frame
+//! default animations: a workspace switch there and back, the overview opening and closing,
+//! and a window opening then closing. The reported time covers the whole cycle, so divide by its frame
 //! count for one frame. Each window cycle destroys its window and settles, so iterations
 //! start from the same scene. Under the software Vulkan driver most of the time is the
 //! driver's; profile `wm::backend::draw` for the compositor's own share. The simulated
@@ -70,23 +70,23 @@ fn main() {
         (WINDOWS + 1, WINDOWS),
         "workspace scene not mapped: {windows:?}"
     );
-    let mut workspace = 0_u32;
 
-    bench.run("animation/workspace-switch-24-frames", || {
-        workspace ^= 1;
-        let before = draws();
-        wm.chord(&[META], KEY_1 + workspace);
-        steps(&mut wm);
-        wm.advance(SETTLE);
-        assert!(
-            draws() > before,
-            "switch to workspace {} drew nothing",
-            workspace + 1
-        );
+    // Both directions in one iteration: they record different work, so a single direction
+    // per iteration would report whichever one the warm-up happened to leave next.
+    bench.run("animation/workspace-round-trip-48-frames", || {
+        for workspace in [1, 0] {
+            let before = draws();
+            wm.chord(&[META], KEY_1 + workspace);
+            steps(&mut wm);
+            wm.advance(SETTLE);
+            assert!(
+                draws() > before,
+                "switch to workspace {} drew nothing",
+                workspace + 1
+            );
+        }
     });
 
-    // The iteration count decides which workspace is left shown; the rest needs the first.
-    wm.chord(&[META], KEY_1);
     wm.client(client).destroy_window(other);
     wm.advance(SETTLE);
 

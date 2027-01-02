@@ -18,6 +18,8 @@ static PEAK: AtomicI64 = AtomicI64::new(0);
 /// Set while a test thread counts: the process's main thread is then libtest's harness, which
 /// allocates on its own while the test runs.
 static SKIP_MAIN: AtomicBool = AtomicBool::new(false);
+/// The one thread that counts, or 0 for all of them.
+static ONLY: AtomicU64 = AtomicU64::new(0);
 
 fn on_main_thread() -> bool {
     thread_id() == u64::from(std::process::id())
@@ -25,7 +27,12 @@ fn on_main_thread() -> bool {
 
 /// Whether this thread's allocations count now.
 fn counted() -> bool {
-    COUNTING.load(Relaxed) && !(SKIP_MAIN.load(Relaxed) && on_main_thread())
+    if !COUNTING.load(Relaxed) || (SKIP_MAIN.load(Relaxed) && on_main_thread()) {
+        return false;
+    }
+
+    let only = ONLY.load(Relaxed);
+    only == 0 || only == thread_id()
 }
 
 /// The system allocator that also counts allocations while [`count_allocations`] is on; install
@@ -86,6 +93,18 @@ unsafe impl GlobalAlloc for CountingAlloc {
 pub fn count_allocations(on: bool) {
     SKIP_MAIN.store(on && !on_main_thread(), Relaxed);
     COUNTING.store(on, Relaxed);
+}
+
+/// [`count_allocations`] for the calling thread alone, for work that stays on it: threads the
+/// fixture started cannot then add to its count.
+pub fn count_thread_allocations(on: bool) {
+    if on {
+        ONLY.store(thread_id(), Relaxed);
+        count_allocations(true);
+    } else {
+        count_allocations(false);
+        ONLY.store(0, Relaxed);
+    }
 }
 
 /// Allocations and requested bytes counted so far (they only grow).

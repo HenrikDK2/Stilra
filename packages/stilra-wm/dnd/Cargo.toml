@@ -7,7 +7,6 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-log.workspace = true
 wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
 wayland-server = "0.31"
 wm-commit-intake.workspace = true

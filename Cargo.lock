@@ -3783,7 +3783,6 @@ dependencies = [
 name = "wm-dnd"
 version = "0.1.0"
 dependencies = [
- "stilra-log",
  "wayland-protocols",
  "wayland-server",
  "wm-commit-intake",
