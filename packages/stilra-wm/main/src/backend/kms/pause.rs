@@ -13,12 +13,9 @@ pub(super) use wm_backend_display::disarm;
 use wm_kms::plan::Result;
 use wm_kms_api::phase::Phase;
 
-#[cfg(feature = "unit-tests")]
-mod tests;
-
 /// Best-effort output restore during VT pause: a failure must never abort the
 /// pause before logind receives `PauseDeviceComplete`.
-pub(super) fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io::Result<()>) {
+pub fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io::Result<()>) {
     if cooperative && let Err(error) = restore() {
         stilra_log::warn!("kms", "pause: restore output failed: {error}");
     }

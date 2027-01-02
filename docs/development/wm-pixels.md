@@ -8,7 +8,7 @@ In each `comparisons/run-*/<case>/`, compare `expected.png` and `actual.png`. Ma
 
 ## Scenes
 
-The [scenes](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixels.rs) use fixed geometry and synthetic content, with CPU references for overlap, clipping and exposed colors. They check that:
+The [scenes](../../packages/stilra-wm/main/tests/unit/render/gpu/propagation/tests/pixels.rs) use fixed geometry and synthetic content, with CPU references for overlap, clipping and exposed colors. They check that:
 
 - At 1.15× scale, window glass follows wallpaper changes behind an opaque app and ignores its changing white capsule. Switching to live blur reveals the capsule.
 - Gaps between blurred segments keep sharp edges.

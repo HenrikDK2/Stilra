@@ -7,14 +7,10 @@
 //! physical size.
 
 pub(crate) mod apply;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit::color;
 pub(crate) use wm_commit_intake::cursor_surface;
 pub(crate) mod dmabuf;
 pub(crate) mod drain;
 pub(crate) mod fast;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit::hints;
 pub(crate) mod lazy;
 pub(crate) mod lazy_leave;
 pub(crate) mod scaled;
@@ -27,12 +23,6 @@ pub(crate) mod subsurfaces;
 pub(crate) mod sync;
 pub(crate) mod syncobj;
 pub(crate) mod timing;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit::viewport;
 
 use crate::state::State;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
-#[cfg(feature = "unit-tests")]
-use wm_core::layout::Rect;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_render::commit_damage as damage;

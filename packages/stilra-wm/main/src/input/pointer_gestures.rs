@@ -26,7 +26,7 @@ fn owns(pointer: &WlPointer, surface: &wl_surface::WlSurface) -> bool {
 }
 
 /// Gesture events on their way from the input devices.
-pub(crate) trait GestureDeliveryState {
+pub trait GestureDeliveryState {
     fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input);
 
     fn cancel_device_swipe(&mut self, device: usize, time: u32);

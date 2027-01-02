@@ -62,7 +62,7 @@ fn render_node() -> bool {
 
 /// The compositor as the window manager's host: a type of this crate, as an impl of the
 /// foreign trait needs one once `State` lives below.
-pub(crate) struct XwmState<'a>(pub(crate) &'a mut State);
+pub struct XwmState<'a>(pub &'a mut State);
 
 impl XwmHost for XwmState<'_> {
     fn x(&mut self) -> &mut XState {

@@ -10,6 +10,3 @@ pub(crate) const HOOKS: wm_state::ArrangeHooks = wm_state::ArrangeHooks {
     change_focus: <State as FocusStateApi>::change_focus,
     output_id: crate::output::outputs::output_id,
 };
-
-#[cfg(feature = "unit-tests")]
-pub(crate) mod tests;

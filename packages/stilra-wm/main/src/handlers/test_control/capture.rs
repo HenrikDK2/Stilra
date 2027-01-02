@@ -2,12 +2,12 @@
 use super::*;
 
 /// The shown frame of the headless output as XRGB8888 in a sealed memfd.
-pub(super) fn capture(state: &mut State, object: &StilraTestControlV1) {
+pub fn capture(state: &mut State, object: &StilraTestControlV1) {
     capture_after(state, object, 0);
 }
 
 /// Captures after `passes` draws of waiting for a frame of the output's size.
-pub(super) fn capture_after(state: &mut State, object: &StilraTestControlV1, passes: u32) {
+pub fn capture_after(state: &mut State, object: &StilraTestControlV1, passes: u32) {
     let (width, height) = (state.w.max(0) as u32, state.h.max(0) as u32);
 
     let pixels = match state.dump_gpu() {

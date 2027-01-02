@@ -325,7 +325,7 @@ impl Seat<'_> {
 
 /// `mouse`: the node also sends motion, wheel or button events. A mouse with extra keys counts
 /// as a keyboard, so the name says both.
-fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
+pub fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
     match kind {
         evdev::Kind::Keyboard if mouse => "evdev: keyboard+mouse",
         evdev::Kind::Keyboard => "evdev: keyboard",
@@ -336,6 +336,3 @@ fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
         evdev::Kind::TabletPad => "evdev: tablet-pad",
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

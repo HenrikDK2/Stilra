@@ -50,14 +50,18 @@ mod input;
 mod login;
 pub mod pass;
 mod release_load;
-pub(crate) mod scene;
+pub mod scene;
 pub use release_load::ReleaseLoad;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod peer;
+pub mod cursor;
+#[cfg(feature = "unit-tests")]
+pub mod internals;
+#[cfg(feature = "unit-tests")]
+pub mod peer;
 mod query;
 use wm_testkit::clock;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod wayland;
+pub mod wayland;
 mod xwayland;
 
 pub use stilra_wm_control::{Codes, Frame, LayerInfo, Options};

@@ -9,8 +9,6 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
-#[cfg(feature = "unit-tests")]
-mod capture;
 pub(crate) mod cleanup;
 pub(crate) mod desktop;
 pub(crate) mod output;
@@ -89,6 +87,3 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 }
 
 pub use wm_shell_model::popup::Popup;
-
-#[cfg(feature = "unit-tests")]
-mod permission_tests;

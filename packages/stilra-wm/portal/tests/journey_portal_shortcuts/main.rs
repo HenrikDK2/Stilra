@@ -13,7 +13,7 @@ const KEY: Meta = Meta {
     paths: &[
         "packages/stilra-wm/portal-shortcuts/src",
         "packages/stilra-wm/portal-picker/ui/src/bind/ui",
-        "packages/stilra-wm/main/src/handlers/capture",
+        "packages/stilra-wm/main/tests/unit/handlers/capture",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/capture-proto/src",
     ],

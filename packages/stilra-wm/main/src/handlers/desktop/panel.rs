@@ -7,8 +7,6 @@ pub(crate) mod icons;
 pub(crate) mod keyboard;
 pub(crate) mod launch;
 mod peek;
-#[cfg(feature = "unit-tests")]
-mod preview_tests;
 pub(crate) mod primary;
 pub(crate) mod requests;
 pub(crate) mod show;

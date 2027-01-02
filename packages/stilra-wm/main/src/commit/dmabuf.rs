@@ -1,8 +1,5 @@
 //! Client dma-bufs: which formats are offered, and commits waiting for their buffer's fence.
 
-#[cfg(feature = "unit-tests")]
-use wm_buffer::dmabuf::Image;
-
 pub(crate) use wm_commit_dmabuf::commit;
 pub(crate) mod copier;
 pub(crate) mod fence;
@@ -11,8 +8,6 @@ pub(crate) mod held;
 pub(crate) mod import;
 pub(crate) mod lease;
 pub(crate) use wm_commit_dmabuf::release;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit_dmabuf::renderer_damage;
 pub(crate) use wm_commit_intake::sampled;
 pub(crate) mod half_float;
 pub(crate) mod scanout;

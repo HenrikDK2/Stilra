@@ -6,7 +6,7 @@ use wayland_server::Resource;
 
 pub(crate) use wm_seat_model::{drag_press::Press, grab::Grab};
 
-pub(crate) trait DndGrabState {
+pub trait DndGrabState {
     /// Seat reset and session lock cancel interactions before synthesizing their final releases.
     fn cancel_input_drag(&mut self);
 
