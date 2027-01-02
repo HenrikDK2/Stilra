@@ -1,6 +1,7 @@
-use crate::handlers::role::RoleState as _;
-use crate::handlers::*;
-use crate::user_data::Data;
+use crate::Data;
+use crate::prelude::*;
+use crate::role::RoleState as _;
+use wm_shell_model::popup::Popup;
 use wm_shell_model::positioner::Positioner;
 use wm_surface_model::layer_layout::stack;
 restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
@@ -35,7 +36,7 @@ requests!(
             // A null output means the focused one.
             let output_id = output
                 .as_ref()
-                .map(crate::output::outputs::output_id)
+                .map(wm_dispatch_base::output_globals::output_id)
                 .unwrap_or_else(|| {
                     s.outputs
                         .get(s.model.focused_monitor())
@@ -73,7 +74,7 @@ tracked_requests!(
 );
 
 fn update_pending(
-    layout: &mut crate::window_management::layers::LayerLayout,
+    layout: &mut wm_input_base::window_management::layers::LayerLayout,
     req: zwlr_layer_surface_v1::Request,
 ) {
     use zwlr_layer_surface_v1::Request::*;
@@ -121,7 +122,7 @@ fn adopt_popup(
 
     let Data((child, placement)) = popup
         .data::<Data<(wl_surface::WlSurface, Positioner)>>()
-        .unwrap();
+        .expect("every xdg_popup carries its surface and placement");
     if child == parent
         || state.surface_mut(child).is_some_and(|w| {
             w.has_assigned_role()

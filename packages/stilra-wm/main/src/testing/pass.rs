@@ -72,7 +72,7 @@ impl PassHarness {
             Trace::new(None, 1 << 12).unwrap(),
             Mods::SUPER.xkb(),
             Config::parse("", Mods::SUPER).unwrap().layouts,
-            crate::window_management::arrange::hooks::HOOKS,
+            crate::handlers::pass::HOOKS,
         )
         .unwrap();
         start_outputs(&mut state, &handle, 120_000, 1, &config, "headless");

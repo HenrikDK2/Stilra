@@ -1,8 +1,8 @@
-use crate::capture::policy::access;
-use crate::handlers::seat::input_method::ImeGrab as _;
-use crate::handlers::*;
-use crate::input::virtual_input::VirtualInputState as _;
-use crate::user_data::Data;
+use crate::Data;
+use crate::prelude::*;
+use wm_capture_ops::policy::access;
+use wm_input_ops::virtual_input::VirtualInputState as _;
+use wm_proto_base::handlers::seat::input_method::ImeGrab as _;
 global_impl!(
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1,
     |_s, _obj| {},
@@ -24,7 +24,7 @@ requests!(
         use zwp_virtual_keyboard_v1::Request::*;
 
         if !access::can_inject(s, keyboard) {
-            s.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
+            s.refresh_virtual_input(wm_input_ops::ownership::Refresh::Policy);
             return;
         }
 

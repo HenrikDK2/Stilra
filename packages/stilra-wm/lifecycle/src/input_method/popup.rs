@@ -3,13 +3,13 @@
 //! is room, else above it, and always inside the output.
 
 use super::*;
-use crate::handlers::role::RoleState as _;
-use crate::window_management::lifecycle::LifecycleState as _;
+use crate::role::RoleState as _;
+use wm_window_ops::lifecycle::LifecycleState as _;
 
 use wm_shell_model::input_method::PopupRole;
 
 /// Gives a surface the input method's popup role.
-pub(super) trait ImePopupRoleState {
+pub trait ImePopupRoleState {
     fn ime_popup(
         &mut self,
         init: &mut DataInit<'_, State>,

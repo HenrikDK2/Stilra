@@ -1,13 +1,13 @@
-use crate::capture::policy::access;
-use crate::handlers::*;
-use crate::input::pointer::PointerEventStateApi as _;
-use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::input::pointer::follow::PointerFollowState as _;
-use crate::input::pointer::motion::PointerMotionState as _;
-use crate::input::pointer::space::PointerSpaceState as _;
-use crate::input::virtual_input::VirtualInputState as _;
-use crate::user_data::Data;
+use crate::Data;
+use crate::prelude::*;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
+use wm_capture_ops::policy::access;
+use wm_compose::pointer_follow::PointerFollowState as _;
+use wm_input_base::input::pointer::PointerEventStateApi as _;
+use wm_input_base::input::pointer::coalesce::CoalesceState as _;
+use wm_input_base::input::pointer::space::PointerSpaceState as _;
+use wm_input_ops::pointer::motion::PointerMotionState as _;
+use wm_input_ops::virtual_input::VirtualInputState as _;
 global_impl!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     |_s, _obj| {},
@@ -28,7 +28,7 @@ requests!(
     |s, pointer, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
         if !access::can_inject(s, pointer) {
-            s.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
+            s.refresh_virtual_input(wm_input_ops::ownership::Refresh::Policy);
             return;
         }
         s.serial = s.serial.wrapping_add(1);

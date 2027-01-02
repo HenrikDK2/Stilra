@@ -1,4 +1,6 @@
-pub(crate) use wm_selection::{data_control, primary_selection};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_selection::data_control;
+pub(crate) use wm_selection::primary_selection;
 pub(crate) mod data_device;
 pub(crate) mod dnd;
 pub(crate) mod dnd_grab;

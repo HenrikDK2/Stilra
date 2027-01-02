@@ -1,12 +1,12 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
-use crate::handlers::role::RoleState as _;
-use crate::handlers::*;
-use crate::window_management::arrange::ArrangeState as _;
+use crate::prelude::*;
+use crate::role::RoleState as _;
 use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1 as lock_surface;
 use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1 as lock;
+use wm_window_ops::arrange::ArrangeState as _;
 
-pub(crate) use wm_seat_model::session_lock::LockSurface;
+pub use wm_seat_model::session_lock::LockSurface;
 
 impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>> for State {
     fn request(
@@ -18,7 +18,7 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, data, request.opcode());
+        wm_dispatch_base::pending::note(state, object, data, request.opcode());
     }
 
     fn destroyed(
@@ -33,7 +33,7 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>
 }
 
 /// Gives `surface` the lock surface role and its first configure.
-pub(super) fn attach_lock_surface(
+pub fn attach_lock_surface(
     state: &mut State,
     object: &lock::ExtSessionLockV1,
     role: lock_surface::ExtSessionLockSurfaceV1,

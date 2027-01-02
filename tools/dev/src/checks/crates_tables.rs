@@ -151,6 +151,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-profile-report",
             "wm-input-ops",
             "wm-xwayland-ops",
+            "wm-lifecycle",
             "profile-base",
             "profile-symbols",
             "profile-proc",

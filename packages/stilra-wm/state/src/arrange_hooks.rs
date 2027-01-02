@@ -17,4 +17,7 @@ pub struct ArrangeHooks {
     pub output_id: fn(&WlOutput) -> u32,
     /// The report key binding: the writer lives in the compositor, which packs the archive.
     pub issue_report: fn(&mut State),
+    /// Test control lives in the compositor; both are called in `testing` builds only.
+    pub test_flush: fn(&mut State),
+    pub test_pending: fn(&State) -> bool,
 }

@@ -1,5 +1,6 @@
 //! Lives in `wm_links`; its tests need the whole compositor.
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_links::shortcuts::PortalShortcuts;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_links::shortcuts::Scope;

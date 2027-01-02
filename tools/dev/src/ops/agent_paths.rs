@@ -33,6 +33,14 @@ const ROUTES: &[(&str, &[&str])] = &[
         "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
         &[SESSION_LOCK],
     ),
+    (
+        "packages/stilra-wm/lifecycle/src/session_lock",
+        &[SESSION_LOCK],
+    ),
+    (
+        "packages/stilra-wm/lifecycle/src/session_lock.rs",
+        &[SESSION_LOCK],
+    ),
     ("libs/facade/app/runtime/src/lock_watch", &[SESSION_LOCK]),
     ("libs/facade/app/runtime/src/lock_watch.rs", &[SESSION_LOCK]),
     ("packages/stilra-polkit", UI_SESSION),
@@ -50,6 +58,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/input", INPUT),
     ("packages/stilra-wm/input-base", INPUT),
     ("packages/stilra-wm/input-ops", INPUT),
+    ("packages/stilra-wm/lifecycle", &[WINDOWING]),
     ("packages/stilra-wm/proto-base", INPUT),
     ("packages/stilra-wm/commit-apply", RENDERING),
     ("packages/stilra-wm/window-ops", &[WINDOWING]),

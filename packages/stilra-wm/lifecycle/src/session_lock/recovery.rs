@@ -2,15 +2,15 @@
 //! create this socketpair and the child responsible for its PAM transaction.
 
 use super::{DisplayHandle, State};
-use crate::handlers::session::session_lock::finish_unlock;
-use crate::state::contracts::SessionLockSurfaceState as _;
-use crate::window_management::arrange::ArrangeState as _;
+use crate::session_lock::finish_unlock;
 use std::io;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 use stilra_sys::time::monotonic_ns;
+use wm_links::contracts::SessionLockSurfaceState as _;
 use wm_seat_model::recovery::Recovery;
+use wm_window_ops::arrange::ArrangeState as _;
 
 /// A replacement that maps and then dies sooner than this counts as a crash loop.
 const QUICK: Duration = Duration::from_secs(10);
@@ -26,7 +26,7 @@ fn elapsed_since(stamp: u64) -> Duration {
 
 fn packaged() -> io::Result<Command> {
     let path = option_env!("STILRA_LOCK_RECOVERY").unwrap_or("/usr/libexec/stilra/lock");
-    let binary = stilra_os::permissions::verified_tool(Path::new(path))?;
+    let binary = stilra_os_files::permissions::verified_tool(Path::new(path))?;
     let mut command = Command::new(binary);
     // Keep the session's display preferences without inheriting loader,
     // shell, tracing or authentication helper overrides.
@@ -63,7 +63,7 @@ fn recovery_command(state: &mut State) -> io::Result<Command> {
 }
 
 /// Behaviour of [`State`] for this module.
-pub(crate) trait SessionLockRecoveryState: Sized {
+pub trait SessionLockRecoveryState: Sized {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     fn recover_lock(&mut self, display: &DisplayHandle);

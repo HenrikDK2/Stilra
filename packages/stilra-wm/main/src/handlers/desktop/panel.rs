@@ -1,6 +1,5 @@
 //! `wm_panel_v1`, the private protocol of the launched panel.
 
-pub(crate) use wm_links::panel_batch as capture;
 pub(crate) mod flush;
 pub(crate) mod hold;
 pub(crate) mod icons;

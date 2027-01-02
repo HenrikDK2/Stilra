@@ -1,5 +1,4 @@
-pub(crate) const HOOKS: wm_state::ArrangeHooks =
-    wm_input_ops::hooks::hooks(crate::profile::issue::hotkey);
+//! Tests of the arrange entries of `State::arranger`.
 
 #[cfg(feature = "unit-tests")]
 pub(crate) mod tests;

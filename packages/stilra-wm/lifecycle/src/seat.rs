@@ -1,7 +1,7 @@
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::handlers::*;
-use crate::input::keymap::KeymapStateApi as _;
-use crate::user_data::Data;
+use crate::Data;
+use crate::prelude::*;
+use wm_commit_intake::cursor_surface::CursorSurfaceStateOps as _;
+use wm_input_ops::keymap::KeymapStateApi as _;
 global!(wl_seat::WlSeat, |_s, obj| {
     obj.capabilities(
         wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer | wl_seat::Capability::Touch,
@@ -18,15 +18,17 @@ requests!(wl_seat::WlSeat, Data<()>, |s, _obj, req, _ud, init| {
             s.init_keyboard(&k);
             s.seat
                 .keyboards
-                .push(crate::input::Keyboard::new(k, !s.seat.keys.pass.is_empty()));
+                .push(wm_input::Keyboard::new(k, !s.seat.keys.pass.is_empty()));
         }
         wl_seat::Request::GetPointer { id } => {
             s.seat.pointers.push(init.init(id, Data(())));
         }
         wl_seat::Request::GetTouch { id } => {
-            s.seat.touches.push(crate::input_devices::touch::Touch::new(
-                init.init(id, Data(())),
-            ));
+            s.seat
+                .touches
+                .push(wm_input_ops::input_devices::touch::Touch::new(
+                    init.init(id, Data(())),
+                ));
         }
         _ => {}
     }
