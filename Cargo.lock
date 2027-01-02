@@ -4107,6 +4107,7 @@ dependencies = [
  "wm-settings",
  "wm-shell-proto",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
  "wm-window",
  "wm-window-ops",

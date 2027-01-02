@@ -43,3 +43,6 @@ wm-xwayland = { workspace = true }
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-testbed.workspace = true
