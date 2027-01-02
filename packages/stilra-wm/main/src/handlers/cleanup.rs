@@ -317,3 +317,8 @@ impl LifecycleCleanupState for State {
         changed
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod lifecycle_tests;
+#[cfg(feature = "unit-tests")]
+mod tests;

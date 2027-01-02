@@ -100,7 +100,7 @@ requests!(
     }
 );
 
-pub trait ActivationState {
+pub(crate) trait ActivationState {
     /// Urgency ends when the window gets focus or goes away.
     fn activation_cleanup(&mut self);
 }
@@ -211,3 +211,6 @@ impl ActivationStateLocal for State {
         self.trace.push(Event::Protocol(event));
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

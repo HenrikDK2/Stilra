@@ -63,7 +63,7 @@ fn recovery_command(state: &mut State) -> io::Result<Command> {
 }
 
 /// Behaviour of [`State`] for this module.
-pub trait SessionLockRecoveryState: Sized {
+pub(crate) trait SessionLockRecoveryState: Sized {
     /// SIGCHLD and Wayland dispatch both run before this pass. The lock
     /// client roundtrips its unlock before returning PAM success to the OS.
     fn recover_lock(&mut self, display: &DisplayHandle);

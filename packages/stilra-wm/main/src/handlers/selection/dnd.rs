@@ -18,7 +18,7 @@ use wm_seat_model::grab::Grab;
 use wm_selection::clipboard::source;
 use wm_shell_model::selection::{DragDrop, Target};
 
-pub trait DndState {
+pub(crate) trait DndState {
     fn update_dnd_modifiers(&mut self);
 
     fn start_dnd(

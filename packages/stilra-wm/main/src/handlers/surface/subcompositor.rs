@@ -8,7 +8,12 @@ use crate::user_data::Data;
 use wl_surface::WlSurface;
 use wm_commit_shm::settled::SettledState;
 
+#[cfg(feature = "unit-tests")]
+mod depth_tests;
 pub(crate) mod place;
+#[cfg(feature = "unit-tests")]
+mod place_tests;
+
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,

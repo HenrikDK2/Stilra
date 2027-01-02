@@ -4,7 +4,14 @@ use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wm_focus::place::PlaceState as _;
 use wm_focus::popup_place::PopupPlaceState as _;
+#[cfg(feature = "unit-tests")]
+mod nesting_tests;
 pub(crate) mod popup;
+#[cfg(feature = "unit-tests")]
+mod role_tests;
+#[cfg(feature = "unit-tests")]
+mod tests;
+
 use crate::handlers::*;
 use crate::state::NestingError;
 use std::sync::Mutex;
@@ -92,7 +99,9 @@ requests!(
                 parent,
                 positioner,
             } => {
-                let data = positioner.data::<Data<Mutex<Positioner>>>().unwrap();
+                let data = positioner
+                    .data::<wm_shell_proto::Data<Mutex<Positioner>>>()
+                    .unwrap();
                 let placement = *data
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -180,7 +189,7 @@ tracked_requests!(
                 }
             }
             xdg_popup::Request::Reposition { positioner, token } => {
-                if let Some(data) = positioner.data::<Data<Mutex<Positioner>>>()
+                if let Some(data) = positioner.data::<wm_shell_proto::Data<Mutex<Positioner>>>()
                     && let Some(w) = s.surface_mut(surface)
                     && let Some(p) = &mut w.popups.xdg
                 {
@@ -212,6 +221,36 @@ tracked_requests!(
                         s.position_popups();
                     }
                 }
+            }
+            _ => {}
+        }
+    }
+);
+
+global!(xdg_wm_base::XdgWmBase);
+requests!(
+    xdg_wm_base::XdgWmBase,
+    Data<()>,
+    |_s, obj, req, _ud, init| {
+        match req {
+            xdg_wm_base::Request::GetXdgSurface { id, surface } => {
+                if _s.surface_mut(&surface).is_some_and(|surface| {
+                    surface.has_role() || surface.xdg.as_ref().is_some_and(Resource::is_alive)
+                }) {
+                    obj.post_error(xdg_wm_base::Error::Role, "surface already has a role");
+                    return;
+                }
+
+                let role = init.init(id, Data(surface.clone()));
+
+                if let Some(surf) = _s.surface_mut(&surface) {
+                    surf.xdg = Some(role);
+                } else {
+                    role.post_error(0u32, "missing surface")
+                }
+            }
+            xdg_wm_base::Request::CreatePositioner { id } => {
+                init.init(id, wm_shell_proto::Data(Mutex::new(Positioner::default())));
             }
             _ => {}
         }

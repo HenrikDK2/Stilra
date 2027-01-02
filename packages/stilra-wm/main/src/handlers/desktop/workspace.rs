@@ -306,3 +306,6 @@ impl Dispatch<Manager, Data<()>> for State {
         state.panel.groups.retain(|sub| sub.manager != *obj);
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

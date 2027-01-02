@@ -9,13 +9,11 @@ use std::{
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, protocol::wl_registry::WlRegistry};
 
 /// A probe that remembers the `name` of every advertised global, by interface.
-pub trait Globals {
+pub(crate) trait Globals {
     fn globals(&self) -> &BTreeMap<String, u32>;
 }
 
 /// Implements [`Globals`] and registry-event recording for a probe with a `globals` field.
-#[macro_export]
-#[doc(hidden)]
 macro_rules! record_globals {
     ($probe:ty) => {
         impl $crate::testing::peer::Globals for $probe {
@@ -47,9 +45,9 @@ macro_rules! record_globals {
         }
     };
 }
-pub use crate::record_globals;
+pub(crate) use record_globals;
 
-pub struct Peer<P: 'static> {
+pub(crate) struct Peer<P: 'static> {
     connection: Connection,
     registry: WlRegistry,
     pub queue: EventQueue<P>,
@@ -117,7 +115,7 @@ impl<P: Globals + 'static> Peer<P> {
 }
 
 /// Connects a new client to the compositor `display` and returns the client's end.
-pub fn connect(
+pub(crate) fn connect(
     display: &wayland_server::Display<crate::State>,
     policy: &crate::capture::policy::Policy,
 ) -> UnixStream {
@@ -132,7 +130,7 @@ pub fn connect(
 
 /// One round: every peer dispatches, `serve` runs the compositor side, every peer dispatches
 /// the replies.
-pub fn pump<P: Default + Dispatch<WlRegistry, ()> + 'static>(
+pub(crate) fn pump<P: Default + Dispatch<WlRegistry, ()> + 'static>(
     peers: &mut [Option<Peer<P>>],
     serve: impl FnOnce(),
 ) {

@@ -52,7 +52,7 @@ const HDR_DITHER: Meta = Meta {
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/render/output_kernel.rs",
         "packages/stilra-wm/view-model/src/output_kernel.rs",
-        "packages/stilra-wm/main/tests/unit/render/hdr_surface/pixels.rs",
+        "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",

@@ -1,5 +1,5 @@
 //! The client dispatch helper (`wm-testkit`); its cases run in the `unit` binary.
 
-pub use wm_testkit::wayland::dispatch_available;
+pub(crate) use wm_testkit::wayland::dispatch_available;
 
 mod tests;

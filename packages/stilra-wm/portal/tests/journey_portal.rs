@@ -36,7 +36,7 @@ const ACCESS: Meta = Meta {
         "packages/stilra-wm/portal-picker/src",
         "packages/stilra-wm/portal-picker/ui/src",
         "packages/stilra-wm/portal/src/screenshot",
-        "packages/stilra-wm/main/tests/unit/handlers/capture",
+        "packages/stilra-wm/main/src/handlers/capture",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/capture-proto/src",
     ],

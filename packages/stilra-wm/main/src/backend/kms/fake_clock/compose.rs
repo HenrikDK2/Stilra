@@ -10,7 +10,7 @@ use std::io;
 use stilra_trace::profile;
 
 impl Clock {
-    pub fn compose_frame(
+    pub(super) fn compose_frame(
         &self,
         state: &mut State,
         enabled: bool,

@@ -13,7 +13,7 @@ use wm_focus::hit::PointerHitState as _;
 use wm_input::touch;
 pub(crate) use wm_input::touch::Touch;
 
-pub trait TouchState {
+pub(crate) trait TouchState {
     fn cancel_touch_device(&mut self, device: usize);
 
     fn cancel_touches(&mut self);

@@ -1,0 +1,189 @@
+//! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
+//! output color on `State` from a discovered plan, and runs `--dry-run`.
+use wm_color_ops::hdr_switch::set_named_hdr;
+use wm_color_ops::output_color::{
+    Settings, {self},
+};
+use wm_core_api::pixels::Pixels;
+use wm_gpu_frame::scanout::Scanout;
+use wm_kms_plan::plan::Result;
+use wm_kms_plan::plan::{Options, Plan};
+use wm_kms_scanout::planes::{PlaneModel, Planner};
+use wm_state::State;
+
+use stilra_sys_display::drm::Card;
+use wm_kms_scanout::scanout::setup::device_planes;
+
+/// Plane discovery can fail without replacing the active planner or its imports.
+pub struct PreparedPlanes {
+    scanout: Option<Box<Scanout>>,
+    planner: Option<Box<Planner>>,
+    /// The KMS node's device number.
+    device: Option<u64>,
+}
+
+impl PreparedPlanes {
+    pub fn new(options: &Options, gpu: bool, plan: &Plan) -> Result<Self> {
+        Self::beside(options, gpu, plan, &[])
+    }
+
+    /// Without the overlay planes `taken` by other monitors.
+    pub fn beside(options: &Options, gpu: bool, plan: &Plan, taken: &[u32]) -> Result<Self> {
+        if !options.scanout && !gpu {
+            return Ok(Self {
+                scanout: None,
+                planner: None,
+                device: None,
+            });
+        }
+        let device = device_planes(
+            (&plan.card, taken),
+            plan.pipe,
+            plan.plane,
+            plan.cursor,
+            &plan.mode,
+        )?;
+        Ok(Self {
+            scanout: Some(Scanout::new(device.planes, plan.crtc, &device.model)),
+            planner: options.scanout.then(|| Planner::new(device.model)),
+            device: node_number(&plan.card),
+        })
+    }
+
+    pub fn install(self, state: &mut State) {
+        state.direct.scanout = self.scanout;
+        state.direct.planes = self.planner;
+        state.direct.device = self.device;
+    }
+}
+
+/// The device number of `card`'s node, the target of SCANOUT feedback tranches.
+fn node_number(card: &Card) -> Option<u64> {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::MetadataExt;
+
+    let owned = card.as_fd().try_clone_to_owned().ok()?;
+    std::fs::File::from(owned)
+        .metadata()
+        .ok()
+        .map(|meta| meta.rdev())
+}
+
+/// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
+pub trait Start {
+    /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
+    /// scanout) or, with `--scanout auto`, from the planes of the KMS output `plan`.
+    fn start_planes(
+        &mut self,
+        state: &mut State,
+        model: Option<PlaneModel>,
+        plan: Option<&Plan>,
+    ) -> Result<()>;
+
+    fn start_color(&self, state: &mut State, plan: Option<&Plan>, backend: &str);
+
+    /// Headless color start: the fixture display and its monitor state.
+    fn start_named_color(&self, state: &mut State);
+}
+
+impl Start for Options {
+    fn start_planes(
+        &mut self,
+        state: &mut State,
+        model: Option<PlaneModel>,
+        plan: Option<&Plan>,
+    ) -> Result<()> {
+        if let Some(mut model) = model {
+            if let Some(device) = self.fake.take() {
+                wm_gpu_frame::scanout::kms_like(&mut model);
+                state.direct.scanout = Some(Scanout::fake(device, &model));
+            }
+
+            state.direct.planes = Some(Planner::new(model));
+            return Ok(());
+        }
+
+        let Some(plan) = plan.filter(|_| self.scanout || state.render.gpu.is_some()) else {
+            return Ok(());
+        };
+
+        let prepared = PreparedPlanes::new(self, state.render.gpu.is_some(), plan)?;
+        state.direct.scanout = prepared.scanout;
+
+        if self.scanout {
+            state.direct.planes = prepared.planner;
+            state.direct.device = prepared.device;
+        }
+
+        Ok(())
+    }
+
+    fn start_color(&self, state: &mut State, plan: Option<&Plan>, backend: &str) {
+        let white = self.tuning.reference_white;
+        let tuning = self.tuning.clone();
+
+        if backend == "headless" {
+            self.start_named_color(state);
+            return;
+        }
+
+        if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
+            let settings = Settings {
+                white,
+                frame_average: h.frame_average,
+                edid_primaries: h.primaries,
+                peak: h.peak,
+                min: h.min,
+                tuning,
+                monitor: Default::default(),
+            }
+            .with_monitor(
+                output_color::Monitor::load(
+                    Some(&h.identity),
+                    plan.map_or("", |p| p.name.as_str()),
+                )
+                .with_range(h.range),
+            );
+
+            output_color::start_with_target(state, settings, Pixels::Pending);
+        } else {
+            let settings = Settings {
+                white,
+                frame_average: None,
+                edid_primaries: None,
+                peak: None,
+                min: None,
+                tuning,
+                monitor: Default::default(),
+            };
+
+            output_color::start_sdr(state, settings);
+        }
+    }
+
+    fn start_named_color(&self, state: &mut State) {
+        let fixture = output_color::fixture_edid();
+        let settings = Settings {
+            white: self.tuning.reference_white,
+            frame_average: fixture.1,
+            edid_primaries: fixture.0,
+            peak: self.overrides.peak_nits,
+            min: self.overrides.min_nits,
+            tuning: self.tuning.clone(),
+            monitor: Default::default(),
+        }
+        .with_monitor(output_color::Monitor::fixture(
+            state
+                .outputs
+                .first()
+                .map_or("", |output| output.name.as_str()),
+        ));
+
+        state.hdr.per_output = Some(self.hdr);
+        set_named_hdr(state, &self.named, self.hdr_global, &settings);
+
+        if state.render.output_color.is_none() {
+            output_color::start_sdr(state, settings);
+        }
+    }
+}

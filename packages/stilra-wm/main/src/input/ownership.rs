@@ -15,7 +15,7 @@ use wm_input::route::KeyEvent;
 pub(crate) use wm_seat_model::sources::{Refresh, Source};
 
 /// Whether `reason` takes what `device` holds.
-pub fn expires(reason: Refresh, device: &impl Resource) -> bool {
+pub(crate) fn expires(reason: Refresh, device: &impl Resource) -> bool {
     match reason {
         Refresh::Disconnected => !device.is_alive(),
         Refresh::Policy => !device.client().as_ref().is_some_and(access::virtual_input),
@@ -23,7 +23,7 @@ pub fn expires(reason: Refresh, device: &impl Resource) -> bool {
     }
 }
 
-pub fn source_expires(source: &Source, reason: Refresh) -> bool {
+pub(super) fn source_expires(source: &Source, reason: Refresh) -> bool {
     match source {
         Source::Keyboard(device) => expires(reason, device),
         Source::Pointer(device) => expires(reason, device),
@@ -41,7 +41,7 @@ impl OwnershipStateApi for State {
     }
 }
 
-pub trait OwnershipState {
+pub(crate) trait OwnershipState {
     fn pointer_button_from_device(
         &mut self,
         time: u32,

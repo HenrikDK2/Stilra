@@ -8,4 +8,7 @@ pub(crate) mod finish;
 pub(crate) mod host;
 pub(crate) mod interactive;
 pub(crate) mod reconcile;
-pub(crate) mod visibility;
+mod visibility;
+
+#[cfg(feature = "unit-tests")]
+pub use wm_seat_model::peer::Peer;

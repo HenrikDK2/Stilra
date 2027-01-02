@@ -33,7 +33,7 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, Data<wl_surface::WlSurface>
 }
 
 /// Gives `surface` the lock surface role and its first configure.
-pub fn attach_lock_surface(
+pub(super) fn attach_lock_surface(
     state: &mut State,
     object: &lock::ExtSessionLockV1,
     role: lock_surface::ExtSessionLockSurfaceV1,

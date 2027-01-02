@@ -81,7 +81,7 @@ impl Dispatch<method_object::ZwpInputMethodV2, Data<()>> for State {
                     init.init(id, Data(()));
                 }
                 GrabKeyboard { keyboard } => {
-                    init.init(keyboard, Data(()));
+                    init.init(keyboard, wm_proto_base::user_data::Data(()));
                 }
                 _ => {}
             }

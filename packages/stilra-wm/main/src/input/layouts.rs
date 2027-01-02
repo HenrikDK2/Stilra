@@ -9,7 +9,7 @@ use std::io;
 use wm_core::keymap::ALT;
 pub(crate) use wm_input::layouts::*;
 
-pub trait LayoutState {
+pub(crate) trait LayoutState {
     fn configure_keyboard_layouts(&mut self, prepared: Option<PreparedLayouts>) -> io::Result<()>;
 
     /// Switches and shows the new layout; refused while locked, where nothing may start.
@@ -95,3 +95,6 @@ impl LayoutStateLocal for State {
         self.trace.push(Event::Text(text.into()));
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

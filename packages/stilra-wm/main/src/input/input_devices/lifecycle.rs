@@ -9,7 +9,7 @@ use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{input::ownership::Source, state::State};
 use stilra_input::Event;
 
-pub trait DeviceLifecycleState {
+pub(crate) trait DeviceLifecycleState {
     fn remove_input_device(&mut self, id: usize);
 
     fn reset_input_devices(&mut self);

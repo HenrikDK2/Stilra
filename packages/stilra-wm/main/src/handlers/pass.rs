@@ -13,7 +13,6 @@ use crate::handlers::test_control::HandlersTestControlState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::output::hotplug::HotplugState as _;
 use crate::render::animation::advance::AnimationAdvanceState as _;
-use crate::render::white_ease::WhiteEaseState as _;
 use crate::session::spawn::screenshot::SpawnScreenshotState as _;
 use crate::state::State;
 use crate::state::contracts::OutputGlobalsState as _;
@@ -22,10 +21,11 @@ use crate::state::contracts::SessionLockSurfaceState as _;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::{Display, DisplayHandle};
+use wm_color_ops::white_ease::WhiteEaseState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 
 /// Pass behaviour of the compositor.
-pub trait PassState: Sized {
+pub(crate) trait PassState: Sized {
     /// Send batched protocol updates, then prepare captures for the coming draw.
     fn before_draw(&mut self, display: &DisplayHandle);
     /// Closes the layer surfaces of outputs that are gone, such as their panel and an open
@@ -307,3 +307,6 @@ impl PassState for State {
         wm_backend_kms::flush_client_events(self, display)
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

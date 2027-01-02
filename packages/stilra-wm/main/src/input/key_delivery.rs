@@ -50,7 +50,7 @@ macro_rules! seat_context {
 
 pub(crate) use seat_context;
 
-pub trait KeyDeliveryState {
+pub(crate) trait KeyDeliveryState {
     /// Abandon queued presses, but close already delivered keys whose up was
     /// waiting on the same focus ticket. The existing tracker rejects orphan ups.
     fn discard_xkeys(&mut self);

@@ -7,4 +7,7 @@ pub(super) mod dnd_offer;
 pub(super) mod toplevel_drag;
 pub(super) use wm_selection::{ext_data_control, wlr_data_control};
 
+#[cfg(feature = "unit-tests")]
+mod data_control_tests;
+
 use wm_seat_model::mimes;

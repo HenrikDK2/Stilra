@@ -1,8 +1,7 @@
 use super::session::Session;
 use crate::{render::views::ViewsState as _, state::State};
+use wm_backend_display::events as drm;
 use wm_kms::plan::Result;
-
-pub(crate) mod drm;
 
 pub fn on_token(session: &mut Session<'_>, token: u64, state: &mut State) -> Result<()> {
     if token == 6 {

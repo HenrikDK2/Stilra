@@ -5,6 +5,8 @@ use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::Mutex;
 use wm_selection::clipboard::source;
+#[cfg(feature = "unit-tests")]
+use wm_shell_model::selection::Owner;
 use wm_shell_model::selection::Source;
 
 global!(wl_data_device_manager::WlDataDeviceManager);
@@ -110,3 +112,6 @@ tracked_requests!(
     }
 );
 pub(crate) use wm_selection::upkeep;
+
+#[cfg(feature = "unit-tests")]
+mod native_text_tests;

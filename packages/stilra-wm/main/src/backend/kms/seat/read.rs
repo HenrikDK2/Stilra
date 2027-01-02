@@ -302,7 +302,7 @@ impl Seat<'_> {
 mod vt;
 
 #[inline]
-pub fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
+pub(crate) fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
     matches!(
         (event.kind, event.code),
         (0, 0) | (2 | 3, _) | (1, 272..=279)
@@ -312,7 +312,7 @@ pub fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
 /// Accumulates `REL_X`/`REL_Y` events within an `EV_SYN` frame so diagonal
 /// pointer packets dispatch as a single relative motion instead of two.
 #[derive(Default)]
-pub struct RelAccumulator {
+pub(crate) struct RelAccumulator {
     dx: f64,
     dy: f64,
     source: Option<u64>,
@@ -320,7 +320,7 @@ pub struct RelAccumulator {
 
 impl RelAccumulator {
     #[inline]
-    pub fn add_x(&mut self, dx: f64, source: Option<u64>) {
+    pub(crate) fn add_x(&mut self, dx: f64, source: Option<u64>) {
         self.dx += dx;
         if source.is_some() {
             self.source = source;
@@ -328,7 +328,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    pub fn add_y(&mut self, dy: f64, source: Option<u64>) {
+    pub(crate) fn add_y(&mut self, dy: f64, source: Option<u64>) {
         self.dy += dy;
         if source.is_some() {
             self.source = source;
@@ -336,7 +336,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    pub fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
+    pub(crate) fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
         if self.dx == 0.0 && self.dy == 0.0 {
             self.source = None;
             return None;

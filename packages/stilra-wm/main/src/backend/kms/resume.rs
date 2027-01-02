@@ -10,8 +10,7 @@
 use super::devices::Devices;
 use super::draw::Drawn;
 use super::prepared::Prepared;
-use super::start::PreparedPlanes;
-use super::{session::Session, start::Start as _};
+use super::session::Session;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::output::output_size::display_replaced;
 use crate::render::color_announce::ColorState as _;
@@ -22,15 +21,19 @@ use crate::session::idle::blank::IdleBlankState as _;
 use crate::state::State;
 use crate::trace::Event;
 use std::cell::RefCell;
-use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
+use wm_backend_display::start::PreparedPlanes;
+use wm_backend_display::start::Start as _;
 use wm_kms::plan::Options;
 use wm_kms::plan::{ModeUnavailable, Result};
 
 use wm_backend_kms::left::Left;
 pub(super) use wm_backend_kms::left::TOKEN;
+
+#[cfg(feature = "unit-tests")]
+mod tests;
 
 /// Another session takes the display; its output is kept for [`resume`].
 pub(super) fn leave(
@@ -60,7 +63,7 @@ pub(super) fn leave(
 
 /// Runs `discover`, and without `--mode` again when the monitor that is connected now lacks
 /// that mode: at startup the refusal reaches the user, here it would leave the screen dark.
-pub fn on_any_mode<T>(
+fn on_any_mode<T>(
     options: &mut Options,
     mut discover: impl FnMut(&Options) -> Result<T>,
 ) -> Result<T> {
@@ -161,7 +164,7 @@ fn show(session: &mut Session<'_>, options: &Options, state: &mut State, planes:
     planes.install(state);
     display_replaced(state, session.head.output, size, plan.refresh_mhz());
 
-    if plan.color.hdr.is_none() && crate::render::output_color::stop(state).is_some() {
+    if plan.color.hdr.is_none() && wm_color_ops::output_color::stop(state).is_some() {
         state.set_output_color(Default::default());
     }
 
@@ -204,7 +207,7 @@ pub(crate) fn step<'a>(
         session.reconcile_inputs(state)?;
     }
 
-    session.follow_monitors(devices, options, state)?;
+    session.follow_monitors::<crate::output::effects::Effects>(devices, options, state)?;
 
     if !session.wait.due(stilra_sys::time::monotonic_ns) {
         return Ok(session.arm_retry()?);
@@ -234,10 +237,6 @@ pub(crate) fn step<'a>(
 }
 
 impl Session<'_> {
-    pub(super) fn waits_for_output(&self) -> bool {
-        self.wait.active()
-    }
-
     /// Draws the next frame. A dark session has nothing to draw on.
     pub(crate) fn draw(
         &mut self,
@@ -254,7 +253,8 @@ impl Session<'_> {
         self.head.warn_level = self.wait.warn_level();
         let fault = self.wait.returning() && self.monitors.check_fault("first").is_err();
         let drawn = if state.views.several() {
-            self.draw_monitors(state, fault.then_some(self.head.output), input)
+            let refused = fault.then_some(self.head.output);
+            self.draw_monitors::<crate::output::effects::Effects>(state, refused, input)
         } else if fault {
             Err("asked for by the test".into())
         } else {
@@ -268,12 +268,6 @@ impl Session<'_> {
         }
 
         Ok(())
-    }
-
-    /// Goes dark until [`step`] finds an output.
-    pub(super) fn wait_for_output(&mut self, state: &mut State) -> Result<()> {
-        self.wait.put_off(stilra_sys::time::monotonic_ns());
-        self.go_dark(state)
     }
 
     /// Whatever keeps the first frame off the returned display is tried again later; any
@@ -294,27 +288,6 @@ impl Session<'_> {
         }
 
         Ok(settled)
-    }
-
-    fn go_dark(&mut self, state: &mut State) -> Result<()> {
-        // What asked for a look before would cut the wait short.
-        self.monitors.forget_look();
-        self.head.cancel_repaint()?;
-        self.arm_retry()?;
-        state.display_left();
-        Ok(())
-    }
-
-    /// Wakes the loop for the next look; [`step`] then runs in that pass.
-    pub(super) fn arm_retry(&mut self) -> io::Result<()> {
-        match self.wait.rearm() {
-            Some(at) => self.retry.set_at(at),
-            None => Ok(()),
-        }
-    }
-
-    pub(super) fn retry_fired(&mut self) -> io::Result<()> {
-        self.retry.expired().map(drop)
     }
 
     /// Everything a connected output needs, on the card this session has open.

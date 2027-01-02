@@ -115,7 +115,7 @@ impl Dispatch<lock::ExtSessionLockV1, Data<()>> for State {
 }
 
 /// Initial locks are public. Recovery requires the current private connection.
-pub fn take_lock(state: &mut State, object: lock::ExtSessionLockV1) {
+fn take_lock(state: &mut State, object: lock::ExtSessionLockV1) {
     let was_locked = state.session.lock.locked();
     if was_locked
         && (state.session.lock.has_owner()
@@ -151,7 +151,7 @@ pub fn take_lock(state: &mut State, object: lock::ExtSessionLockV1) {
 }
 
 /// The owner asked to unlock.
-pub fn unlock_from(state: &mut State, object: &lock::ExtSessionLockV1) {
+fn unlock_from(state: &mut State, object: &lock::ExtSessionLockV1) {
     if !state.session.lock.owns(object) {
         return;
     }
@@ -187,7 +187,7 @@ fn finish_unlock(state: &mut State) {
 }
 
 /// Lock state changed: redraw everything, move focus and pointer.
-pub fn session_changed(state: &mut State) {
+pub(crate) fn session_changed(state: &mut State) {
     state.portal_shortcuts_release_all();
     state.cancel_input_drag();
     state.seat.pointer_focus.grab.cancel();
@@ -208,3 +208,15 @@ pub fn session_changed(state: &mut State) {
     state.repoint(0, x, y);
     state.idle_session_lock_changed();
 }
+
+#[cfg(feature = "unit-tests")]
+mod isolation_tests;
+#[cfg(feature = "unit-tests")]
+mod key_privacy;
+
+#[cfg(feature = "unit-tests")]
+mod powered_off_tests;
+#[cfg(feature = "unit-tests")]
+mod presented_tests;
+#[cfg(feature = "unit-tests")]
+mod recovery_tests;

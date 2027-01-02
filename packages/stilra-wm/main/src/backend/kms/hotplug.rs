@@ -25,7 +25,8 @@ impl Session<'_> {
     pub(super) fn power_uevent(&mut self) -> io::Result<()> {
         let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
 
-        if !self.connectors.changed(self.poll) {
+        let poll = self.poll;
+        if !self.connectors.changed(poll) {
             return Ok(());
         }
 
@@ -324,7 +325,7 @@ impl Seat<'_> {
 
 /// `mouse`: the node also sends motion, wheel or button events. A mouse with extra keys counts
 /// as a keyboard, so the name says both.
-pub fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
+fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
     match kind {
         evdev::Kind::Keyboard if mouse => "evdev: keyboard+mouse",
         evdev::Kind::Keyboard => "evdev: keyboard",
@@ -335,3 +336,6 @@ pub fn evdev_wakeup_name(kind: evdev::Kind, mouse: bool) -> &'static str {
         evdev::Kind::TabletPad => "evdev: tablet-pad",
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

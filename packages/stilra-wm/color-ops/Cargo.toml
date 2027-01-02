@@ -31,3 +31,7 @@ unit-tests = ["wm-commit-intake/unit-tests", "wm-commit-pixels/unit-tests", "wm-
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-display.workspace = true
+wm-testbed.workspace = true
