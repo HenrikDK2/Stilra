@@ -19,6 +19,10 @@ const XWAYLAND_BUTTONS: Meta = Meta {
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/xwayland/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/seat-model/src",
     ],
     replaces: "python journey xwayland_buttons.py step 'an X11 raw-event listener sees \
                side buttons pressed over a native window' (case xwayland-buttons; foot \
@@ -37,6 +41,10 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/xwayland/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/seat-model/src",
     ],
     replaces: "python journey xwayland_buttons.py hook_only (case xwayland-buttons)",
     ..Meta::DEFAULT
@@ -125,6 +133,7 @@ const XWAYLAND_WINE_FOCUS: Meta = Meta {
         "libs/protocol/x11/src/requests.rs",
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/xwayland/src",
+        "packages/stilra-wm/links/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -242,6 +251,11 @@ const XWAYLAND_FOCUS_RETRY: Meta = Meta {
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/xwayland/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/input/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/seat-model/src",
     ],
     ..XWAYLAND_WINE_FOCUS
 };

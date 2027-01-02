@@ -2,8 +2,8 @@
 //! draw, raises the window it lands on, and close acts on the focused window only. With
 //! `focus-indicator = always`, only the focused tile wears the active outline.
 
-use std::time::Duration;
-use stilra_journey::{Control, Journey, Meta, Options, Pixels, frame};
+use crate::focus_support::{BLUE, DWELL, RED, center, check, focused, open, rect, rims};
+use stilra_journey::{Control, Journey, Meta, Options, frame};
 
 const WINDOWS_FOCUS_PIXELS: Meta = Meta {
     name: "windows_focus_pixels",
@@ -17,6 +17,31 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/main/src/render",
+        "packages/stilra-wm/anim/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/commit/src",
+        "packages/stilra-wm/commit-dmabuf/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/commit-shm/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/gpu-frame/src",
+        "packages/stilra-wm/gpu-model/src",
+        "packages/stilra-wm/gpu-paint/src",
+        "packages/stilra-wm/gpu-scene/src",
+        "packages/stilra-wm/hdr/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/render/src",
+        "packages/stilra-wm/scanout-model/src",
+        "packages/stilra-wm/scene/src",
+        "packages/stilra-wm/seat-model/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/surface-model/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey window_focus.py focus_pixels, its OUTLINE/DIVIDER border checks \
                included (case windows; coloured foot terminals replaced by in-process test \
@@ -37,91 +62,15 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
         "packages/stilra-wm/settings/src",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/seat-model/src",
     ],
     replaces: "python journey window_focus.py keyboard_focus step 'move keyboard focus \
                left, right, up and down between real windows' (case windows; GTK4 and Qt6 \
                clients replaced by in-process test clients, their float/retile stays tier 2)",
     ..Meta::DEFAULT
 };
-
-const RED: u32 = 0xad352b;
-const BLUE: u32 = 0x295caa;
-
-fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str, color: u32) {
-    let count = journey.windows().len();
-    journey.client(client).create_window(app_id, color);
-    journey.until(&format!("{app_id} to map"), |journey| {
-        journey.windows().len() > count && journey.window(app_id).rect.is_some()
-    });
-    journey.frames(1);
-}
-
-fn rect(journey: &Journey, app_id: &str) -> [i32; 4] {
-    journey.window(app_id).rect.expect("laid out")
-}
-
-fn focused(journey: &Journey) -> String {
-    let id = journey.focused().expect("a focused window");
-    journey
-        .windows()
-        .into_iter()
-        .find(|window| window.id == id)
-        .and_then(|window| window.app_id)
-        .unwrap_or_default()
-}
-
-fn center([x, y, w, h]: [i32; 4]) -> (i32, i32) {
-    (x + w / 2, y + h / 2)
-}
-
-/// After `step`, `app_id` has the focus and `points` show `colors`.
-fn check(
-    journey: &mut Journey,
-    step: &str,
-    app_id: &str,
-    points: &[(i32, i32)],
-    colors: &[[u8; 3]],
-) {
-    journey.frames(1);
-    assert_eq!(focused(journey), app_id, "{step}: focus");
-    let shot = journey.frame();
-    let seen: Vec<_> = points
-        .iter()
-        .map(|&(x, y)| shot.rgb(x as usize, y as usize))
-        .collect();
-    assert_eq!(seen, colors, "{step}: pixels at {points:?}");
-}
-
-/// How long the pointer rests in a window before hover focuses it
-/// (docs/usage/desktop.md#focus-indicator).
-const DWELL: Duration = Duration::from_millis(28);
-
-/// The active outline colour, used by nothing else on screen.
-const MARK: u32 = 0xfd13b7;
-
-/// The 2 px border strokes of window `app_id`, 16 px short of the rounded corners.
-fn strokes(journey: &Journey, app_id: &str) -> [[i32; 4]; 4] {
-    let [x, y, w, h] = rect(journey, app_id);
-
-    [
-        [x + 16, y, w - 32, 2],
-        [x + 16, y + h - 2, w - 32, 2],
-        [x, y + 16, 2, h - 32],
-        [x + w - 2, y + 16, 2, h - 32],
-    ]
-}
-
-/// After `step`, every side of `focused`'s border is the active outline and no pixel of
-/// `other`'s border is.
-fn rims(journey: &mut Journey, step: &str, focused: &str, other: &str) {
-    let (lit, unlit) = (strokes(journey, focused), strokes(journey, other));
-    let mark = frame::rgb(MARK);
-    journey.until(&format!("{step}: the outline on {focused} only"), |j| {
-        let shot = j.frame();
-        lit.iter().all(|&side| shot.uniform(side, mark, 0))
-            && unlit.iter().all(|&side| shot.count(side, mark, 0) == 0)
-    });
-}
 
 #[test]
 fn windows_focus_pixels() {

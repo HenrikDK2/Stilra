@@ -16,6 +16,9 @@ const NOTIFICATION_MONITORS: Meta = Meta {
     paths: &[
         "packages/stilra-notifications",
         "packages/stilra-wm/main/src/handlers/desktop/panel",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/shell-model/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

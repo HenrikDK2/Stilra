@@ -1,6 +1,8 @@
 //! Window journeys in one test binary: layout, focus, overview, fades and window damage. Cases
 //! are named `<file>::<case>`.
 
+mod focus_support;
+mod indicator_support;
 mod journey_hidden_commit;
 mod journey_hidden_progress;
 mod journey_issue_report;
@@ -18,3 +20,4 @@ mod journey_windows_overview;
 mod journey_windows_overview_nav;
 mod journey_windows_tiling;
 mod journey_windows_workspace;
+mod tiling_support;

@@ -14,6 +14,8 @@ const KEY: Meta = Meta {
         "packages/stilra-wm/portal-shortcuts/src",
         "packages/stilra-wm/portal-picker/ui/src/bind/ui",
         "packages/stilra-wm/main/src/handlers/capture",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/capture-proto/src",
     ],
     replaces: "python journey portal_cases.py bind_shortcut (case portal, steps 'bind and \
                trigger a global shortcut', 'remove the trigger and keep the empty Remove \

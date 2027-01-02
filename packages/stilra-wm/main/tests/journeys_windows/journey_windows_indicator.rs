@@ -5,7 +5,8 @@
 //! frozen clock: "fades" is `until` hidden, "stays hidden" samples every 100 ms for
 //! 2 s of virtual time, the indicator's 0.9 s display could not slip between samples.
 
-use stilra_journey::{Control, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame};
+use crate::indicator_support::{appears, center, fades, marked, open, options, stays_hidden};
+use stilra_journey::{Journey, KEY_LEFTMETA, Meta};
 
 const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
     name: "windows_indicator_context",
@@ -20,6 +21,28 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/anim/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/commit/src",
+        "packages/stilra-wm/commit-dmabuf/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/commit-shm/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/gpu-frame/src",
+        "packages/stilra-wm/gpu-paint/src",
+        "packages/stilra-wm/gpu-scene/src",
+        "packages/stilra-wm/hdr/src",
+        "packages/stilra-wm/render/src",
+        "packages/stilra-wm/scanout-model/src",
+        "packages/stilra-wm/scene/src",
+        "packages/stilra-wm/seat-model/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey window_indicator.py focus_indicator and workspace_switch \
                keyboard and pointer steps (case windows; foot replaced by in-process test \
@@ -37,6 +60,27 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/anim/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/commit/src",
+        "packages/stilra-wm/commit-dmabuf/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/commit-shm/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/gpu-frame/src",
+        "packages/stilra-wm/gpu-paint/src",
+        "packages/stilra-wm/gpu-scene/src",
+        "packages/stilra-wm/hdr/src",
+        "packages/stilra-wm/render/src",
+        "packages/stilra-wm/scanout-model/src",
+        "packages/stilra-wm/scene/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey window_indicator.py step 'show nothing when the focus \
                indicator is disabled' (case windows)",
@@ -54,90 +98,34 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/anim/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/commit/src",
+        "packages/stilra-wm/commit-dmabuf/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/commit-shm/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/gpu-frame/src",
+        "packages/stilra-wm/gpu-paint/src",
+        "packages/stilra-wm/gpu-scene/src",
+        "packages/stilra-wm/hdr/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/render/src",
+        "packages/stilra-wm/scanout-model/src",
+        "packages/stilra-wm/scene/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/surface-model/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey window_indicator.py step 'keep the active outline on the \
                focused window after a switch in always mode' (case windows)",
     ..Meta::DEFAULT
 };
-
-const MARK: u32 = 0xfd13b7;
-const BASE: &str = "theme {\n outline-active = #fd13b7\n}\nfocus-indicator-style = outline\n";
-
-fn options(mode: &str) -> Options {
-    Options {
-        config: format!("{BASE}focus-indicator = {mode}\n"),
-        ..Options::default()
-    }
-}
-
-/// App ids of the windows on screen whose top border edge shows the mark.
-fn marked(journey: &mut Journey) -> Vec<String> {
-    let shot = journey.frame();
-    let mut found = Vec::new();
-
-    for window in journey.windows() {
-        let Some([x, y, w, _]) = window.rect else {
-            continue;
-        };
-
-        if shot.count([x, y, w, 2], frame::rgb(MARK), 0) * 2 >= w as usize {
-            found.push(window.app_id.unwrap_or_default());
-        }
-    }
-
-    found
-}
-
-fn appears(journey: &mut Journey, what: &str) -> String {
-    let mut shown = Vec::new();
-    journey.until(what, |journey| {
-        shown = marked(journey);
-        !shown.is_empty()
-    });
-    assert_eq!(
-        shown.len(),
-        1,
-        "{what}: one window shows the mark, not {shown:?}"
-    );
-
-    shown.remove(0)
-}
-
-/// Samples every 100 ms of virtual time, for at most 4 s: a frame readback costs more
-/// than the frames between samples.
-fn fades(journey: &mut Journey, what: &str) {
-    for _ in 0..40 {
-        if marked(journey).is_empty() {
-            return;
-        }
-
-        journey.frames(6);
-    }
-
-    panic!("waiting for {what}: still shows the indicator after 4 s");
-}
-
-fn stays_hidden(journey: &mut Journey, what: &str) {
-    for _ in 0..20 {
-        journey.frames(12);
-        let shown = marked(journey);
-        assert!(shown.is_empty(), "{what}: {shown:?} shows the indicator");
-    }
-}
-
-fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str) {
-    let count = journey.windows().len();
-    journey.client(client).create_window(app_id, 0x30_40_50);
-    journey.until(&format!("{app_id} to map"), |journey| {
-        journey.windows().len() > count && journey.window(app_id).rect.is_some()
-    });
-}
-
-fn center(journey: &Journey, app_id: &str) -> (i32, i32) {
-    let [x, y, w, h] = journey.window(app_id).rect.expect("laid out");
-
-    (x + w / 2, y + h / 2)
-}
 
 #[test]
 fn windows_indicator_context() {
