@@ -2,4 +2,3 @@
 //! (the compositor).
 
 pub(crate) use wm_commit_apply::window::WindowSurface;
-pub(crate) use wm_window_ops::window::WindowState;

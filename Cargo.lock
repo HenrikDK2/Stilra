@@ -2840,6 +2840,7 @@ dependencies = [
  "wm-ctl",
  "wm-diagnostics-model",
  "wm-dispatch-base",
+ "wm-dnd",
  "wm-effects",
  "wm-focus",
  "wm-gpu",
@@ -2851,12 +2852,14 @@ dependencies = [
  "wm-idle",
  "wm-input",
  "wm-input-base",
+ "wm-input-ops",
  "wm-journey",
  "wm-kms",
  "wm-kms-api",
  "wm-kms-heads",
  "wm-kms-scanout",
  "wm-kms-timing",
+ "wm-lifecycle",
  "wm-links",
  "wm-ops-base",
  "wm-output",
@@ -2873,15 +2876,18 @@ dependencies = [
  "wm-session",
  "wm-session-api",
  "wm-shell-model",
+ "wm-shell-proto",
  "wm-state",
  "wm-surface-model",
  "wm-surface-proto",
+ "wm-testbed",
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
  "wm-window",
  "wm-window-ops",
  "wm-xwayland",
+ "wm-xwayland-ops",
 ]
 
 [[package]]
@@ -3469,7 +3475,10 @@ name = "wm-commit-apply"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-sys",
+ "stilra-sys-vulkan",
  "wayland-backend",
+ "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
  "wm-capture-ops",
@@ -3478,17 +3487,22 @@ dependencies = [
  "wm-commit-intake",
  "wm-commit-model",
  "wm-commit-pixels",
+ "wm-commit-shm",
+ "wm-core",
  "wm-core-api",
  "wm-desktop-model",
  "wm-focus",
+ "wm-gpu",
  "wm-gpu-frame",
  "wm-links",
  "wm-ops-base",
+ "wm-output",
  "wm-render",
  "wm-scene",
  "wm-settings",
  "wm-state",
  "wm-surface-model",
+ "wm-testbed",
  "wm-trace-model",
  "wm-window",
  "wm-xwayland",
@@ -3747,6 +3761,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-dnd"
+version = "0.1.0"
+dependencies = [
+ "wayland-protocols",
+ "wayland-server",
+ "wm-commit-intake",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-input",
+ "wm-input-base",
+ "wm-links",
+ "wm-ops-base",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-shell-model",
+ "wm-state",
+ "wm-window-ops",
+]
+
+[[package]]
 name = "wm-effects"
 version = "0.1.0"
 dependencies = [
@@ -3809,6 +3843,7 @@ dependencies = [
  "stilra-color",
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-vulkan",
  "stilra-sys-vulkan-canvas",
  "stilra-sys-vulkan-pipelines",
  "stilra-trace",
@@ -3908,6 +3943,7 @@ dependencies = [
  "stilra-color",
  "stilra-sys",
  "stilra-sys-dmabuf",
+ "stilra-sys-vulkan",
  "stilra-sys-vulkan-canvas",
  "stilra-sys-vulkan-pipelines",
  "stilra-trace",
@@ -3929,6 +3965,8 @@ dependencies = [
  "wm-render",
  "wm-scene",
  "wm-state",
+ "wm-surface-model",
+ "wm-testbed",
  "wm-view-model",
  "wm-window",
 ]
@@ -4016,6 +4054,45 @@ dependencies = [
  "wm-state",
  "wm-surface-model",
  "wm-window",
+ "wm-xwayland",
+]
+
+[[package]]
+name = "wm-input-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-ops",
+ "wm-compose",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-dispatch-base",
+ "wm-dnd",
+ "wm-focus",
+ "wm-idle",
+ "wm-input",
+ "wm-input-base",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-profile-report-api",
+ "wm-proto-base",
+ "wm-render",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-settings",
+ "wm-shell-proto",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
+ "wm-window-ops",
  "wm-xwayland",
 ]
 
@@ -4109,6 +4186,57 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-display",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-lifecycle"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-os-files",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-backend-kms",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-capture-ops",
+ "wm-capture-proto",
+ "wm-color-ops",
+ "wm-commit-apply",
+ "wm-commit-intake",
+ "wm-commit-pixels",
+ "wm-compose",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-dnd",
+ "wm-focus",
+ "wm-gpu-frame",
+ "wm-idle",
+ "wm-input",
+ "wm-input-base",
+ "wm-input-ops",
+ "wm-links",
+ "wm-ops-base",
+ "wm-profile-glue",
+ "wm-proto-base",
+ "wm-render",
+ "wm-scene",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-shell-model",
+ "wm-shell-proto",
+ "wm-state",
+ "wm-surface-model",
+ "wm-surface-proto",
+ "wm-trace-model",
+ "wm-window",
+ "wm-window-ops",
 ]
 
 [[package]]
@@ -4317,6 +4445,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -4329,10 +4458,13 @@ dependencies = [
  "stilra-sys",
  "stilra-unit",
  "wayland-protocols",
+ "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
+ "wm-capture",
  "wm-capture-ops",
+ "wm-commit-apply",
  "wm-core-api",
  "wm-dispatch-base",
  "wm-focus",
@@ -4463,7 +4595,9 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-capture",
+ "wm-core-api",
  "wm-dispatch-base",
+ "wm-links",
  "wm-seat-model",
  "wm-shell-model",
  "wm-state",
@@ -4524,6 +4658,35 @@ dependencies = [
  "wm-output",
  "wm-seat-model",
  "wm-surface-model",
+]
+
+[[package]]
+name = "wm-shell-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-protocols",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-model",
+ "wm-capture-ops",
+ "wm-capture-proto",
+ "wm-commit-apply",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-dnd",
+ "wm-focus",
+ "wm-input-base",
+ "wm-links",
+ "wm-proto-base",
+ "wm-scene",
+ "wm-shell-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-window-ops",
 ]
 
 [[package]]
@@ -4629,6 +4792,7 @@ dependencies = [
  "wayland-server",
  "wm-capture",
  "wm-core-api",
+ "wm-gpu",
  "wm-input",
  "wm-output",
  "wm-settings",
@@ -4728,6 +4892,7 @@ name = "wm-window-ops"
 version = "0.1.0"
 dependencies = [
  "stilra-input",
+ "stilra-protocols",
  "stilra-sys",
  "wayland-protocols",
  "wayland-server",
@@ -4769,6 +4934,34 @@ dependencies = [
  "wm-core-api",
  "wm-output",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-xwayland-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-x11",
+ "wayland-server",
+ "wm-commit-apply",
+ "wm-commit-intake",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-input",
+ "wm-input-base",
+ "wm-input-ops",
+ "wm-ops-base",
+ "wm-output",
+ "wm-scene",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-shell-model",
+ "wm-shell-proto",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window-ops",
+ "wm-xwayland",
 ]
 
 [[package]]

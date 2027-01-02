@@ -27,7 +27,9 @@ pub(crate) mod share;
 pub(crate) mod source;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_capture_model::stream;
+#[cfg(feature = "unit-tests")]
 use wm_capture_model::trace;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::underlay;
 mod window;
 
@@ -47,6 +49,7 @@ pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject};
 #[cfg(feature = "unit-tests")]
 pub(crate) use session::{Formats, Session};
+#[cfg(feature = "unit-tests")]
 pub(crate) use trace::StopReason;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_capture::content::Content;
@@ -58,12 +61,15 @@ pub(crate) use stream::{Purpose, Stream};
 pub(crate) use exclude::ApplyExclusions;
 #[cfg(feature = "unit-tests")]
 use window::ComposeWindow;
-pub(crate) use wm_capture_model::{IDLE_PAGES, Source};
+pub(crate) use wm_capture_model::IDLE_PAGES;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_capture_model::Source;
 
 pub(crate) use flush::FlushCaptures;
 pub(crate) use handoff::IdlePagesReady;
 #[cfg(feature = "unit-tests")]
 pub(crate) use hdr::HdrCapture;
+#[cfg(feature = "unit-tests")]
 pub(crate) use lifecycle::CaptureLifecycle;
 #[cfg(feature = "unit-tests")]
 pub(crate) use share::ShareStreams;

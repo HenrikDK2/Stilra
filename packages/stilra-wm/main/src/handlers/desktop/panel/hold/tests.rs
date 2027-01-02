@@ -7,10 +7,10 @@ use stilra_protocols::server::panel::wm_panel_v1::WmPanelV1;
 use wayland_server::Resource as _;
 use wm_links::{panel_capture::PanelCaptureLive as _, panel_hold::PanelHoldStateLocal as _};
 
-use crate::user_data::Data;
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 use wayland_server::Client;
+use wm_lifecycle::Data;
 
 /// Event opcode of `notification_hold` in `wm-panel-v1.xml`.
 const NOTIFICATION_HOLD: u16 = 17;

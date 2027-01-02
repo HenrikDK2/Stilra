@@ -176,6 +176,12 @@ fn state_impls_carry_local_user_data() {
     let mut found = sources("src/handlers");
     found.extend(sources("../dispatch-base/src"));
     found.extend(sources("../capture-proto/src"));
+    found.extend(sources("../shell-proto/src"));
+    found.extend(sources("../input-ops/src"));
+    found.extend(sources("../lifecycle/src"));
+    found.extend(sources("../xwayland-ops/src"));
+
+    found.extend(sources("../dnd/src"));
     found.extend(sources("../surface-proto/src"));
     found.extend(sources("../selection/src"));
     found.extend(sources("../proto-base/src"));
@@ -264,13 +270,18 @@ fn handlers() -> Vec<Handler> {
     let mut found = Vec::new();
 
     // wm-state dispatches the `wl_buffer` data read below it, wm-capture-ops consent answers,
-    // wm-dispatch-base the sandbox and output globals, wm-capture-proto the capture protocols, wm-surface-proto the surface protocols, wm-proto-base small protocols.
+    // wm-dispatch-base the sandbox and output globals, wm-capture-proto the capture protocols, wm-shell-proto the shell protocols, wm-dnd drag and drop, wm-surface-proto the surface protocols, wm-proto-base small protocols.
     for (file, text) in sources("src/handlers")
         .into_iter()
         .chain(sources("../state/src"))
         .chain(sources("../capture-ops/src"))
         .chain(sources("../dispatch-base/src"))
         .chain(sources("../capture-proto/src"))
+        .chain(sources("../shell-proto/src"))
+        .chain(sources("../input-ops/src"))
+        .chain(sources("../lifecycle/src"))
+        .chain(sources("../xwayland-ops/src"))
+        .chain(sources("../dnd/src"))
         .chain(sources("../surface-proto/src"))
         .chain(sources("../selection/src"))
         .chain(sources("../proto-base/src"))

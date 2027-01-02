@@ -19,7 +19,7 @@ const LOCK_PASSWORD: Meta = Meta {
         "packages/stilra-lock/main",
         "libs/facade/lock-screen/src/lib.rs",
         "libs/facade/app/surfaces/src/lock_views.rs",
-        "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
+        "packages/stilra-wm/lifecycle/src/session_lock.rs",
     ],
     replaces: "python journey shell_cases.py lock (steps 'show a masked character on the \
                fractional-scale lock screen', 'keep the password selection cursor until \
@@ -43,8 +43,8 @@ const LOCK_TAKEOVER: Meta = Meta {
            PAM helper running, or a replacement lock cannot unlock or exposes password keycodes in profiles",
     doc: "docs/usage/session.md#session-lock",
     paths: &[
-        "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
-        "packages/stilra-wm/main/src/handlers/session/session_lock/recovery.rs",
+        "packages/stilra-wm/lifecycle/src/session_lock.rs",
+        "packages/stilra-wm/lifecycle/src/session_lock/recovery.rs",
         "packages/stilra-lock/main/src/auth.rs",
     ],
     replaces: "python journey lock_policy.py helper_lifetime (case lock)",
@@ -59,7 +59,7 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
+        "packages/stilra-wm/lifecycle/src/session_lock.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",
         "packages/stilra-wm/commit-dmabuf/src",

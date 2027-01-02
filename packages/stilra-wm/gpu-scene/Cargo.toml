@@ -40,3 +40,9 @@ wm-window.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-buffer = { workspace = true, features = ["testing"] }
+stilra-sys-vulkan = { workspace = true }
+wm-surface-model.workspace = true
+wm-testbed.workspace = true

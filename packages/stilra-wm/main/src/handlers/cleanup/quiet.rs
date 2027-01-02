@@ -1,6 +1,6 @@
 //! The quiet sweep checks live in `wm-window`; re-exported at the old path.
 
-pub(crate) use wm_seat_model::client::disconnect_count;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_window::quiet::LifecycleQuietState;
 
 #[cfg(feature = "unit-tests")]

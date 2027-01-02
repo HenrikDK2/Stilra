@@ -161,7 +161,7 @@ fn build_booted(
         trace::Trace::new(path.filter(|_| !restricted), trace_events)?,
         modifier.xkb(),
         std::mem::take(&mut config.layouts),
-        crate::window_management::arrange::hooks::HOOKS,
+        crate::handlers::pass::HOOKS,
     )?;
     let fake_clock = configure_state(
         (&mut state, &handle),

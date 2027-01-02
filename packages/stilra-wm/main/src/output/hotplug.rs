@@ -6,7 +6,6 @@ use wm_core::config::Config;
 use wm_dispatch_base::output_cycle::hotplug;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_dispatch_base::output_cycle::hotplug::Connected;
-pub(crate) use wm_dispatch_base::output_cycle::hotplug::HotplugState;
 #[cfg(feature = "unit-tests")]
 use {
     crate::output::outputs::add_outputs, crate::window_management::arrange::ArrangeState as _,

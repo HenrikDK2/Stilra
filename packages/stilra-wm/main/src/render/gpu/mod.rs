@@ -19,7 +19,6 @@ mod effects;
 pub(crate) use wm_gpu_scene::emulated;
 pub(crate) mod fallback;
 pub(crate) use wm_gpu_frame::frame_loop;
-pub(crate) use wm_gpu_frame::frame_plan;
 mod ghost;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_scene::hdr;
@@ -39,7 +38,7 @@ mod scene;
 pub(crate) use wm_gpu_frame::shm_holds;
 pub(crate) use wm_gpu_frame::staging;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod test_vulkan;
+pub(crate) use wm_testbed::vulkan as test_vulkan;
 pub(crate) mod view;
 pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;

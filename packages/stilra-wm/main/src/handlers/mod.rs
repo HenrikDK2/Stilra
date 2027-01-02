@@ -5,9 +5,7 @@ use wayland_protocols::xdg::shell::server::*;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
 use wayland_server::protocol::*;
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
-};
+use wayland_server::{DisplayHandle, Resource, WEnum};
 
 #[cfg(feature = "unit-tests")]
 mod capture;
@@ -34,7 +32,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     seat::tablet::register(display);
 
     if headless {
-        seat::virtual_pointer::register(display);
+        wm_lifecycle::virtual_pointer::register(display);
     }
 
     shell::activation::register(display);
@@ -75,15 +73,23 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 
     #[cfg(feature = "testing")]
     test_control::register(display);
-    macro_rules! add{($($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,Data(()));)*}}
-    add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6);
+    macro_rules! add{($data:path; $($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,$data(()));)*}}
+    add!(Data; wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6);
     surface::shm::register(display);
-    add!(wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>6,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
+    add!(wm_lifecycle::Data; wl_seat::WlSeat=>5);
+    display.create_global::<State, wl_data_device_manager::WlDataDeviceManager, _>(
+        3,
+        wm_dnd::Data(()),
+    );
+    add!(wm_lifecycle::Data; xdg_wm_base::XdgWmBase=>6);
+    display.create_global::<State, zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, _>(
+        1,
+        wm_shell_proto::Data(()),
+    );
+    add!(wm_lifecycle::Data; zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 
     Ok(())
 }
-
-pub use wm_shell_model::popup::Popup;
 
 #[cfg(feature = "unit-tests")]
 mod permission_tests;

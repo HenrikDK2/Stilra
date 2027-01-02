@@ -1,6 +1,5 @@
 use super::toplevel_key;
 use crate::state::State;
-use crate::user_data::Data;
 use std::os::unix::net::UnixStream;
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1;
 use wayland_server::Resource as _;
@@ -18,10 +17,10 @@ fn toplevel_handle_resolves_to_its_surface_and_generation() {
         .insert_client(server, std::sync::Arc::new(origin))
         .expect("second client");
     let object = client
-        .create_resource::<ZwlrForeignToplevelHandleV1, Data<(u32, u64)>, State>(
+        .create_resource::<ZwlrForeignToplevelHandleV1, wm_shell_proto::Data<(u32, u64)>, State>(
             &handle,
             3,
-            Data((7, 5)),
+            wm_shell_proto::Data((7, 5)),
         )
         .expect("toplevel handle");
     let id = object.id().protocol_id();

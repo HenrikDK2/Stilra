@@ -1,9 +1,6 @@
 pub(crate) mod activation;
-pub(super) mod decoration;
 pub(crate) mod foreign_toplevel;
 pub(super) mod foreign_toplevel_list;
-pub(super) mod layer_shell;
-pub(super) mod positioner;
 pub(crate) mod toplevel;
 pub(crate) mod toplevel_icon;
 pub(super) mod toplevel_tag;

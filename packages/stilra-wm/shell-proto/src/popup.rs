@@ -1,0 +1,149 @@
+//! Popup placement, grab containment, nesting limits, and dismissal.
+use crate::prelude::*;
+use wm_core_api::layout::Rect;
+use wm_state::{NestingError, SurfaceIndex, check_nesting};
+use wm_window_ops::arrange::ArrangeState as _;
+
+pub trait PopupState {
+    /// `popup_rect` of a popup whose parent is not on screen: as if it filled the output's corner.
+    fn hidden_popup_rect(&self, surface: &wl_surface::WlSurface) -> Option<(Rect, Rect)>;
+
+    /// Whether `parent` may become the popup parent of `surface`.
+    fn check_popup_parent(
+        &self,
+        surface: &wl_surface::WlSurface,
+        parent: &wl_surface::WlSurface,
+    ) -> Result<(), NestingError>;
+
+    /// Whether `surface` hangs from the focused grabbing popup, as a subsurface of it or as
+    /// a popup below it. A client may map a submenu without its own grab; pressing it stays
+    /// inside the grab instead of dismissing the menu chain.
+    fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool;
+
+    /// Escape closes the innermost popup first: a submenu mapped without its
+    /// own grab under the grabbing popup, otherwise the grabbing popup.
+    fn dismiss_innermost_popup(&mut self) -> bool;
+
+    fn dismiss_popup(&mut self) -> bool;
+}
+
+impl PopupState for State {
+    fn hidden_popup_rect(&self, surface: &wl_surface::WlSurface) -> Option<(Rect, Rect)> {
+        let popup = self.surfaces.iter().find(|s| s.obj == *surface)?;
+        let role = popup.popups.xdg.as_ref()?;
+        let parent = self.surfaces.iter().find(|s| s.obj == role.parent)?;
+        let size = parent.geometry_rect();
+        let content = Rect::new(0, 0, size.w, size.h);
+
+        Some((content, role.placed(content, parent.scale, self.bounds())?))
+    }
+
+    fn check_popup_parent(
+        &self,
+        surface: &wl_surface::WlSurface,
+        parent: &wl_surface::WlSurface,
+    ) -> Result<(), NestingError> {
+        check_nesting(
+            &self.surfaces,
+            surface,
+            parent,
+            |s| &s.obj,
+            |s| s.popups.xdg.as_ref().map(|popup| &popup.parent),
+        )
+    }
+
+    fn inside_popup_grab(&self, surface: Option<&wl_surface::WlSurface>) -> bool {
+        let (Some(grab), Some(surface)) = (self.focused_grab(), surface) else {
+            return false;
+        };
+        let parents = SurfaceIndex::build(&self.surfaces);
+
+        parents
+            .position(surface)
+            .is_some_and(|index| self.hangs_from(&parents, index, grab))
+    }
+
+    fn dismiss_innermost_popup(&mut self) -> bool {
+        let nested = self.focused_grab().and_then(|grab| {
+            let parents = SurfaceIndex::build(&self.surfaces);
+
+            (0..self.surfaces.len()).rev().find(|&index| {
+                let surface = &self.surfaces[index];
+
+                surface.rect.is_some()
+                    && surface
+                        .popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| !p.grabbed && !p.dismissed)
+                    && self.hangs_from(&parents, index, grab)
+            })
+        });
+
+        let Some(popup) = nested.and_then(|index| self.surfaces[index].popups.xdg.as_mut()) else {
+            return self.dismiss_popup();
+        };
+
+        popup.dismissed = true;
+        popup.role.popup_done();
+        self.arrange();
+
+        true
+    }
+
+    fn dismiss_popup(&mut self) -> bool {
+        if let Some(p) = self
+            .surfaces
+            .iter_mut()
+            .rev()
+            .filter(|s| s.rect.is_some())
+            .filter_map(|s| s.popups.xdg.as_mut())
+            .find(|p| p.grabbed && !p.dismissed)
+        {
+            p.dismissed = true;
+            p.role.popup_done();
+            self.arrange();
+            true
+        } else {
+            false
+        }
+    }
+}
+
+trait PopupStateLocal {
+    /// The popup holding both the keyboard focus and an active grab.
+    fn focused_grab(&self) -> Option<&wl_surface::WlSurface>;
+
+    fn hangs_from(
+        &self,
+        parents: &SurfaceIndex,
+        index: usize,
+        ancestor: &wl_surface::WlSurface,
+    ) -> bool;
+}
+
+impl PopupStateLocal for State {
+    fn focused_grab(&self) -> Option<&wl_surface::WlSurface> {
+        self.focused.as_ref().filter(|focused| {
+            // perf-ok: one scan per pointer press.
+            self.surfaces.iter().any(|s| {
+                s.obj == **focused
+                    && s.popups
+                        .xdg
+                        .as_ref()
+                        .is_some_and(|p| p.grabbed && !p.dismissed)
+            })
+        })
+    }
+
+    fn hangs_from(
+        &self,
+        parents: &SurfaceIndex,
+        index: usize,
+        ancestor: &wl_surface::WlSurface,
+    ) -> bool {
+        parents
+            .ancestors(&self.surfaces, index)
+            .any(|above| self.surfaces[above].obj == *ancestor)
+    }
+}

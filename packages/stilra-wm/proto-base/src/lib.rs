@@ -6,7 +6,8 @@
 extern crate wm_dispatch_base;
 
 pub mod user_data {
-    wm_dispatch_base::user_data!();
+    // Public so the compositor's input method requests can create keyboard grabs.
+    wm_dispatch_base::user_data!(pub);
 }
 pub mod config {
     pub mod notice;
@@ -36,6 +37,7 @@ pub mod handlers {
     pub mod seat {
         pub mod cursor_shape;
         pub mod input_lock;
+        pub mod input_method;
         pub mod pointer_gestures {
             pub mod protocol;
         }
@@ -44,6 +46,7 @@ pub mod handlers {
     pub mod session {
         pub mod idle_inhibit;
         pub mod idle_notify;
+        pub mod lock_presented;
         pub mod system_bell;
     }
     pub mod shell {

@@ -77,7 +77,7 @@ impl ConsentCase {
         let handle = self.display.handle();
         let list = self
             .client
-            .create_resource::<ExtList, _, State>(&handle, 1, Data(()))
+            .create_resource::<ExtList, _, State>(&handle, 1, wm_shell_proto::Data(()))
             .unwrap();
         let list = List::Ext(list);
         self.state.gate_list(&self.client, &handle, &list);

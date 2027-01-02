@@ -1,13 +1,12 @@
 //! Xwayland lives in `wm-xwayland`; this module keeps the old paths and implements the
-//! compositor side ([`XwmHost`] on `XwmState`), key and button routing to X windows.
+//! compositor side is in `wm-xwayland-ops`.
 
 pub use wm_xwayland::*;
 
 pub(crate) mod buttons;
-pub(crate) mod finish;
-pub(crate) mod host;
-pub(crate) mod interactive;
-pub(crate) mod reconcile;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_xwayland_ops::finish;
+pub(crate) use wm_xwayland_ops::host;
 mod visibility;
 
 #[cfg(feature = "unit-tests")]

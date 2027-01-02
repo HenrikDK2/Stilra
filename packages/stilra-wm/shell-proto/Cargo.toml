@@ -1,0 +1,35 @@
+[package]
+name = "wm-shell-proto"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wayland-server = "0.31"
+wm-anim.workspace = true
+wm-capture-model = { workspace = true }
+wm-capture-ops.workspace = true
+wm-capture-proto.workspace = true
+wm-commit-apply.workspace = true
+wm-core-api.workspace = true
+wm-dispatch-base.workspace = true
+wm-dnd.workspace = true
+wm-input-base.workspace = true
+wm-focus.workspace = true
+wm-links.workspace = true
+wm-proto-base.workspace = true
+wm-scene.workspace = true
+wm-shell-model.workspace = true
+wm-state.workspace = true
+wm-surface-model.workspace = true
+wm-trace-model = { workspace = true }
+wm-window-ops.workspace = true
+
+[lib]
+doctest = false

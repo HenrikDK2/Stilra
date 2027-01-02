@@ -3,8 +3,6 @@
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::lazy_leave::LazyLeaveStateOps;
 #[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit_pixels::lazy_leave::LazyLeaveSurfaceOps;
-#[cfg(feature = "unit-tests")]
 mod tests {
     use crate::commit::apply::ApplyStateOps as _;
     use crate::commit::lazy_leave::LazyLeaveStateOps as _;
