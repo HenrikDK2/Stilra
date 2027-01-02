@@ -7,7 +7,7 @@ pub(super) fn copy<B: PartialEq>(
     keep_for_frame: impl FnOnce(&B),
     use_cpu: impl FnOnce(&mut B),
 ) -> Result<()> {
-    let Some((mut buffer, damage)) = pending.take() else {
+    let Some((mut buffer, mut damage)) = pending.take() else {
         return Ok(());
     };
 
@@ -35,6 +35,10 @@ pub(super) fn copy<B: PartialEq>(
         }
 
         drop(pending.commit(buffer, damage, 0));
+    } else {
+        // The list's storage serves the next hold.
+        damage.clear();
+        *pending.damage_mut() = damage;
     }
     result.map(drop)
 }

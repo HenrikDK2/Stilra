@@ -16,6 +16,7 @@
 //! A held buffer never waits for a frame that does not come: after `DEADLINE_NS`
 //! its damage is copied on the CPU and it is released. Anything that reads or
 //! replaces the texture's pending commits copies or drops the hold first.
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Result;
 use stilra_sys::event::Timer;
@@ -29,8 +30,10 @@ use wm_gpu::area;
 
 mod entry;
 mod failure;
+mod idle;
 mod imports;
 mod recording;
+use idle::IdleScratch;
 use imports::Imports;
 mod miss;
 pub use miss::Miss;
@@ -67,6 +70,9 @@ pub struct Holds {
     pending: HashMap<u32, Pending<Held, Rect>>,
     /// Buffers the frame being recorded copies from.
     copied: Vec<DirectPresent>,
+    /// Emptied damage lists of recorded holds, reused by the next ones.
+    spare: Vec<Vec<Rect>>,
+    idle: RefCell<IdleScratch>,
     timer: Option<Timer>,
     armed: bool,
 }
@@ -82,7 +88,12 @@ impl Holds {
     ) {
         self.imports
             .touch_surface(&held.attachment.buffer().id(), id, now);
-        let pending = self.pending.entry(id).or_default();
+        let spare = &mut self.spare;
+        let pending = self.pending.entry(id).or_insert_with(|| {
+            let mut pending = Pending::default();
+            *pending.damage_mut() = spare.pop().unwrap_or_default();
+            pending
+        });
 
         // A replaced buffer is released unread: the new one holds the whole image.
         drop(pending.commit(held, damage, now));
@@ -115,6 +126,7 @@ impl Holds {
         );
         let cpu_only = pending.held().is_some_and(|held| held.cpu_only);
         if !pending.is_held() {
+            self.spare.push(std::mem::take(pending.damage_mut()));
             self.pending.remove(&id);
         }
 

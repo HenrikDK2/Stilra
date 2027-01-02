@@ -2,13 +2,16 @@
 //! the texture-only commit and the composed, completed frame. Headless: the KMS
 //! `draw_frame` needs a DRM device, which test hosts need not have.
 
+use std::fs::File;
 use std::os::unix::fs::FileExt;
+use std::sync::Arc;
 
 use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::{shm::Buffer, staged::Update};
 use wm_commit_apply::{CommitHooks, apply::apply_commit};
 use wm_commit_pixels::shm_copy::ShmCopyStateOps as _;
+use wm_commit_shm::holds::GpuShmHoldsRenderer as _;
 use wm_core::layout::Rect;
 use wm_gpu_frame::frame_loop::GpuModState as _;
 use wm_state::State;
@@ -59,18 +62,35 @@ fn warm_frames_do_not_allocate() {
     // A surface without a role is read as a cursor candidate.
     state.surfaces[index].drag.role = true;
     let client = state.surfaces[index].obj.client().unwrap();
-    let raw = Buffer::test_shm(&client, SIZE, SIZE);
-    let file = raw.file.clone();
-    let buffer = client
-        .create_resource::<WlBuffer, _, State>(&display.handle(), 1, raw)
-        .unwrap();
+    let create = |sealed| {
+        let raw = Buffer::test_shm(&client, SIZE, SIZE);
+        let file = raw.file.clone();
+
+        if sealed {
+            stilra_sys::memory::seal_size(&file).unwrap();
+        }
+
+        let buffer = client
+            .create_resource::<WlBuffer, _, State>(&display.handle(), 1, raw)
+            .unwrap();
+
+        (file, buffer)
+    };
+    // An unsealed pool is never imported, so its commits copy on the CPU or, when
+    // large, on the copy thread. A sealed one is held for the GPU where it can be.
+    let (unsealed, sealed) = (create(false), create(true));
 
     let row = [[0u8; SIZE as usize * 4], [255; SIZE as usize * 4]];
     let mut drain = [0; 4096];
     let poll = state.sync.poll.clone();
 
     // `deferred` takes the path of a large commit: the copy thread diffs it first.
-    let mut frame = |step: usize, deferred, state: &mut State, totals: &mut [(u64, u64); 2]| {
+    let mut held = 0;
+    let mut frame = |step: usize,
+                     (file, buffer): &(Arc<File>, WlBuffer),
+                     deferred,
+                     state: &mut State,
+                     totals: &mut [(u64, u64); 2]| {
         file.write_all_at(&row[step % 2], 17 * SIZE as u64 * 4)
             .unwrap();
         let commit = counted(|| {
@@ -92,6 +112,8 @@ fn warm_frames_do_not_allocate() {
 
             apply_commit::<NoHooks>(state, index);
         });
+        let id = state.surfaces[index].id;
+        held += usize::from(state.render.gpu.as_ref().unwrap().holds_shm(id));
         let surface = &mut state.surfaces[index];
         surface.mapped = true;
         surface.rect = Some(Rect::new(0, 0, SIZE, SIZE));
@@ -113,17 +135,21 @@ fn warm_frames_do_not_allocate() {
         while std::io::Read::read(&mut peer, &mut drain).is_ok_and(|n| n > 0) {}
     };
 
-    for deferred in [false, true] {
+    for (buffer, deferred) in [(&unsealed, false), (&unsealed, true), (&sealed, false)] {
         let mut totals = [(0, 0); 2];
-        (0..16).for_each(|step| frame(step, deferred, &mut state, &mut totals));
+        (0..16).for_each(|step| frame(step, buffer, deferred, &mut state, &mut totals));
         totals = [(0, 0); 2];
-        (16..116).for_each(|step| frame(step, deferred, &mut state, &mut totals));
+        (16..116).for_each(|step| frame(step, buffer, deferred, &mut state, &mut totals));
         assert_eq!(
             totals,
             [(0, 0); 2],
             "commit and compose allocations, deferred: {deferred}"
         );
     }
+
+    // A buffer is imported from its second commit on.
+    let imports = state.render.gpu.as_ref().unwrap().copies_shm();
+    assert_eq!(held, if imports { 115 } else { 0 }, "GPU-held commits");
 
     let lazy = state.surfaces[index].image.upload.lazy;
     assert!(lazy, "the measured commits go straight to the texture");

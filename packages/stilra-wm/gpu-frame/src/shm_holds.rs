@@ -96,22 +96,21 @@ impl GpuShmHoldsOwnState for State {
 /// Evicts idle and off-workspace udmabuf pins and returns the remaining wait until the next
 /// non-pending pin expires, if any.
 pub fn purge_idle(holds: &mut Holds, state: &State, now: u64) -> Option<u64> {
-    holds.purge_idle(now, || shown_surfaces(state))
+    holds.purge_idle(now, |ids| shown_surfaces(state, ids))
 }
 
 /// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
 pub fn next_idle_deadline(holds: &Holds, state: &State) -> Option<u64> {
-    holds.next_idle_deadline(|| shown_surfaces(state))
+    holds.next_idle_deadline(|ids| shown_surfaces(state, ids))
 }
 
-/// The surfaces on screen, ascending: what `Holds` keeps imports for the longest.
-pub fn shown_surfaces(state: &State) -> Vec<u32> {
-    let mut ids: Vec<u32> = state
+/// Fills `ids` with the surfaces on screen, ascending: what `Holds` keeps imports
+/// for the longest.
+pub fn shown_surfaces(state: &State, ids: &mut Vec<u32>) {
+    let shown = state
         .surfaces
         .iter()
-        .filter(|surface| wm_gpu_scene::retention::surface_shown(state, surface))
-        .map(|surface| surface.id)
-        .collect();
+        .filter(|surface| wm_gpu_scene::retention::surface_shown(state, surface));
+    ids.extend(shown.map(|surface| surface.id));
     ids.sort_unstable();
-    ids
 }

@@ -1,11 +1,8 @@
 //! What the renderer and the compositor state reach the holds through.
 use super::{Held, Holds, Miss, TOKEN};
-use std::collections::HashSet;
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys_dmabuf::shm_route::Cause;
 use stilra_sys_vulkan_canvas::{Canvas, ShmSource};
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_commit_model::direct::DirectPresent;
 use wm_gpu::shm_import::ShmImport;
@@ -97,44 +94,33 @@ impl Holds {
     /// Evicts idle and off-workspace `ShmSource` udmabuf pins and returns the remaining
     /// wait until the next non-pending pin expires, if any. `shown` lists the surfaces on
     /// screen in ascending order; it is only asked for while something is imported.
-    pub fn purge_idle(&mut self, now: u64, shown: impl FnOnce() -> Vec<u32>) -> Option<u64> {
+    pub fn purge_idle(&mut self, now: u64, shown: impl FnOnce(&mut Vec<u32>)) -> Option<u64> {
         if !self.imports.has_imported() {
             return None;
         }
 
-        let shown = shown();
-        let pending = self.pending_buffers();
+        let scratch = self.idle.get_mut();
+        scratch.refill(shown, &self.pending);
 
         self.imports.purge_idle(
             now,
-            |id| shown.binary_search(&id).is_ok(),
-            |key| pending.contains(key),
+            |id| scratch.shown.binary_search(&id).is_ok(),
+            |key| scratch.held.contains(key),
         )
     }
 
     /// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
-    pub fn next_idle_deadline(&self, shown: impl FnOnce() -> Vec<u32>) -> Option<u64> {
+    pub fn next_idle_deadline(&self, shown: impl FnOnce(&mut Vec<u32>)) -> Option<u64> {
         if !self.imports.has_imported() {
             return None;
         }
 
-        let shown = shown();
-        let pending = self.pending_buffers();
+        let mut scratch = self.idle.borrow_mut();
+        scratch.refill(shown, &self.pending);
 
         self.imports.next_idle_deadline(
-            |id| shown.binary_search(&id).is_ok(),
-            |key| pending.contains(key),
+            |id| scratch.shown.binary_search(&id).is_ok(),
+            |key| scratch.held.contains(key),
         )
-    }
-
-    fn pending_buffers(&self) -> HashSet<ObjectId> {
-        if self.pending.is_empty() {
-            return HashSet::new();
-        }
-
-        self.pending
-            .values()
-            .filter_map(|hold| hold.held().map(|held| held.attachment.buffer().id()))
-            .collect()
     }
 }
