@@ -87,7 +87,7 @@ impl PassHarness {
         (Self { display, state }, client_stream)
     }
 
-    pub(crate) fn into_parts(self) -> (Display<State>, State) {
+    pub fn into_parts(self) -> (Display<State>, State) {
         (self.display, self.state)
     }
 

@@ -1,8 +1,8 @@
 use super::NANOS_PER_MILLISECOND;
 use super::test_client::Event::{Idled, Resumed};
 use super::test_client::Pair;
-use crate::handlers::pass::PassState as _;
 use stilra_sys::time::monotonic_ns;
+use wm::testing::internals::PassState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 
 #[stilra_unit::test]
@@ -75,13 +75,13 @@ fn input_restarts_a_nonzero_notification_timeout() {
 
 #[stilra_unit::test]
 fn sandboxed_client_cannot_see_idle_notifier_global() {
-    use crate::capture::policy::{Origin, Sandbox};
-    use crate::testing::{PassHarness, peer};
     use std::collections::BTreeMap;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
     use wayland_client::Proxy;
     use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+    use wm::testing::{PassHarness, peer};
+    use wm_capture_ops::policy::{Origin, Sandbox};
 
     #[derive(Default)]
     struct Globals {

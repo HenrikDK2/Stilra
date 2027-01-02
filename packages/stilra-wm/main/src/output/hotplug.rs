@@ -28,7 +28,7 @@ pub fn start_outputs(
 
 /// Applies only the `enabled` settings of `named`; returns whether the outputs changed.
 #[cfg(feature = "unit-tests")]
-pub(crate) fn apply_output_states(wm: &mut State, named: &[NamedOutput]) -> bool {
+pub fn apply_output_states(wm: &mut State, named: &[NamedOutput]) -> bool {
     wm_dispatch_base::output_cycle::relayout::change_outputs::<Effects>(wm, |state| {
         hotplug::switch_outputs::<Effects>(state, named)
     })

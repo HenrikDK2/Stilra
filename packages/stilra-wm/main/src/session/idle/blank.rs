@@ -2,5 +2,3 @@
 
 pub(crate) use wm_ops_base::idle::blank::IdleBlankState;
 
-#[cfg(feature = "unit-tests")]
-mod tests;

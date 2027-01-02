@@ -1,8 +1,4 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
-use crate::State;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
-use crate::handlers::pass::PassState as _;
-use crate::testing::{PassHarness, peer};
 use std::os::fd::AsFd;
 use std::time::Duration;
 use stilra_sys::event::wait_readable;
@@ -20,9 +16,13 @@ use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_powe
     Mode, ZwlrOutputPowerV1,
 };
 use wayland_server::Display;
+use wm::testing::internals::LifecycleCleanupState as _;
+use wm::testing::internals::PassState as _;
+use wm::testing::{PassHarness, peer};
 use wm_core::config::Idle as IdleConfig;
 use wm_core::layout::Rect;
 use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_state::State;
 
 mod protocol;
 pub(super) use protocol::Event;

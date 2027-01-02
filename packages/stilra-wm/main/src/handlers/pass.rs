@@ -25,7 +25,7 @@ use wayland_server::{Display, DisplayHandle};
 use wm_idle::evaluate::IdleEvaluateState as _;
 
 /// Pass behaviour of the compositor.
-pub(crate) trait PassState: Sized {
+pub trait PassState: Sized {
     /// Send batched protocol updates, then prepare captures for the coming draw.
     fn before_draw(&mut self, display: &DisplayHandle);
     /// Closes the layer surfaces of outputs that are gone, such as their panel and an open

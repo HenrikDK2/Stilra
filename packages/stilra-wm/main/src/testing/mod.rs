@@ -53,7 +53,9 @@ mod release_load;
 pub(crate) mod scene;
 pub use release_load::ReleaseLoad;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod peer;
+pub mod internals;
+#[cfg(feature = "unit-tests")]
+pub mod peer;
 mod query;
 use wm_testkit::clock;
 #[cfg(feature = "unit-tests")]

@@ -1,5 +1,4 @@
 //! Wire events and nonblocking transport for idle resource lifecycle tests.
-use crate::testing::peer::record_globals;
 use std::collections::BTreeMap;
 use stilra_wlclient::noop_core;
 use wayland_client::{
@@ -20,6 +19,7 @@ use wayland_protocols::{
 use wayland_protocols_wlr::output_power_management::v1::client::{
     zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1, zwlr_output_power_v1,
 };
+use wm::testing::peer::record_globals;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
@@ -76,4 +76,4 @@ impl Dispatch<zwlr_output_power_v1::ZwlrOutputPowerV1, ()> for Probe {
     }
 }
 
-pub(super) type Peer = crate::testing::peer::Peer<Probe>;
+pub(super) type Peer = wm::testing::peer::Peer<Probe>;

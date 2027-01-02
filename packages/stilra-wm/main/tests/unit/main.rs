@@ -2,6 +2,7 @@
 //! libtest's command line: `cargo nextest run -p stilra-wm --test unit` or
 //! `cargo test -p stilra-wm --test unit -- FILTER`.
 
+mod session;
 mod user_data;
 
 fn main() {
