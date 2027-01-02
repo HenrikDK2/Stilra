@@ -1,5 +1,6 @@
+use crate::capture::WindowIntake as _;
 use crate::render::hdr_surface::HdrState;
-use crate::{capture::WindowIntake as _, handlers::capture::share::ShareSessions as _};
+use wm_capture_proto::share::ShareSessions as _;
 mod capture;
 mod gpu_damage;
 mod half_float;

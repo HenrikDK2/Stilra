@@ -14,15 +14,18 @@ mod handoff {
     pub(super) use wm_capture_model::handoff::*;
 }
 mod hdr;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_render::hdr_stream;
 pub(crate) mod indicator;
 pub(crate) mod jobs;
 mod lifecycle;
 mod pace;
 pub(crate) mod policy;
+#[cfg(feature = "unit-tests")]
 use wm_capture_model::session;
 pub(crate) mod share;
 pub(crate) mod source;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_capture_model::stream;
 use wm_capture_model::trace;
 pub(crate) use wm_scene::underlay;
@@ -30,36 +33,43 @@ mod window;
 
 #[cfg(feature = "unit-tests")]
 use wm_capture::damage;
-use wm_capture::{frame, target};
-pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
+#[cfg(feature = "unit-tests")]
+use wm_capture::frame;
+pub(crate) use wm_capture::jobs::TOKEN;
+#[cfg(feature = "unit-tests")]
+use wm_capture::target;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_capture::{ring, stream_cursor};
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use cursor::CursorSession;
-pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
+#[cfg(feature = "unit-tests")]
+pub(crate) use frame::{Frame, FrameData, FrameObject};
+#[cfg(feature = "unit-tests")]
 pub(crate) use session::{Formats, Session};
-pub(crate) use target::{Refused, XRGB8888};
-pub(crate) use trace::{CaptureEvent, StopReason};
+pub(crate) use trace::StopReason;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_capture::content::Content;
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use stream::{Purpose, Stream};
-pub(crate) use trace::OUTPUT_NAME;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use exclude::ApplyExclusions;
-pub(crate) use source::ResolveSource;
 #[cfg(feature = "unit-tests")]
 use window::ComposeWindow;
-pub(crate) use wm_capture_model::{IDLE_PAGES, MAX_SESSIONS, Source};
+pub(crate) use wm_capture_model::{IDLE_PAGES, Source};
 
-pub(crate) use cursor::CursorSessions;
 pub(crate) use flush::FlushCaptures;
 pub(crate) use handoff::IdlePagesReady;
+#[cfg(feature = "unit-tests")]
 pub(crate) use hdr::HdrCapture;
 pub(crate) use lifecycle::CaptureLifecycle;
-pub(crate) use pace::StreamPacing;
+#[cfg(feature = "unit-tests")]
 pub(crate) use share::ShareStreams;
 #[cfg(feature = "unit-tests")]
 pub(in crate::capture) use window::HiddenWindowCapture;
-pub(crate) use window::{DirectWindowCapture, WindowIntake};
+pub(crate) use window::WindowIntake;
 
 /// The object of an ext frame with the flags its user data holds.
 #[cfg(feature = "unit-tests")]
@@ -68,7 +78,7 @@ pub(crate) fn ext_frame(
 ) -> FrameObject {
     use wayland_server::Resource;
 
-    let data = object.data::<crate::user_data::Data<FrameData>>();
+    let data = object.data::<wm_capture_proto::Data<FrameData>>();
     let data = data.expect("frame data").0.clone();
 
     FrameObject::Ext(object, data)

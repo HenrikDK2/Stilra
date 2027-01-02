@@ -1,6 +1,9 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
 //! `testing` feature adds an in-process fixture (absent from product builds).
 
+#[macro_use]
+extern crate wm_dispatch_base;
+
 mod args;
 pub(crate) mod backend;
 mod capture;
@@ -9,7 +12,7 @@ mod config;
 mod ctl;
 pub(crate) mod diagnostics;
 pub(crate) mod drag;
-mod dumps;
+use wm_ops_base::dumps;
 pub(crate) mod handlers;
 mod input;
 pub(crate) mod output;

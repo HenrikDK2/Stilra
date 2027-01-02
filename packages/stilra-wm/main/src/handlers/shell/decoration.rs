@@ -1,6 +1,6 @@
 //! `zxdg_decoration_manager_v1`: wm always draws the borders, so every
 //! toplevel is told `server_side` and every mode request is answered with it.
-use super::toplevel::Toplevel;
+use super::toplevel::{OfToplevel, Toplevel};
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::atomic::Ordering::Relaxed;
@@ -15,7 +15,7 @@ requests!(
         else {
             return;
         };
-        let decoration = init.init(id, Data(toplevel.clone()));
+        let decoration = init.init(id, Data(OfToplevel(toplevel.clone())));
 
         let already = toplevel
             .data::<Toplevel>()
@@ -35,7 +35,7 @@ requests!(
 
 requests!(
     zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1,
-    Data<xdg_toplevel::XdgToplevel>,
+    Data<OfToplevel>,
     |_s, decoration, req, toplevel, _init| {
         match req {
             zxdg_toplevel_decoration_v1::Request::SetMode { .. }

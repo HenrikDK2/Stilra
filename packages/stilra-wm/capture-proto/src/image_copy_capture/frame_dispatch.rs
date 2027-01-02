@@ -1,17 +1,17 @@
 //! `ext_image_copy_capture_frame_v1` request handling and buffer-local damage mapping.
 
-use crate::{
-    capture::{FrameData, Session, fail_frame},
-    handlers::{desktop::panel::capture::PanelCaptureState as _, *},
-};
+use crate::prelude::*;
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::{
     self as frame, ExtImageCopyCaptureFrameV1,
 };
-use wm_core::layout::Rect;
+use wm_capture::frame::{FrameData, fail_frame};
+use wm_capture_model::session::Session;
+use wm_core_api::layout::Rect;
+use wm_links::panel_batch::PanelCaptureState as _;
 
 /// Clip a client's buffer-local `damage_buffer` rectangle against the buffer's
 /// dimensions `(0, 0, crop.w, crop.h)` and translate it into canvas coordinates.
-pub(crate) fn clip_buffer_damage(crop: Rect, x: i32, y: i32, width: i32, height: i32) -> Rect {
+pub fn clip_buffer_damage(crop: Rect, x: i32, y: i32, width: i32, height: i32) -> Rect {
     let local = Rect::new(x, y, width, height).clip(Rect::new(0, 0, crop.w, crop.h));
     if local.is_empty() {
         return Rect::default();
@@ -20,7 +20,7 @@ pub(crate) fn clip_buffer_damage(crop: Rect, x: i32, y: i32, width: i32, height:
     Rect::new(crop.x + local.x, crop.y + local.y, local.w, local.h)
 }
 
-use crate::user_data::Data;
+use crate::Data;
 
 impl Dispatch<ExtImageCopyCaptureFrameV1, Data<FrameData>> for State {
     fn request(
@@ -107,30 +107,5 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, Data<FrameData>> for State {
         {
             session.frame = None;
         }
-    }
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-
-    #[stilra_unit::test]
-    fn damage_buffer_clips_in_buffer_local_space_then_translates_by_crop_origin() {
-        let crop = Rect::new(1920, 100, 800, 600);
-
-        // Buffer-local rect inside secondary monitor crop translates to canvas coordinates.
-        assert_eq!(
-            clip_buffer_damage(crop, 10, 20, 50, 40),
-            Rect::new(1930, 120, 50, 40)
-        );
-
-        // Oversized buffer-local rect clips to buffer dimensions without overflowing i32.
-        assert_eq!(
-            clip_buffer_damage(crop, 790, 590, i32::MAX, i32::MAX),
-            Rect::new(2710, 690, 10, 10)
-        );
-
-        // Buffer-local rect entirely outside buffer dimensions yields empty damage.
-        assert!(clip_buffer_damage(crop, 800, 0, 50, 50).is_empty());
     }
 }

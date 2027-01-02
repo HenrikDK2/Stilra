@@ -1,9 +1,17 @@
 use super::*;
 use std::{
     io::Write,
-    os::{linux::net::SocketAddrExt, unix::net::UnixStream},
-    sync::atomic::{AtomicUsize, Ordering},
+    os::{
+        fd::{AsFd, OwnedFd},
+        linux::net::SocketAddrExt,
+        unix::net::{UnixListener, UnixStream},
+    },
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
+use wm_shell_model::listeners::Listener;
 
 fn listener() -> UnixListener {
     static NEXT: AtomicUsize = AtomicUsize::new(0);

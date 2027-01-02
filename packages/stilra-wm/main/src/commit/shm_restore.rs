@@ -14,6 +14,7 @@ use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 #[cfg(feature = "unit-tests")]
 use wm_buffer::shm::rows;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::shm_restore::ShmRestoreStateOps;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::shm_restore::ShmRestoreSurfaceOps;

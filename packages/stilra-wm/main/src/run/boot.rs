@@ -46,7 +46,7 @@ pub(super) fn start(
     mut options: args::Options,
 ) -> Result<Option<Booted>, Box<dyn std::error::Error>> {
     #[cfg(feature = "testing")]
-    if crate::dumps::report()? {
+    if wm_ops_base::dumps::report()? {
         return Ok(None);
     }
 

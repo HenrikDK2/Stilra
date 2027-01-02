@@ -12,8 +12,6 @@ mod intake;
 #[cfg(feature = "unit-tests")]
 pub(in crate::capture) use wm_capture_window::window::ComposeWindow;
 
-mod direct;
-pub(crate) use direct::DirectWindowCapture;
 #[cfg(feature = "unit-tests")]
 pub(in crate::capture) use hidden::HiddenWindowCapture;
 pub(crate) use intake::WindowIntake;

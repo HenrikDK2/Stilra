@@ -1,4 +1,4 @@
-//! Completeness of the pending-state marking (`src/handlers/pending.rs`), read from the
+//! Completeness of the pending-state marking (`wm_dispatch_base::pending`), read from the
 //! sources: every request path reaches `note` and every object's user data is classified
 //! as bound to a surface or not. That each surface-bearing type is resolved is tested
 //! next to the module (`src/handlers/pending/tests.rs`).
@@ -10,7 +10,7 @@ const SURFACE_DATA: &[&str] = &[
     "Data<WlSurface>",
     "Data<(WlSurface,Positioner)>",
     "Toplevel",
-    "Data<XdgToplevel>",
+    "Data<OfToplevel>",
 ];
 
 /// User data of objects whose requests stage nothing for a surface commit (buffers,
@@ -39,6 +39,7 @@ const OTHER_DATA: &[&str] = &[
     "Data<Mutex<TokenRequest>>",
     "Data<Mutex<Vec<String>>>",
     "Offer",
+    "OutputGlobal",
     "Data<Option<Arc<Timeline>>>",
     "Data<Option<WlPointer>>",
     "Planes",
@@ -119,7 +120,10 @@ fn every_user_data_lookup_names_declared_data() {
 /// of their own crate: declared next to them, or wrapped in [`Data`].
 #[stilra_unit::test]
 fn state_impls_carry_local_user_data() {
-    let sources = sources("src/handlers");
+    let mut found = sources("src/handlers");
+    found.extend(sources("../dispatch-base/src"));
+    found.extend(sources("../capture-proto/src"));
+    let sources = found;
     let local: std::collections::BTreeSet<&str> = sources
         .iter()
         .flat_map(|(_, text)| {
@@ -203,11 +207,14 @@ fn every_request_path_classifies_its_surface() {
 fn handlers() -> Vec<Handler> {
     let mut found = Vec::new();
 
-    // wm-state dispatches the `wl_buffer` data read below it, wm-capture-ops consent answers.
+    // wm-state dispatches the `wl_buffer` data read below it, wm-capture-ops consent answers,
+    // wm-dispatch-base the sandbox and output globals, wm-capture-proto the capture protocols.
     for (file, text) in sources("src/handlers")
         .into_iter()
         .chain(sources("../state/src"))
         .chain(sources("../capture-ops/src"))
+        .chain(sources("../dispatch-base/src"))
+        .chain(sources("../capture-proto/src"))
     {
         scan(&file, &text, &mut found);
     }

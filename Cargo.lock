@@ -2821,6 +2821,7 @@ dependencies = [
  "wm-capture",
  "wm-capture-model",
  "wm-capture-ops",
+ "wm-capture-proto",
  "wm-capture-window",
  "wm-color-ops",
  "wm-commit",
@@ -2833,6 +2834,7 @@ dependencies = [
  "wm-core",
  "wm-ctl",
  "wm-diagnostics-model",
+ "wm-dispatch-base",
  "wm-effects",
  "wm-focus",
  "wm-gpu",
@@ -3224,6 +3226,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-capture-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-protocols",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-capture-ops",
+ "wm-capture-window",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-gpu",
+ "wm-links",
+ "wm-render",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
+]
+
+[[package]]
 name = "wm-capture-window"
 version = "0.1.0"
 dependencies = [
@@ -3496,6 +3522,29 @@ dependencies = [
  "stilra-sys-dmabuf",
  "stilra-trace",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-dispatch-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-net",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-ops",
+ "wm-commit-model",
+ "wm-links",
+ "wm-output",
+ "wm-seat-model",
+ "wm-shell-model",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]
@@ -3852,6 +3901,7 @@ dependencies = [
  "wm-output",
  "wm-seat-model",
  "wm-settings",
+ "wm-shell-model",
  "wm-state",
  "wm-trace-model",
  "wm-xwayland",
@@ -3971,9 +4021,23 @@ dependencies = [
 name = "wm-profile-glue"
 version = "0.1.0"
 dependencies = [
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-time",
  "stilra-trace",
  "wayland-server",
  "wm-buffer",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-diagnostics-model",
+ "wm-gpu",
+ "wm-profile-probe",
+ "wm-profile-report-api",
+ "wm-scanout-model",
  "wm-state",
 ]
 

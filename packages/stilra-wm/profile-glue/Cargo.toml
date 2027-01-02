@@ -7,9 +7,23 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-log.workspace = true
+stilra-os-api.workspace = true
+stilra-sys.workspace = true
+stilra-sys-profiling.workspace = true
+stilra-time.workspace = true
 stilra-trace.workspace = true
 wayland-server = "0.31"
 wm-buffer.workspace = true
+wm-capture.workspace = true
+wm-capture-model.workspace = true
+wm-commit-pixels.workspace = true
+wm-core-api.workspace = true
+wm-diagnostics-model.workspace = true
+wm-gpu.workspace = true
+wm-profile-probe.workspace = true
+wm-profile-report-api.workspace = true
+wm-scanout-model.workspace = true
 wm-state.workspace = true
 
 [lib]

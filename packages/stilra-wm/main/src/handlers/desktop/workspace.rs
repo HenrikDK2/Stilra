@@ -24,24 +24,11 @@ fn flags(state: &State, index: usize) -> space::State {
 }
 
 pub(super) trait Announce {
-    fn output_enter(&mut self, out: &wl_output::WlOutput);
     fn add_group(&mut self, dh: &DisplayHandle, id: u32, outputs: &[wl_output::WlOutput]) -> bool;
     fn update(&mut self, dh: &DisplayHandle, state: &State) -> bool;
 }
 
 impl Announce for Subscription {
-    fn output_enter(&mut self, out: &wl_output::WlOutput) {
-        if let Some(group) = self.groups.iter_mut().find(|group| {
-            group.id == crate::output::outputs::output_id(out)
-                && group.handle.is_alive()
-                && group.handle.id().same_client_as(&out.id())
-        }) {
-            group.handle.output_enter(out);
-            group.outputs.push(out.clone());
-            self.manager.done();
-        }
-    }
-
     fn add_group(&mut self, dh: &DisplayHandle, id: u32, outputs: &[wl_output::WlOutput]) -> bool {
         if self.groups.iter().any(|group| group.id == id) {
             return false;
