@@ -34,6 +34,7 @@ pub(crate) use start::{Start, dry_run};
 #[cfg(feature = "unit-tests")]
 pub(crate) use tests::timing::{cursor_state, present};
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use target::Pixels;
 
 /// Whether `token` belongs to a KMS evdev input device slot (excluding `1 << 55`

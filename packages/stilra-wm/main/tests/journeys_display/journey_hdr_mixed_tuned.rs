@@ -14,6 +14,7 @@ const HDR_MIXED_TUNED: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
+        "packages/stilra-wm/dispatch-base/src/output_cycle",
         "libs/platform/sys-vulkan/src/vk",
         "libs/platform/sys-vulkan-canvas/src",
         "libs/platform/sys-vulkan-resources/src",

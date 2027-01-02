@@ -5,6 +5,7 @@
 
 pub mod brightness_white;
 pub mod color_control;
+pub mod hdr_switch;
 pub mod night_light;
 pub mod output_color;
 pub mod panel_color;

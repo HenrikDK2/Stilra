@@ -7,6 +7,14 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-settings.workspace = true
+wm-commit-intake.workspace = true
+wm-idle.workspace = true
+wm-ops-base.workspace = true
+wm-render.workspace = true
+wm-xwayland = { workspace = true }
 wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
 stilra-log.workspace = true
 stilra-scale.workspace = true
@@ -26,7 +34,7 @@ wm-trace-model = { workspace = true }
 wm-window.workspace = true
 
 [features]
-unit-tests = ["wm-capture-ops/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests", "wm-seat-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+unit-tests = ["wm-capture-ops/unit-tests", "wm-commit-intake/unit-tests", "wm-idle/unit-tests", "wm-render/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests", "wm-seat-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
 
 [lib]
 doctest = false

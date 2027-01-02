@@ -19,7 +19,6 @@ pub(crate) use wm_commit_pixels::hdr_import::begin;
 pub(crate) use wm_commit_pixels::hdr_import::import;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::hdr_import::sampled_with as mark_gpu_sampled;
-pub(crate) use wm_hdr::gpu::invalidate_shadows;
 #[cfg(feature = "unit-tests")]
 use wm_hdr::gpu::reread_stale_half_floats;
 #[cfg(feature = "unit-tests")]

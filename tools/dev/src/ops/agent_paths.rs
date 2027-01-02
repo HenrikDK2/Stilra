@@ -117,6 +117,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/backend", RENDERING),
     ("packages/stilra-wm/main/src/output", RENDERING),
     ("packages/stilra-wm/main/src/output.rs", RENDERING),
+    (
+        "packages/stilra-wm/dispatch-base/src/output_cycle",
+        RENDERING,
+    ),
     ("packages/stilra-wm/main/src/state", &[WINDOWING]),
     ("packages/stilra-wm/main/src/state", RENDERING),
     ("packages/stilra-wm/main/src/state.rs", &[WINDOWING]),
