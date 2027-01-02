@@ -2,14 +2,14 @@
 
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::state::State;
-use crate::state::input_lock::ConstraintState as _;
 use wayland_server::Resource;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_links::input_lock::ConstraintState as _;
 use wm_seat_model::input_lock::Kind;
+use wm_state::State;
 
 /// Where real pointer motion takes the pointer once constraints apply.
-pub(crate) enum Motion {
+pub enum Motion {
     /// The pointer moves to this position (confined surfaces clamp it).
     To(f64, f64),
     /// A lock holds the pointer in place; only relative motion was sent.
@@ -17,7 +17,7 @@ pub(crate) enum Motion {
 }
 
 /// A confinement has no usable position when its content rectangle is empty.
-pub(crate) fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, f64)> {
+pub fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, f64)> {
     if rect.is_empty() {
         return None;
     }
@@ -30,7 +30,7 @@ pub(crate) fn confined_position(rect: Rect, (x, y): (f64, f64)) -> Option<(f64, 
     Some((x.clamp(left, right), y.clamp(top, bottom)))
 }
 
-pub(crate) trait ConstrainMotionState {
+pub trait ConstrainMotionState {
     /// Applies pointer constraints to real motion towards `(x, y)` and sends the motion
     /// delta to relative pointers of the client under the pointer.
     fn constrain_motion(

@@ -1,10 +1,10 @@
 //! Pointer in the global logical space; the geometry is `wm_input::space`.
 
-use crate::state::State;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 use wm_input::space;
+use wm_state::State;
 
-pub(crate) trait PointerSpaceState {
+pub trait PointerSpaceState {
     /// Logical point in the canvas: through the output that holds it, else
     /// clamped into the nearest output.
     fn logical_to_canvas(&self, point: (f64, f64)) -> (f64, f64);

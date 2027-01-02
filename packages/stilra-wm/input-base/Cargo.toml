@@ -1,0 +1,34 @@
+[package]
+name = "wm-input-base"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-input = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-trace.workspace = true
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+wayland-server = "0.31"
+wm-anim.workspace = true
+wm-core-api = { workspace = true }
+wm-desktop-model = { workspace = true }
+wm-focus.workspace = true
+wm-input = { workspace = true }
+wm-links.workspace = true
+wm-output = { workspace = true }
+wm-render.workspace = true
+wm-seat-model = { workspace = true }
+wm-state.workspace = true
+wm-surface-model = { workspace = true }
+wm-window.workspace = true
+wm-xwayland = { workspace = true }
+
+[features]
+unit-tests = ["wm-focus/unit-tests", "wm-links/unit-tests", "wm-render/unit-tests", "wm-seat-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

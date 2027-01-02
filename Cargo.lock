@@ -2843,6 +2843,7 @@ dependencies = [
  "wm-hdr",
  "wm-idle",
  "wm-input",
+ "wm-input-base",
  "wm-journey",
  "wm-kms",
  "wm-kms-api",
@@ -3725,6 +3726,31 @@ dependencies = [
  "wm-core-api",
  "wm-output",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-input-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-focus",
+ "wm-input",
+ "wm-links",
+ "wm-output",
+ "wm-render",
+ "wm-seat-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-window",
+ "wm-xwayland",
 ]
 
 [[package]]
