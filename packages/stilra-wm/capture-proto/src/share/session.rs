@@ -8,9 +8,8 @@ use super::protocol::wm_share_source_v1::WmShareSourceV1;
 use super::protocol::wm_share_v1::{
     CursorMode, SizeMode, WmShareV1, {self as manager},
 };
-use crate::handlers::capture::share::pool::SharePools as _;
-use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
-use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
+use crate::share::pool::SharePools as _;
+use crate::share::session::retarget::SessionRetarget as _;
 use wm_capture::stream_cursor::{Mode, StreamCursor};
 use wm_capture_model::source::{Resolved, ShareSource};
 use wm_capture_model::stream::{LINEAR, Stream, stream_size};
@@ -20,20 +19,18 @@ use wm_capture_ops::share::ShareStreams as _;
 use wm_capture_ops::share::picker::PickerFeed as _;
 use wm_capture_ops::window::intake::WindowIntake as _;
 use wm_capture_window::source::{Desktop, ResolveSource as _};
+use wm_links::panel_batch::PanelCaptureState as _;
 use wm_render::capture_hdr::HdrCapture as _;
 
-use crate::handlers::*;
+use crate::prelude::*;
 
 use wayland_server::backend::ClientId;
 use wm_trace_model::Event;
 
-mod retarget;
-
-#[cfg(feature = "unit-tests")]
-mod tests;
+pub mod retarget;
 
 /// Arguments of `create_session` the stream needs.
-pub(crate) struct Create<'a> {
+pub struct Create<'a> {
     /// App name for the panel's LIVE popover; may be empty.
     pub(super) app: &'a str,
     pub(super) source: &'a WmShareSourceV1,
@@ -45,12 +42,12 @@ pub(crate) struct Create<'a> {
 }
 
 /// User data of a session: its stream id; 0 for sessions stopped at creation.
-pub(crate) struct SessionData(pub(super) u32);
+pub struct SessionData(pub u32);
 
 /// User data of a pool: the stream it belongs to.
-pub(crate) struct PoolData(pub(super) u32);
+pub struct PoolData(pub u32);
 
-pub(crate) trait ShareSessions {
+pub trait ShareSessions {
     fn create_stream(
         &mut self,
         client: &Client,
@@ -126,7 +123,7 @@ impl ShareSessions for State {
         let object = init.init(id, SessionData(stream_id));
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
-        stream.dmabuf = wm_core::config::App::share_dmabuf(&self.style.apps, request.app_id);
+        stream.dmabuf = wm_settings::config::App::share_dmabuf(&self.style.apps, request.app_id);
 
         if let WEnum::Value(mode) = request.cursor_mode {
             stream.cursor = StreamCursor::new(Mode::from_protocol(mode));
@@ -140,7 +137,7 @@ impl ShareSessions for State {
             self.panel_stream_started(
                 stream_id,
                 request.app.to_owned(),
-                crate::handlers::desktop::panel::capture::source_text(&label),
+                wm_links::panel_batch::source_text(&label),
             );
             self.trace.push(Event::Capture(CaptureEvent::Portal {
                 id: stream_id,
@@ -244,7 +241,7 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
     }
 }
 
-pub(crate) trait ShareSessionEnds {
+pub trait ShareSessionEnds {
     /// What sources resolve against: the output and mapped toplevel rectangles.
     fn desktop(&self) -> Desktop<'_>;
 }

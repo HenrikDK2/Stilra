@@ -9,7 +9,8 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
-pub(crate) mod capture;
+#[cfg(feature = "unit-tests")]
+mod capture;
 pub(crate) mod cleanup;
 pub(crate) mod desktop;
 pub(crate) mod output;
@@ -70,11 +71,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     shell::foreign_toplevel_list::register(display);
     shell::toplevel_tag::register(display);
 
-    capture::image_capture_source::register(display);
-    capture::image_copy_capture::register(display);
-    capture::wlr_screencopy::register(display);
-    capture::share::register(display);
-    capture::share_launcher::register(display);
+    wm_capture_proto::register(display);
 
     #[cfg(feature = "testing")]
     test_control::register(display);

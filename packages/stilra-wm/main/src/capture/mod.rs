@@ -63,7 +63,7 @@ pub(crate) fn ext_frame(
 ) -> FrameObject {
     use wayland_server::Resource;
 
-    let data = object.data::<crate::user_data::Data<FrameData>>();
+    let data = object.data::<wm_capture_proto::Data<FrameData>>();
     let data = data.expect("frame data").0.clone();
 
     FrameObject::Ext(object, data)

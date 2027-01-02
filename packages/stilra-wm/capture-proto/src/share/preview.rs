@@ -4,10 +4,10 @@ use super::{
     protocol::wm_share_session_v1::{Reason, WmShareSessionV1},
     session::SessionData,
 };
-use crate::handlers::capture::share::session::ShareSessions as _;
+use crate::share::session::ShareSessions as _;
 use wm_capture_ops::window::intake::WindowIntake as _;
 
-use crate::handlers::*;
+use crate::prelude::*;
 use wm_capture_model::MAX_SESSIONS;
 use wm_capture_model::source::{Resolved, ShareSource};
 use wm_capture_model::stream::{Purpose, Stream};
@@ -15,7 +15,7 @@ use wm_capture_ops::policy::Origin;
 
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr;
 
-pub(crate) trait SharePreviews {
+pub trait SharePreviews {
     fn preview_window(
         &mut self,
         connection: (&Client, &DisplayHandle),

@@ -269,6 +269,7 @@ wm-compose = { path = "packages/stilra-wm/compose" }
 wm-color-ops = { path = "packages/stilra-wm/color-ops" }
 wm-capture-ops = { path = "packages/stilra-wm/capture-ops" }
 wm-dispatch-base = { path = "packages/stilra-wm/dispatch-base" }
+wm-capture-proto = { path = "packages/stilra-wm/capture-proto" }
 wm-gpu-scene = { path = "packages/stilra-wm/gpu-scene" }
 wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
@@ -448,6 +449,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-dispatch-base]
+opt-level = 1
+
+[profile.dev.package.wm-capture-proto]
 opt-level = 1
 
 [profile.dev.package.wm-color-ops]

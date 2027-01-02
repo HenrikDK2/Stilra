@@ -1,0 +1,33 @@
+[package]
+name = "wm-capture-proto"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wayland-server = "0.31"
+wm-capture = { workspace = true }
+wm-capture-model = { workspace = true }
+wm-capture-ops.workspace = true
+wm-capture-window.workspace = true
+wm-core-api.workspace = true
+wm-dispatch-base.workspace = true
+wm-gpu = { workspace = true }
+wm-links.workspace = true
+wm-render.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+
+[features]
+unit-tests = ["wm-capture-model/unit-tests", "wm-gpu/testing", "wm-capture-ops/unit-tests", "wm-capture-window/unit-tests", "wm-dispatch-base/unit-tests", "wm-links/unit-tests", "wm-render/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

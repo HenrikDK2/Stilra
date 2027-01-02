@@ -5,31 +5,25 @@
 //! streams; `session.rs` and `pool.rs` own sessions and pools. What wm remembers about
 //! the portal is `capture/share.rs`.
 
-use crate::{
-    handlers::{
-        capture::share::sources::ShareSources as _,
-        desktop::panel::capture::PanelCaptureState as _, *,
-    },
-    user_data::Data,
-};
+use crate::prelude::*;
+use crate::share::sources::ShareSources as _;
 use std::sync::{Arc, atomic::Ordering};
 use wm_capture_model::source::ShareSource;
 use wm_capture_ops::share::{
     Bind, ShareActions as _, ShareStreams as _, picker::PickerFeed as _, send_config,
 };
+use wm_links::panel_batch::PanelCaptureState as _;
 use wm_links::shortcuts::{self, PortalShortcuts as _, ShortcutOwners as _};
 
-mod pool;
-pub(crate) mod preview;
-mod session;
+pub mod pool;
+pub mod preview;
+pub mod session;
 
-mod sources;
+pub mod sources;
 
 /// `wm_share_v1` server bindings (generated in `stilra-protocols`).
-pub(crate) use session::ShareSessions;
-pub(crate) use stilra_protocols::server::share as protocol;
-#[cfg(feature = "unit-tests")]
-use wm_capture_model::share::MAX_PORTAL_INHIBITS;
+pub use session::ShareSessions;
+pub use stilra_protocols::server::share as protocol;
 use wm_capture_model::share::set_portal_inhibit;
 
 use protocol::{
@@ -48,7 +42,7 @@ const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32
     | manager::CursorMode::Metadata as u32;
 
 /// Buffer memory wm allocates: memfd always, udmabuf dma-bufs over it while `/dev/udmabuf` opens.
-pub(crate) fn memory() -> u32 {
+pub fn memory() -> u32 {
     let memfd = manager::Memory::Memfd as u32;
 
     if wm_capture::ring::udmabuf_usable() {
@@ -222,43 +216,5 @@ impl Dispatch<WmSharePickerV1, Data<()>> for State {
         _: &Data<()>,
     ) {
         state.close_picker(&client, object);
-    }
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-
-    #[stilra_unit::test]
-    fn share_portal_inhibits_enforces_cap_and_allows_release() {
-        let mut inhibits = std::collections::HashSet::new();
-        for i in 0..MAX_PORTAL_INHIBITS {
-            assert!(set_portal_inhibit(
-                &mut inhibits,
-                (1u32, format!("h{i}")),
-                true
-            ));
-        }
-        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
-        // Cap + 1 is rejected; table size stays bounded.
-        assert!(!set_portal_inhibit(
-            &mut inhibits,
-            (1u32, "overflow".into()),
-            true
-        ));
-        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
-
-        // Removing an entry frees a slot for a new inhibit.
-        assert!(set_portal_inhibit(
-            &mut inhibits,
-            (1u32, "h0".into()),
-            false
-        ));
-        assert!(set_portal_inhibit(
-            &mut inhibits,
-            (1u32, "overflow".into()),
-            true
-        ));
-        assert_eq!(inhibits.len(), MAX_PORTAL_INHIBITS);
     }
 }

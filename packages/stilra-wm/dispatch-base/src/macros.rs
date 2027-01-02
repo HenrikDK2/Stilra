@@ -8,9 +8,12 @@
 #[macro_export]
 macro_rules! user_data {
     () => {
+        $crate::user_data!(pub(crate));
+    };
+    ($vis:vis) => {
         /// User data `T`, as a type of this crate.
         #[derive(Debug, Default)]
-        pub(crate) struct Data<T>(pub(crate) T);
+        $vis struct Data<T>($vis T);
 
         impl<T> std::ops::Deref for Data<T> {
             type Target = T;

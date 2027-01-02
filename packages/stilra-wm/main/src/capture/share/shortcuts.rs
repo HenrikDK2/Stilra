@@ -14,9 +14,7 @@ use wm_core::config::Combo;
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::{
-        capture::share::Bind, handlers::session::session_lock::session_changed, user_data::Data,
-    };
+    use crate::{capture::share::Bind, handlers::session::session_lock::session_changed};
     use std::{io::Read, os::unix::net::UnixStream, sync::Arc, time::Duration};
 
     #[stilra_unit::test]
@@ -32,7 +30,11 @@ mod tests {
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Arc::new(Bind::default())))
+            .create_resource::<WmShareV1, _, State>(
+                &handle,
+                5,
+                wm_capture_proto::Data(Arc::new(Bind::default())),
+            )
             .unwrap();
         let combo = Combo {
             modifiers: wm_core::keymap::Mods::default(),
