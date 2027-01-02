@@ -97,13 +97,11 @@ impl SyncobjSurfaceOps for Surface {
             releases.signal_now(replaced.release);
 
             // `conflict` refused a buffer without a release point above.
-            if let Some(release) = sync.cached.release.clone() {
-                releases.add(buffer, release);
-            }
+            let release = sync.cached.release.clone();
+            releases.add(buffer, release.expect("a set buffer has a release point"));
         } else {
-            if let Some(release) = points.release.clone() {
-                releases.add(buffer, release);
-            }
+            let release = points.release.clone();
+            releases.add(buffer, release.expect("a set buffer has a release point"));
 
             sync.pending = points;
         }
