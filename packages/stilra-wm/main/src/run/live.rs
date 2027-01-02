@@ -7,7 +7,7 @@ use crate::render::animation::advance::AnimationAdvanceState as _;
 mod frame;
 
 use super::wake;
-use crate::handlers::security_context::security_ready;
+use crate::handlers::session::security_context::security_ready;
 use crate::xwayland::host::XwmState;
 use crate::{
     Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
@@ -191,7 +191,7 @@ impl Live<'_, '_> {
                 self.reload.as_mut().unwrap().saved(binding)?;
             }
             config::RELOAD_TOKEN => self.apply_config()?,
-            handlers::security_context::BASE..xwayland::LISTENER => {
+            handlers::session::security_context::BASE..xwayland::LISTENER => {
                 security_ready(self.state, token, self.handle)?;
             }
             xwayland::WIRE | xwayland::TRANSFER.. => {

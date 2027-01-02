@@ -1,7 +1,7 @@
 //! Which output is the primary one, for the panel and, as `wm_monitors_v1`, for the lock and
 //! login screens.
 
-use crate::handlers::security_context;
+use crate::handlers::session::security_context;
 use crate::state::State;
 use crate::user_data::Data;
 use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};

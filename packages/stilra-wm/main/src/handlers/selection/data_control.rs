@@ -70,7 +70,7 @@ macro_rules! control_protocol {
      $source:ident::$Source:ident, $offer:ident::$Offer:ident,
      primary since $primary_since:expr) => {
         use crate::capture::policy::access;
-        use $crate::handlers::{OwnerData, selection::data_control::control_select};
+        use $crate::handlers::selection::data_control::{OwnerData, control_select};
         global_impl!(
             $manager::$Manager,
             |_state, _object| {},

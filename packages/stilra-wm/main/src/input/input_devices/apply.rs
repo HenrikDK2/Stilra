@@ -1,7 +1,7 @@
 //! Device events delivered to clients and the compositor.
 
 use super::{Devices, Spec};
-use crate::handlers::tablet::SeatTabletState as _;
+use crate::handlers::seat::tablet::SeatTabletState as _;
 use crate::input::input_devices::DeviceApplyStateParent;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::input_devices::touch::TouchStateParent as _;
@@ -14,7 +14,7 @@ use crate::input::pointer::space::PointerSpaceState as _;
 use crate::input::pointer_gestures::GestureDeliveryState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
 use crate::{
-    handlers::{input_method::ImeGrab as _, tablet::Hardware},
+    handlers::{seat::input_method::ImeGrab as _, seat::tablet::Hardware},
     input::ownership::Source,
     output::{outputs, outputs::output_at},
     state::State,
@@ -82,7 +82,7 @@ impl DeviceApplyState for State {
         };
 
         if let Some(hardware) = hardware {
-            crate::handlers::tablet::add(&mut self.seat.handlers.tablets, id, name, hardware);
+            crate::handlers::seat::tablet::add(&mut self.seat.handlers.tablets, id, name, hardware);
         }
 
         id

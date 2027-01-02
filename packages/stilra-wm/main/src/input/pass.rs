@@ -34,10 +34,10 @@ impl PassState for State {
         let ctx = seat_context!(self);
 
         if let Some(surface) = wm_input::route::pass_press(ctx, time, combo, exclusive, before) {
-            self.seat.handlers.grab_press = Some(crate::handlers::dnd_grab::Press::new(
+            self.seat.handlers.grab_press = Some(crate::handlers::selection::dnd_grab::Press::new(
                 surface,
                 self.serial,
-                crate::handlers::dnd_grab::Grab::Keyboard(combo.key),
+                crate::handlers::selection::dnd_grab::Grab::Keyboard(combo.key),
             ));
         }
 

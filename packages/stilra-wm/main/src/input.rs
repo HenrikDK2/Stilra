@@ -1,6 +1,6 @@
 use crate::capture::share::shortcuts::PortalShortcuts as _;
 use crate::drag::tile::DragTileState as _;
-use crate::handlers::input_method::SeatInputMethodState as _;
+use crate::handlers::seat::input_method::SeatInputMethodState as _;
 use crate::handlers::selection::data_control::focus::ClipboardFocusState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;

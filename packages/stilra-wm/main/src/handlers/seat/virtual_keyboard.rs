@@ -1,5 +1,5 @@
 use crate::capture::policy::access;
-use crate::handlers::input_method::ImeGrab as _;
+use crate::handlers::seat::input_method::ImeGrab as _;
 use crate::handlers::*;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::user_data::Data;
