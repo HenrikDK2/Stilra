@@ -1,7 +1,6 @@
 //! `zwlr_data_control_manager_v1` v1: the wlroots spelling of `ext_data_control`, used by
 //! wl-clipboard and clipboard managers. Logic shared in `data_control.rs`.
 use super::data_control::{ControlDevice, ControlSource, Owner, SourceMimes, control_protocol};
-use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
 use crate::handlers::*;
 use crate::user_data::Data;

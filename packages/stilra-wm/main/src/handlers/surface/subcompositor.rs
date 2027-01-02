@@ -1,6 +1,5 @@
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::commit::subsurfaces::{Subsurface, SubsurfacesStateOps as _};
-use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
 use crate::render::Damage;

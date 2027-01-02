@@ -1,7 +1,6 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
 use super::{lock, lock_surface};
-use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
 use crate::window_management::arrange::ArrangeState as _;

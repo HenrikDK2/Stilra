@@ -1,6 +1,5 @@
 //! `zwlr_output_power_manager_v1`: tools such as `wlopm` turn the output off and on.
 
-use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::*;
 use crate::state::contracts::OutputGlobalsState as _;
 use crate::user_data::Data;

@@ -145,4 +145,16 @@ impl State {
         let token = self.shell.activation.issue(true);
         self.session.programs.set_activation_token(token);
     }
+
+    /// A resource died: the next cleanup pass must scan for it.
+    #[inline]
+    pub fn note_resource_loss(&mut self) {
+        self.cleanup.destroyed = true;
+    }
+
+    /// Counted so a dispatch of nothing but frame callbacks skips the scans.
+    #[inline]
+    pub fn note_callback_request(&mut self) {
+        self.cleanup.callback_requests += 1;
+    }
 }

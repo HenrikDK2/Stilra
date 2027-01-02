@@ -1,5 +1,4 @@
 use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::seat::input_method::SeatInputMethodState as _;
 use crate::state::InputRegionUpdate;
 use crate::user_data::Data;
