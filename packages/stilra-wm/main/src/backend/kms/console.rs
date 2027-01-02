@@ -1,11 +1,12 @@
 //! The display session of the console: made at start, left and resumed with it.
 
 use super::devices::{Change, Devices, TOKEN, changes};
-use super::plan::{Plan, Result};
-use super::{Options, Session, resume};
+use super::{resume, session::Session};
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
+use wm_kms::plan::Options;
+use wm_kms::plan::{Plan, Result};
 
 pub(crate) fn start<'a>(
     plan: Option<Plan>,

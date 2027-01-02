@@ -2,7 +2,7 @@
 
 /// Consecutive GPU page flips that landed with nothing else on screen or queued.
 #[derive(Default)]
-pub(in crate::backend::kms) struct GpuStreak(u8);
+pub(crate) struct GpuStreak(u8);
 
 /// GPU flips that must land before the dumb buffers are off screen: the one that just
 /// landed and the one it replaced.
@@ -11,12 +11,12 @@ const FLIPS: u8 = 2;
 impl GpuStreak {
     /// A page flip landed. `idle` is true for a GPU frame with no client buffer, no
     /// modeset and no flip queued behind it; returns whether the dumb buffers may go.
-    pub(in crate::backend::kms) fn landed(&mut self, idle: bool) -> bool {
+    pub(crate) fn landed(&mut self, idle: bool) -> bool {
         self.0 = if idle { self.0.saturating_add(1) } else { 0 };
         self.0 >= FLIPS
     }
 
-    pub(in crate::backend::kms) fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.0 = 0;
     }
 }

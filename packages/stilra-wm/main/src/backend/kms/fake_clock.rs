@@ -12,11 +12,13 @@ mod refresh;
 mod seat;
 mod sim_gpu;
 
-use super::plan::vrr;
-use super::{Options, Phase, timing};
+use super::timing;
 use crate::backend::kms::cursor::cursor_motion_needs_frame;
 use crate::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
 use pause::note_pause;
+use wm_kms::plan::Options;
+use wm_kms::plan::vrr;
+use wm_kms_api::phase::Phase;
 
 use crate::state::State;
 use crate::trace::Event;
@@ -62,7 +64,7 @@ pub(crate) struct Clock {
 }
 
 /// The fake-clock session of `--kms-fake clock`, or `None` without it.
-pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+pub(crate) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
     if !options.fake.as_ref().is_some_and(|device| device.clock) {
         return None;
     }

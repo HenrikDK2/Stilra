@@ -1,10 +1,10 @@
 use super::*;
-use crate::backend::kms::FlipMode;
 use crate::output::output_size::display_replaced;
 use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
+use wm_scanout_model::flip_mode::FlipMode;
 
 fn direct_fullscreen_tearing_state(
     with_held: bool,

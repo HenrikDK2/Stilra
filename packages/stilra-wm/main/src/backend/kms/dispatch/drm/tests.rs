@@ -94,7 +94,7 @@ fn kms_flip_completion_arms_staging_idle_and_reclaims_oversized_upload() {
 
 #[stilra_unit::test]
 fn rel_accumulator_combines_xy_and_classifies_routed_pointer_events() {
-    use super::{RelAccumulator, is_routed_pointer_event};
+    use crate::backend::kms::seat::read::{RelAccumulator, is_routed_pointer_event};
     use stilra_sys_display::evdev::InputEvent;
 
     let mut acc = RelAccumulator::default();

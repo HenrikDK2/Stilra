@@ -1,8 +1,11 @@
 //! The input devices of the session, opened through the login service.
-use super::{Routed, devices, hotplug, key_state};
+pub(crate) mod read;
+mod release;
+use super::{devices, hotplug, routed::Routed};
 use std::{cell::RefCell, io};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
+use wm_input::key_state;
 
 pub(super) struct KeyboardPointer {
     pub is_keyboard: bool,

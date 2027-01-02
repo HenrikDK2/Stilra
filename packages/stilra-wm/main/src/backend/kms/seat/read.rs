@@ -8,24 +8,38 @@ use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
-mod drm;
-#[cfg(feature = "unit-tests")]
-use drm::{complete_kms_staging, complete_vblank_callback};
 
-use super::profile_input;
-use crate::{
-    backend::kms::{Seat, key_state::Record, plan::Result},
-    state::State,
-    trace::Event,
-};
+use crate::backend::kms::seat::Seat;
+use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
+use wm_input::key_state::Record;
 use wm_input::{chord, noop::is_noop};
+use wm_kms::plan::Result;
+
+#[inline]
+fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize, id: InputId) {
+    stilra_trace::profile::instant!(
+        "evdev-input",
+        [
+            device.event_timestamp_ns(event).unwrap_or(0),
+            u64::from(event.kind),
+            // EV_KEY includes keyboard input even on routed devices. Only the
+            // mouse button range is dispatched as pointer events below.
+            if event.kind == 1 && !(272..=279).contains(&event.code) {
+                id.value()
+            } else {
+                u64::from(event.code)
+            },
+            slot as u64,
+        ]
+    );
+}
 
 impl Seat<'_> {
-    pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
+    pub(crate) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
 
         loop {
@@ -110,7 +124,7 @@ impl Seat<'_> {
                     self.route_records(slot, &batch[start..idx], state);
                 }
 
-                if self.input_event(slot, event, (routed, time), &mut rel, state)? {
+                if self.input_event(slot, event, time, &mut rel, state)? {
                     return Ok(());
                 }
             }
@@ -131,7 +145,7 @@ impl Seat<'_> {
         &mut self,
         slot: usize,
         event: &evdev::InputEvent,
-        (routed, time): (bool, u32),
+        time: u32,
         rel: &mut RelAccumulator,
         state: &mut State,
     ) -> Result<bool> {
@@ -163,7 +177,7 @@ impl Seat<'_> {
             }
         }
 
-        if routed && is_routed_pointer_event(event) {
+        if device.routed.is_some() && is_routed_pointer_event(event) {
             self.route_records(slot, std::slice::from_ref(event), state);
             return Ok(false);
         }
@@ -180,10 +194,10 @@ impl Seat<'_> {
             (0, 0) => rel.flush(time, state),
             // EV_LED / LED_NUML reports the kernel's effective indicator.
             (0x11, 0) if device.typing_keyboard => state.set_num_lock(event.value != 0),
-            (1, code) if device.keys.transition(event, &mut self.held) => {
+            (1, _) if device.keys.transition(event, &mut self.held) => {
                 // Flush any accumulated pointer motion before key/button delivery.
                 rel.flush(time, state);
-                return self.key_press(slot, event, (id, time, source), code, state);
+                return self.key_press(slot, event, id, time, state);
             }
             (2, code @ (6 | 8)) => {
                 rel.flush(time, state);
@@ -216,13 +230,18 @@ impl Seat<'_> {
         &mut self,
         slot: usize,
         event: &evdev::InputEvent,
-        (id, time, source): (InputId, u32, Option<u64>),
-        code: u16,
+        id: InputId,
+        time: u32,
         state: &mut State,
     ) -> Result<bool> {
+        let code = event.code;
         let down = event.value == 1;
         let device = self.inputs[slot].as_mut().unwrap();
         let i = usize::from(code);
+        let source = stilra_trace::profile::enabled()
+            .then(|| device.device.event_timestamp_ns(event))
+            .flatten();
+
         if device.typing_keyboard && down && code < 256 {
             state
                 .seat
@@ -283,7 +302,7 @@ impl Seat<'_> {
 mod vt;
 
 #[inline]
-fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
+pub(crate) fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
     matches!(
         (event.kind, event.code),
         (0, 0) | (2 | 3, _) | (1, 272..=279)
@@ -293,7 +312,7 @@ fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
 /// Accumulates `REL_X`/`REL_Y` events within an `EV_SYN` frame so diagonal
 /// pointer packets dispatch as a single relative motion instead of two.
 #[derive(Default)]
-struct RelAccumulator {
+pub(crate) struct RelAccumulator {
     dx: f64,
     dy: f64,
     source: Option<u64>,
@@ -301,7 +320,7 @@ struct RelAccumulator {
 
 impl RelAccumulator {
     #[inline]
-    fn add_x(&mut self, dx: f64, source: Option<u64>) {
+    pub(crate) fn add_x(&mut self, dx: f64, source: Option<u64>) {
         self.dx += dx;
         if source.is_some() {
             self.source = source;
@@ -309,7 +328,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    fn add_y(&mut self, dy: f64, source: Option<u64>) {
+    pub(crate) fn add_y(&mut self, dy: f64, source: Option<u64>) {
         self.dy += dy;
         if source.is_some() {
             self.source = source;
@@ -317,7 +336,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
+    pub(crate) fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
         if self.dx == 0.0 && self.dy == 0.0 {
             self.source = None;
             return None;
@@ -329,12 +348,9 @@ impl RelAccumulator {
     }
 
     #[inline]
-    fn flush(&mut self, time: u32, state: &mut State) {
+    pub(crate) fn flush(&mut self, time: u32, state: &mut State) {
         if let Some((delta, source)) = self.take() {
             state.pointer_relative(time, delta, delta, source);
         }
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

@@ -1,4 +1,5 @@
-use super::{ModeUnavailable, Options, on_any_mode};
+use super::{ModeUnavailable, on_any_mode};
+use wm_kms::plan::Options;
 
 #[stilra_unit::test]
 fn a_monitor_without_the_asked_mode_comes_up_in_its_own() {
@@ -19,7 +20,7 @@ fn a_monitor_without_the_asked_mode_comes_up_in_its_own() {
 
     // Any other refusal waits for the next look.
     let mut calls = 0;
-    let missing = on_any_mode(&mut options, |_| -> super::Result<()> {
+    let missing = on_any_mode(&mut options, |_| -> wm_kms::plan::Result<()> {
         calls += 1;
         Err("no matching connected output".into())
     });

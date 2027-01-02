@@ -1,9 +1,10 @@
 //! The display of one console session.
 
-use super::{Head, Plan, Result, Seat, devices, monitors, resume};
+use super::{devices, head::Head, monitors, resume, seat::Seat};
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
+use wm_kms::{plan::Plan, plan::Result};
 
 /// The display: the monitors and the input devices of the console this session has.
 pub struct Session<'a> {

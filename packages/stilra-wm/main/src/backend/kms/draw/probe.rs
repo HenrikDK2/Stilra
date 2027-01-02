@@ -27,14 +27,6 @@ pub(super) fn hdr_test_only(
     }
 }
 
-/// The dumb frame painted again once the cursor is in software.
-pub(super) struct Repaint<'a> {
-    pub(super) buffers: &'a mut [Buffer; 2],
-    pub(super) next: usize,
-    pub(super) cursor: Rect,
-    pub(super) plan: &'a Plan,
-}
-
 /// The driver refused the cursor plane: both requests detach it and the frame
 /// is painted again with the cursor in software.
 pub(super) fn software_cursor(
@@ -43,25 +35,12 @@ pub(super) fn software_cursor(
     state: &mut State,
     repaint: Repaint<'_>,
 ) -> Result<()> {
-    let Repaint {
-        buffers,
-        next,
-        cursor,
-        plan,
-    } = repaint;
-
     detach_cursor_plane(plane, requests)?;
     state.direct.shm_path = PresentPath::Compose;
     state.prepare_present();
     state.dirty.add(state.drawn_area());
-    buffers[next].damage.fill();
-    paint_dumb(
-        buffers,
-        next,
-        cursor,
-        state,
-        (plan, true, &mut Clips::default()),
-    )?;
+    repaint.buffers[repaint.next].damage.fill();
+    paint_dumb(repaint, state, true, &mut Clips::default())?;
 
     Ok(())
 }

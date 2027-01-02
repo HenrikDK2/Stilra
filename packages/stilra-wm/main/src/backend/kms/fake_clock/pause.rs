@@ -1,4 +1,4 @@
-use super::{Clock, Phase, Wake, timing};
+use super::{Clock, Wake, timing};
 use crate::input::keys::KeyEntryState;
 use crate::{
     render::{
@@ -10,6 +10,7 @@ use crate::{
 };
 use std::io;
 use stilra_sys::event::{Poll, Timer};
+use wm_kms_api::phase::Phase;
 
 impl Clock {
     pub(in crate::backend) fn nodes(

@@ -1,10 +1,11 @@
+use crate::backend::kms::seat::Seat;
 use crate::input::keys::KeyEntryState as _;
 use crate::input::ownership::OwnershipStateApi as _;
-use crate::{backend::kms::Seat, state::State};
+use crate::state::State;
 use wayland_server::protocol::wl_pointer::ButtonState;
 
 impl Seat<'_> {
-    pub(in crate::backend::kms) fn release_pressed(&mut self, slot: usize, state: &mut State) {
+    pub(crate) fn release_pressed(&mut self, slot: usize, state: &mut State) {
         self.forget_routed(slot, state);
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;

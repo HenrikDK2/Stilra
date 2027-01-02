@@ -1,9 +1,8 @@
 //! Finds the monitors that are connected but not lit, and the next one that can come on.
 use super::light::Ready;
 use crate::backend::kms::devices::Devices;
-use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::retirement::overlay_planes;
-use crate::backend::kms::{Options, Plan, Session};
+use crate::backend::kms::session::Session;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::cell::RefCell;
@@ -12,7 +11,9 @@ use wm_core::config::monitor_settings;
 use wm_core::focus::WORKSPACES;
 use wm_kms::heads::lid;
 use wm_kms::heads::routes::Route;
+use wm_kms::plan::Result;
 use wm_kms::plan::Wanted;
+use wm_kms::{plan::Options, plan::Plan};
 use wm_output::outputs::built_in;
 
 /// Monitors that are not lit.

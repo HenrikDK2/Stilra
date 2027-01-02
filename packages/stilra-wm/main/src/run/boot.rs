@@ -233,7 +233,7 @@ fn configure_state(
     crate::gpu::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
     stilra_trace::profile::instant!("wm-startup", [3, 0, 0, 0]);
     state.shm.pool = args::pixel_pool(render_threads)?;
-    let fake_clock = kms_options.fake_clock(refresh);
+    let fake_clock = backend::kms::fake_clock::clock(kms_options, refresh);
     state.clock.fake_kms = fake_clock.is_some();
     kms_options.start_planes(state, planes, plan)?;
     state.direct.cpu_dmabuf = backend == "headless";

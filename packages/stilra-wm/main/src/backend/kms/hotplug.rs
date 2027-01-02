@@ -1,4 +1,4 @@
-use super::{Routed, Seat, Session, plan, seat::KeyboardPointer};
+use super::{routed::Routed, seat::KeyboardPointer, seat::Seat, session::Session};
 use crate::input::caps::SeatCapsState as _;
 use crate::input::keys::KeyEntryState;
 use crate::{state::State, trace::Event};
@@ -7,6 +7,7 @@ use std::{
     os::{fd::AsFd, unix::fs::MetadataExt},
     path::Path,
 };
+use wm_kms::plan;
 
 use stilra_sys::{event::Poll, file_limit::exhausted, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
@@ -55,7 +56,7 @@ impl Session<'_> {
     pub(super) fn input_nodes_changed(&mut self, state: &mut State) -> plan::Result<()> {
         let changes = Changes::drain(&self.seat.hotplug, Path::new(DIRECTORY))?;
 
-        if self.head.phase == super::Phase::Active {
+        if self.head.phase == wm_kms_api::phase::Phase::Active {
             self.seat.apply_node_changes(&changes, state)?;
             self.look_again_when_short();
         }
@@ -235,7 +236,7 @@ impl Seat<'_> {
             .iter()
             .position(Option::is_none)
             .unwrap_or(self.inputs.len());
-        let token = super::INPUT_TOKEN_BASE + slot as u64;
+        let token = super::hotplug::INPUT_TOKEN_BASE + slot as u64;
         if let Err(error) = self.poll.watch(device.as_fd(), token) {
             stilra_log::warn!("input", "skipping {}: {error}", path.display());
             // The seat keeps the open file, and a grab on it would refuse the next attempt.
@@ -259,7 +260,7 @@ impl Seat<'_> {
             touch = routed.as_ref().is_some_and(Routed::touch),
             "opened KMS input device"
         );
-        let (keys, pre_held) = super::key_state::KeyState::from_device(&keys, &mut self.held);
+        let (keys, pre_held) = wm_input::key_state::KeyState::from_device(&keys, &mut self.held);
 
         if !pre_held.is_empty() {
             let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;

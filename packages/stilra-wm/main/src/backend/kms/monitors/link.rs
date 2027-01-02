@@ -1,11 +1,10 @@
 //! A monitor whose link the driver lost: the next frame trains it with a new modeset.
 use super::light::same_mode;
-use crate::{
-    backend::kms::{Options, Session, devices::Devices},
-    state::State,
-};
+use crate::backend::kms::{devices::Devices, session::Session};
+use crate::state::State;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
+use wm_kms::plan::Options;
 
 impl Session<'_> {
     /// Has the next frame of `output` set its mode again, which trains the link. The driver

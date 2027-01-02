@@ -1,15 +1,15 @@
 //! The time between two display sessions.
 
-use super::super::plan::{Plan, Result};
 use super::Wait;
 use std::{io, os::fd::OwnedFd};
 use stilra_sys::event::{Poll, Timer};
+use wm_kms::plan::{Plan, Result};
 
 /// Wakeup of the next attempt at the display.
-pub(in crate::backend::kms) const TOKEN: u64 = (1 << 55) + 7;
+pub(crate) const TOKEN: u64 = (1 << 55) + 7;
 
 /// What the session that left the display keeps for the next one.
-pub(in crate::backend::kms) struct Left {
+pub(crate) struct Left {
     pub(super) plan: Plan,
     /// The card logind gave back, while no session could be opened on it.
     card: Option<OwnedFd>,

@@ -1,4 +1,4 @@
-use crate::backend::kms::Seat;
+use crate::backend::kms::seat::Seat;
 use crate::{state::State, trace::Event};
 use wm_core::trace::InputId;
 

@@ -1,14 +1,16 @@
 //! Display resources built without changing the active session or compositor state.
-use super::blobs::Blobs;
 use super::cursor::{
     CursorPlane, {self},
 };
-use super::plan::Result;
-use super::{Buffer, Head, Plan};
+use super::head::Head;
 use crate::State;
 use crate::backend::kms::scanout::retirement::{retire_buffers, retire_scanout};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use stilra_sys_display::drm;
+use wm_compose::mirror_paint::Buffer;
+use wm_kms::plan::Plan;
+use wm_kms::plan::Result;
+use wm_kms_scanout::blobs::Blobs;
 
 pub(super) struct Prepared {
     pub plan: Plan,
@@ -28,7 +30,7 @@ impl Prepared {
             .color
             .hdr
             .as_ref()
-            .map_or(super::plan::FORMAT, |h| h.format);
+            .map_or(wm_kms::plan::FORMAT, |h| h.format);
         let buffers = Buffer::pair(&plan, format)?;
         let blobs = Blobs::new(
             card.clone(),
@@ -153,7 +155,8 @@ impl Head<'_> {
         if self.pending.take().is_some() {
             state.finish_dma_release();
         }
-        self.flip_mode = super::FlipMode::Vsync;
+
+        self.flip_mode = wm_scanout_model::flip_mode::FlipMode::Vsync;
         self.retry_flip.cancel();
         self.pace.timing = self.plan.timing();
         self.pace.deadline = None;

@@ -13,7 +13,7 @@ use wm_scanout_model::cursor::PROBES;
 use wm_scanout_model::cursor::cursor_only_frame;
 
 /// The pointer as this display shows it.
-pub(in crate::backend::kms) struct Pointer {
+pub(crate) struct Pointer {
     pub rect: Rect,
     pub plane: Option<CursorPlane>,
     pub moved: bool,
@@ -26,7 +26,7 @@ pub(in crate::backend::kms) struct Pointer {
 }
 
 impl Pointer {
-    pub(in crate::backend::kms) fn new(plane: Option<CursorPlane>) -> Self {
+    pub(crate) fn new(plane: Option<CursorPlane>) -> Self {
         Self {
             rect: Rect::new(0, 0, 12, 20),
             plane,
@@ -38,7 +38,7 @@ impl Pointer {
     }
 
     /// Notes where the pointer is now. A new place needs a frame when it shows here.
-    pub(in crate::backend::kms) fn follow(&mut self, state: &crate::state::State) {
+    pub(crate) fn follow(&mut self, state: &crate::state::State) {
         // The seat also moves on pointer warps and survives a VT switch.
         let (x, y) = state.pointer.hover.position;
         let position = (x as i32, y as i32);
@@ -59,7 +59,7 @@ impl Pointer {
 }
 
 /// The plane target of `pointer` on the display at hand.
-pub(in crate::backend::kms) fn target_of<'a>(
+pub(crate) fn target_of<'a>(
     pointer: &Pointer,
     crtc: u32,
     software: bool,

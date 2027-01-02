@@ -1,13 +1,13 @@
 //! The first commit of a display session on the link that already runs the planned mode.
 
-use super::super::blobs::Blobs;
 use super::super::frame_trace;
 use super::super::head::Company;
-use super::super::plan::Plan;
 use crate::state::State;
 use crate::trace::Event;
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
+use wm_kms::plan::Plan;
+use wm_kms_scanout::blobs::Blobs;
 use wm_kms_scanout::reuse::{self, Link};
 
 /// Presents the preserved link when the plan allows it. Asked only for a `modeset`.
