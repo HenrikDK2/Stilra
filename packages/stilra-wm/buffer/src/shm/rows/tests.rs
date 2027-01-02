@@ -91,6 +91,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
     let rect = Rect::new(0, 0, (width / 4) as i32, rows as i32);
 
     let (base, hashed) = diff_counted(DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride,
@@ -106,6 +107,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
     // Exactly 50% changed: must hash every row and return exact bands.
     file.write_all_at(&vec![1; stride * (rows / 2)], 0).unwrap();
     let (half, half_hashed) = diff_counted(DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride,
@@ -125,6 +127,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
     // All rows changed with allow_abort=false (score > 1): preserves full baseline.
     file.write_all_at(&vec![2; len], 0).unwrap();
     let (kept, kept_hashed) = diff_counted(DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride,
@@ -141,6 +144,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
 
     // All rows changed with allow_abort=true (score <= 1): aborts early.
     let (full, full_hashed) = diff_counted(DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride,
@@ -161,6 +165,7 @@ fn early_exit_stops_past_half_changed_and_keeps_exact_half_equivalence() {
     // All-unknown baseline still hashes every row to reseed.
     let unknowns = vec![UNKNOWN; rows];
     let (reseed, reseed_hashed) = diff_counted(DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride,

@@ -1,0 +1,108 @@
+//! Isolated process counting the allocations of warm frames of a shown shm window:
+//! the texture-only commit and the composed, completed frame. Headless: the KMS
+//! `draw_frame` needs a DRM device, which test hosts need not have.
+
+use std::os::unix::fs::FileExt;
+
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_buffer::{shm::Buffer, staged::Update};
+use wm_commit_apply::{CommitHooks, apply::apply_commit};
+use wm_core::layout::Rect;
+use wm_gpu_frame::frame_loop::GpuModState as _;
+use wm_state::State;
+
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc;
+
+struct NoHooks;
+
+impl CommitHooks for NoHooks {
+    fn unmap_surface(_: &mut State, _: usize) -> bool {
+        false
+    }
+    fn arrange_after_hint(_: &mut State) {}
+    fn arrange_after_commit(_: &mut State, _: Option<bool>) {}
+    fn layer_pointer_mapped(_: &mut State, _: bool) {}
+}
+
+const SIZE: i32 = 512;
+const OUTPUT: (i32, i32) = (1920, 1080);
+
+fn counted(run: impl FnOnce()) -> (u64, u64) {
+    let before = allocation_totals();
+    count_allocations(true);
+    run();
+    count_allocations(false);
+    let after = allocation_totals();
+    (after.0 - before.0, after.1 - before.1)
+}
+
+#[test]
+fn warm_frames_do_not_allocate() {
+    let Some(renderer) = wm_testbed::vulkan::renderer(OUTPUT) else {
+        println!("skipped: no Vulkan device");
+        return;
+    };
+
+    let mut scene = wm_testbed::Scene::new(1);
+    scene.surface(0, 2);
+    let index = scene.surface(0, 3);
+    let wm_testbed::Scene {
+        mut display,
+        mut state,
+        mut clients,
+    } = scene;
+    let mut peer = clients.remove(0).1;
+    state.render.gpu = Some(renderer);
+    // A surface without a role is read as a cursor candidate.
+    state.surfaces[index].drag.role = true;
+    let client = state.surfaces[index].obj.client().unwrap();
+    let raw = Buffer::test_shm(&client, SIZE, SIZE);
+    let file = raw.file.clone();
+    let buffer = client
+        .create_resource::<WlBuffer, _, State>(&display.handle(), 1, raw)
+        .unwrap();
+
+    let row = [[0u8; SIZE as usize * 4], [255; SIZE as usize * 4]];
+    let mut drain = [0; 4096];
+    let poll = state.sync.poll.clone();
+
+    let mut frame = |step: usize, state: &mut State, totals: &mut [(u64, u64); 2]| {
+        file.write_all_at(&row[step % 2], 17 * SIZE as u64 * 4)
+            .unwrap();
+        let commit = counted(|| {
+            state.surfaces[index].staged.buffer = Update::Set(buffer.clone());
+            state.surfaces[index]
+                .damage
+                .add(Rect::new(0, 0, SIZE, SIZE));
+            apply_commit::<NoHooks>(state, index);
+        });
+        let surface = &mut state.surfaces[index];
+        surface.mapped = true;
+        surface.rect = Some(Rect::new(0, 0, SIZE, SIZE));
+        surface.decoration.border = false;
+        state.dirty.add(Rect::new(0, 0, SIZE, SIZE));
+        let compose = counted(|| {
+            state.headless_compose(&poll).unwrap();
+            let gpu = state.render.gpu.as_ref().unwrap();
+            assert!(gpu.core.pending.is_some(), "every step composes a frame");
+            gpu.core.canvas.completed().unwrap();
+            state.gpu_complete(&poll, 120).unwrap();
+        });
+        state.surfaces[index].damage.clear();
+        for (total, frame) in totals.iter_mut().zip([commit, compose]) {
+            total.0 += frame.0;
+            total.1 += frame.1;
+        }
+        display.flush_clients().unwrap();
+        while std::io::Read::read(&mut peer, &mut drain).is_ok_and(|n| n > 0) {}
+    };
+    let mut totals = [(0, 0); 2];
+    (0..16).for_each(|step| frame(step, &mut state, &mut totals));
+    totals = [(0, 0); 2];
+    (16..116).for_each(|step| frame(step, &mut state, &mut totals));
+    let lazy = state.surfaces[index].image.upload.lazy;
+    assert!(lazy, "the measured commits go straight to the texture");
+    assert_eq!(totals, [(0, 0); 2], "commit and compose allocations");
+}

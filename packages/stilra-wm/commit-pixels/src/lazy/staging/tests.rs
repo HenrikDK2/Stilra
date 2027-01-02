@@ -19,7 +19,8 @@ fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {
             regions: Vec::new(),
             diff: None,
         };
-        let (rects, matches) = take_damage(&current, bounds, waiting, Some(&mut prepared));
+        let (rects, matches) =
+            take_damage(&current, bounds, waiting, Some(&mut prepared), Vec::new());
         assert_eq!(rects, [first, second]);
         assert_eq!(matches, expected);
     };
@@ -30,7 +31,13 @@ fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {
     check(vec![first], 0, false);
     check(vec![bounds], 0, false);
     assert_eq!(
-        take_damage(&current, bounds, 0, Some(&mut Prepared::Inline(Vec::new()))),
+        take_damage(
+            &current,
+            bounds,
+            0,
+            Some(&mut Prepared::Inline(Vec::new())),
+            Vec::new()
+        ),
         (vec![first, second], false)
     );
 }
@@ -50,8 +57,11 @@ fn clipped_import_drops_outside_damage_and_rejects_rows_for_the_full_buffer() {
         diff: None,
     };
 
-    let (clipped, reusable) = take_damage(&damage, extent, 0, Some(&mut rows));
+    let (clipped, reusable) = take_damage(&damage, extent, 0, Some(&mut rows), Vec::new());
     assert!(!reusable);
     assert_eq!(clipped, [Rect::new(0, 538, 8, 2)]);
-    assert_eq!(take_damage(&damage, source, 0, None).0, [edge, outside]);
+    assert_eq!(
+        take_damage(&damage, source, 0, None, Vec::new()).0,
+        [edge, outside]
+    );
 }

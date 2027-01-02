@@ -174,6 +174,7 @@ fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
     // Forget earlier reads, then read exclusively through rows::diff_with_abort.
     stilra_sys::memory::isolate_pool_reads();
     let diff = rows::diff_with_abort(rows::DiffParams {
+        spare: &mut Default::default(),
         map: &map,
         source: 0,
         stride: W as usize * 4,

@@ -1,51 +1,58 @@
-//! Isolated process proving the diff of an unchanged shm commit allocates nothing once warm.
+//! Isolated process proving the diff of an shm commit allocates nothing once warm.
 
 use std::os::unix::fs::FileExt;
+use std::sync::Arc;
 use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
 use stilra_sys::memory::{Mapping, anonymous_file};
-use wm_buffer::shm::rows::{DiffParams, diff_with_abort};
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::rows::{PendingRows, RowHistory};
 use wm_core_api::layout::Rect;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
-#[test]
-fn warm_unchanged_diff_does_not_allocate() {
-    let (stride, rows) = (1024, 256);
-    let file = anonymous_file().unwrap();
-    file.set_len((stride * rows) as u64).unwrap();
-    let map = Mapping::new(&file, stride * rows).unwrap();
-    let rect = Rect::new(0, 0, stride as i32 / 4, rows as i32);
-    let params = |previous, previous_arc| DiffParams {
-        map: &map,
-        source: 0,
-        stride,
-        rect,
-        previous,
-        previous_arc,
-        epoch: 0,
-        allow_abort: true,
-    };
-    let hashes = diff_with_abort(params(&[], None)).unwrap().hashes;
-    let frame = || {
-        let diff = diff_with_abort(params(&hashes, Some(&hashes))).unwrap();
-        assert!(diff.bands.is_some_and(|bands| bands.is_empty()));
-    };
+const SIZE: i32 = 512;
 
-    // The first turn grows the reused buffers.
-    frame();
+#[test]
+fn warm_row_diffs_do_not_allocate() {
+    let stride = SIZE as usize * 4;
+    let file = anonymous_file().unwrap();
+    file.set_len((stride * SIZE as usize) as u64).unwrap();
+    let map = Mapping::new(&file, stride * SIZE as usize).unwrap();
+    // Only the buffer's pool offset and pitch are read: the rows come from `map`.
+    let (_socket, peer) = std::os::unix::net::UnixStream::pair().unwrap();
+    let display = wayland_server::Display::<()>::new().unwrap();
+    let client = display.handle().insert_client(peer, Arc::new(())).unwrap();
+    let buffer = Buffer::test_shm(&client, SIZE, SIZE);
+    let bounds = Rect::new(0, 0, SIZE, SIZE);
+    let mut rows = RowHistory::default();
+    let mut frame = |value: u8| {
+        file.write_all_at(&[value], 0).unwrap();
+        let bands = rows
+            .bands(PendingRows::Inline, &[bounds], bounds, &buffer, || {
+                Some(&map)
+            })
+            .unwrap();
+        if let Some(bands) = bands {
+            assert!(bands.len() <= 1);
+            rows.recycle(bands);
+        }
+    };
+    // Unchanged and one-changed-row frames; the first turns grow the reused storage.
+    let values = [1, 2, 2, 3];
+    values
+        .iter()
+        .cycle()
+        .take(8)
+        .for_each(|&value| frame(value));
 
     let before = allocation_totals();
     count_allocations(true);
-    (0..100).for_each(|_| frame());
+    values
+        .iter()
+        .cycle()
+        .take(100)
+        .for_each(|&value| frame(value));
     count_allocations(false);
     assert_eq!(allocation_totals(), before);
-
-    // One changed row builds a new row table.
-    file.write_all_at(&[42], 0).unwrap();
-    count_allocations(true);
-    let changed = diff_with_abort(params(&hashes, Some(&hashes))).unwrap();
-    count_allocations(false);
-    assert!(changed.bands.is_some_and(|bands| !bands.is_empty()));
-    assert!(allocation_totals().0 > before.0);
 }

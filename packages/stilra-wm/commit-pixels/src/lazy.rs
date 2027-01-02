@@ -179,8 +179,13 @@ impl LazyStateOps for State {
         // every waiting commit: the buffer holds the newest pixels everywhere, and
         // sliding damage cannot grow the list without bound (SYS-03).
         let (waiting, extent) = gpu.commit_extent(surface.id);
-        let (mut damages, matches) =
-            take_damage(&surface.damage, bounds, waiting, prepared.as_mut());
+        let (mut damages, matches) = take_damage(
+            &surface.damage,
+            bounds,
+            waiting,
+            prepared.as_mut(),
+            std::mem::take(&mut self.shm.row_bands),
+        );
 
         let (unused, pending) = match prepared {
             Some(Prepared::Hashed { regions, diff, .. }) if matches => {
@@ -248,11 +253,14 @@ impl LazyStateOps for State {
         if let Some(bands) = bands {
             surface.damage.clear();
             bands.iter().for_each(|band| surface.damage.add(*band));
-            damages = bands;
+            damages.clear();
+            damages.extend_from_slice(&bands);
+            surface.image.upload.rows.recycle(bands);
             // The downscale pass needs the texels around each changed row.
             if surface.scaling.downscale.active {
                 surface.widen_downscale_damage(bounds);
-                damages = surface.damage.iter().collect();
+                damages.clear();
+                damages.extend(surface.damage.iter());
             }
         }
 
@@ -262,12 +270,14 @@ impl LazyStateOps for State {
             && let Some(merged) = damages.iter().copied().chain(extent).reduce(Rect::union)
         {
             gpu.discard_commits(surface.id);
-            damages = vec![merged.clip(bounds)];
+            damages.clear();
+            damages.push(merged.clip(bounds));
         }
 
         super::shm::set_copied(&mut copy, damages.iter().map(super::shm::area_px).sum());
 
-        let copied = copy_inline_damage(gpu, surface.id, buffer, damages, read);
+        let copied = copy_inline_damage(gpu, surface.id, buffer, &damages, read);
+        self.shm.row_bands = damages;
 
         if copied {
             self.discard_large_shm(index, buffer);

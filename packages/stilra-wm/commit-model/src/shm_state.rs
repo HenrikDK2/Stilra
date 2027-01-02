@@ -12,5 +12,7 @@ pub struct ShmState {
     pub applying: Option<(u32, wm_buffer::shm::copies::Ticket)>,
     pub row_scratch: PixelStorage,
     pub row_scratch_used: bool,
+    /// Damage rects of the CPU import, kept so a changed-row commit does not allocate.
+    pub row_bands: Vec<wm_core_api::layout::Rect>,
     pub pool: Option<stilra_sys_dmabuf::pool::Pool>,
 }

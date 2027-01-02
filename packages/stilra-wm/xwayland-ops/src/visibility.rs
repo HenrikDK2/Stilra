@@ -70,6 +70,7 @@ pub fn handle_visibility_request(
     }) else {
         return false;
     };
+
     let id = surface.id;
 
     // Never allow X11 clients to mutate window visibility, focus, or urgency behind the lock.

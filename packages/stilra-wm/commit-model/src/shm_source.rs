@@ -8,7 +8,7 @@ use wayland_server::protocol::wl_buffer::WlBuffer;
 pub struct Source {
     pub buffer: Attachment,
     /// Row hashes of its image, kept while the shown copy is smaller than the buffer.
-    pub rows: Arc<Vec<u64>>,
+    pub rows: Option<Arc<Vec<u64>>>,
 }
 
 pub enum Attachment {

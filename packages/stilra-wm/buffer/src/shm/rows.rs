@@ -18,6 +18,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;
 use wm_core_api::layout::Rect;
+use wm_core_api::spare::Spare;
 
 /// Unchanged rows between changed ones that still merge into one band.
 const GAP: usize = 4;
@@ -59,6 +60,7 @@ const BATCH_ROWS: usize = 64;
 const INTERLEAVE_MIN_BYTES: usize = 16 * 1024 * 1024;
 
 pub struct DiffParams<'a> {
+    pub spare: &'a mut Spare,
     pub map: &'a Mapping,
     pub source: usize,
     pub stride: usize,
@@ -83,6 +85,7 @@ pub fn diff(
     epoch: u32,
 ) -> Option<RowDiff> {
     diff_with_abort(DiffParams {
+        spare: &mut Spare::default(),
         map,
         source,
         stride,
@@ -155,8 +158,7 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     // hash into thread-local `BATCH_SCRATCH` and compare against `previous[start..end]`;
     // allocate `hashes` only on the first changed batch and reuse `previous_arc` when
     // zero rows change; see `unchanged_diff_reuses_baseline_arc_without_reallocating`.
-    let mut hashes = Vec::with_capacity(if complete_known { 0 } else { rows });
-    let mut bands = Vec::new();
+    let mut taken = params.spare.take(if complete_known { 0 } else { rows });
     let mut open = None;
     let (mut count, mut known_changed, mut hashed_rows, mut aborted) = (0, 0, 0, false);
 
@@ -172,7 +174,7 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
                     complete_known,
                     prefer_interleave,
                     scratch,
-                    hashes: &mut hashes,
+                    hashes: &mut taken.hashes,
                     hashed_rows: &mut hashed_rows,
                 };
                 for start in (0..rows).step_by(step) {
@@ -187,7 +189,7 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
                         count: &mut count,
                         known_changed: &mut known_changed,
                         open: &mut open,
-                        bands: &mut bands,
+                        bands: &mut taken.bands,
                     };
                     record_batch_diffs(
                         &mut state,
@@ -213,26 +215,33 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
     {
         sample.changed(count);
     }
-    if aborted {
-        let diff = RowDiff {
-            hashes: Arc::default(),
-            bands: None,
-            known,
-            epoch: params.epoch,
-        };
-        return (Some(diff), hashed_rows);
-    }
-    let hashes = if complete_known && hashes.is_empty() {
-        params
-            .previous_arc
-            .map_or_else(|| Arc::new(params.previous.to_vec()), Arc::clone)
+
+    let (hashes, bands) = if aborted {
+        (taken.aborted(params.spare), None)
     } else {
-        Arc::new(hashes)
+        let last = open.map(|(start, end)| band(params.rect, start, end));
+        taken.bands.extend(last);
+
+        let (hashes, bands) = if complete_known && taken.hashes.is_empty() {
+            let previous = params
+                .previous_arc
+                .map_or_else(|| Arc::new(params.previous.to_vec()), Arc::clone);
+            (previous, taken.unused(params.spare))
+        } else {
+            taken.written()
+        };
+
+        if known && count * 2 <= rows {
+            (hashes, Some(bands))
+        } else {
+            params.spare.keep_bands(bands);
+            (hashes, None)
+        }
     };
-    bands.extend(open.map(|(start, end)| band(params.rect, start, end)));
+
     let diff = RowDiff {
         hashes,
-        bands: (known && count * 2 <= rows).then_some(bands),
+        bands,
         known,
         epoch: params.epoch,
     };
@@ -268,7 +277,8 @@ impl HashCursor<'_> {
             if self.scratch.as_slice() == &self.previous[rows.start..rows.end] {
                 return true;
             }
-            *self.hashes = Vec::with_capacity(self.previous.len());
+
+            self.hashes.reserve(self.previous.len());
             self.hashes.extend_from_slice(&self.previous[..rows.start]);
             self.hashes.extend_from_slice(self.scratch);
             return false;

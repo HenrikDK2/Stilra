@@ -37,9 +37,13 @@ fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
                 buffer.file.write_all_at(&[9; 32], start).unwrap();
             }
             buffer.file.write_all_at(&[8], len as u64 - 1).unwrap();
-            let bands = buffer
-                .copy_changed(&map, rect, (8, &mut pixels), &mut colors, &mut scratch)
-                .unwrap();
+            let mut bands = Vec::new();
+            let image = Image {
+                width: 8,
+                pixels: &mut pixels,
+                solid_rows: &mut colors,
+            };
+            assert!(buffer.copy_changed(&map, rect, image, &mut scratch, &mut bands));
             assert_eq!(bands, [Rect::new(0, 2, 8, 5), Rect::new(0, 39, 8, 1)]);
             assert_eq!(colors[2], Some([9; 4]));
             assert_eq!(colors[39], None);
@@ -47,12 +51,14 @@ fn packed_and_pitched_damage_keep_offsets_bands_and_solid_rows() {
             assert_eq!(pixels[40 * 32 - 1], 8);
             assert_eq!(scratch == vec![17; 3 * 32], pitch == 0);
             colors.fill(None);
-            assert!(
-                buffer
-                    .copy_changed(&map, rect, (8, &mut pixels), &mut colors, &mut scratch)
-                    .unwrap()
-                    .is_empty()
-            );
+            bands.clear();
+            let image = Image {
+                width: 8,
+                pixels: &mut pixels,
+                solid_rows: &mut colors,
+            };
+            assert!(buffer.copy_changed(&map, rect, image, &mut scratch, &mut bands));
+            assert!(bands.is_empty());
         }
     }
 }
@@ -63,13 +69,16 @@ fn packed_damage_rejects_truncation_and_old_view_after_regrowth() {
     let client = client(&display);
     let buffer = Buffer::test_shm(&client, 128, 128);
     let read = |map| {
-        buffer.copy_changed(
-            map,
-            Rect::new(0, 0, 128, 128),
-            (128, &mut vec![0; 65536]),
-            &mut [],
-            &mut [0; 512],
-        )
+        let mut bands = Vec::new();
+        let image = Image {
+            width: 128,
+            pixels: &mut vec![0; 65536],
+            solid_rows: &mut [],
+        };
+        let rect = Rect::new(0, 0, 128, 128);
+        buffer
+            .copy_changed(map, rect, image, &mut [0; 512], &mut bands)
+            .then_some(bands)
     };
     buffer.file.set_len(0).unwrap();
     assert!(read(&buffer.map).is_none());
