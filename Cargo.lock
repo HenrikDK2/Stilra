@@ -2871,6 +2871,7 @@ dependencies = [
  "wm-session",
  "wm-session-api",
  "wm-shell-model",
+ "wm-shell-proto",
  "wm-state",
  "wm-surface-model",
  "wm-surface-proto",
@@ -4416,6 +4417,32 @@ dependencies = [
  "wm-output",
  "wm-seat-model",
  "wm-surface-model",
+]
+
+[[package]]
+name = "wm-shell-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-model",
+ "wm-capture-ops",
+ "wm-capture-proto",
+ "wm-commit-apply",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-links",
+ "wm-proto-base",
+ "wm-scene",
+ "wm-shell-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-window-ops",
 ]
 
 [[package]]

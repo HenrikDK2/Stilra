@@ -1,6 +1,6 @@
 //! xdg_positioner requests; the rules and the math live in `wm_shell_model::positioner`.
 
-use crate::handlers::*;
+use crate::prelude::*;
 use std::sync::Mutex;
 pub use wm_shell_model::positioner::Positioner;
 

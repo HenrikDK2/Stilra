@@ -1,12 +1,5 @@
 use super::events::listed;
-use crate::drag::DragState as _;
-use crate::drag::float::DragFloatState as _;
-use crate::input::focus::FocusStateApi as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
-use crate::state::State;
-use crate::user_data::Data;
-use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::window::WindowState as _;
+use crate::Data;
 use wayland_protocols::ext::foreign_toplevel_list::v1::server::{
     ext_foreign_toplevel_handle_v1 as ext_handle, ext_foreign_toplevel_list_v1 as ext_list,
 };
@@ -14,7 +7,13 @@ use wayland_protocols_wlr::foreign_toplevel::v1::server::{
     zwlr_foreign_toplevel_handle_v1 as wlr_handle, zwlr_foreign_toplevel_manager_v1 as wlr_list,
 };
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle};
+use wm_anim::indicator::AnimationIndicatorState as _;
 use wm_shell_model::foreign_toplevel::{ExtHandle, Manager, WlrHandle};
+use wm_state::State;
+use wm_window_ops::arrange::ArrangeState as _;
+use wm_window_ops::drag::DragState as _;
+use wm_window_ops::drag::float::DragFloatState as _;
+use wm_window_ops::window::WindowState as _;
 
 macro_rules! invalidate_on_destroy {
     ($interface:ty, $data:ty) => {
@@ -89,7 +88,7 @@ impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
 
         // Seeing a window is not control over it: only the panel (or an app with
         // `panel-control = allow`) may activate, minimize, resize or close windows.
-        if !crate::handlers::desktop::trust::is_trusted_panel(state, client) {
+        if !wm_proto_base::handlers::desktop::trust::is_trusted_panel(state, client) {
             return;
         }
 
@@ -142,7 +141,7 @@ impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
     invalidate_on_destroy!(WlrHandle, Data<(u32, u64)>);
 }
 
-pub(crate) trait ForeignRequestState {
+pub trait ForeignRequestState {
     /// Only panel selections count as input, not ordinary activation requests.
     fn panel_activate(&mut self, id: u32);
 
@@ -208,7 +207,7 @@ impl ForeignRequestState for State {
             .iter()
             .any(|w| w.id == id && w.x.floating && w.rect.is_some())
         {
-            self.change_focus(Some(id));
+            (self.arranger.change_focus)(self, Some(id));
         }
     }
 }
