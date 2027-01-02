@@ -1,6 +1,5 @@
 //! Window-level behaviour over `State`: construction, outputs, explicit sync and its fences,
 //! the overview scene, companions and the portal client.
-
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod companions;

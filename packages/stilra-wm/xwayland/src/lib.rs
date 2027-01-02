@@ -1,5 +1,6 @@
 //! Xwayland: the X server process, its X11 window manager connection, clipboard bridge and
 //! settings. Compositor state is reached only through [`XwmHost`].
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 mod acceleration;
 mod host;

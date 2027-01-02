@@ -24,7 +24,9 @@ tracked_requests!(
     wl_data_source::WlDataSource,
     Data<Mutex<Source>>,
     |_s, object, req, data, _init| {
-        let mut data = crate::lock(data);
+        let mut data = data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         match req {
             wl_data_source::Request::Offer { mime_type } => mimes::add(&mut data.mimes, mime_type),

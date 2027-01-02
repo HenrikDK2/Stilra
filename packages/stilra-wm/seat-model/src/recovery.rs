@@ -54,13 +54,7 @@ impl Recovery {
 
 impl Drop for Recovery {
     fn drop(&mut self) {
-        if let Err(error) = self.child.kill() {
-            stilra_log::warn!("app", "lock client not killed: {error}");
-        }
-
-        // A failed wait may leave a zombie.
-        if let Err(error) = self.child.wait() {
-            stilra_log::warn!("app", "lock client not reaped: {error}");
-        }
+        self.child.kill().ok();
+        self.child.wait().ok();
     }
 }

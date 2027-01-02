@@ -49,7 +49,6 @@ impl SyncobjSurfaceOps for Surface {
             }
             return true;
         };
-
         let buffer = self.staged.buffer.as_set();
         let points = &sync.pending;
 
@@ -90,20 +89,22 @@ impl SyncobjSurfaceOps for Surface {
             return false;
         }
 
-        let Some(release) = sync.pending.release.clone() else {
-            let message = "a buffer needs a release point";
-            object.post_error(surface::Error::NoReleasePoint, message);
-            return false;
-        };
         let points = std::mem::take(&mut sync.pending);
 
         if self.sub.is_some() {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
-            releases.add(buffer, release);
+
+            // `conflict` refused a buffer without a release point above.
+            if let Some(release) = sync.cached.release.clone() {
+                releases.add(buffer, release);
+            }
         } else {
-            releases.add(buffer, release);
+            if let Some(release) = points.release.clone() {
+                releases.add(buffer, release);
+            }
+
             sync.pending = points;
         }
 

@@ -111,11 +111,11 @@ impl MappingState for State {
             .min();
 
         if deadline != mapping.armed {
-            let timer = match mapping.timer.take() {
+            let timer = match &mut mapping.timer {
                 Some(timer) => timer,
-                None => Timer::registered(&self.sync.poll, MAP_TIMEOUT)?,
+                unarmed => unarmed.insert(Timer::registered(&self.sync.poll, MAP_TIMEOUT)?),
             };
-            mapping.timer.insert(timer).set_at(deadline.unwrap_or(0))?;
+            timer.set_at(deadline.unwrap_or(0))?;
             mapping.armed = deadline;
         }
 
@@ -124,10 +124,9 @@ impl MappingState for State {
 
     fn map_timeout(&mut self) -> std::io::Result<()> {
         let mapping = &mut self.diagnostics.mapping;
-        let timer = mapping
-            .timer
-            .as_ref()
-            .ok_or_else(|| std::io::Error::other("diagnostics timer fired before it was set up"))?;
+        let Some(timer) = &mapping.timer else {
+            return Ok(());
+        };
         if !timer.expired()? {
             return Ok(());
         }

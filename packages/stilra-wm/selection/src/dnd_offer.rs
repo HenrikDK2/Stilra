@@ -1,10 +1,7 @@
 use crate::Data;
 use crate::dnd_contract::update_dnd_cursor;
 use crate::dnd_contract::{DragOfferDevice, DragOfferOps};
-use std::{
-    os::fd::AsFd,
-    sync::{Mutex, MutexGuard},
-};
+use std::{os::fd::AsFd, sync::Mutex};
 use wayland_server::protocol::*;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
 use wl_data_device::WlDataDevice;
@@ -58,33 +55,33 @@ impl DragOfferDevice for WlDataDevice {
 }
 
 impl DragOffer {
-    /// What a drag offer remembers; every `wl_data_offer` of a drag carries it.
-    fn record(object: &WlDataOffer) -> Option<MutexGuard<'_, Self>> {
-        object
-            .data::<Data<Mutex<DragOffer>>>()
-            .map(|data| crate::lock(data))
+    /// The offer record; `None` for a data offer that carries no drag.
+    fn state(object: &WlDataOffer) -> Option<std::sync::MutexGuard<'_, Self>> {
+        let data = object.data::<Data<Mutex<DragOffer>>>()?;
+        Some(
+            data.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     fn action(object: &WlDataOffer) -> DndAction {
-        let Some(offer) = Self::record(object) else {
-            return DndAction::empty();
-        };
-
-        if offer.accepted {
-            offer.action
-        } else {
-            DndAction::empty()
-        }
+        Self::state(object)
+            .filter(|offer| offer.accepted)
+            .map_or(DndAction::empty(), |offer| offer.action)
     }
 
     fn actions(&self) -> DndAction {
-        crate::lock(crate::clipboard::source(&self.source))
+        crate::clipboard::source(&self.source)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .actions
             .unwrap_or(DndAction::Copy)
     }
 
     fn offers(&self, mime: &str) -> bool {
-        crate::lock(crate::clipboard::source(&self.source))
+        crate::clipboard::source(&self.source)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .mimes
             .iter()
             .any(|entry| entry == mime)
@@ -112,7 +109,9 @@ impl DragOffer {
             )
             .ok()?;
         device.data_offer(&offer);
-        let source = crate::lock(crate::clipboard::source(source));
+        let source = crate::clipboard::source(source)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         for mime in &source.mimes {
             offer.offer(mime.clone());
@@ -130,7 +129,7 @@ impl DragOffer {
             return false;
         }
 
-        let Some(mut offer) = Self::record(object) else {
+        let Some(mut offer) = Self::state(object) else {
             return false;
         };
 
@@ -144,11 +143,9 @@ impl DragOffer {
     }
 
     fn leave(object: &WlDataOffer) {
-        let Some(mut offer) = Self::record(object) else {
-            return;
-        };
-
-        if offer.phase == Phase::Hover {
+        if let Some(mut offer) = Self::state(object)
+            && offer.phase == Phase::Hover
+        {
             offer.phase = Phase::Left;
         }
     }
@@ -206,14 +203,13 @@ impl DragOffer {
     }
 
     fn modifiers(object: &WlDataOffer, modifiers: u32) {
-        if object.is_alive() {
-            let Some(mut offer) = Self::record(object) else {
-                return;
-            };
-
-            if offer.phase == Phase::Hover && offer.source.is_alive() && object.version() >= 3 {
-                offer.negotiate(object, modifiers);
-            }
+        if object.is_alive()
+            && let Some(mut offer) = Self::state(object)
+            && offer.phase == Phase::Hover
+            && offer.source.is_alive()
+            && object.version() >= 3
+        {
+            offer.negotiate(object, modifiers);
         }
     }
 
@@ -262,7 +258,9 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         wm_dispatch_base::pending::note(state, object, data, message.opcode());
-        let mut offer = crate::lock(data);
+        let mut offer = data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if !offer.source.is_alive() {
             return;
@@ -320,6 +318,8 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
     ) {
         // An inert resource has no reliable version. Only an explicit legacy
         // Destroy request can stand in for successful completion.
-        crate::lock(data).complete(false);
+        data.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .complete(false);
     }
 }

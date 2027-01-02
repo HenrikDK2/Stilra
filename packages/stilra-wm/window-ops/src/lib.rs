@@ -1,5 +1,6 @@
 //! What happens to windows and surfaces over their life: arranging, the overview's controls,
 //! roles being reset and unmapped, and moving windows by dragging them.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #![forbid(unsafe_code)]
 
 // The modules here share this vocabulary through `use super::*`.

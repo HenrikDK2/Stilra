@@ -1,6 +1,5 @@
 //! The compositor's window record, `Surface`, and the indexes over a list of them. It sits above
 //! the model crates and below the compositor's behaviour, which extends it through traits.
-
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod anim;
