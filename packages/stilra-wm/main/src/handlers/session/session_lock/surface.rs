@@ -1,9 +1,10 @@
 //! Lock surfaces: the one a lock client makes for each output, and which has the keyboard.
 
-use super::{lock, lock_surface};
 use crate::handlers::role::RoleState as _;
 use crate::handlers::*;
 use crate::window_management::arrange::ArrangeState as _;
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1 as lock_surface;
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1 as lock;
 
 pub(crate) use wm_seat_model::session_lock::LockSurface;
 

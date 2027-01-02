@@ -40,7 +40,7 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/main/src/window_management/overview.rs",
+        "packages/stilra-wm/window-ops/src/overview.rs",
     ],
     replaces: "python journey window_overview.py step 'release Super during the opening fade \
                and clear the whole desktop' (case windows; the flaky 'Super+W showed no \

@@ -51,6 +51,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/input-base", INPUT),
     ("packages/stilra-wm/proto-base", INPUT),
     ("packages/stilra-wm/commit-apply", RENDERING),
+    ("packages/stilra-wm/window-ops", &[WINDOWING]),
     ("packages/stilra-wm/trace-model", TRACE),
     ("packages/stilra-wm/view-model", RENDERING),
     ("packages/stilra-wm/surface-model", &[WINDOWING]),

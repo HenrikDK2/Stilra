@@ -1,4 +1,3 @@
-pub(crate) mod discard_image;
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
@@ -11,14 +10,11 @@ pub(crate) use wm_state::check_nesting;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
 pub(crate) use wm_state::Configure;
-pub(crate) use wm_state::Decoration;
-pub(crate) use wm_state::FocusIndicator;
 pub(crate) use wm_state::InputRegionUpdate;
-pub(crate) use wm_state::Material;
 pub use wm_state::Surface;
 pub(crate) use wm_state::output_bit;
-pub use wm_surface_model::size_sync::SizeSync;
 pub(crate) use wm_window::init;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_window::surface_outputs;
 #[cfg(feature = "unit-tests")]
 mod tests;

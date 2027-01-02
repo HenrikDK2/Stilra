@@ -2879,6 +2879,7 @@ dependencies = [
  "wm-trace-model",
  "wm-view-model",
  "wm-window",
+ "wm-window-ops",
  "wm-xwayland",
 ]
 
@@ -4636,6 +4637,41 @@ dependencies = [
  "wm-surface-model",
  "wm-trace-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-window-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-sys",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-ops",
+ "wm-commit-apply",
+ "wm-commit-intake",
+ "wm-commit-pixels",
+ "wm-compose",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-hdr",
+ "wm-input",
+ "wm-input-base",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-seat-model",
+ "wm-settings",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-window",
+ "wm-xwayland",
 ]
 
 [[package]]
