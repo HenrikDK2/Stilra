@@ -1,6 +1,7 @@
 //! The KMS side of one display: atomic commits, the cursor plane, pacing, vblank
 //! callbacks and the frame the compositor draws for it. The display session and the
 //! event loop above it drive the `Head`.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 use wm_state::State;
