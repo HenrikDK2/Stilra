@@ -22,9 +22,9 @@ use crate::render;
 use crate::render::frame_callbacks::overdue;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::gpu::frame_loop::GpuLostState;
-use crate::render::gpu::options::GpuOptionsCrateState;
 use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsState;
+use crate::render::gpu::staging::GpuStagingState;
 use crate::render::night_light::night_fired;
 use crate::session;
 use crate::session::idle::logind::IdleLogindState as _;
@@ -45,7 +45,7 @@ pub(crate) fn owned(token: u64) -> bool {
             | capture::IDLE_PAGES..=commit::shm_warm::TOKEN
             | gpu::COMPLETE..=gpu::STAGING_IDLE
             | render::animation::indicator::TOKEN
-            | gpu::SHM_HOLD
+            | wm_gpu_model::holds::TOKEN
             | gpu::HIDDEN_SNAPSHOT
             | overdue::TOKEN
             | 10
@@ -88,7 +88,7 @@ pub(crate) fn serve(
         }
         token @ gpu::COMPLETE..=gpu::CAPTURE => state.gpu_wake(token, poll, refresh)?,
         render::animation::indicator::TOKEN => state.expire_indicator(),
-        gpu::SHM_HOLD => {
+        wm_gpu_model::holds::TOKEN => {
             maintenance_quiet = !state.expire_shm_holds();
         }
         gpu::HIDDEN_SNAPSHOT => state.collect_hidden_snapshot(),

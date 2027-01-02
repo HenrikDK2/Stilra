@@ -1,6 +1,6 @@
 use super::*;
 use crate::output::output_size::display_replaced;
-use crate::render::gpu::GpuModState as _;
+use crate::render::gpu::frame_loop::GpuModState as _;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::refusal::ScanoutRefusalState as _;
 use std::os::unix::fs::FileExt;
@@ -16,9 +16,10 @@ fn entering_headless_direct_presentation_leaves_no_repaint_pending() {
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     let size = (64, 32);
     display_replaced(&mut state, 1, size, 60_000);
-    let Some(renderer) =
-        crate::gpu::test_vulkan::renderer_with_selection(crate::gpu::Selection::Software, size)
-    else {
+    let Some(renderer) = crate::gpu::test_vulkan::renderer_with_selection(
+        wm_gpu::options::Selection::Software,
+        size,
+    ) else {
         return;
     };
 

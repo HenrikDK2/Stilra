@@ -6,7 +6,7 @@ use crate::state::State;
 use crate::window_management::arrange::configure::ArrangeConfigureState as _;
 use stilra_sys::time::monotonic_ns;
 use wm_gpu_model::holds::Expired;
-pub(crate) use wm_gpu_model::holds::{Holds, TOKEN};
+pub(crate) use wm_gpu_model::holds::Holds;
 use wm_state::GpuRenderer as Renderer;
 
 /// Gpu shm holds behaviour of the compositor.

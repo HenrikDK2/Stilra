@@ -19,7 +19,7 @@ pub struct Options {
     pub launcher: Option<String>,
     pub modifier: wm_core::keymap::Mods,
     pub kms_options: backend::kms::Options,
-    pub renderer: crate::gpu::Selection,
+    pub renderer: wm_gpu::options::Selection,
     pub gpu_retry: crate::gpu::lost::Retry,
     pub render_threads: usize,
     /// Fake plane caps for the headless plane planner (`--planes`).
@@ -75,7 +75,7 @@ impl Options {
             launcher: std::env::var("WM_LAUNCHER").ok(),
             modifier: wm_core::keymap::Mods::SUPER,
             kms_options: backend::kms::Options::default(),
-            renderer: crate::gpu::Selection::default(),
+            renderer: wm_gpu::options::Selection::default(),
             gpu_retry: crate::gpu::lost::Retry::default(),
             render_threads: (cores / 2).clamp(1, 8),
             planes: None,

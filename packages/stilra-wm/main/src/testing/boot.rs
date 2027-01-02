@@ -97,7 +97,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     );
     let canvas = (s.w, s.h);
     gpu::lost::open_into(
-        gpu::Selection::Vulkan,
+        wm_gpu::options::Selection::Vulkan,
         &mut s,
         gpu::lost::Retry::default(),
         BACKEND,

@@ -204,7 +204,7 @@ fn configure_state(
     (backend, restricted, scale, refresh_mhz, refresh, outputs): (&str, bool, u32, i32, u32, usize),
     (term, launch, config_path): (String, String, Option<&std::path::Path>),
     (renderer, gpu_retry, render_threads, planes, xkeys): (
-        crate::gpu::Selection,
+        wm_gpu::options::Selection,
         crate::gpu::lost::Retry,
         usize,
         Option<crate::render::planes::PlaneModel>,

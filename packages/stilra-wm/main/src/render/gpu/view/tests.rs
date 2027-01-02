@@ -23,7 +23,7 @@ fn a_monitor_waits_for_the_running_frame_of_another() {
     let state = &mut scene.state;
     add_outputs(state, 1);
     display_replaced(state, 1, (64, 48), 60_000);
-    let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
+    let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", (64, 48)) else {
         return eprintln!("skipped: no Vulkan device");
     };
     state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
@@ -77,7 +77,8 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
 
     let (harness, _peer) = crate::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
-    let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (state.w, state.h)) else {
+    let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", (state.w, state.h))
+    else {
         return eprintln!("skipped: no Vulkan device");
     };
 
@@ -188,7 +189,7 @@ fn uninitialized_secondary_view_stays_stale_when_home_gpu_capture_is_fresh() {
     display_replaced(state, 1, (64, 48), 60_000);
     assert_eq!(state.outputs[0].canvas, Rect::new(0, 0, 64, 48));
     assert_eq!(state.outputs[1].canvas, Rect::new(64, 0, 64, 48));
-    let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", (64, 48)) else {
+    let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", (64, 48)) else {
         return eprintln!("skipped: no Vulkan device");
     };
 

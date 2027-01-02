@@ -1,6 +1,5 @@
 pub(crate) mod start;
 pub(crate) use crate::commit::dmabuf::sampled::device;
-pub use start::initial_frame;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_paint::backdrop_rules;
 pub(crate) mod callbacks;
@@ -17,7 +16,6 @@ mod effects;
 pub(crate) use wm_gpu_scene::emulated;
 pub(crate) mod fallback;
 pub(crate) mod frame_loop;
-pub use frame_loop::GpuModState;
 pub(crate) mod frame_plan;
 mod ghost;
 use wm_gpu_scene::hdr;
@@ -36,20 +34,13 @@ pub(crate) mod propagation;
 pub(crate) mod retention;
 mod scene;
 pub(crate) mod shm_holds;
+pub(crate) mod staging;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod test_vulkan;
 mod underlay;
 pub(crate) mod view;
 pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
-pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
-
-pub use options::Selection;
-
-#[cfg(feature = "testing")]
-pub(crate) use options::LAVAPIPE_NOTICE;
-#[cfg(feature = "testing")]
-pub(crate) use options::lavapipe_noticed;
 
 pub use wm_gpu::COMPLETE;
 
