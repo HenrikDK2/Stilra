@@ -22,7 +22,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON; [lints, allocation tests](testing.md).
+[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON; [lints, hot-path tests](testing.md).
 
 Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-{seat-model,surface-proto,boot+startup,commit-apply,window-ops,dnd,shell-proto,input-ops,lifecycle,xwayland-ops,selection}`/`wm-capture-{model,window,proto}`/`panel_capture`/KMS/evdev splits, `journey-wm`/animation-bench/cycle-cuts/handlers.
 
