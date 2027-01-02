@@ -17,7 +17,6 @@ use crate::render::gpu::frame_plan::GpuFramePlan;
 use crate::render::presentation::PresentationSurface as _;
 use crate::state::contracts::ForeignLinkState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
-use crate::state::discard_image::LifecycleSurface as _;
 use crate::state::{PixelStorage, State, Surface};
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::close::WindowCloseState as _;
@@ -28,6 +27,7 @@ use wayland_server::Resource;
 use wm_render::subsurface_cache::SubsurfacesCacheSurfaceOps as _;
 use wm_state::BufferImports;
 use wm_surface_model::roles::Dialog;
+use wm_window_ops::discard_image::LifecycleSurface as _;
 
 pub(crate) mod quiet;
 

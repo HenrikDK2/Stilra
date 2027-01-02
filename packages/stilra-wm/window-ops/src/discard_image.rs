@@ -1,9 +1,10 @@
 //! Forgetting what a surface displays.
 
-use crate::state::{PixelStorage, Surface};
+use wm_core_api::pixels::PixelStorage;
+use wm_state::Surface;
 
 /// Lifecycle behaviour of the surface's pixels.
-pub(crate) trait LifecycleSurface {
+pub trait LifecycleSurface {
     /// After any close snapshot has taken its pixels, forget both the displayed
     /// image and its scaling sources. Viewport requests belong to the surface.
     fn discard_image(&mut self);

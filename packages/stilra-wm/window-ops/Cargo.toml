@@ -1,0 +1,41 @@
+[package]
+name = "wm-window-ops"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-input.workspace = true
+stilra-sys.workspace = true
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+wayland-server = "0.31"
+wm-anim.workspace = true
+wm-capture-ops.workspace = true
+wm-commit-apply.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-pixels.workspace = true
+wm-compose.workspace = true
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-dispatch-base.workspace = true
+wm-focus.workspace = true
+wm-hdr.workspace = true
+wm-input.workspace = true
+wm-input-base.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-render.workspace = true
+wm-scene.workspace = true
+wm-seat-model.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-surface-model.workspace = true
+wm-trace-model.workspace = true
+wm-window.workspace = true
+wm-xwayland.workspace = true
+
+[lib]
+doctest = false
