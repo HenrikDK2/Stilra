@@ -2,6 +2,7 @@
 //! their underlay, the desktop fill, and the SDR shadows of HDR surfaces.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod effects;
 pub mod exclude;

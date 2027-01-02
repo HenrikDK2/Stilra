@@ -16,6 +16,7 @@ impl PhysicalPixels for Surface {
         // A textured-only surface has no pixels until `State::materialize_pixels`.
         if let Some(cache) = &self.scaling.gpu_pixels
             && let Some(native) = &self.scaling.other
+            && let Some(placement) = &self.scaling.placement
             && self.image.pixels.is_empty()
             && !self.image.upload.lazy
         {
@@ -27,7 +28,6 @@ impl PhysicalPixels for Surface {
                     ten_bit: false,
                 };
 
-                let placement = self.scaling.placement.as_ref().unwrap();
                 let _scale = scaling(self, *placement, 4, (native.width, native.height));
                 let (width, height) = placement.physical;
                 let mut pixels = PixelStorage::new(width as usize * height as usize * 4);

@@ -37,19 +37,13 @@ pub fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&P
         .luminance
         .reference_white;
     let bits = white.to_bits();
-    if image
+    image
         .fallback
-        .as_ref()
-        .is_none_or(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
-    {
-        image.fallback = Some((
-            ten_bit,
-            bits,
-            crate::pixels::sdr_rows(&image.source, ten_bit, white),
-        ));
-    }
-
-    let (_, _, rows) = image.fallback.as_ref().unwrap();
+        .take_if(|(ten, cached, _)| *ten != ten_bit || *cached != bits);
+    let (_, _, rows) = image.fallback.get_or_insert_with(|| {
+        let rows = crate::pixels::sdr_rows(&image.source, ten_bit, white);
+        (ten_bit, bits, rows)
+    });
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;
 

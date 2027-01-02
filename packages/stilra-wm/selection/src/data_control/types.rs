@@ -1,6 +1,7 @@
 //! Shared types for data-control selection protocols (`ext_data_control_v1`, `zwlr_data_control_v1`).
 
 use crate::clipboard::source as wl_source;
+use crate::lock;
 use crate::user_data::Data;
 use std::{
     os::fd::{AsFd, OwnedFd},
@@ -30,12 +31,6 @@ impl SourceMimes {
     pub fn list(&self) -> Vec<String> {
         lock(&self.0).clone()
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// What a data-control offer remembers: its owner, selection generation, and lane.

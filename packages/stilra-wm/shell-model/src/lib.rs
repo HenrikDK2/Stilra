@@ -2,6 +2,7 @@
 //! them. No `State`; the handlers that drive them stay in the compositor.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod activation;
 pub mod data_control;
