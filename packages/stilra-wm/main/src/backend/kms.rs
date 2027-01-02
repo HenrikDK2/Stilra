@@ -51,7 +51,6 @@ use wm_scanout_model::damage_clips;
 use wm_scanout_model::flip_mode::FlipMode;
 
 pub(crate) use target::Pixels;
-pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 
 /// Whether `token` belongs to a KMS evdev input device slot (excluding `1 << 55`
 /// KMS control, hotplug, connector, resume, and secondary-head repaint tokens).

@@ -50,7 +50,7 @@ packages/stilra-wm/main/src/backend/kms/hdr_auto.rs
 packages/stilra-wm/kms-plan/src/plan/hdr/auto.rs
 packages/stilra-wm/core/api/src/phase.rs
 packages/stilra-wm/main/src/input/key_delivery.rs
-packages/stilra-wm/main/src/profile.rs
+packages/stilra-wm/profile-glue/src/control.rs
 packages/stilra-wm/profile-report/src/offload.rs
 packages/stilra-wm/core/api/src/damage.rs
 packages/stilra-wm/capture-ops/src/autostart.rs

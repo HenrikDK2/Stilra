@@ -6,6 +6,10 @@ edition.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The greeter hardening probe `wm/main` runs under test.
+testing = []
+
 [dependencies]
 wm-trace-model.workspace = true
 wm-output.workspace = true

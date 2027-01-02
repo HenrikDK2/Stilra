@@ -4021,9 +4021,23 @@ dependencies = [
 name = "wm-profile-glue"
 version = "0.1.0"
 dependencies = [
+ "stilra-log",
+ "stilra-os-api",
+ "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-time",
  "stilra-trace",
  "wayland-server",
  "wm-buffer",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-diagnostics-model",
+ "wm-gpu",
+ "wm-profile-probe",
+ "wm-profile-report-api",
+ "wm-scanout-model",
  "wm-state",
 ]
 

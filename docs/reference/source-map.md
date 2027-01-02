@@ -32,7 +32,7 @@ packages/<component>/<crate>/
     scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, primary-plane damage clips, composed targets, dumb buffers, cursor plane, retired framebuffers and the per-monitor views; no State
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     state/           wm-state: `State`, `Surface`, the renderer and animation records, id index and parents; above the model crates
-    ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket)
+    ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket, dump protection)
     anim/            wm-anim: animation behaviour over `State` (dock peek, tiling drop zone, workspace swipe, focus indicator)
     commit-dmabuf/   wm-commit-dmabuf: dma-buf commit behaviour over `State` (held buffers, release, scanout feedback, sampling mode, renderer damage)
     commit-shm/      wm-commit-shm: SHM commit behaviour (warm-page release, commit digests, settled frames, renderer holds)
@@ -55,7 +55,7 @@ packages/<component>/<crate>/
     gpu-scene/       wm-gpu-scene: what a frame draws (scene, effects, HDR scene, occlusion, overview) and what the renderer keeps
     gpu-frame/       wm-gpu-frame: composing a frame, dma-buf imports, direct scanout and recovery after a lost device
     hdr/             wm-hdr: HDR shadow planning and paths, GPU shadows
-    profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
+    profile-glue/    wm-profile-glue: control socket, memory gauge walk, session and client metadata, issue-report facts
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State

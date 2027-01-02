@@ -1,9 +1,9 @@
-use crate::State;
 use stilra_trace::profile;
+use wm_state::State;
 
 const SECOND: u64 = 1_000_000_000;
 
-pub(super) fn test_stall() -> Option<u64> {
+pub(crate) fn test_stall() -> Option<u64> {
     let ns = stilra_sys::test_string!("WM_TEST_PROFILE_STALL_NS")?
         .parse::<u64>()
         .ok()?;
@@ -11,7 +11,7 @@ pub(super) fn test_stall() -> Option<u64> {
     (ns > 0 && ns <= 250_000_000).then_some(ns)
 }
 
-pub(super) fn test_lanes(headless: bool, marker: u64) {
+pub(crate) fn test_lanes(headless: bool, marker: u64) {
     const PRODUCERS: usize = 17;
 
     if !headless || marker != 0 || test_stall().is_none() {
@@ -30,7 +30,7 @@ pub(super) fn test_lanes(headless: bool, marker: u64) {
     });
 }
 
-pub(super) fn flush(state: &mut State) {
+pub(crate) fn flush(state: &mut State) {
     let automatic = state.diagnostics.capture.take_automatic();
     let save = state.diagnostics.capture.take_save();
 
@@ -42,7 +42,7 @@ pub(super) fn flush(state: &mut State) {
         command.extend(stop.then_some("stop"));
 
         if let Err(error) = state.session.programs.run_session(&command) {
-            super::notify(state, &format!("Could not start stilra-profile: {error}"));
+            crate::control::notify(state, &format!("Could not start stilra-profile: {error}"));
         }
     }
 

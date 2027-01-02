@@ -3,10 +3,7 @@ use super::{
     Window,
     gauges::{Gauge, SurfaceIdentity},
 };
-use crate::{
-    State,
-    profile::{offload, private, surfaces},
-};
+use crate::{State, profile::surfaces};
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -14,7 +11,8 @@ use std::{
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_profiling::heap_profile::{self, AllocatorStats};
 use stilra_trace::profile;
-use wm_profile_report::memory::write_allocator;
+use wm_profile_report::{memory::write_allocator, offload};
+use wm_profile_report_api::private;
 
 const MAX_GAUGES: usize = 4096;
 const ROW_CHUNK: usize = 256;

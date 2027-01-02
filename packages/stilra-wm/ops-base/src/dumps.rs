@@ -13,12 +13,12 @@ fn greeter<A: AsRef<OsStr>>(args: impl IntoIterator<Item = A>) -> bool {
 }
 
 /// Whether this process image is the greeter compositor.
-pub(crate) fn is_greeter() -> bool {
+pub fn is_greeter() -> bool {
     greeter(std::env::args_os().skip(1))
 }
 
 /// Makes this process image non-dumpable when it is the greeter compositor.
-pub(crate) fn protect() -> std::io::Result<()> {
+pub fn protect() -> std::io::Result<()> {
     if greeter(std::env::args_os().skip(1)) {
         stilra_sys::secret::disable_dumps()?;
     }
@@ -28,7 +28,7 @@ pub(crate) fn protect() -> std::io::Result<()> {
 
 /// Test probe for the image that serves: prints its dumpable state and stops the run.
 #[cfg(feature = "testing")]
-pub(crate) fn report() -> std::io::Result<bool> {
+pub fn report() -> std::io::Result<bool> {
     if stilra_sys::test_var!("WM_TEST_REPORT_DUMPS").is_none() {
         return Ok(false);
     }
@@ -38,9 +38,9 @@ pub(crate) fn report() -> std::io::Result<bool> {
     Ok(true)
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
-    #[stilra_unit::test]
+    #[test]
     fn only_the_greeter_flag_selects_protection() {
         assert!(super::greeter([
             "--backend",
