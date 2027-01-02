@@ -4,16 +4,13 @@
 //! as one batch (reset, sessions with viewers, done) whenever they change.
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
-use crate::capture::share::ShareConfig as _;
-use crate::capture::source::Label;
-use crate::capture::{CaptureLifecycle as _, ShareStreams as _};
-use crate::handlers::desktop::panel::hold::PanelHoldState as _;
-use crate::state::State;
-use crate::window_management::panel_capture::PanelCaptureLive as _;
-use crate::window_management::panel_capture_hold::PanelCaptureHold as _;
+use crate::panel_capture::PanelCaptureLive as _;
+use crate::panel_capture_hold::PanelCaptureHold as _;
+use crate::panel_hold::PanelHoldState as _;
 use stilra_protocols::server::panel::wm_panel_v1;
-use wm_shell_model::panel::Panel;
-use wm_shell_model::panel::{Grant, Named, Viewer};
+use wm_capture::trace::Label;
+use wm_shell_model::panel::{Grant, Named, Panel, Viewer};
+use wm_state::State;
 
 use std::time::Instant;
 use wm_panel_v1::{CaptureKind, WmPanelV1};
@@ -22,7 +19,7 @@ use wm_panel_v1::{CaptureKind, WmPanelV1};
 const CAPTURE_VERSION: u32 = 2;
 
 /// Source text of a portal session row.
-pub(crate) fn source_text(label: &Label) -> String {
+pub fn source_text(label: &Label) -> String {
     match label {
         Label::Output(name) => name.clone(),
         Label::Toplevel(_) => "Window".to_owned(),
@@ -115,7 +112,7 @@ impl CaptureBatch for Panel {
     }
 }
 
-pub(crate) trait PanelCaptureState {
+pub trait PanelCaptureState {
     /// Sends the current capture state to a client that just bound.
     fn send_capture_state(&self, obj: &WmPanelV1);
 
@@ -143,15 +140,6 @@ pub(crate) trait PanelCaptureState {
 
     /// No portal is connected: its grants are not listed.
     fn panel_grants_clear(&mut self);
-
-    /// Panel Stop on one session row.
-    fn panel_stop_capture(&mut self, session: u32);
-
-    /// Panel Stop on an Other viewer row: the portal unlinks it.
-    fn panel_stop_viewer(&mut self, session: u32, viewer: u32);
-
-    /// Panel Revoke on a saved permission: the portal deletes it.
-    fn panel_revoke_grant(&mut self, id: String);
 }
 
 impl PanelCaptureState for State {
@@ -267,37 +255,6 @@ impl PanelCaptureState for State {
 
         for id in ids {
             self.panel_grant_removed(&id);
-        }
-    }
-
-    fn panel_stop_capture(&mut self, session: u32) {
-        use crate::capture::StopReason;
-
-        if self
-            .capture
-            .streams
-            .iter()
-            .any(|stream| stream.id == session)
-        {
-            self.stop_stream(session, StopReason::User);
-        } else if let Some(found) = self.capture.sessions.iter().find(|s| s.id == session) {
-            if let Some(object) = &found.object {
-                object.stopped();
-            }
-
-            self.end_capture(session, StopReason::User);
-        }
-    }
-
-    fn panel_stop_viewer(&mut self, session: u32, viewer: u32) {
-        if let Some(stream) = self.capture.stream_mut(session) {
-            stream.object.stop_viewer(viewer);
-        }
-    }
-
-    fn panel_revoke_grant(&mut self, id: String) {
-        if let Some(bind) = self.ready_bind() {
-            bind.revoke_grant(id);
         }
     }
 }

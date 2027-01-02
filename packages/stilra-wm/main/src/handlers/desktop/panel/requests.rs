@@ -5,6 +5,9 @@ use super::icons::send_panel_icons;
 use super::peek::panel_peek;
 use super::sketch::{refresh_sketch, surface_indices};
 use crate::capture::share::ShareActions as _;
+use crate::capture::share::ShareConfig as _;
+use crate::capture::share::ShareStreams as _;
+use crate::capture::{CaptureLifecycle as _, StopReason};
 use crate::handlers::capture::share::preview::SharePreviews as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::handlers::desktop::panel::hold::PanelHoldState as _;
@@ -22,6 +25,49 @@ use stilra_protocols::server::panel::wm_panel_v1::{self, Mode, SessionAction, Wm
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
+
+/// What the panel's capture rows and saved permissions ask of the capture side.
+trait PanelStops {
+    /// Panel Stop on one session row.
+    fn panel_stop_capture(&mut self, session: u32);
+
+    /// Panel Stop on an Other viewer row: the portal unlinks it.
+    fn panel_stop_viewer(&mut self, session: u32, viewer: u32);
+
+    /// Panel Revoke on a saved permission: the portal deletes it.
+    fn panel_revoke_grant(&mut self, id: String);
+}
+
+impl PanelStops for State {
+    fn panel_stop_capture(&mut self, session: u32) {
+        if self
+            .capture
+            .streams
+            .iter()
+            .any(|stream| stream.id == session)
+        {
+            self.stop_stream(session, StopReason::User);
+        } else if let Some(found) = self.capture.sessions.iter().find(|s| s.id == session) {
+            if let Some(object) = &found.object {
+                object.stopped();
+            }
+
+            self.end_capture(session, StopReason::User);
+        }
+    }
+
+    fn panel_stop_viewer(&mut self, session: u32, viewer: u32) {
+        if let Some(stream) = self.capture.stream_mut(session) {
+            stream.object.stop_viewer(viewer);
+        }
+    }
+
+    fn panel_revoke_grant(&mut self, id: String) {
+        if let Some(bind) = self.ready_bind() {
+            bind.revoke_grant(id);
+        }
+    }
+}
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, Data(()));
