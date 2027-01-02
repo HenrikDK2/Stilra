@@ -35,15 +35,20 @@ impl Head<'_> {
         self.restore_color.committed(&self.plan.color, &tried);
 
         if let Err(error) = tried {
-            let _ = card.destroy_blob(blob);
+            if let Err(error) = card.destroy_blob(blob) {
+                stilra_log::warn!("kms", "free a refused HDR metadata blob: {error}");
+            }
 
             return Err(format!("driver refused ({error})"));
         }
 
         // Later modesets start from the new blob.
-        let _ = self
+        if let Err(error) = self
             .initial
-            .set(self.plan.connector, &property, blob.into());
+            .set(self.plan.connector, &property, blob.into())
+        {
+            stilra_log::warn!("kms", "keep the HDR metadata for later modesets: {error}");
+        }
 
         self.blobs.replace_hdr(blob);
 

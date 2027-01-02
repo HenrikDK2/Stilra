@@ -25,7 +25,9 @@ impl Gone<'_> {
 impl Drop for Gone<'_> {
     fn drop(&mut self) {
         for fb in self.framebuffers.drain(..) {
-            let _ = self.head.plan.card.remove_fb(fb);
+            if let Err(error) = self.head.plan.card.remove_fb(fb) {
+                stilra_log::warn!("kms", "remove a gone monitor's framebuffer: {error}");
+            }
         }
 
         self.replaced.free();

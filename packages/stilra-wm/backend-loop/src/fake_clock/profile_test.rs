@@ -76,17 +76,20 @@ impl Clock {
                 Ok(())
             }
             Some(Delay::Busy) => {
-                let _ = frame_trace::atomic(sequence, false, || {
+                // The injected refusal is the fixture: only its trace matters.
+                frame_trace::atomic(sequence, false, || {
                     Err(io::Error::from_raw_os_error(frame_trace::EBUSY))
-                });
+                })
+                .ok();
                 frame_trace::atomic(sequence, false, || {
                     self.arm_flip(timer, true, now + STALL_NS)
                 })
             }
             Some(Delay::TestOnly) => {
-                let _ = frame_trace::atomic(sequence, true, || {
+                frame_trace::atomic(sequence, true, || {
                     Err(io::Error::from(io::ErrorKind::InvalidInput))
-                });
+                })
+                .ok();
                 // This fixture is testing the classifier with a known synthetic plane.
                 stilra_trace::profile::instant!("kms-test-refused-plane", [sequence, 1, 0, 0]);
                 frame_trace::atomic(sequence, false, || self.arm_flip(timer, true, now))

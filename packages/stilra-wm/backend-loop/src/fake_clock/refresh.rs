@@ -63,13 +63,19 @@ impl Clock {
         Ok(Some(check.hidden))
     }
 
+    fn callback_timer(&self) -> io::Result<&Timer> {
+        self.callback_timer
+            .as_ref()
+            .ok_or_else(|| io::Error::other("no callback vblank timer is registered"))
+    }
+
     pub(super) fn arm_callback_vblank(
         &mut self,
         state: &mut State,
         hidden: Option<Vec<u32>>,
     ) -> io::Result<()> {
         let at = self.timing.next_vblank(monotonic_ns());
-        self.callback_timer.as_ref().unwrap().set_at(at)?;
+        self.callback_timer()?.set_at(at)?;
         self.callback_at = Some(at);
         timing::submit_callback_vblank(state, hidden);
 
@@ -81,7 +87,7 @@ impl Clock {
             return Ok(());
         };
 
-        match self.callback_timer.as_ref().unwrap().consume_shared() {
+        match self.callback_timer()?.consume_shared() {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
             Err(error) => return Err(error),
@@ -97,7 +103,7 @@ impl Clock {
 
     pub(super) fn cancel_callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
         if self.callback_at.take().is_some() {
-            self.callback_timer.as_ref().unwrap().set_at(0)?;
+            self.callback_timer()?.set_at(0)?;
             timing::cancel_callback_vblank(state);
         }
 
