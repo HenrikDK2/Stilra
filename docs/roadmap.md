@@ -260,7 +260,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 Each step keeps the two-step audit/optimize -> extract rule: zero `dyn` on hot paths, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, checkpoint push. **Compare a split under `--profile release`:** `bench-fast` has LTO off, so it shows call costs the shipped binary does not have. A release link of `stilra-wm` can exceed the cloud VM's memory; use `cargo bench -j1`.
 
 - `[x]` **6A:** state-free test client and clock → `wm-testkit` (`packages/stilra-wm/testkit`); the rest of the harness moved in 6.5.
-- `[x]` **6.0:** trace payload types → `wm-trace-model` (`packages/stilra-wm/trace-model`, 303 `src/` lines; `wm/main` `130,817 -> 130,542`). It depends on `wm-kms-scanout`, not `wm-kms`: `check-crates` refuses the latter. Release pushes of five events, before -> after, median/p95/worst: tracing off `18.3/20.1/21.3 -> 18.6/20.9/21.8 ns`, on `166.5/186.6/205.5 -> 160.3/177.2/188.0 ns`; no allocations. Independent review pending.
+- `[x]` **6.0:** trace payload types → `wm-trace-model` (`packages/stilra-wm/trace-model`, 303 `src/` lines; `wm/main` `130,817 -> 130,542`). It depends on `wm-kms-scanout`, not `wm-kms`: `check-crates` refuses the latter. Release pushes of five events, before -> after, median/p95/worst: tracing off `18.3/20.1/21.3 -> 18.6/20.9/21.8 ns`, on `166.5/186.6/205.5 -> 160.3/177.2/188.0 ns`; no allocations. Independent review approved after the fact.
 - The old slice order 6B commit → 6C backend → 6D handlers → 6E render → 6F state is **withdrawn**: it is not buildable.
 
 #### What the code says
@@ -355,7 +355,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - **Done (`wm-boot`):** the command line (`args`) and `CAP_SYS_NICE` handling (`privilege`), unchanged. `backend/mod` stays: it drives the compositor's KMS session and headless backend. `render/gpu/{ghost,propagation/reference}` hold only test code.
   - **Done (`wm-selection`, first part):** data control (with `ext_data_control` and `wlr_data_control`), the primary selection, data sources and clipboard offers, and clipboard upkeep. `data_device` and drag and drop stay until their cycle is cut. HDR content visibility moved to `wm-hdr`.
   - **Done (`wm-boot`, second part):** the wait for a display and the startup deadline (`startup`). `Startup`, which holds the compositor's KMS devices, later moved to `wm-backend-display`. The test harness then moved to `wm-journey` (`testing`): `wm/main/src` was then `4,859` lines and its `crate-size-caps` entry is gone.
-- `[x]` **6.4 Behaviour crates, bottom-up.** `wm/main/src` keeps only the 6.6 set and small forwarding modules (`4,434` lines). The split differs from the plan below: there is no `wm-scene-color`, `wm-scanout`, `wm-gpu-effects`, `wm-gpu-imports`, `wm-seat`, `wm-input-route`, `wm-desktop-proto` or `wm-lock` crate. A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
+- `[x]` **6.4 Behaviour crates, bottom-up.** `wm/main/src` keeps the 6.6 set, composition code (`session.rs`, `input/host.rs`, `profile/bisect.rs`, `backend/mod.rs`, the output and commit hooks) and small forwarding modules (under `5,000` lines). The split differs from the plan below: there is no `wm-scene-color`, `wm-scanout`, `wm-gpu-effects`, `wm-gpu-imports`, `wm-seat`, `wm-seat-proto`, `wm-backend-core`, `wm-input-route`, `wm-desktop-proto` or `wm-lock` crate. A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`
   - O4 `wm-commit-dmabuf` · O5 `wm-commit-shm`
@@ -381,7 +381,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 - The two-mode workspace-switch bench.
 - The `xwayland_buttons` journey flake: it failed once in a 124-journey run and passed in two reruns of the Xwayland set; its cause is unknown.
 - A release-build p50/p95 comparison against `2bfc343c` for the moved frame-path code; no result is recorded here.
-- The steps above still marked `[ ]` or `[~]`.
+- The hardware `tty-check` after O3, O8 and the backend (step 6.4); no result is recorded.
 
 **Tests move with every step.** A test needing only its crate goes to that crate's `tests/`; one needing the whole compositor goes to `packages/stilra-wm/main/tests/unit/`. Neither counts toward `src/`, and both need `pub` seams. Each new crate forwards the `testing` and `unit-tests` features, and its test binaries are added to the workflow lists.
 
