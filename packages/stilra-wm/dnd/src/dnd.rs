@@ -93,7 +93,7 @@ impl DndState for State {
         }
 
         if let Some(object) = &offered {
-            let mut source = source(object).lock().unwrap();
+            let mut source = source(object).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if source.used {
                 device.post_error(
@@ -163,14 +163,14 @@ impl DndState for State {
 
         let mut target_changed = false;
 
-        if drag.target.as_ref().is_some_and(|target| {
+        if let Some(target) = drag.target.take_if(|target| {
             !target.device.is_alive()
                 || hit
                     .as_ref()
                     .is_none_or(|(surface, ..)| *surface != target.surface)
         }) {
             target_changed = true;
-            leave(drag.target.take().unwrap());
+            leave(target);
 
             if let Some(source) = &drag.source {
                 source.target(None);
@@ -210,7 +210,9 @@ impl DndState for State {
     }
 
     fn finish_drag(&mut self, dropped: bool) {
-        let drag = self.selection.drag_drop.take().unwrap();
+        let Some(drag) = self.selection.drag_drop.take() else {
+            return;
+        };
         let pointer = !matches!(drag.grab, Grab::Touch { .. });
 
         if matches!(drag.grab, Grab::Pointer(_)) {
@@ -271,7 +273,7 @@ impl DndState for State {
         }
 
         if let Some(object) = drag.source.filter(Resource::is_alive) {
-            source(&object).lock().unwrap().extension.ended = true;
+            source(&object).lock().unwrap_or_else(std::sync::PoisonError::into_inner).extension.ended = true;
             let detached = drop && drag.moving.is_some() && !dropped;
 
             if object.version() >= 3 && (dropped || detached) {
@@ -296,7 +298,7 @@ impl DndStateLocal for State {
         let attached = drag
             .source
             .as_ref()
-            .and_then(|object| source(object).lock().unwrap().extension.attached.clone());
+            .and_then(|object| source(object).lock().unwrap_or_else(std::sync::PoisonError::into_inner).extension.attached.clone());
         let Some(attached) = attached else { return };
         let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
             if drag.moving.take().is_some() {

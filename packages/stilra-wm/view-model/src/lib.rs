@@ -4,6 +4,7 @@
 //! the frame clock, outputs and their settings, the HDR policy, color and lease protocol
 //! objects, the overlays with their banner and bell flash, slow-frame counts, small
 //! render values and the login's log lines. No `State`.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 #![forbid(unsafe_code)]
 

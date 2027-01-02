@@ -1,5 +1,6 @@
 //! The shell-side state types `State` holds: protocol objects and what clients told
 //! them. No `State`; the handlers that drive them stay in the compositor.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 #![forbid(unsafe_code)]
 

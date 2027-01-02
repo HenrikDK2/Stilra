@@ -1,5 +1,6 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
 //! `testing` feature opens it to the in-process fixture (`wm-journey`) (absent from product builds).
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub(crate) mod backend;
 mod capture;

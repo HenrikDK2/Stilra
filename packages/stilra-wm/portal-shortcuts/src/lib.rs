@@ -10,6 +10,7 @@
 //! later and sends `ShortcutsChanged`.
 //! v5 also supports session-only shortcuts pinned to a verified focused Wayland client.
 //! Without wm, or with a wm older than v2, nothing with a trigger binds.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #[doc(hidden)]
 pub mod bench;
 mod bind;

@@ -36,7 +36,7 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Data<Shared>> for State {
             .copier
             .linear
             .get_or_insert_with(|| data.0.clone());
-        let mut accounts = data.accounts.lock().unwrap();
+        let mut accounts = data.accounts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         accounts.retain(|_, a| a.strong_count() > 0);
         let entry = accounts.entry(client.id()).or_default();
         let account = entry.upgrade().unwrap_or_default();

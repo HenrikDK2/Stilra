@@ -34,12 +34,12 @@ fn stamp() -> String {
 }
 
 fn notify(message: &str) {
-    let _ = Command::new("notify-send")
+    Command::new("notify-send")
         .args(["-a", "Stilra", "-t", "5000", "Report", message])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
+        .status().ok();
 }
 
 /// Writes with the shared writer; `facts` are the compositor's, or the last it saved.
@@ -88,8 +88,8 @@ fn debounced(logs: &Path) -> bool {
         .is_some_and(|age| age < window);
 
     if !recent {
-        let _ = fs::create_dir_all(logs);
-        let _ = fs::write(&marker, b"");
+        fs::create_dir_all(logs).ok();
+        fs::write(&marker, b"").ok();
     }
 
     recent

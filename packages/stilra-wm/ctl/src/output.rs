@@ -185,7 +185,7 @@ fn line(monitor: &MonitorStatus) -> String {
     let mut text = format!("{}:", monitor.name);
 
     if !monitor.description.is_empty() {
-        let _ = write!(text, " \"{}\"", monitor.description);
+        write!(text, " \"{}\"", monitor.description).expect("write to string");
     }
 
     let Some(shown) = &monitor.shown else {
@@ -194,14 +194,14 @@ fn line(monitor: &MonitorStatus) -> String {
     };
     let (width, height) = shown.size;
     let (x, y) = shown.position;
-    let _ = write!(
+    write!(
         text,
         " number={} workspace={} mode={width}x{height}@{} scale={} position={x},{y}",
         shown.number,
         shown.workspace,
         hertz(shown.refresh_mhz),
         shown.scale,
-    );
+    ).expect("write to string");
 
     if shown.primary {
         text.push_str(" primary");

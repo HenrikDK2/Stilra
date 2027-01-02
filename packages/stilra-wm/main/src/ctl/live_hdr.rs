@@ -142,7 +142,7 @@ mod tests {
     fn assert_white(state: &mut State, output: u32, runtime: u16, displayed: u16) {
         state.in_view(output, |state| {
             assert_eq!(state.render.color_control.white(), Some(runtime));
-            let color = state.render.output_color.as_ref().unwrap();
+            let color = state.render.output_color.as_ref().expect("test fixture");
             assert_eq!(
                 color.description.luminance.reference_white as u16,
                 displayed
@@ -161,7 +161,7 @@ mod tests {
             assert_white(state, output, 180, 300);
             Ok(())
         })
-        .unwrap();
+        .expect("test fixture");
         assert_white(state, output, 180, 180);
     }
 
@@ -176,7 +176,7 @@ mod tests {
             assert_white(state, output, 180, 180);
             Ok(())
         })
-        .unwrap();
+        .expect("test fixture");
         assert_white(state, output, 180, 135);
     }
 
@@ -207,7 +207,7 @@ mod tests {
                 assert_white(state, id, runtime, 320);
                 Ok(())
             })
-            .unwrap();
+            .expect("test fixture");
             assert_white(state, home, 180, 180);
             assert_white(state, other, 240, 240);
             assert_untouched(state, peer);
@@ -217,14 +217,14 @@ mod tests {
     // Retuning from the stored base would reset this active tuning to zero.
     fn mark_tuning(state: &mut State, id: u32) {
         state.in_view(id, |state| {
-            state.render.output_color.as_mut().unwrap().tuning.vividness = 17;
+            state.render.output_color.as_mut().expect("test fixture").tuning.vividness = 17;
         });
     }
 
     fn assert_untouched(state: &mut State, id: u32) {
         state.in_view(id, |state| {
             assert_eq!(
-                state.render.output_color.as_ref().unwrap().tuning.vividness,
+                state.render.output_color.as_ref().expect("test fixture").tuning.vividness,
                 17
             );
         });
@@ -243,7 +243,7 @@ mod tests {
                     assert_white(state, other, 240, shown);
                     Ok(())
                 })
-                .unwrap();
+                .expect("test fixture");
                 assert_untouched(state, other);
                 assert_white(state, home, 180, 180);
                 assert_white(state, other, 240, shown);

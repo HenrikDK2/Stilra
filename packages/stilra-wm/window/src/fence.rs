@@ -142,7 +142,7 @@ pub fn fence_timeout(poll: &Poll, shared: &mut Option<(Weak<Timer>, u64)>) -> Op
             .find(|entry| Rc::strong_count(&entry.timer) == 1)
             .and_then(|entry| {
                 if sync_file_ready(entry.timer.as_fd()).unwrap_or(false) {
-                    let _ = entry.timer.consume_shared();
+                    entry.timer.consume_shared().ok();
                 }
                 entry.timer.set(FENCE_TIMEOUT_NS).ok()?;
                 entry.armed = true;
@@ -205,7 +205,7 @@ impl DmabufFenceAcquireStateOps for State {
                     && Rc::strong_count(&entry.timer) == 1
                     && sync_file_ready(entry.timer.as_fd()).unwrap_or(false)
                 {
-                    let _ = entry.timer.consume_shared();
+                    entry.timer.consume_shared().ok();
                     entry.armed = false;
                     any = true;
                 }

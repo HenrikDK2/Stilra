@@ -251,7 +251,9 @@ fn band(rect: Rect, start: usize, end: usize) -> Rect {
 }
 
 fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
-    (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
+    row.first_chunk::<4>()
+        .copied()
+        .filter(|_| row[4..] == row[..row.len() - 4])
 }
 
 #[cfg(any(test, feature = "testing"))]
@@ -260,13 +262,13 @@ impl Buffer {
     pub fn test_shm(client: &wayland_server::Client, w: i32, h: i32) -> Self {
         let stride = w as usize * 4;
         let size = stride * h as usize;
-        let file = Arc::new(stilra_sys::memory::anonymous_file().unwrap());
-        file.set_len(size as u64).unwrap();
-        let pool = budget::BUDGET.pool(&client.id(), 1).unwrap();
+        let file = Arc::new(stilra_sys::memory::anonymous_file().expect("test fixture"));
+        file.set_len(size as u64).expect("test fixture");
+        let pool = budget::BUDGET.pool(&client.id(), 1).expect("test fixture");
 
         Self {
-            lease: pool.map(size).unwrap().buffer().unwrap(),
-            map: Arc::new(Mapping::new(&file, size).unwrap()),
+            lease: pool.map(size).expect("test fixture").buffer().expect("test fixture"),
+            map: Arc::new(Mapping::new(&file, size).expect("test fixture")),
             file,
             offset: 0,
             stride,

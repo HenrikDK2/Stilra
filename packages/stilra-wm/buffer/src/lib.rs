@@ -4,6 +4,7 @@
 //! ([`representation`]) and surface values that wait for a commit ([`staged`]). No `wm`
 //! types and no `State`: the root answers the protocol requests and hands these
 //! damage, scratch and retained pixels.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 #![forbid(unsafe_code)]
 

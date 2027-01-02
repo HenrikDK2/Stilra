@@ -21,7 +21,7 @@ requests!(
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
             let mut source = wm_selection::clipboard::source(&data_source)
                 .lock()
-                .unwrap();
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if source.extension.requested || source.used {
                 object.post_error(manager::Error::InvalidSource, "data source already used");
@@ -41,7 +41,7 @@ requests!(
             return;
         }
 
-        let mut source = wm_selection::clipboard::source(data_source).lock().unwrap();
+        let mut source = wm_selection::clipboard::source(data_source).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let extension = &mut source.extension;
 
         match message {
