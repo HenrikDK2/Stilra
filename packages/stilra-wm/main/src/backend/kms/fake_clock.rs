@@ -4,8 +4,8 @@ use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::pass::PassState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 mod compose;
-pub(crate) mod controls;
-pub(crate) mod pause;
+mod controls;
+mod pause;
 mod power;
 mod profile_test;
 mod refresh;
@@ -37,8 +37,8 @@ enum Wake {
     Complete { at: u64, flip: bool, held: bool },
 }
 
-pub struct Clock {
-    pub timing: timing::Timing,
+pub(crate) struct Clock {
+    timing: timing::Timing,
     phase: Phase,
     seat: Option<seat::Fixture>,
     controls: Option<controls::Controls>,
@@ -47,7 +47,7 @@ pub struct Clock {
     refresh_mhz: i32,
     wake: Option<Wake>,
     callback_timer: Option<Timer>,
-    pub callback_at: Option<u64>,
+    callback_at: Option<u64>,
     last_vblank: Option<u64>,
     sequence: u32,
     cursor: Option<wm_core::layout::Rect>,
@@ -64,7 +64,7 @@ pub struct Clock {
 }
 
 /// The fake-clock session of `--kms-fake clock`, or `None` without it.
-pub fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+pub(crate) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
     if !options.fake.as_ref().is_some_and(|device| device.clock) {
         return None;
     }
@@ -98,7 +98,7 @@ pub fn clock(options: &Options, refresh: u32) -> Option<Clock> {
 }
 
 impl Clock {
-    pub fn frame_pending(&self) -> bool {
+    pub(in crate::backend) fn frame_pending(&self) -> bool {
         matches!(
             self.wake,
             Some(
@@ -147,7 +147,7 @@ impl Clock {
         Ok(())
     }
 
-    pub fn draw(
+    pub(in crate::backend) fn draw(
         &mut self,
         state: &mut State,
         timer: &Timer,

@@ -1,6 +1,6 @@
 use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use crate::render::gpu::dump::GpuDumpState;
-pub(crate) mod events;
+mod events;
 mod rotated;
 
 pub use events::Events;

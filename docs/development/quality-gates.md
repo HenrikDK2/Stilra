@@ -21,7 +21,7 @@ Adopt these per crate as safe helpers land:
 
 ## Display and hardware evidence
 
-[WM tests](../../packages/stilra-wm/main/tests/unit/render/views/tests/hdr/interaction.rs) check popup luminance. Planes must preserve compositor gains. [Vulkan](../../libs/platform/sys-vulkan/tests/vk_hdr_ultrawide.rs) checks incremental/full SDR across x=4096 through both HDR paths.
+[WM tests](../../packages/stilra-wm/main/src/render/views/tests/hdr/interaction.rs) check popup luminance. Planes must preserve compositor gains. [Vulkan](../../libs/platform/sys-vulkan/tests/vk_hdr_ultrawide.rs) checks incremental/full SDR across x=4096 through both HDR paths.
 
 Headless tests cannot prove GPU, display or input. Configure [NixOS](../usage/nix.md), run [`tty-check`](../../tools/scripts/dev/tty-check) (`--dry-run` first) from a foreground text VT, no graphics, SysRq (`kernel.sysrq=1`), SSH and confirmed login from another device. Recovery: `loginctl terminate-session ID` over SSH or another TTY. Checklist: [hardware checks](hardware-checks.md).
 

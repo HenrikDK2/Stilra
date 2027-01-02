@@ -37,6 +37,8 @@ const WINDOWS_OPACITY: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "python journey windows.py step 'change foot opacity and check the wallpaper \
                behind it' (case windows; the live config edit is replaced by the config at \
@@ -94,6 +96,7 @@ const WINDOWS_CLOSE_FADE_LOSS: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/testbed/src",
     ],
     ..Meta::DEFAULT
 };

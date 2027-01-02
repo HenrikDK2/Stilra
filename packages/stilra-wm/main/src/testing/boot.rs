@@ -83,7 +83,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         trace::Trace::new(None, 1 << 12).map_err(|e| stage("trace", e))?,
         modifier.xkb(),
         std::mem::take(&mut config.layouts),
-        crate::window_management::arrange::hooks::HOOKS,
+        crate::handlers::pass::HOOKS,
     )
     .map_err(|e| stage("State::new", e))?;
     let refresh_mhz = (options.refresh * 1000) as i32;

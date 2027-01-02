@@ -1,0 +1,45 @@
+[package]
+name = "wm-input-ops"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-input = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-trace.workspace = true
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+wayland-server = "0.31"
+wm-anim.workspace = true
+wm-capture-ops.workspace = true
+wm-compose.workspace = true
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-dispatch-base.workspace = true
+wm-dnd.workspace = true
+wm-focus.workspace = true
+wm-idle.workspace = true
+wm-input = { workspace = true }
+wm-input-base.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-profile-report-api.workspace = true
+wm-proto-base.workspace = true
+wm-render.workspace = true
+wm-seat-model = { workspace = true }
+wm-selection.workspace = true
+wm-settings.workspace = true
+wm-shell-proto.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+wm-window-ops.workspace = true
+wm-xwayland = { workspace = true }
+
+[lib]
+doctest = false

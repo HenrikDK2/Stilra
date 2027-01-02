@@ -43,6 +43,8 @@ const HDR_MIXED: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES hdr-parity (mixed HDR and SDR \
                outputs ran only on the software renderer; no Python case asserted pixels)",

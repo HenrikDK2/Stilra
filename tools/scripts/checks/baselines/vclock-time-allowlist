@@ -49,7 +49,7 @@ packages/stilra-wm/main/src/backend/kms/fake_clock/compose.rs
 packages/stilra-wm/backend-display/src/hdr_auto.rs
 packages/stilra-wm/kms-plan/src/plan/hdr/auto.rs
 packages/stilra-wm/core/api/src/phase.rs
-packages/stilra-wm/main/src/input/key_delivery.rs
+packages/stilra-wm/input-ops/src/key_delivery.rs
 packages/stilra-wm/profile-glue/src/control.rs
 packages/stilra-wm/profile-report/src/offload.rs
 packages/stilra-wm/core/api/src/damage.rs

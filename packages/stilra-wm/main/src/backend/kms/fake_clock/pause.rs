@@ -70,7 +70,7 @@ impl Clock {
         Ok(())
     }
 
-    pub fn resume(&mut self, state: &mut State) {
+    pub(super) fn resume(&mut self, state: &mut State) {
         self.phase = Phase::Active;
         state.display_returned();
         self.timing = timing::Timing::new(self.refresh_mhz);
@@ -82,7 +82,7 @@ impl Clock {
     }
 }
 
-pub fn note_pause(state: &mut State) {
+pub(super) fn note_pause(state: &mut State) {
     state.display_left();
     state
         .trace

@@ -4,5 +4,5 @@
 pub(crate) use wm_window_ops::drag::DragState;
 
 pub(crate) mod float;
-pub(crate) mod preview;
-pub(crate) mod tile;
+#[cfg(feature = "unit-tests")]
+mod tests;

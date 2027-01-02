@@ -14,7 +14,7 @@ use wm_core::config::HdrMode;
 
 use std::path::{Path, PathBuf};
 
-pub struct Live<'a, 'k> {
+pub(crate) struct Live<'a, 'k> {
     pub state: &'a mut State,
     pub options: &'a mut Options,
     /// Present on the KMS backend.

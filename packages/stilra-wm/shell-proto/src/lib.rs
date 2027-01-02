@@ -7,6 +7,7 @@
 #[macro_use]
 extern crate wm_dispatch_base;
 
+pub mod activation;
 pub mod decoration;
 pub mod foreign_toplevel;
 pub mod foreign_toplevel_list;

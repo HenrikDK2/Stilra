@@ -39,6 +39,8 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "python journey window_tiling.py workspace_switch_geometry (case windows; \
                foot replaced by in-process test clients)",

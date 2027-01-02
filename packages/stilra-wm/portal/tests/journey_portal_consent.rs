@@ -17,7 +17,7 @@ const CONSENT: Meta = Meta {
     paths: &[
         "packages/stilra-wm/portal-picker/src/consent.rs",
         "packages/stilra-wm/portal-core/src/compositor",
-        "packages/stilra-wm/main/tests/unit/handlers/capture",
+        "packages/stilra-wm/main/src/handlers/capture",
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/capture/src",
         "packages/stilra-wm/capture-model/src",

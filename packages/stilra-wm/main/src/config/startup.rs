@@ -136,7 +136,7 @@ impl Companions {
     }
 }
 
-pub trait StartupState {
+pub(crate) trait StartupState {
     fn apply_startup_config(
         &mut self,
         config: Config,

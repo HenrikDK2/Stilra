@@ -8,6 +8,8 @@ use crate::{
 };
 use wm_kms_api::phase::Phase;
 
+#[cfg(feature = "unit-tests")]
+mod tests;
 use crate::{backend::kms::power::Step, state::State, trace::Event};
 
 impl Clock {
@@ -24,7 +26,7 @@ impl Clock {
     }
 
     /// Applies the power step before a draw; returns whether the draw stops here.
-    pub fn power_gate(&mut self, state: &mut State) -> bool {
+    pub(super) fn power_gate(&mut self, state: &mut State) -> bool {
         let dark = state.output_may_sleep(state.drawn_output().id);
         let settled = self.wake.is_none() && self.callback_at.is_none();
         let now = stilra_sys::time::monotonic_ns();
@@ -49,7 +51,7 @@ impl Clock {
     }
 
     #[cfg(feature = "unit-tests")]
-    pub fn powered_off(&self) -> bool {
+    pub(crate) fn powered_off(&self) -> bool {
         self.power.off()
     }
 }

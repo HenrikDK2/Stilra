@@ -34,10 +34,7 @@ pub(super) const HEAD: &[Span] = &[
         "prepare-draw",
         "cpu",
         "scene",
-        &[(
-            "packages/stilra-wm/main/src/handlers/pass.rs",
-            "before_draw",
-        )],
+        &[("packages/stilra-wm/lifecycle/src/pass.rs", "before_draw")],
     ),
     (
         "wayland-flush",
