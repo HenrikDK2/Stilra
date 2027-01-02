@@ -36,8 +36,6 @@ const FREE_SURFACES: usize = 16;
 
 /// Lifecycle cleanup behaviour of the compositor.
 pub trait LifecycleCleanupState: Sized {
-    fn note_resource_loss(&mut self);
-    fn note_callback_request(&mut self);
     fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,
@@ -54,16 +52,6 @@ pub trait LifecycleCleanupState: Sized {
 }
 
 impl LifecycleCleanupState for State {
-    #[inline]
-    fn note_resource_loss(&mut self) {
-        self.cleanup.destroyed = true;
-    }
-
-    #[inline]
-    fn note_callback_request(&mut self) {
-        self.cleanup.callback_requests += 1;
-    }
-
     fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,

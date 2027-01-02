@@ -2,8 +2,8 @@
 
 use super::Rig;
 use crate::drag::DragState as _;
-use crate::handlers::dnd_grab::Grab;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::selection::dnd_grab::Grab;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::PointerEventStateApi as _;

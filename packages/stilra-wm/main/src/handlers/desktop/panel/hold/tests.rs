@@ -1,8 +1,9 @@
 //! The notifications daemon learns about lock and share holds, and nothing else.
 
 use super::*;
-use crate::handlers::desktop::panel::{PanelRequestState as _, WmPanelV1};
+use crate::handlers::desktop::panel::flush::PanelRequestState as _;
 use crate::handlers::pass::PassState as _;
+use stilra_protocols::server::panel::wm_panel_v1::WmPanelV1;
 use wayland_server::Resource as _;
 use wm_links::{panel_capture::PanelCaptureLive as _, panel_hold::PanelHoldStateLocal as _};
 

@@ -1,8 +1,8 @@
 //! Wayland touch sequences: hit test, popup dismissal, focus and grabs here;
 //! contact bookkeeping and `wl_touch` delivery in `wm_input::touch`.
 
-use crate::handlers::dnd_grab::Grab;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::selection::dnd_grab::Grab;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;

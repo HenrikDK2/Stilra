@@ -1,6 +1,5 @@
 use crate::drag::DragState as _;
 use crate::drag::float::DragFloatState as _;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::shell::xdg_dialog::DialogState as _;
 use crate::handlers::*;
 use crate::render::effects::EffectsState as _;

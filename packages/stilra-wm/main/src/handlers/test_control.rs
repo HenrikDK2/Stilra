@@ -221,7 +221,7 @@ impl GlobalDispatch<StilraTestControlV1, Data<()>> for State {
     }
 
     fn can_view(client: Client, _: &Data<()>) -> bool {
-        crate::handlers::security_context::unrestricted(&client)
+        crate::handlers::session::security_context::unrestricted(&client)
     }
 }
 

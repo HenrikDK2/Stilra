@@ -115,7 +115,10 @@ impl PointerButtonState for State {
         }
 
         if down && let Some(surface) = self.pointer.hover.over.clone() {
-            self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
+            self.record_grab(
+                surface,
+                crate::handlers::selection::dnd_grab::Grab::Pointer(button),
+            );
         }
 
         if down {

@@ -2,7 +2,7 @@ use crate::capture::share::ShareActions as _;
 use crate::config::notice::ConfigNoticeStateApi as _;
 use crate::drag::DragState as _;
 use crate::drag::float::DragFloatState as _;
-use crate::handlers::desktop::panel::PanelState as _;
+use crate::handlers::desktop::panel::show::PanelState as _;
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::input::layouts::{LayoutState as _, LayoutStateParent as _};
 use crate::state::State;

@@ -269,7 +269,7 @@ fn update_size(surface: &mut Surface, w: &Window, scale: crate::scale::Scale) ->
 /// First sight of a mapped window: consume its startup token and fullscreen request.
 fn first_map(
     window: &mut Window,
-    panel: &mut crate::handlers::panel::Panel,
+    panel: &mut wm_shell_model::panel::Panel,
     surface: &Surface,
 ) -> Option<bool> {
     if !surface.x.override_redirect

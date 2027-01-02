@@ -1,4 +1,4 @@
-use crate::handlers::*;
+use crate::state::State;
 use std::collections::HashMap;
 use wm_shell_model::panel::Window;
 

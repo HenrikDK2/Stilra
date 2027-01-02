@@ -16,7 +16,8 @@ use stilra_x11::wm::Atoms;
 use wm_xwayland::{CursorImage, Launch, Placement, Reconcile, XState, XwmHost};
 
 use crate::cursor_theme::Theme;
-use crate::handlers::{ClipboardData, OwnerData};
+use crate::handlers::selection::data_control::OwnerData;
+use crate::handlers::selection::data_control::focus::ClipboardData;
 use crate::scale::Scale;
 use crate::state::State;
 

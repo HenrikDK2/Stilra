@@ -1,8 +1,8 @@
 //! Private correlation between application activation and panel launch feedback.
 
-use super::{
-    State,
-    wm_panel_v1::{EVT_LAUNCH_APP_IMAGE_STARTED_SINCE, EVT_LAUNCH_STARTED_SINCE},
+use crate::state::State;
+use stilra_protocols::server::panel::wm_panel_v1::{
+    EVT_LAUNCH_APP_IMAGE_STARTED_SINCE, EVT_LAUNCH_STARTED_SINCE,
 };
 
 use crate::capture::policy::Origin;

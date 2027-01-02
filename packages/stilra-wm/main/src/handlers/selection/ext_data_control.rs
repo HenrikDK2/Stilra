@@ -1,7 +1,6 @@
 //! `ext_data_control_manager_v1`: clipboard access for unfocused clients over the wl_data_device
 //! selection. Logic shared with wlr in `data_control.rs`.
 use super::data_control::{ControlDevice, ControlSource, Owner, SourceMimes, control_protocol};
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
 use crate::handlers::*;
 use crate::user_data::Data;

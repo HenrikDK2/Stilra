@@ -1,5 +1,5 @@
 use crate::config::companions::ConfigCompanionsState as _;
-use crate::handlers::input_method::method::InputMethodMethodState as _;
+use crate::handlers::seat::input_method::method::InputMethodMethodState as _;
 use crate::window_management::indicator::IndicatorArrangeState as _;
 pub(crate) mod companions;
 use crate::capture::indicator::colors::ShareIndicator as _;

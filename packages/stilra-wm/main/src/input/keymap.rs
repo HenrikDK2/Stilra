@@ -1,5 +1,5 @@
 use super::*;
-use crate::handlers::{input_method::ImeGrab as _, selection::dnd::DndState as _};
+use crate::handlers::{seat::input_method::ImeGrab as _, selection::dnd::DndState as _};
 use crate::window_management::indicator::IndicatorArrangeState as _;
 
 use std::fs::File;

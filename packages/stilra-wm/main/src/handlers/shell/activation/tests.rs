@@ -5,7 +5,7 @@ mod security_tests {
     use super::*;
     use crate::config::ConfigState as _;
     use crate::drag::DragState as _;
-    use crate::handlers::dnd_grab::Grab;
+    use crate::handlers::selection::dnd_grab::Grab;
     use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
     use crate::testing::{PassHarness, peer};
     use crate::window_management::arrange::ArrangeState as _;

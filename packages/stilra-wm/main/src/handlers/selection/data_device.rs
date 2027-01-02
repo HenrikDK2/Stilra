@@ -1,7 +1,6 @@
 use super::data_control::focus::{ClipboardData as _, ClipboardFocusState as _, Offer};
 use super::data_control::{OwnerData, announce_controls};
 use super::dnd::source;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::selection::primary_selection::PrimaryControlState as _;
 use crate::handlers::*;

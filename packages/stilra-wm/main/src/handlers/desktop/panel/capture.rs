@@ -4,7 +4,6 @@
 //! as one batch (reset, sessions with viewers, done) whenever they change.
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
-use super::{Panel, wm_panel_v1};
 use crate::capture::share::ShareConfig as _;
 use crate::capture::source::Label;
 use crate::capture::{CaptureLifecycle as _, ShareStreams as _};
@@ -12,6 +11,8 @@ use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::state::State;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use crate::window_management::panel_capture_hold::PanelCaptureHold as _;
+use stilra_protocols::server::panel::wm_panel_v1;
+use wm_shell_model::panel::Panel;
 use wm_shell_model::panel::{Grant, Named, Viewer};
 
 use std::time::Instant;

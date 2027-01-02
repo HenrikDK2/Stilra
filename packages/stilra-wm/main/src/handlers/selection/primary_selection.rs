@@ -6,7 +6,6 @@
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
 use super::data_control::OwnerData;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
