@@ -378,7 +378,6 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 
 - Journeys on real-hardware paths.
 - KMS and dma-buf timings.
-- The two-mode workspace-switch bench.
 - The `xwayland_buttons` journey flake: it failed once in a 124-journey run and passed in two reruns of the Xwayland set; its cause is unknown.
 - A release-build p50/p95 comparison against `2bfc343c` for the moved frame-path code; no result is recorded here.
 - The steps below still marked `[ ]` or `[~]`.
