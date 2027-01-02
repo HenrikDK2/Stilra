@@ -243,3 +243,55 @@ fn sweep_returns_queued_staging_after_releasing_the_worker_target() {
     finish(&mut copies);
     assert!(copies.records.is_empty());
 }
+
+static PUBLIC_GATE: Mutex<()> = Mutex::new(());
+
+fn before_public(job: Job) -> Done {
+    let _guard = PUBLIC_GATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    run(job)
+}
+
+// Through `copy_image`, whose handles come from the pool: a pooled job is swept like any other.
+#[test]
+fn sweep_frees_finished_and_queued_jobs_with_pooled_handles() {
+    let display = wayland_server::Display::<()>::new().unwrap();
+    let client = crate::shm::tests::client(&display);
+    let buffer = Buffer::test_shm(&client, 1024, 1024);
+    let poll = stilra_sys::event::Poll::new().unwrap();
+    let wake = Wake {
+        poll: &poll,
+        token: 1,
+    };
+    let copy = |copies: &mut ShmCopies| {
+        copies
+            .copy_image(13, &buffer, (1024, 1024), true, &wake)
+            .unwrap()
+    };
+    let mut copies = ShmCopies::default();
+    copies.worker = Some(Background::with_jobs("orphan-pooled", before_public).unwrap());
+
+    for _ in 0..3 {
+        let ticket = copy(&mut copies);
+        finish(&mut copies);
+        assert!(ticket.ready());
+        drop(ticket);
+        copies.sweep(None);
+        assert_eq!((copies.records.len(), copies.bytes()), (0, 0));
+    }
+
+    let gate = PUBLIC_GATE.lock().unwrap();
+    // The gate keeps the worker from finishing `running`, so `queued` stays queued.
+    let running = copy(&mut copies);
+    let queued = copy(&mut copies);
+    drop(queued);
+    copies.sweep(None);
+    assert_eq!((copies.records.len(), copies.bytes()), (1, PIXEL_BYTES / 2));
+
+    drop(gate);
+    finish(&mut copies);
+    drop(running);
+    copies.sweep(None);
+    assert_eq!((copies.records.len(), copies.bytes()), (0, 0));
+}

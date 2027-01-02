@@ -114,7 +114,7 @@ impl Taken {
     }
 }
 
-/// Job handles kept for reuse: more jobs at once allocate their own.
+/// Free job handles kept for reuse: beyond these, jobs allocate their own.
 const HANDLES: usize = 16;
 
 /// A job's state, shared with its worker, and its ticket's ready flag.
@@ -124,35 +124,40 @@ pub struct Handles {
     pub ready: Rc<Cell<bool>>,
 }
 
-/// Handles reused once the job, its record and its ticket are gone.
+/// Handles of removed job records. The pool holds none for a job that has a record, so the
+/// record's ready count still tells whether its commit is gone.
 #[derive(Default)]
 pub struct HandlePool(Vec<Handles>);
 
 impl HandlePool {
-    /// State `queued` and an unset ready flag, from a finished job when one has let go.
+    /// State `queued` and an unset ready flag, from a removed job when all have let go.
     #[inline]
     #[must_use]
     pub fn take(&mut self, queued: u8) -> Handles {
-        let free = self.0.iter().find(|handles| {
+        // A ticket may outlive its record, and a superseded job's flag its successor's.
+        let free = self.0.iter().position(|handles| {
             Arc::strong_count(&handles.state) == 1 && Rc::strong_count(&handles.ready) == 1
         });
 
-        if let Some(handles) = free {
+        if let Some(at) = free {
+            let handles = self.0.swap_remove(at);
             handles.state.store(queued, Ordering::Release);
             handles.ready.set(false);
 
-            return handles.clone();
+            return handles;
         }
 
-        let handles = Handles {
+        Handles {
             state: Arc::new(AtomicU8::new(queued)),
             ready: Rc::new(Cell::new(false)),
-        };
-
-        if self.0.len() < HANDLES {
-            self.0.push(handles.clone());
         }
+    }
 
-        handles
+    /// Takes the handles of a job record that was removed.
+    #[inline]
+    pub fn put(&mut self, handles: Handles) {
+        if self.0.len() < HANDLES {
+            self.0.push(handles);
+        }
     }
 }
