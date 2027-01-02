@@ -17,6 +17,7 @@ use wm_window::init::InitState as _;
 const HOOKS: ArrangeHooks = ArrangeHooks {
     full: |_| {},
     focus: |_, _, _| true,
+    change_focus: |_, _| {},
     output_id: |_| 0,
 };
 

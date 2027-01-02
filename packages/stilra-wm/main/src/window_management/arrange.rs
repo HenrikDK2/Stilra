@@ -1,6 +1,5 @@
 use super::*;
 use crate::drag::preview::DragPreviewState as _;
-use crate::input::focus::FocusStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::render::animation::hooks::AnimationHooks;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
@@ -170,7 +169,8 @@ impl ArrangeState for State {
         if x_touched {
             self.x.windows_changed = true;
         }
-        self.change_focus(Some(new));
+
+        (self.arranger.change_focus)(self, Some(new));
         true
     }
 
@@ -329,7 +329,7 @@ impl ArrangeState for State {
         self.note_hdr_visibility();
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
-        self.change_focus(popup.or(focus));
+        (self.arranger.change_focus)(self, popup.or(focus));
         self.input_lock_geometry();
         self.refresh_tile_preview();
     }

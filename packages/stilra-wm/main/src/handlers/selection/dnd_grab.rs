@@ -17,8 +17,6 @@ pub(crate) trait DndGrabState {
 
     fn record_grab(&mut self, surface: WlSurface, grab: Grab);
 
-    fn drag_grab(&self, origin: &WlSurface, serial: u32) -> Option<Grab>;
-
     fn take_drag_press(&mut self);
 
     fn popup_grab_allowed(&self, popup: &WlSurface, serial: u32) -> bool;
@@ -76,35 +74,6 @@ impl DndGrabState for State {
 
     fn record_grab(&mut self, surface: WlSurface, grab: Grab) {
         self.seat.handlers.grab_press = Some(Press::new(surface, self.serial, grab));
-    }
-
-    fn drag_grab(&self, origin: &WlSurface, serial: u32) -> Option<Grab> {
-        let press = self.seat.handlers.grab_press.as_ref()?;
-
-        if press.surface() != origin
-            || press.serial() != serial
-            || !press.held()
-            || press.used_for_drag()
-        {
-            return None;
-        }
-
-        let held = match press.grab() {
-            // The press remains valid when a motion crosses the origin's edge
-            // before the client's start_drag request reaches the compositor.
-            Grab::Pointer(_) => true,
-            Grab::Keyboard(key) => {
-                self.focused.as_ref() == Some(origin)
-                    && self
-                        .seat
-                        .keyboards
-                        .iter()
-                        .any(|keyboard| keyboard.holds(key, origin))
-            }
-            Grab::Touch { .. } => true,
-        };
-
-        held.then_some(press.grab())
     }
 
     fn take_drag_press(&mut self) {

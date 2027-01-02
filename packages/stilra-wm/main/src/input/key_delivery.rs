@@ -7,7 +7,7 @@ use crate::{
     xwayland::FocusDelivery,
 };
 
-use super::key_event::KeyDispatch;
+use wm_input::keyboard::KeyDispatch;
 use wm_input::route::KeyEvent;
 use wm_input::{InputContext, InputSink, keyboard::KeyLane};
 

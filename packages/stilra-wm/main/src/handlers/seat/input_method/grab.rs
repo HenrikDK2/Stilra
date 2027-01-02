@@ -3,7 +3,6 @@
 //! virtual keyboard, which bypasses the grab. Compositor shortcuts still run first.
 
 use super::*;
-use crate::input::keymap::KeymapState as _;
 use std::os::fd::AsFd;
 use wayland_server::protocol::wl_keyboard::{KeyState, KeymapFormat};
 
@@ -77,7 +76,7 @@ impl ImeGrabBind for State {
         keyboard: New<grab_object::ZwpInputMethodKeyboardGrabV2>,
     ) {
         let grab = init.init(keyboard, Data(()));
-        let (file, size) = self.active_keymap();
+        let (file, size) = self.seat.active_keymap();
         grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
         let (rate, delay) = self.seat.devices.repeat();
         grab.repeat_info(rate as i32, delay as i32);
@@ -106,7 +105,7 @@ impl ImeGrab for State {
         if let Some(grab) = &self.ime.grab.object
             && can_use_method(grab)
         {
-            let (file, size) = self.active_keymap();
+            let (file, size) = self.seat.active_keymap();
             grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
         }
     }

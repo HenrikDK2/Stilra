@@ -1,11 +1,8 @@
 use crate::drag::float::DragFloatState as _;
 use crate::drag::preview::DragPreviewState as _;
-use crate::drag::tile::DragTileState as _;
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::output::outputs::output_at;
 use crate::profile::surfaces::ProfileSurfacesState as _;
-use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
@@ -43,7 +40,6 @@ pub trait DragState {
         position: (i32, i32),
         offset: (i32, i32),
     );
-    fn drag_button(&mut self, button: u32, down: bool) -> bool;
     fn drag_motion(&mut self, x: i32, y: i32) -> bool;
 }
 
@@ -178,76 +174,6 @@ impl DragState for State {
             rect.y = position.1 - offset.1.clamp(0, rect.h) - border;
             drag.geometry.rebase(position, rect);
         }
-    }
-
-    fn drag_button(&mut self, button: u32, down: bool) -> bool {
-        let mask = match button {
-            272 => 1,
-            273 => 2,
-            _ => 0,
-        };
-
-        if !down {
-            let consumed = self.pointer.consumed_buttons & mask != 0;
-            self.pointer.consumed_buttons &= !mask;
-
-            self.seat.pressed_button.take_if(|(_, b, _)| *b == button);
-
-            if self.drag.is_some_and(|d| d.button == button) {
-                self.refresh_tile_preview();
-                let d = self.take_drag().unwrap();
-                self.show_tile_preview(None);
-
-                if !d.resize && !self.finish_tile_drop(d) {
-                    float::drop_on_output(self, d.id);
-                }
-
-                if d.consumed {
-                    self.set_cursor_shape(Shape::Default as u32);
-                    // A repoint without the window drag that just ended.
-                    let (x, y) = self.pointer.hover.position;
-                    if !self.update_pointer_dnd(0) && !self.drag_motion(x as i32, y as i32) {
-                        self.route_pointer(0, true, None);
-                    }
-                }
-
-                return d.consumed;
-            }
-
-            return consumed;
-        }
-
-        let Some(s) = self.surfaces.iter().find(|s| {
-            Some(&s.obj) == self.pointer.hover.over.as_ref()
-                && (s.window.toplevel.is_some() || s.x.window.is_some() && !s.x.floating)
-        }) else {
-            return false;
-        };
-        let id = s.id;
-
-        if self.seat.mods[0] == self.seat.binding_mod && matches!(button, 272 | 273) {
-            self.pointer.consumed_buttons |= mask;
-
-            if self.drag.is_none() {
-                self.start_interactive(id, button, button == 273, true);
-            }
-
-            return true;
-        }
-
-        // A click focuses any window; a floating one also rises on every click.
-        if self.model.floating(id) || self.model.current() != Some(id) {
-            if let Some(r) = s.rect {
-                self.dirty.add(r);
-            }
-
-            self.pointer_focus(id);
-            self.arrange();
-        }
-
-        self.seat.pressed_button = Some((id, button, self.serial));
-
-        false
     }
 
     fn drag_motion(&mut self, x: i32, y: i32) -> bool {

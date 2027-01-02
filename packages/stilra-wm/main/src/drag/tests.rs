@@ -1,4 +1,5 @@
 use crate::drag::DragState as _;
+use crate::input::pointer::button::DragButtonState as _;
 use crate::output::outputs::add_outputs;
 use crate::window_management::arrange::ArrangeState as _;
 

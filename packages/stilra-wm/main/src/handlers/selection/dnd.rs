@@ -90,7 +90,11 @@ impl DndState for State {
         icon: Option<WlSurface>,
         serial: u32,
     ) {
-        let Some(grab) = self.drag_grab(&origin, serial) else {
+        let press = self.seat.handlers.grab_press.as_ref();
+        let (focused, keyboards) = (self.focused.as_ref(), &self.seat.keyboards);
+        let Some(grab) =
+            press.and_then(|press| press.drag_grab(&origin, serial, focused, keyboards))
+        else {
             return;
         };
 

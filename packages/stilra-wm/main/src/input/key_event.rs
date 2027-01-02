@@ -19,13 +19,7 @@ use wm_links::shortcuts::PortalShortcuts as _;
 use wm_links::xwayland_keys::XKeyState as _;
 
 use wm_core::action::Action;
-
-pub(super) enum KeyDispatch {
-    Other,
-    Focused,
-    FocusHeld,
-    Grabbed,
-}
+use wm_input::keyboard::KeyDispatch;
 
 pub(super) trait KeyEventStateParent {
     fn dispatch_key(
