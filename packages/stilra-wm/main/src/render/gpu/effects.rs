@@ -18,6 +18,7 @@ use wm_core::layout::Rect;
 use wm_gpu_model::blur::BACKDROP_LIMIT;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_scene::effects::caches;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_scene::effects::*;
 
 #[cfg(feature = "unit-tests")]

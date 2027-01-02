@@ -141,9 +141,10 @@ fn submit_and_take_hashed_bands(
 
 #[stilra_unit::test]
 fn downscaled_lazy_surface_hashes_off_thread_widens_bands_and_skips_unchanged_copies() {
-    let Some(mut renderer) =
-        crate::gpu::test_vulkan::renderer_with_selection(crate::gpu::Selection::Software, (W, H))
-    else {
+    let Some(mut renderer) = crate::gpu::test_vulkan::renderer_with_selection(
+        wm_gpu::options::Selection::Software,
+        (W, H),
+    ) else {
         return;
     };
 

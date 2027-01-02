@@ -1,49 +1,49 @@
-mod submit;
-use super::overview::OverviewLayers as _;
-use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::commit::lazy::{LazyStateOps as _, LazySurfaceOps as _};
-use crate::commit::scaled::snapshot::ScaledSnapshotStateOps as _;
-use crate::commit::scaled::snapshot::ScaledSnapshotSurfaceOps as _;
-use crate::diagnostics::frames::DiagnosticsFramesState as _;
-use crate::profile::motion::ProfileMotionState as _;
-use crate::render::gpu::dmabuf::ImportsRetention as _;
-use crate::render::gpu::retention::RetentionFrame as _;
-use crate::render::gpu::retention::snapshot::RetentionSnapshot as _;
-use crate::render::gpu::shm_holds::GpuShmHoldsNearState;
-use crate::render::overview::chrome::OverviewChromeState as _;
-use crate::render::views::frame::ViewsFrameState as _;
+pub mod submit;
+use crate::dmabuf::retention::ImportsRetention as _;
+use crate::shm_holds::GpuShmHoldsNearState;
 use submit::SubmitFrame;
 use submit::record_and_submit;
+use wm_commit_intake::snapshot::ScaledSnapshotStateOps as _;
+use wm_commit_intake::snapshot::ScaledSnapshotSurfaceOps as _;
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::lazy::LazySurfaceOps as _;
+use wm_commit_pixels::lazy::renderer::GpuLazyRenderer;
+use wm_gpu_scene::overview::OverviewLayers as _;
+use wm_gpu_scene::retention::RetentionFrame as _;
+use wm_gpu_scene::retention::snapshot::RetentionSnapshot as _;
+use wm_ops_base::diagnostics::frames::DiagnosticsFramesState as _;
+use wm_ops_base::profile::motion::ProfileMotionState as _;
 use wm_render::gpu_capture::CaptureStateOps as _;
-mod downscale;
-mod surface;
+use wm_render::overview::chrome::OverviewChromeState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+pub mod downscale;
+pub mod surface;
 
-use super::cursor;
-use super::effects;
-use super::ghost;
-use super::hdr;
-use super::hdr_scene;
-use super::lost;
-use super::overview;
-use super::scene;
+use crate::lost;
+use wm_compose::gpu_ghost as ghost;
 use wm_gpu::profile_jobs::Job;
 use wm_gpu::profile_jobs::{self};
 use wm_gpu::profile_probe::Probe;
 use wm_gpu_paint::color;
+use wm_gpu_scene::cursor;
+use wm_gpu_scene::effects;
+use wm_gpu_scene::hdr;
+use wm_gpu_scene::hdr_scene;
+use wm_gpu_scene::overview;
+use wm_gpu_scene::scene;
 use wm_state::GpuRenderer as Renderer;
 
-use crate::diagnostics::Frames;
-use crate::diagnostics::VulkanStages;
-use crate::state::State;
-use crate::state::Surface;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_sys::time::monotonic_ns;
-use stilra_sys_vulkan::vk::HdrSceneParams;
-use stilra_sys_vulkan::vk::Uploads;
+use stilra_sys_vulkan_canvas::HdrSceneParams;
+use stilra_sys_vulkan_canvas::Uploads;
+use wm_ops_base::diagnostics::frames::Frames;
+use wm_ops_base::diagnostics::frames::VulkanStages;
+use wm_state::State;
 
 /// Draws a composed frame.
-pub(super) trait GpuCompose {
+pub trait GpuCompose {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)>;
     fn draw_scene(
@@ -56,7 +56,7 @@ pub(super) trait GpuCompose {
     fn finish_snapshots(
         &mut self,
         state: &mut State,
-        seeded: Option<(usize, crate::scale::surface::Placement)>,
+        seeded: Option<(usize, wm_output::scale::surface::Placement)>,
         park: Option<usize>,
     );
 }
@@ -99,7 +99,7 @@ impl GpuCompose for Renderer {
         let result = if let Some(job) = job {
             let probe = Probe::take(self.core.profile_probe.as_deref());
             let result =
-                stilra_sys_vulkan::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
+                stilra_sys_vulkan_canvas::profile_pipelines(job.id, profile_jobs::pipeline, || {
                     if probe == Probe::Pipeline {
                         self.core.canvas.measure_pipeline_setup()?;
                     }
@@ -219,7 +219,7 @@ impl GpuCompose for Renderer {
         ghost::upload_ghosts(state, &mut uploads)?;
         let now = monotonic_ns();
         self.imports.purge(state, now);
-        super::shm_holds::purge_idle(&mut self.shm_holds, state, now);
+        crate::shm_holds::purge_idle(&mut self.shm_holds, state, now);
         self.overview.release(&mut uploads);
 
         let mut parts = surface::Parts {
@@ -257,7 +257,7 @@ impl GpuCompose for Renderer {
         }
 
         let readback = self.core.capture.area();
-        super::underlay::patch(state, &mut uploads, &backdrops, readback)?;
+        crate::underlay::patch(state, &mut uploads, &backdrops, readback)?;
         wm_gpu::dumb::mirror_damage(
             &mut self.core.mirror,
             state.dirty.iter(),
@@ -291,7 +291,7 @@ impl GpuCompose for Renderer {
     fn finish_snapshots(
         &mut self,
         state: &mut State,
-        seeded: Option<(usize, crate::scale::surface::Placement)>,
+        seeded: Option<(usize, wm_output::scale::surface::Placement)>,
         park: Option<usize>,
     ) {
         if let Some((index, place)) = seeded {
@@ -312,10 +312,10 @@ impl GpuCompose for Renderer {
 }
 
 /// Where `surf`'s physical snapshot can seed its render target, if the texture gate lets it.
-fn seed_target(
+pub fn seed_target(
     state: &State,
-    surf: &crate::state::Surface,
-) -> Option<crate::scale::surface::Placement> {
+    surf: &wm_state::Surface,
+) -> Option<wm_output::scale::surface::Placement> {
     let place = state.snapshot_target(surf)?;
     (state.texture_gate_with_upload(surf, true) == 0).then_some(place)
 }

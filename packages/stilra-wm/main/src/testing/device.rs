@@ -60,7 +60,7 @@ impl Fixture {
 
     /// The renderer notice this session showed (composing on lavapipe), if any.
     pub fn renderer_notice(&self) -> Option<&'static str> {
-        crate::gpu::lavapipe_noticed().then_some(crate::gpu::LAVAPIPE_NOTICE)
+        wm_gpu::options::lavapipe_noticed().then_some(wm_gpu::options::LAVAPIPE_NOTICE)
     }
 
     /// A notice or error banner is on screen.

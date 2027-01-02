@@ -25,7 +25,7 @@ const LOOP_TOKENS: &[(u64, &str)] = &[
     (crate::render::gpu::lost::RETRY, "gpu retry timer"),
     (crate::render::gpu::CAPTURE, "gpu frame fence"),
     (crate::render::gpu::STAGING_IDLE, "gpu staging idle"),
-    (crate::render::gpu::SHM_HOLD, "shm hold deadline"),
+    (wm_gpu_model::holds::TOKEN, "shm hold deadline"),
     (crate::render::gpu::HIDDEN_SNAPSHOT, "hidden snapshot"),
     (
         crate::render::frame_callbacks::overdue::TOKEN,

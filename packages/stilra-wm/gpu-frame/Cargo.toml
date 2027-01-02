@@ -1,0 +1,50 @@
+[package]
+name = "wm-gpu-frame"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+testing = ["stilra-sys/virtual-time-control", "wm-buffer/testing", "wm-commit-model/testing", "wm-gpu/testing", "wm-gpu-model/testing", "wm-gpu-scene/testing", "wm-scanout-model/testing"]
+unit-tests = ["wm-kms-scanout/unit-tests", "wm-capture-ops/unit-tests", "wm-color-ops/unit-tests", "wm-commit/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit-intake/unit-tests", "wm-commit-model/unit-tests", "wm-commit-pixels/unit-tests", "wm-compose/unit-tests", "wm-gpu-paint/unit-tests", "wm-gpu-scene/unit-tests", "wm-hdr/unit-tests", "wm-links/unit-tests", "wm-render/unit-tests", "wm-scanout-model/unit-tests", "wm-scene/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests", "stilra-sys-vulkan-pipelines/per-thread-counters"]
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+stilra-sys-vulkan-pipelines.workspace = true
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-buffer = { workspace = true }
+wm-capture-ops.workspace = true
+wm-color-ops.workspace = true
+wm-commit.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-model = { workspace = true }
+wm-commit-pixels.workspace = true
+wm-compose.workspace = true
+wm-core-api.workspace = true
+wm-effects = { workspace = true }
+wm-gpu = { workspace = true }
+wm-gpu-model = { workspace = true }
+wm-gpu-paint.workspace = true
+wm-gpu-scene.workspace = true
+wm-hdr.workspace = true
+wm-kms-scanout.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output = { workspace = true }
+wm-profile-report-api.workspace = true
+wm-render.workspace = true
+wm-scanout-model = { workspace = true }
+wm-scene.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+
+[lib]
+doctest = false

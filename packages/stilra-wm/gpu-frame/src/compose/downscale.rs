@@ -3,23 +3,23 @@
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_gpu::coalesce;
 
-use super::{
-    super::{lazy, pinned, scene},
-    surface::Parts,
-};
-use crate::state::Surface;
+use crate::compose::surface::Parts;
 use std::io::Result;
-use stilra_sys_vulkan::vk::{Downscale, DownscaleSource, Uploads};
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::{Downscale, DownscaleSource, Uploads};
+use wm_core_api::layout::Rect;
+use wm_gpu_paint::pinned;
+use wm_gpu_scene::lazy;
+use wm_gpu_scene::scene;
+use wm_state::Surface;
 
 impl Parts<'_> {
     /// Upload the already filtered pixels once. Subsequent commits update
     /// the target with the same damage path as a GPU-generated downscale.
-    pub(super) fn seed_snapshot(
+    pub fn seed_snapshot(
         &mut self,
         uploads: &mut Uploads<'_>,
         surf: &Surface,
-        place: crate::scale::surface::Placement,
+        place: wm_output::scale::surface::Placement,
     ) -> Result<()> {
         let (width, height) = place.physical;
         uploads.downscale_target(
@@ -27,7 +27,7 @@ impl Parts<'_> {
             (place.crop.2 as u32, place.crop.3 as u32),
             (width as u32, height as u32),
         )?;
-        super::surface::write_full(
+        crate::compose::surface::write_full(
             uploads,
             surf,
             Rect::new(0, 0, width, height),
@@ -38,7 +38,7 @@ impl Parts<'_> {
     }
 
     /// Uploads `surf`'s damage through a downscale. Only for `Surface::downscaled`.
-    pub(super) fn downscale(
+    pub fn downscale(
         &mut self,
         uploads: &mut Uploads<'_>,
         surf: &Surface,

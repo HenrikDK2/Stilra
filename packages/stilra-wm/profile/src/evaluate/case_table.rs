@@ -117,14 +117,14 @@ pub(super) const CASES: &[Case] = &[
         "overdraw",
         cases::overdraw,
         Some("overdraw"),
-        Some("render/gpu/frame_plan.rs::merge_dirty"),
+        Some("gpu-frame/src/frame_plan.rs::merge_dirty"),
         None,
     ),
     case(
         "compose-blur",
         cases::compose_blur,
         Some("compose-cost"),
-        Some("render/gpu/compose.rs::draw_scene"),
+        Some("gpu-frame/src/compose.rs::draw_scene"),
         None,
     ),
     case(

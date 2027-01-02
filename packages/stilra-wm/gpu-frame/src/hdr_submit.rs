@@ -1,29 +1,30 @@
 //! Submits the painted frame, converting the HDR outputs' damage into PQ codes first.
-use super::hdr::shader;
-use super::hdr_direct;
-use super::scene::{area, visible};
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::session::idle::veil::IdleVeilState as _;
-use crate::state::State;
+use crate::hdr_direct;
 use std::io::Result;
 use std::os::fd::OwnedFd;
-use stilra_sys_vulkan::shaders::{Color, OPAQUE};
-use stilra_sys_vulkan::vk::{Paint, Shown};
-use wm_core::layout::Rect;
-use wm_core::sprite::sprite_rect;
+use stilra_sys_vulkan_canvas::{Paint, Shown};
+use stilra_sys_vulkan_pipelines::shaders::{Color, OPAQUE};
+use wm_core_api::layout::Rect;
+use wm_core_api::sprite::sprite_rect;
+use wm_gpu_scene::hdr::shader;
+use wm_gpu_scene::scene::area;
+use wm_gpu_scene::scene::visible;
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 /// Submits the painted SDR frame; on an HDR output first converts every
 /// damaged rect into output light and PQ codes. With mixed outputs only HDR
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
-pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
+pub fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     let Some(output) = &state.render.output_color else {
         let shade = wm_gpu_paint::display::sdr_shade(state);
-        return paint.submit_with_overlay(&shade, super::scene::indicator(state, false));
+        return paint.submit_with_overlay(&shade, wm_gpu_scene::scene::indicator(state, false));
     };
 
     hdr_direct::with_scratch(|scratch| {
         let frame = shader(&output.frame_transform(), true);
-        let scene = super::effects::scene(state);
+        let scene = wm_gpu_scene::effects::scene(state);
         scratch.prepare(state, &scene, output);
 
         // Display-only codes, after captures copied the frame: a veil a capture must not
@@ -52,7 +53,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
         }
 
-        super::cursor::shown(state, &scratch.pq, pointer_veil, &mut scratch.shown);
+        wm_gpu_scene::cursor::shown(state, &scratch.pq, pointer_veil, &mut scratch.shown);
 
         let icc = output.icc_grid().map(|_| {
             let mut params = frame;
@@ -123,7 +124,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             icc.as_ref()
                 .map(|params| (wm_gpu_paint::color::HDR_LUT, params)),
             (&frame, &scratch.shown),
-            super::scene::indicator(state, true),
+            wm_gpu_scene::scene::indicator(state, true),
         );
         // Encoded light has no ENCODE pass.
         if result.is_ok() && !direct && stilra_trace::profile::enabled() {
@@ -135,12 +136,12 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     })
 }
 
-fn record_pass(pass: u64, damage: Rect, color: &Color) {
+pub fn record_pass(pass: u64, damage: Rect, color: &Color) {
     stilra_trace::profile::instant!(
         "hdr-pass",
         [
             pass,
-            super::occlusion::pixels(damage),
+            wm_gpu_scene::occlusion::pixels(damage),
             u64::from(color.src_tf),
             u64::from(color.dst_tf),
         ]

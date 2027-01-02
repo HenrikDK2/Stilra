@@ -1,19 +1,21 @@
 //! Dumb-buffer frames (`wm_gpu::dumb`): the root composes the mirrored frame and
 //! presents emulated buffers in tests.
-use super::{cursor, lost};
-use crate::render::gpu::compose::GpuCompose;
-use crate::render::gpu::dmabuf::ImportsSample as _;
-use crate::render::gpu::frame_plan::GpuFramePlan;
-use crate::render::gpu::lost::GpuLostPeerState;
-use crate::render::gpu::offscreen::GpuOffscreenRenderer;
-use crate::{render::views::frame::ViewsFrameState as _, state::State};
+use crate::compose::GpuCompose;
+use crate::dmabuf::sample::ImportsSample as _;
+use crate::frame_plan::GpuFramePlan;
+use crate::lost;
+use crate::lost::GpuLostPeerState;
+use crate::offscreen::GpuOffscreenRenderer;
 use std::io::Result;
 use wm_compose::gpu_targets::GpuTargetState;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_gpu_scene::cursor;
+use wm_render::views::frame::ViewsFrameState as _;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
 
 /// Gpu dumb behaviour of the compositor.
-pub(crate) trait GpuDumbState {
+pub trait GpuDumbState {
     /// Composes this frame on Vulkan with its displayed image mirrored, and waits for
     /// it: a dumb buffer takes no fence. `cursor` draws the pointer in the frame (a
     /// sprite the plane cannot take). Returns the damage the frame read back. A lost
@@ -82,7 +84,7 @@ impl GpuDumbOwnState for State {
 }
 
 /// Gpu dumb behaviour of the renderer.
-pub(super) trait GpuDumbRenderer {
+pub trait GpuDumbRenderer {
     /// The next frame reads its damage back into the mirror.
     fn request_mirror(&mut self, state: &State);
 }
@@ -97,7 +99,7 @@ impl GpuDumbRenderer for Renderer {
 }
 
 /// Gpu dumb behaviour of the compositor.
-pub(super) trait GpuDumbPeerState {
+pub trait GpuDumbPeerState {
     /// After a mirrored headless frame's fence, copies it into the emulated buffers.
     fn present_emulated(&mut self) -> Result<()>;
 }
@@ -112,7 +114,7 @@ impl GpuDumbPeerState for State {
 
             if !damage.is_empty() {
                 let gpu = &*gpu;
-                super::emulated::BUFFERS.with_borrow_mut(|buffers| match buffers {
+                wm_gpu_scene::emulated::BUFFERS.with_borrow_mut(|buffers| match buffers {
                     Some(buffers) => buffers.present(gpu, &damage),
                     None => Ok(()),
                 })?;
@@ -124,9 +126,9 @@ impl GpuDumbPeerState for State {
 }
 
 /// Headless frames present through emulated dumb buffers (testing only).
-pub(super) fn emulating() -> bool {
+pub fn emulating() -> bool {
     #[cfg(feature = "testing")]
-    return super::emulated::active();
+    return wm_gpu_scene::emulated::active();
 
     #[cfg(not(feature = "testing"))]
     false

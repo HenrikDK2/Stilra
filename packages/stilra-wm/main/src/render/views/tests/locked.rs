@@ -45,7 +45,7 @@ fn a_monitor_plugged_in_while_locked_shows_nothing_of_the_desktop() {
         let state = &mut scene.state;
         display_replaced(state, 1, LEFT, 60_000);
         let size = (state.w, state.h);
-        let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", size) else {
+        let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", size) else {
             return eprintln!("skipped: no Vulkan device");
         };
         state.render.gpu = Some(crate::gpu::Renderer::new(renderer));
@@ -118,7 +118,7 @@ fn a_monitor_that_returns_to_a_locked_session_shows_nothing_of_the_desktop() {
     for (locked_first, off) in [(false, true), (true, true), (false, false)] {
         let mut scene = Scene::new(1);
         monitors_connected(&mut scene.state, &[connected(1, LEFT)]);
-        let Ok(renderer) = crate::gpu::Selection::Vulkan.open("headless", LEFT) else {
+        let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", LEFT) else {
             return eprintln!("skipped: no Vulkan device");
         };
         scene.state.render.gpu = Some(crate::gpu::Renderer::new(renderer));

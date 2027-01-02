@@ -17,6 +17,7 @@ use wm_window::init::InitState as _;
 const HOOKS: ArrangeHooks = ArrangeHooks {
     full: |_| {},
     focus: |_, _, _| true,
+    output_id: |_| 0,
 };
 
 /// A 1920x1080 output at 120 Hz with nothing registered on the display.

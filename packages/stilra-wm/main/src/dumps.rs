@@ -2,7 +2,7 @@
 //! process images turns non-dumpable before it reads config or opens a socket, seat or secret:
 //! no core dump, and no ptrace or memory read by other processes of the greeter user. An exec
 //! resets the flag, so [`protect`] runs first in `main`, which every image enters, the
-//! Vulkan-layer re-exec of `gpu::Selection::prepare` included.
+//! Vulkan-layer re-exec of `wm_gpu::options::Selection::prepare` included.
 
 use std::ffi::OsStr;
 

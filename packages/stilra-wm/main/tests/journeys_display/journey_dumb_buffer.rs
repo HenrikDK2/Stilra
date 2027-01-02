@@ -18,6 +18,7 @@ const DUMB_BUFFER: Meta = Meta {
     doc: "docs/usage/display.md",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/backend/kms",
         "packages/stilra-wm/kms",
         "packages/stilra-wm/kms-heads",

@@ -1,6 +1,7 @@
 //! Lives in `wm_render::direct_source`; its tests need the whole compositor.
 
-pub(crate) use wm_render::direct_source::{BufferInfo, DirectSourceState};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_render::direct_source::BufferInfo;
 
 #[cfg(feature = "unit-tests")]
 use crate::state::State;

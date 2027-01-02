@@ -10,6 +10,7 @@ const HIDDEN_COMMIT: Meta = Meta {
     doc: "docs/usage/display.md#updates-and-app-buffers",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

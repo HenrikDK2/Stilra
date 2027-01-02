@@ -47,6 +47,7 @@ const WINDOWS_CLOSE_FADE_LOSS: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
     ],
     ..Meta::DEFAULT
 };

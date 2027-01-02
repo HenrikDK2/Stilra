@@ -1,17 +1,23 @@
 //! Client dma-buf plane import and fence staging for [`Scanout`].
-use super::request::Shown;
-use super::{Device, Key, KmsPlane, Refused, Scanout, import, key_index};
-use crate::commit::syncobj::SyncobjSurfaceOps as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
+use crate::scanout::Refused;
+use crate::scanout::import;
 use std::os::fd::{AsFd, AsRawFd};
 use wayland_server::Resource;
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_kms_scanout::scanout::caps::KmsPlane;
+use wm_kms_scanout::scanout::device::Device;
+use wm_kms_scanout::scanout::request::Shown;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_scanout_model::scanout::Key;
+use wm_scanout_model::scanout::Scanout;
+use wm_scanout_model::scanout::key_index;
+use wm_state::State;
+use wm_window::syncobj::SyncobjSurfaceOps as _;
 
 /// What `plane` shows for surface `id`: its current dma-buf, imported, with the
 /// acquire fence. `None` for shm buffers, which only the primary plane shows (copied
 /// by the backend).
-pub(super) fn show(
+pub fn show(
     state: &State,
     scanout: &mut Scanout,
     device: &mut (impl Device + ?Sized),
