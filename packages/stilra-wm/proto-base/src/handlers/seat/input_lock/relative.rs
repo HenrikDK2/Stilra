@@ -7,12 +7,12 @@ use wayland_protocols::wp::relative_pointer::zv1::server::{
     zwp_relative_pointer_manager_v1 as manager, zwp_relative_pointer_v1 as relative,
 };
 
-pub(super) fn register(display: &DisplayHandle) {
+pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwpRelativePointerManagerV1, _>(1, Data(()));
 }
 
 /// Most relative pointer objects one client may hold at once.
-pub(crate) const MAX_RELATIVE_POINTERS_PER_CLIENT: usize = 64;
+pub const MAX_RELATIVE_POINTERS_PER_CLIENT: usize = 64;
 
 global!(manager::ZwpRelativePointerManagerV1);
 
@@ -49,7 +49,7 @@ impl Dispatch<relative::ZwpRelativePointerV1, Data<()>> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        crate::handlers::pending::note(state, object, data, request.opcode());
+        wm_dispatch_base::pending::note(state, object, data, request.opcode());
     }
 
     fn destroyed(
@@ -61,6 +61,3 @@ impl Dispatch<relative::ZwpRelativePointerV1, Data<()>> for State {
         state.pointer.lock.relative.retain(|known| known != object);
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

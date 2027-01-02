@@ -11,7 +11,7 @@ use wayland_protocols::wp::pointer_constraints::zv1::server::{
 
 use wm_seat_model::input_lock::Object;
 
-pub(super) fn register(display: &DisplayHandle) {
+pub fn register(display: &DisplayHandle) {
     display.create_global::<State, constraints::ZwpPointerConstraintsV1, _>(1, Data(()));
 }
 
@@ -72,7 +72,7 @@ requests!(
             locked::Request::SetCursorPositionHint {
                 surface_x,
                 surface_y,
-            } => state.trace.push(crate::trace::Event::Text(
+            } => state.trace.push(wm_trace_model::Event::Text(
                 format!("pointer-hint {} {}", surface_x as i32, surface_y as i32).into(),
             )),
             _ => {}

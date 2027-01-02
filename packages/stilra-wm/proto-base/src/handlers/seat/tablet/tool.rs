@@ -2,7 +2,7 @@ use super::{tablet, tool_v2, *};
 use stilra_input::tablet::ToolKind;
 use wm_seat_model::tablet::Tool;
 
-pub(super) fn announce(
+pub fn announce(
     seat: &seat::ZwpTabletSeatV2,
     client: &Client,
     display: &DisplayHandle,
@@ -22,7 +22,7 @@ pub(super) fn announce(
     Some(Tool::new(tablet, object, pressure))
 }
 
-pub(super) fn announce_kind(
+pub fn announce_kind(
     seat: &seat::ZwpTabletSeatV2,
     client: &Client,
     display: &DisplayHandle,

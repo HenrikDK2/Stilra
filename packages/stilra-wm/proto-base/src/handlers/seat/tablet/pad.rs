@@ -2,7 +2,7 @@ use super::{group, pad_v2, *};
 use stilra_input::tablet::PadAxes;
 use wm_seat_model::tablet::Pad;
 
-pub(super) fn announce(
+pub fn announce(
     seat: &seat::ZwpTabletSeatV2,
     client: &Client,
     display: &DisplayHandle,

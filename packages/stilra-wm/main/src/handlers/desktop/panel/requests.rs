@@ -2,7 +2,7 @@
 
 use super::flush::PanelRequestState as _;
 use super::icons::send_panel_icons;
-use super::peek::panel_peek;
+use super::peek::{panel_peek, toplevel_key};
 use super::sketch::{refresh_sketch, surface_indices};
 use crate::capture::share::ShareActions as _;
 use crate::capture::share::ShareConfig as _;
@@ -151,8 +151,8 @@ impl Dispatch<WmPanelV1, Data<()>> for State {
                 session,
             } => {
                 state.preview_window(
-                    (client, display),
-                    toplevel,
+                    client,
+                    toplevel_key(client, display, toplevel),
                     (max_width, max_height),
                     session,
                     init,

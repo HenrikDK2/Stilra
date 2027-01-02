@@ -5,6 +5,9 @@
 
 use std::path::Path;
 
+mod scan;
+use scan::{normalize, scan, split_top};
+
 /// User data that binds an object to a surface; `bound_surface` resolves each.
 const SURFACE_DATA: &[&str] = &[
     "Data<WlSurface>",
@@ -79,8 +82,11 @@ struct Handler {
 /// left behind by a change of user data would fail silently.
 #[stilra_unit::test]
 fn every_user_data_lookup_names_declared_data() {
-    let declared: std::collections::BTreeSet<String> =
-        handlers().into_iter().map(|handler| handler.data).collect();
+    // Each crate has its own `Data`, so the same spelling in another crate is another type.
+    let declared: std::collections::BTreeSet<(String, String)> = handlers()
+        .into_iter()
+        .map(|handler| (crate_of(&handler.file).to_owned(), handler.data))
+        .collect();
     let mut errors = Vec::new();
     let mut lookups = 0;
 
@@ -100,10 +106,18 @@ fn every_user_data_lookup_names_declared_data() {
             }
 
             lookups += 1;
-            let data = normalize(&split_top(&text[at + "data::<".len()..]).0);
+            let written = split_top(&text[at + "data::<".len()..]).0;
+            let data = normalize(&written);
+            let owner = wrapper_owner(&file, &text, written.trim());
 
-            if !declared.contains(&data) {
-                errors.push(format!("{file}: no handler declares user data `{data}`"));
+            let found = declared.iter().any(|(krate, other)| {
+                *other == data && (!data.starts_with("Data<") || *krate == owner)
+            });
+
+            if !found {
+                errors.push(format!(
+                    "{file}: no handler in `{owner}` declares user data `{data}`"
+                ));
             }
         }
 
@@ -116,6 +130,36 @@ fn every_user_data_lookup_names_declared_data() {
     assert!(errors.is_empty(), "{}", errors.join("\n"));
 }
 
+/// The directory of the compositor crate a source file belongs to.
+fn crate_of(file: &str) -> &str {
+    let root = file.split("/src/").next().unwrap_or(file);
+
+    root.rsplit('/').next().unwrap_or(root)
+}
+
+/// The directory of the crate whose `Data` a lookup written as `written` names: the one its path or
+/// the file's import names, otherwise the file's own.
+fn wrapper_owner(file: &str, text: &str, written: &str) -> String {
+    let imported = text.lines().find_map(|line| {
+        let path = line.trim().strip_prefix("use wm_")?;
+        let (krate, items) = path.split_once("::")?;
+        let named = items
+            .split(|c: char| !c.is_alphanumeric() && c != '_')
+            .any(|word| word == "Data");
+
+        named.then_some(krate)
+    });
+    let path = written
+        .strip_prefix("wm_")
+        .and_then(|path| path.split_once("::"))
+        .map(|(krate, _)| krate);
+
+    match path.or_else(|| imported.filter(|_| written.starts_with("Data"))) {
+        Some(krate) => krate.replace('_', "-"),
+        None => crate_of(file).to_owned(),
+    }
+}
+
 /// The handlers move above `State`'s crate, where an impl is legal only with user data
 /// of their own crate: declared next to them, or wrapped in [`Data`].
 #[stilra_unit::test]
@@ -124,6 +168,7 @@ fn state_impls_carry_local_user_data() {
     found.extend(sources("../dispatch-base/src"));
     found.extend(sources("../capture-proto/src"));
     found.extend(sources("../surface-proto/src"));
+    found.extend(sources("../proto-base/src"));
     let sources = found;
     let local: std::collections::BTreeSet<&str> = sources
         .iter()
@@ -209,7 +254,7 @@ fn handlers() -> Vec<Handler> {
     let mut found = Vec::new();
 
     // wm-state dispatches the `wl_buffer` data read below it, wm-capture-ops consent answers,
-    // wm-dispatch-base the sandbox and output globals, wm-capture-proto the capture protocols, wm-surface-proto the surface protocols.
+    // wm-dispatch-base the sandbox and output globals, wm-capture-proto the capture protocols, wm-surface-proto the surface protocols, wm-proto-base small protocols.
     for (file, text) in sources("src/handlers")
         .into_iter()
         .chain(sources("../state/src"))
@@ -217,6 +262,7 @@ fn handlers() -> Vec<Handler> {
         .chain(sources("../dispatch-base/src"))
         .chain(sources("../capture-proto/src"))
         .chain(sources("../surface-proto/src"))
+        .chain(sources("../proto-base/src"))
     {
         scan(&file, &text, &mut found);
     }
@@ -276,86 +322,4 @@ fn scan_counts_tracked_requests_once_at_the_call_site() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].interface, "xdg_toplevel::XdgToplevel");
     assert_eq!(found[0].data, "Toplevel");
-}
-
-fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
-    for (at, _) in text.match_indices("requests!(") {
-        // `manager_requests!` and similar wrap a hand-written `Dispatch`, scanned below.
-        let prefix = &text[..at];
-        let before_macro = prefix.strip_suffix("tracked_").unwrap_or(prefix);
-        if before_macro.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
-            continue;
-        }
-
-        let args = &text[at + "requests!(".len()..];
-        let (interface, rest) = split_top(args);
-
-        // Skip the shorthand and tracked wrappers forwarding their arguments.
-        if interface == "$interface" || interface.starts_with("$(") {
-            continue;
-        }
-
-        let data = if rest.trim_start().starts_with(')') {
-            "Data<()>".to_owned()
-        } else {
-            split_top(rest.trim_start().trim_start_matches(',')).0
-        };
-
-        if data.starts_with('$') {
-            continue;
-        }
-
-        found.push(handler(file, interface, data, "", false));
-    }
-
-    for (at, _) in text.match_indices("impl Dispatch<") {
-        let args = &text[at + "impl Dispatch<".len()..];
-        let (interface, rest) = split_top(args);
-        let (data, _) = split_top(rest.trim_start().trim_start_matches(','));
-        let end = text[at + 1..]
-            .find("\nimpl ")
-            .map_or(text.len(), |n| at + 1 + n);
-        found.push(handler(file, interface, data, &text[at..end], true));
-    }
-}
-
-fn handler(file: &str, interface: String, data: String, body: &str, manual: bool) -> Handler {
-    Handler {
-        file: file.to_owned(),
-        interface,
-        data: normalize(&data),
-        body: body.to_owned(),
-        manual,
-    }
-}
-
-/// The argument up to the first top-level `,`, `>` or `)`, and the rest from there.
-fn split_top(text: &str) -> (String, &str) {
-    let mut depth = 0_i32;
-
-    for (i, c) in text.char_indices() {
-        match c {
-            '(' | '<' | '[' => depth += 1,
-            ')' | '>' | ']' if depth > 0 => depth -= 1,
-            ',' | '>' | ')' if depth == 0 => return (text[..i].trim().to_owned(), &text[i..]),
-            _ => {}
-        }
-    }
-
-    (text.trim().to_owned(), "")
-}
-
-/// Drops whitespace and lowercase module paths: `wl_surface::WlSurface` → `WlSurface`.
-fn normalize(data: &str) -> String {
-    let compact: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-    let separator = |c: char| !(c.is_alphanumeric() || c == '_' || c == ':');
-    let mut out = String::new();
-
-    for segment in compact.split_inclusive(separator) {
-        let (word, tail) = segment.split_at(segment.find(separator).unwrap_or(segment.len()));
-        out.push_str(word.rsplit("::").next().unwrap_or(word));
-        out.push_str(tail);
-    }
-
-    out
 }

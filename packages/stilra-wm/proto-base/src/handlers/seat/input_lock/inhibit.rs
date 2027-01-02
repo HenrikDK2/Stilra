@@ -8,7 +8,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::server::{
     zwp_keyboard_shortcuts_inhibitor_v1 as inhibitor,
 };
 
-pub(super) fn register(display: &DisplayHandle) {
+pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwpKeyboardShortcutsInhibitManagerV1, _>(1, Data(()));
 }
 
