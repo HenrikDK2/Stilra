@@ -47,6 +47,7 @@ const MOVE_TRAILS: Meta = Meta {
         "packages/stilra-wm/ops-base/src",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/profile-glue/src",
+        "packages/stilra-wm/profile-report/src/compositor",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/scanout-model/src",
         "packages/stilra-wm/scene/src",

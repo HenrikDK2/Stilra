@@ -3,14 +3,15 @@ use crate::config::ConfigState as _;
 use std::{io, path::Path};
 use stilra_sys::event::{Poll, Timer};
 use wm_core::config::Config;
+use wm_profile_report::compositor::Bisection;
 
-pub(super) struct Bisect {
+pub(crate) struct Bisect {
     timer: Timer,
     restore: Option<(u64, Config)>,
 }
 
-impl Bisect {
-    pub(super) fn new(poll: &Poll) -> io::Result<Self> {
+impl Bisection for Bisect {
+    fn new(poll: &Poll) -> io::Result<Self> {
         let timer = Timer::new()?;
         timer.watch(poll, super::BISECT_TIMER)?;
 
@@ -20,7 +21,7 @@ impl Bisect {
         })
     }
 
-    pub(super) fn expire(&mut self, state: &mut State) -> io::Result<()> {
+    fn expire(&mut self, state: &mut State) -> io::Result<()> {
         // Shares its wake token with the capture window timer: not ours when unreadable.
         if self.timer.consume().is_err() {
             return Ok(());
@@ -29,7 +30,7 @@ impl Bisect {
         self.restore(state)
     }
 
-    pub(super) fn restore(&mut self, state: &mut State) -> io::Result<()> {
+    fn restore(&mut self, state: &mut State) -> io::Result<()> {
         self.timer.set(0)?;
 
         if let Some((revision, original)) = self.restore.take()
@@ -43,7 +44,7 @@ impl Bisect {
         Ok(())
     }
 
-    pub(super) fn apply(
+    fn apply(
         &mut self,
         case: &str,
         path: Option<&Path>,

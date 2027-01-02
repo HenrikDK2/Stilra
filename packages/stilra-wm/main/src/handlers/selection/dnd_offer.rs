@@ -1,6 +1,6 @@
 use crate::handlers::{
     selection::{
-        dnd::DndState as _,
+        dnd_contract::update_dnd_cursor,
         dnd_contract::{DragOfferDevice, DragOfferOps},
     },
     *,
@@ -312,7 +312,7 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
         }
 
         drop(offer);
-        state.update_dnd_cursor();
+        update_dnd_cursor(state);
     }
 
     fn destroyed(

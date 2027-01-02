@@ -1,6 +1,6 @@
 //! `dump` and `rolling` commands: the loop thread copies, a worker renders and replies.
 use super::{evidence, memory};
-use crate::State;
+use crate::{frames, offload};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -10,8 +10,8 @@ use wm_profile_glue::{
     evidence::{client_types, identities},
     session,
 };
-use wm_profile_report::{frames, offload};
 use wm_profile_report_api::private;
+use wm_state::State;
 
 use stilra_trace::profile;
 
@@ -25,6 +25,7 @@ struct Deferred {
 impl Deferred {
     fn get(&self) -> &profile::Snapshot {
         self.done.get_or_init(|| {
+            #[expect(clippy::unwrap_used, reason = "no code panics while it holds the lock")]
             let pending = self.pending.lock().unwrap().take();
             pending.map(profile::Pending::finish).unwrap_or_default()
         })
@@ -63,8 +64,8 @@ fn dump(
         Some(path) if path.is_absolute() => path.to_owned(),
         Some(_) => return Err(io::Error::other("profile directory must be absolute")),
         None => {
-            let root =
-                stilra_os::xdg::state_home().ok_or_else(|| io::Error::other("no state home"))?;
+            let root = stilra_os_api::xdg::state_home()
+                .ok_or_else(|| io::Error::other("no state home"))?;
             let timestamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(io::Error::other)?;
@@ -117,7 +118,7 @@ fn dump(
         let (before_copy, maps) = kernel
             .get()
             .ok_or_else(|| io::Error::other("no kernel reads"))?;
-        super::memory::write_snapshot(
+        memory::write_snapshot(
             out,
             snapshot.get(),
             maps,
@@ -147,6 +148,10 @@ fn dump(
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("frames.jsonl"), move |out| {
         let gauges = frames::write_with_gauges(out, snapshot.get(), &outputs, &app_ids)?;
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "only this job sets the cell"
+        )]
         let _ = store_gauges.set(gauges);
         Ok(())
     });
@@ -201,7 +206,7 @@ fn queue_recordings(writer: &offload::Writer, directory: &Path, cutoff: Option<u
     writer.file(directory.join(name), move |out| {
         let mut bytes = Vec::new();
         profile::resources::export(&mut bytes, from)?;
-        let rows = wm_profile_report::gauges::vram::parse_samples(
+        let rows = crate::gauges::vram::parse_samples(
             std::str::from_utf8(&bytes).map_err(io::Error::other)?,
             std::process::id(),
         );
