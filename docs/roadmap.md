@@ -170,7 +170,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 | Wave 3 | Desktop apps (`panel`, `task-manager`, `screenshot/editor`) | `[x]` DONE | Cloud VM | `6118ada`, `2a7873b`, `b3a439e`, `8c42f37`, `119b427` |
 | Wave 4 | `libs/platform/sys-vulkan` (`sys-vulkan-*` layered split) | `[x]` DONE (HW `tty-check` pending) | Cloud VM + HW `tty-check` | `ad32907`, this branch |
 | Wave 5 | `stilra-wm` peripheral crates (`profile-report`, `portal-picker`, `kms`, `portal`, `profile`) | `[ ]` PENDING | Cloud VM + HW `tty-check` | — |
-| Wave 6+ | `stilra-wm/main` (`130.5k -> <= 5k` per crate, steps 6.0–6.6) | `[x]` size goal met; checks below open | Cloud VM + HW `tty-check` | — |
+| Wave 6+ | `stilra-wm/main` (`130.5k -> <= 5k` per crate, steps 6.0–6.6) | `[~]` size goal met; steps and checks open | Cloud VM + HW `tty-check` | — |
 | Merge & CI | Fast-forward `dev`, merge `dev` → `staging`, fix all CI failures, PR `staging` → `main` (`promote-staging`) | `[ ]` PENDING | GitHub Actions CI | — |
 
 ---
@@ -255,7 +255,7 @@ After the split, `random_hex_16` moved to `stilra_os::random::hex`: median 879 n
 
 ---
 
-### Wave 6+ — `stilra-wm/main` (`130,542 -> <= 5,000` per crate, `[x]` size goal met, ledger empty)
+### Wave 6+ — `stilra-wm/main` (`130,542 -> <= 5,000` per crate, `[~]` size goal met, ledger empty)
 
 Each step keeps the two-step audit/optimize -> extract rule: zero `dyn` on hot paths, before/after benches + `CountingAlloc`, `nix/lib/audited-hashes.nix` re-pin, independent review, checkpoint push. **Compare a split under `--profile release`:** `bench-fast` has LTO off, so it shows call costs the shipped binary does not have. A release link of `stilra-wm` can exceed the cloud VM's memory; use `cargo bench -j1`.
 
@@ -379,7 +379,9 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 - Journeys on real-hardware paths.
 - KMS and dma-buf timings.
 - The two-mode workspace-switch bench.
-- The `xwayland_buttons` journey flake; its cause is unknown.
+- The `xwayland_buttons` journey flake: it failed once in a 124-journey run and passed in two reruns of the Xwayland set; its cause is unknown.
+- A release-build p50/p95 comparison against `2bfc343c` for the moved frame-path code; no result is recorded here.
+- The steps below still marked `[ ]` or `[~]`.
 
 **Tests move with every step.** A test needing only its crate goes to that crate's `tests/`; one needing the whole compositor goes to `packages/stilra-wm/main/tests/unit/`. Neither counts toward `src/`, and both need `pub` seams. Each new crate forwards the `testing` and `unit-tests` features, and its test binaries are added to the workflow lists.
 
