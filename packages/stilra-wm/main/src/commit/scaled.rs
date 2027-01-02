@@ -8,6 +8,4 @@ pub(crate) mod texture;
 #[cfg(feature = "unit-tests")]
 use super::Rect;
 #[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit_model::sampling;
-#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::scaled::ScaledStateOps;

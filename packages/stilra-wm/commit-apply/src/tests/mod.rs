@@ -23,6 +23,7 @@ impl ApplyStateOps for State {
     }
 }
 
+mod corner_key;
 mod fast_digest;
 mod scaled;
 mod shm_burst;

@@ -40,7 +40,7 @@ fn gpu_scaled(
 /// CPU drops the fraction once per axis (`scale::bilinear`), so its codes are up to two low,
 /// and positions of 1/256 pixel add less than one. Each GPU pixel must be what the CPU
 /// converts from codes within that error.
-#[stilra_unit::test]
+#[test]
 fn a_scaled_gpu_shadow_matches_the_cpu_path() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -80,8 +80,8 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
         ] {
             let placement = placed((0, 0, size.0, size.1), physical);
             let mut scaled = vec![0; (physical.0 * physical.1 * 4) as usize];
-            crate::scale::resample::resample(
-                &crate::scale::resample::Source {
+            wm_output::scale::resample::resample(
+                &wm_output::scale::resample::Source {
                     pixels: &bytes,
                     width: size.0,
                     height: size.1,
@@ -146,15 +146,15 @@ fn a_scaled_gpu_shadow_matches_the_cpu_path() {
 }
 
 /// Where a crop is drawn: the whole buffer around it, so the crop fills the image.
-#[stilra_unit::test]
+#[test]
 fn a_cropped_buffer_is_drawn_around_its_crop() {
     let mut image = Image::unmapped_for_test();
     image.format = *b"AR30";
     (image.width, image.height) = (1261, 1440);
     let area = |crop, physical| {
-        crate::commit::scaled::sampling::converted_area(&image, placed(crop, physical), (10, 20))
+        wm_commit_model::sampling::converted_area(&image, placed(crop, physical), (10, 20))
     };
-    let rect = wm_core::layout::Rect::new;
+    let rect = wm_core_api::layout::Rect::new;
 
     assert_eq!(
         area((0, 0, 1260, 1440), (1260, 1440)),
@@ -172,7 +172,7 @@ fn a_cropped_buffer_is_drawn_around_its_crop() {
 
 /// Ten-bit images are scaled without filtering, with the texels the CPU path picks: exactly
 /// those, also where a pixel center falls halfway between two.
-#[stilra_unit::test]
+#[test]
 fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -197,8 +197,8 @@ fn a_scaled_ten_bit_shadow_picks_the_texels_of_the_cpu_path() {
 
     for physical in [(32, 24), (63, 47), (74, 55), (80, 60), (96, 72), (128, 96)] {
         let mut scaled = vec![0; (physical.0 * physical.1 * 4) as usize];
-        crate::scale::resample::resample(
-            &crate::scale::resample::Source {
+        wm_output::scale::resample::resample(
+            &wm_output::scale::resample::Source {
                 pixels: &bytes,
                 width,
                 height,

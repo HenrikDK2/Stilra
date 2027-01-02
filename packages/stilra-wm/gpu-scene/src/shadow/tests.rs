@@ -3,9 +3,7 @@
 //! and ten-bit buffers to it.
 mod scaled;
 
-use super::super::Sampling;
 use super::{Drawn, transform};
-use crate::scale::surface::{Placement, Transform as Orientation};
 use std::rc::Rc;
 use stilra_color::{ColorDescription, Luminance, Options, Primaries, Transfer, Transform};
 use stilra_sys_vulkan::shaders;
@@ -13,6 +11,8 @@ use stilra_sys_vulkan::vk::{Area, Canvas, Device, Format, QuadPipelines};
 use wm_buffer::dmabuf::Image;
 use wm_commit_dmabuf::sampled_mode::decide;
 use wm_commit_dmabuf::sampled_mode::places;
+use wm_gpu_model::dmabuf::Sampling;
+use wm_output::scale::surface::{Placement, Transform as Orientation};
 
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 48;
@@ -108,7 +108,7 @@ fn worst(left: &[u32], right: &[u32]) -> (u32, usize) {
         .unwrap_or((0, 0))
 }
 
-#[stilra_unit::test]
+#[test]
 fn gpu_shadow_matches_the_cpu_conversion() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -149,7 +149,7 @@ fn gpu_shadow_matches_the_cpu_conversion() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn linear_light_overlays_leave_a_transparent_shadow() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -172,11 +172,11 @@ fn linear_light_overlays_leave_a_transparent_shadow() {
     assert!(drawn.iter().all(|word| *word == 0));
 }
 
-#[stilra_unit::test]
+#[test]
 fn gpu_shadow_transform_matches_604_nit_output_white_and_invalidates_drawn_key() {
     let source = pq();
     let dst_604 = ColorDescription::default().with_reference_white(604.);
-    let expected = crate::render::gpu::hdr::shader(
+    let expected = crate::hdr::shader(
         &Transform::from_surface(&source, &dst_604, Options::default()),
         true,
     );
@@ -223,7 +223,7 @@ fn gpu_shadow_transform_matches_604_nit_output_white_and_invalidates_drawn_key()
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn hdr_and_ten_bit_buffers_convert_on_the_gpu() {
     let sdr = ColorDescription::default();
     let gain = Some(Sampling::Gain(1.));
@@ -255,7 +255,7 @@ fn placed(crop: (i32, i32, i32, i32), physical: (i32, i32)) -> Placement {
 /// At a scale of 1.15 a client draws 1261 pixels and shows 1260 of them. The CPU path that
 /// a refusal takes copies the buffer and uploads it twice, every frame, and a half-float
 /// buffer has no such path: its window would be transparent.
-#[stilra_unit::test]
+#[test]
 fn a_converted_buffer_is_sampled_at_another_size() {
     for format in [b"XR30", b"AR30", b"AR24", b"XB24", b"XB4H"] {
         let mut image = Image::unmapped_for_test();
