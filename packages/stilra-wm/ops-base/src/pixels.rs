@@ -18,7 +18,6 @@ impl PhysicalPixels for Surface {
             && let Some(native) = &self.scaling.other
             && self.image.pixels.is_empty()
             && !self.image.upload.lazy
-            && let Some(placement) = &self.scaling.placement
         {
             return cache.get_or_init(|| {
                 let source = Source {
@@ -28,6 +27,8 @@ impl PhysicalPixels for Surface {
                     ten_bit: false,
                 };
 
+                let placement = self.scaling.placement.as_ref();
+                let placement = placement.expect("textured-only pixels have a placement");
                 let _scale = scaling(self, *placement, 4, (native.width, native.height));
                 let (width, height) = placement.physical;
                 let mut pixels = PixelStorage::new(width as usize * height as usize * 4);
