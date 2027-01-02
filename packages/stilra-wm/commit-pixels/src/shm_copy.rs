@@ -18,7 +18,7 @@ use crate::shm_gpu::ShmGpuStateOps as _;
 use wayland_server::Resource;
 use wm_buffer::shm::Buffer;
 use wm_buffer::shm::copies::{
-    RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped, enabled, large_damage,
+    RowCopy, THRESHOLD, Ticket, Waiting, Wake, Way, clipped_rects, enabled, large_damage,
 };
 use wm_render::views::frame::ViewsFrameState as _;
 use wm_trace_model::Event;
@@ -110,7 +110,10 @@ impl ShmCopyStateOps for State {
             }
         }
 
-        let damage = clipped(surface.damage.iter(), bounds);
+        // The commit that applies this copy hands the list back (`lazy`).
+        let mut damage = std::mem::take(&mut self.shm.row_bands);
+        damage.clear();
+        damage.extend(clipped_rects(surface.damage.iter(), bounds));
         let ticket = self.submit_shm_copy(index, buffer, damage, plain, &mut waiting);
 
         // Superseded commits whose damage this one now copies inline apply with it.

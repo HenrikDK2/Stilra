@@ -167,10 +167,10 @@ impl<C: CopyPool> ShmCopies<C> {
                 })
             })
             .collect::<Option<_>>()?;
-        let mut job = self.job(surface, buffer);
+        let (mut job, ready) = self.job(surface, buffer);
         job.parts = parts;
         job.diff = diff;
-        let mut record = Record::of(&job, plain);
+        let mut record = Record::of(&job, ready, plain);
         record.joined = std::mem::take(&mut waiting.0);
         record.damage = damage;
         record.regions = regions;
@@ -194,13 +194,13 @@ impl<C: CopyPool> ShmCopies<C> {
         }
 
         self.ensure_worker(wake)?;
-        let mut job = self.job(surface, buffer);
+        let (mut job, ready) = self.job(surface, buffer);
         job.pixel_job = Some(PixelJob {
             source: buffer.offset,
             row: width as usize * 4,
             pixels: PixelStorage::new(bytes),
         });
-        let mut record = Record::of(&job, plain);
+        let mut record = Record::of(&job, ready, plain);
         record.pixel_size = Some((width, height));
 
         self.submit(job, record)
@@ -216,21 +216,25 @@ impl<C: CopyPool> ShmCopies<C> {
         Some(())
     }
 
-    /// The next job, of `surface`'s pending commit, without anything to do yet.
-    fn job(&mut self, surface: u32, buffer: &Buffer) -> Job<C> {
+    /// The next job, of `surface`'s pending commit, without anything to do yet, and its
+    /// ready flag.
+    fn job(&mut self, surface: u32, buffer: &Buffer) -> (Job<C>, Rc<Cell<bool>>) {
+        let Handles { state, ready } = self.handles.take(QUEUED);
         self.next += 1;
 
-        Job {
+        let job = Job {
             id: self.next,
             surface,
-            state: Arc::new(AtomicU8::new(QUEUED)),
+            state,
             file: buffer.file.clone(),
             map: buffer.map.clone(),
             stride: buffer.stride,
             parts: Vec::new(),
             pixel_job: None,
             diff: None,
-        }
+        };
+
+        (job, ready)
     }
 
     pub(super) fn submit(&mut self, job: Job<C>, record: Record<C>) -> Option<Ticket> {
@@ -247,13 +251,13 @@ impl<C: CopyPool> ShmCopies<C> {
 
 impl<C: CopyPool> Record<C> {
     /// The record of a queued `job` that copies nothing yet.
-    pub(super) fn of(job: &Job<C>, plain: bool) -> Self {
+    pub(super) fn of(job: &Job<C>, ready: Rc<Cell<bool>>, plain: bool) -> Self {
         Self {
             id: job.id,
             surface: job.surface,
             map_ptr: Arc::as_ptr(&job.map) as usize,
             state: job.state.clone(),
-            ready: Rc::new(Cell::new(false)),
+            ready,
             joined: Vec::new(),
             damage: Vec::new(),
             regions: Vec::new(),

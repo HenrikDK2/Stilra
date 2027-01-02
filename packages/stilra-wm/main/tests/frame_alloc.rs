@@ -8,6 +8,7 @@ use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_buffer::{shm::Buffer, staged::Update};
 use wm_commit_apply::{CommitHooks, apply::apply_commit};
+use wm_commit_pixels::shm_copy::ShmCopyStateOps as _;
 use wm_core::layout::Rect;
 use wm_gpu_frame::frame_loop::GpuModState as _;
 use wm_state::State;
@@ -68,7 +69,8 @@ fn warm_frames_do_not_allocate() {
     let mut drain = [0; 4096];
     let poll = state.sync.poll.clone();
 
-    let mut frame = |step: usize, state: &mut State, totals: &mut [(u64, u64); 2]| {
+    // `deferred` takes the path of a large commit: the copy thread diffs it first.
+    let mut frame = |step: usize, deferred, state: &mut State, totals: &mut [(u64, u64); 2]| {
         file.write_all_at(&row[step % 2], 17 * SIZE as u64 * 4)
             .unwrap();
         let commit = counted(|| {
@@ -76,6 +78,18 @@ fn warm_frames_do_not_allocate() {
             state.surfaces[index]
                 .damage
                 .add(Rect::new(0, 0, SIZE, SIZE));
+
+            if deferred {
+                let copy = state.start_shm_copy(index, true, |_, _| false);
+                let copy = copy.expect("a large commit of a shown surface copies off the loop");
+
+                while !copy.ready() {
+                    state.shm.copies.wait(state.render.canvas());
+                }
+
+                state.shm.applying = Some((state.surfaces[index].id, copy));
+            }
+
             apply_commit::<NoHooks>(state, index);
         });
         let surface = &mut state.surfaces[index];
@@ -98,11 +112,19 @@ fn warm_frames_do_not_allocate() {
         display.flush_clients().unwrap();
         while std::io::Read::read(&mut peer, &mut drain).is_ok_and(|n| n > 0) {}
     };
-    let mut totals = [(0, 0); 2];
-    (0..16).for_each(|step| frame(step, &mut state, &mut totals));
-    totals = [(0, 0); 2];
-    (16..116).for_each(|step| frame(step, &mut state, &mut totals));
+
+    for deferred in [false, true] {
+        let mut totals = [(0, 0); 2];
+        (0..16).for_each(|step| frame(step, deferred, &mut state, &mut totals));
+        totals = [(0, 0); 2];
+        (16..116).for_each(|step| frame(step, deferred, &mut state, &mut totals));
+        assert_eq!(
+            totals,
+            [(0, 0); 2],
+            "commit and compose allocations, deferred: {deferred}"
+        );
+    }
+
     let lazy = state.surfaces[index].image.upload.lazy;
     assert!(lazy, "the measured commits go straight to the texture");
-    assert_eq!(totals, [(0, 0); 2], "commit and compose allocations");
 }

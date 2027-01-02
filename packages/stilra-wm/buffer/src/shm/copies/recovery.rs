@@ -82,6 +82,7 @@ fn background_diff_job_recovers_before_hashing() {
             previous: expected.clone(),
             epoch: 7,
             allow_abort: false,
+            spare: Default::default(),
         }),
     });
     assert!(

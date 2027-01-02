@@ -38,6 +38,8 @@ pub(super) struct Request {
     pub(super) previous: Arc<Vec<u64>>,
     pub(super) epoch: u32,
     pub(super) allow_abort: bool,
+    /// The surface's spare storage, lent to the worker.
+    pub(super) spare: Spare,
 }
 
 /// Outcome of diffing one commit against the surface's row table.
@@ -51,6 +53,15 @@ pub struct RowDiff {
     known: bool,
     /// Generation of the table the rows were compared with.
     epoch: u32,
+    /// Lent storage the worker did not use, on its way back to the surface.
+    spare: Spare,
+}
+
+impl RowDiff {
+    /// Returns the storage `Request::spare` lent and the diff left unused.
+    pub(super) fn lend_back(&mut self, spare: Spare) {
+        self.spare = spare;
+    }
 }
 
 /// Rows hashed per incremental comparison batch when early-exit or steady-state
@@ -244,6 +255,7 @@ fn diff_counted(params: DiffParams<'_>) -> (Option<RowDiff>, usize) {
         bands,
         known,
         epoch: params.epoch,
+        spare: Spare::default(),
     };
     (Some(diff), hashed_rows)
 }

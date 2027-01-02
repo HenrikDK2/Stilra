@@ -37,10 +37,11 @@ pub fn run<C: CopyPool>(mut job: Job<C>) -> Done {
     };
     let mut found = None;
 
-    if ok && let Some(request) = &job.diff {
+    if ok && let Some(request) = &mut job.diff {
         let (rect, table) = (request.rect, &request.previous);
+        let mut spare = std::mem::take(&mut request.spare);
         found = rows::diff_with_abort(rows::DiffParams {
-            spare: &mut Default::default(),
+            spare: &mut spare,
             map: &job.map,
             source: request.source,
             stride: job.stride,
@@ -51,6 +52,10 @@ pub fn run<C: CopyPool>(mut job: Job<C>) -> Done {
             allow_abort: request.allow_abort,
         });
         ok = found.is_some();
+
+        if let Some(found) = &mut found {
+            found.lend_back(spare);
+        }
     }
 
     let copy = found.as_ref().is_none_or(|found| found.bands.is_none());

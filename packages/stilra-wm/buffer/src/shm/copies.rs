@@ -27,7 +27,11 @@ use std::{
 use stilra_sys::memory::Mapping;
 use stilra_sys_dmabuf::pool::Background;
 use stilra_sys_vulkan_api::vk::CopyPool;
-use wm_core_api::{layout::Rect, pixels::PixelStorage};
+use wm_core_api::{
+    layout::Rect,
+    pixels::PixelStorage,
+    spare::{HandlePool, Handles},
+};
 
 mod damage;
 mod run;
@@ -182,6 +186,8 @@ pub struct ShmCopies<C: CopyPool> {
     worker: Option<Background<Done, Job<C>>>,
     records: Vec<Record<C>>,
     finished: Vec<Done>,
+    /// Job handles reused once the job, its record and its ticket are gone.
+    handles: HandlePool,
     next: u64,
     /// Record count last returned by [`ShmCopies::held_changed`].
     reported: usize,
@@ -193,6 +199,7 @@ impl<C: CopyPool> Default for ShmCopies<C> {
             worker: None,
             records: Vec::new(),
             finished: Vec::new(),
+            handles: HandlePool::default(),
             next: 0,
             reported: 0,
         }

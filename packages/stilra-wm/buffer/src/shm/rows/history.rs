@@ -4,7 +4,7 @@
 use super::diff;
 use super::{Rect, Request, RowDiff, UNKNOWN};
 use crate::shm::{Buffer, copies::THRESHOLD};
-use std::sync::Arc;
+use std::{cell::Cell, sync::Arc};
 use stilra_sys::memory::Mapping;
 use wm_core_api::spare::Spare;
 
@@ -27,7 +27,8 @@ pub struct RowHistory {
     hashes: Arc<Vec<u64>>,
     epoch: u32,
     score: i8,
-    spare: Spare,
+    /// A `Cell` so `request` can lend it through the shared borrow commits hold.
+    spare: Cell<Spare>,
 }
 
 impl RowHistory {
@@ -92,6 +93,7 @@ impl RowHistory {
             previous: Arc::clone(&self.hashes),
             epoch: self.epoch,
             allow_abort: self.allow_abort(),
+            spare: self.spare.take(),
         })
     }
 
@@ -121,12 +123,19 @@ impl RowHistory {
 
     /// A staged copy replaces the damage in full, with or without a baseline.
     pub fn copied(&mut self, result: Option<RowDiff>) {
-        if let Some(diff) = result.filter(|diff| diff.epoch == self.epoch) {
-            if let Some(bands) = self.install(diff) {
-                self.recycle(bands);
+        match result {
+            Some(diff) if diff.epoch == self.epoch => {
+                if let Some(bands) = self.install(diff) {
+                    self.recycle(bands);
+                }
             }
-        } else {
-            self.discard();
+            stale => {
+                if let Some(diff) = stale {
+                    self.spare.get_mut().merge(diff.spare);
+                }
+
+                self.discard();
+            }
         }
     }
 
@@ -144,7 +153,9 @@ impl RowHistory {
         let (previous, previous_arc) = match pending {
             PendingRows::Copied => return Ok(None),
             PendingRows::Hashed(diff) if diff.epoch == self.epoch => return Ok(self.install(diff)),
-            PendingRows::Hashed(_) => {
+            PendingRows::Hashed(late) => {
+                self.spare.get_mut().merge(late.spare);
+
                 if !self.eligible(damage, bounds) {
                     self.discard();
                     return Ok(None);
@@ -162,7 +173,7 @@ impl RowHistory {
 
         let allow_abort = self.allow_abort();
         let found = super::diff_with_abort(super::DiffParams {
-            spare: &mut self.spare,
+            spare: self.spare.get_mut(),
             map: read().ok_or(Unreadable)?,
             source: buffer.offset,
             stride: buffer.stride,
@@ -186,15 +197,18 @@ impl RowHistory {
                 self.compared_pixels(diff.bands.is_some());
             }
         }
-        self.spare
-            .keep_table(std::mem::replace(&mut self.hashes, diff.hashes));
+
+        let old = std::mem::replace(&mut self.hashes, diff.hashes);
+        let spare = self.spare.get_mut();
+        spare.merge(diff.spare);
+        spare.keep_table(old);
         self.advance();
         diff.bands
     }
 
     /// Takes back a band list from `bands`, for the next diff to fill.
     pub fn recycle(&mut self, bands: Vec<Rect>) {
-        self.spare.keep_bands(bands);
+        self.spare.get_mut().keep_bands(bands);
     }
 
     #[cfg(any(test, feature = "testing"))]

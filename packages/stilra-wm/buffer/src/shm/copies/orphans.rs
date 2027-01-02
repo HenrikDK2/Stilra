@@ -34,7 +34,7 @@ fn job(id: u64, bytes: usize) -> Job {
 }
 
 fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
-    let mut record = Record::of(&job, true);
+    let mut record = Record::of(&job, Default::default(), true);
     record.pixel_size = job
         .pixel_job
         .as_ref()

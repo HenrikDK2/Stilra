@@ -44,7 +44,7 @@ fn burst_coalescing_predicate_and_queue_skip_intermediate_commits_without_gpu() 
         diff: None,
     };
     let push = |copies: &mut ShmCopies, job: Job, joined: Vec<Rc<Cell<bool>>>| {
-        let mut record = Record::of(&job, true);
+        let mut record = Record::of(&job, Default::default(), true);
         record.joined = joined;
         record.damage = vec![full];
         copies.submit(job, record).unwrap()

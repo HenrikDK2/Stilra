@@ -32,7 +32,7 @@ fn job(id: u64) -> Job {
 }
 
 fn enqueue(copies: &mut ShmCopies, job: Job) -> Ticket {
-    let record = Record::of(&job, true);
+    let record = Record::of(&job, Default::default(), true);
     copies.submit(job, record).unwrap()
 }
 

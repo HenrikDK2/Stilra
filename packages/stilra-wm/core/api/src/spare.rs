@@ -1,7 +1,10 @@
 //! Storage of replaced diff results, so a warm changed-row diff does not allocate.
 
 use crate::layout::Rect;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 #[derive(Default)]
 pub struct Spare {
@@ -31,6 +34,16 @@ impl Spare {
         if bands.capacity() > self.bands.capacity() {
             self.bands = bands;
         }
+    }
+
+    /// Keeps the storage another diff left unused.
+    #[inline]
+    pub fn merge(&mut self, other: Spare) {
+        if let Some(table) = other.table {
+            self.keep_table(table);
+        }
+
+        self.keep_bands(other.bands);
     }
 
     #[inline]
@@ -98,5 +111,48 @@ impl Taken {
         }
 
         self.bands
+    }
+}
+
+/// Job handles kept for reuse: more jobs at once allocate their own.
+const HANDLES: usize = 16;
+
+/// A job's state, shared with its worker, and its ticket's ready flag.
+#[derive(Clone)]
+pub struct Handles {
+    pub state: Arc<AtomicU8>,
+    pub ready: Rc<Cell<bool>>,
+}
+
+/// Handles reused once the job, its record and its ticket are gone.
+#[derive(Default)]
+pub struct HandlePool(Vec<Handles>);
+
+impl HandlePool {
+    /// State `queued` and an unset ready flag, from a finished job when one has let go.
+    #[inline]
+    #[must_use]
+    pub fn take(&mut self, queued: u8) -> Handles {
+        let free = self.0.iter().find(|handles| {
+            Arc::strong_count(&handles.state) == 1 && Rc::strong_count(&handles.ready) == 1
+        });
+
+        if let Some(handles) = free {
+            handles.state.store(queued, Ordering::Release);
+            handles.ready.set(false);
+
+            return handles.clone();
+        }
+
+        let handles = Handles {
+            state: Arc::new(AtomicU8::new(queued)),
+            ready: Rc::new(Cell::new(false)),
+        };
+
+        if self.0.len() < HANDLES {
+            self.0.push(handles.clone());
+        }
+
+        handles
     }
 }
