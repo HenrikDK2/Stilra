@@ -109,8 +109,8 @@ fn leaving_direct_present_preserves_damage_for_the_next_commit() {
 fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
     use crate::backend::kms::Pixels;
     use crate::render::hdr_white::Settings;
-    use crate::render::output_color;
     use stilra_color::{Luminance, MasteringDisplay, Primaries};
+    use wm_color_ops::output_color;
 
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let settings = Settings {
@@ -202,7 +202,7 @@ fn pq_content_the_output_would_not_change_reaches_the_display_as_it_is() {
 fn only_opaque_fullscreen_output_codes_skip_night_light() {
     use crate::backend::kms::Pixels;
     use crate::render::hdr_white::Settings;
-    use crate::render::output_color;
+    use wm_color_ops::output_color;
 
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
     let settings = Settings {
@@ -249,9 +249,9 @@ fn only_opaque_fullscreen_output_codes_skip_night_light() {
 
 #[stilra_unit::test]
 fn refused_unreadable_primary_releases_the_lease_into_the_composed_fallback() {
-    use crate::render::planes::{PlaneModel, Planner};
     use crate::scanout::{FakeDevice, Scanout};
     use wm_buffer::dmabuf::Image;
+    use wm_kms::planes::{PlaneModel, Planner};
 
     let (display, mut state, _client) = crate::backend::kms::cursor_state();
     display_replaced(&mut state, 1, (8, 4), 60_000);

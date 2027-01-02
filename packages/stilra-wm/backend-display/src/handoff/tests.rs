@@ -4,9 +4,9 @@ use super::neutral::{
 use super::*;
 use std::cell::{Cell, RefCell};
 use stilra_sys_display::drm::XR30;
-use wm_kms::plan::FORMAT;
+use wm_kms_plan::plan::FORMAT;
 
-#[stilra_unit::test]
+#[test]
 fn only_a_presented_active_plan_can_transfer() {
     assert!(eligible(Phase::Active, true, false));
     assert!(!eligible(Phase::Active, false, false));
@@ -15,7 +15,7 @@ fn only_a_presented_active_plan_can_transfer() {
     assert!(!eligible(Phase::Draining, true, false));
 }
 
-#[stilra_unit::test]
+#[test]
 fn failed_steps_stop_before_transferring_the_restore_obligation() {
     let order = ["prepare", "commit", "close", "confirm"];
     for fail in 0..=order.len() {
@@ -64,7 +64,7 @@ impl Device for Recording {
         self.size
     }
 
-    fn create(&mut self, format: u32, fill: Fill<'_>) -> wm_kms::plan::Result<usize> {
+    fn create(&mut self, format: u32, fill: Fill<'_>) -> wm_kms_plan::plan::Result<usize> {
         // A fresh mapping starts dirty: everything must be written.
         let mut bytes = vec![0xa5; self.pitch * self.size.1 + 13];
         if self.fail_create || !fill(&mut bytes, self.pitch) {
@@ -74,7 +74,7 @@ impl Device for Recording {
         Ok(self.frames.len() - 1)
     }
 
-    fn black(&mut self) -> wm_kms::plan::Result<usize> {
+    fn black(&mut self) -> wm_kms_plan::plan::Result<usize> {
         self.frames.push(None);
         Ok(self.frames.len() - 1)
     }
@@ -106,7 +106,7 @@ fn device() -> Recording {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn the_copy_matches_the_shown_bytes_and_writes_everything_else_black() {
     let bytes = source();
     for format in [FORMAT, XR30] {
@@ -127,7 +127,7 @@ fn the_copy_matches_the_shown_bytes_and_writes_everything_else_black() {
 /// Spoils one property of the device or the shown image.
 type Spoil = Box<dyn for<'a> Fn(&mut Recording, &mut Image<'a>)>;
 
-#[stilra_unit::test]
+#[test]
 fn any_doubt_hands_off_black() {
     let bytes = source();
     // A stale dma-buf frame, a client scanout or the timeout exit offer no source.
@@ -160,7 +160,7 @@ fn any_doubt_hands_off_black() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_copy_over_budget_hands_off_black() {
     let bytes = source();
     let mut device = device();
@@ -175,13 +175,13 @@ fn a_copy_over_budget_hands_off_black() {
     assert!(device.frames[id].is_none());
 }
 
-#[stilra_unit::test]
+#[test]
 fn only_the_presented_ending_may_copy() {
     assert!(copies(Ending::Shown));
     assert!(!copies(Ending::TimedOut));
 }
 
-#[stilra_unit::test]
+#[test]
 fn gpu_readback_only_runs_for_clean_gpu_scanout_frames() {
     assert!(gpu_eligible(true, false, false, false));
     assert!(!gpu_eligible(false, false, false, false));
@@ -190,7 +190,7 @@ fn gpu_readback_only_runs_for_clean_gpu_scanout_frames() {
     assert!(!gpu_eligible(true, false, false, true));
 }
 
-#[stilra_unit::test]
+#[test]
 fn gpu_dump_produces_matching_neutral_frame_for_hdr_sdr_and_xr30() {
     let packed: Vec<u8> = (0..W * H * 4).map(|i| (i % 251) as u8 + 1).collect();
 

@@ -17,7 +17,6 @@ const HDR_MONITOR: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/ctl",
         "packages/stilra-wm/view-model/src/hdr_white.rs",
-        "packages/stilra-wm/main/src/render/output_color.rs",
         "packages/stilra-wm/view-model/src/output_color.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",
@@ -38,7 +37,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
     doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/stilra-wm/main/src/render/brightness_white.rs",
-        "packages/stilra-wm/main/src/render/white_ease.rs",
+        "packages/stilra-wm/color-ops/src/white_ease.rs",
         "packages/stilra-wm/main/src/render/color_control.rs",
         "packages/stilra-wm/view-model/src/color_control.rs",
         "packages/stilra-wm/view-model/src/white_ease.rs",

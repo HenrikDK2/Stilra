@@ -1,15 +1,17 @@
 //! A monitor whose link the driver lost: the next frame trains it with a new modeset.
 use super::light::same_mode;
-use crate::backend::kms::{devices::Devices, session::Session};
-use crate::state::State;
+use crate::Display;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
-use wm_kms::plan::Options;
+use wm_backend_kms::devices::Devices;
+use wm_dispatch_base::output_cycle::OutputEffects;
+use wm_kms_plan::plan::Options;
+use wm_state::State;
 
-impl Session<'_> {
+impl Display<'_> {
     /// Has the next frame of `output` set its mode again, which trains the link. The driver
     /// takes modes off the list that the link cannot carry any more.
-    pub(super) fn train_link(
+    pub fn train_link<E: OutputEffects>(
         &mut self,
         output: u32,
         devices: &RefCell<Devices>,
@@ -36,7 +38,7 @@ impl Session<'_> {
         let smaller = self.wanted_mode(head, options).and_then(|(modes, mode)| {
             let listed = modes.iter().any(|mode| same_mode(mode, &running));
             (!listed)
-                .then(|| self.switch_mode((output, mode), devices, options, state))
+                .then(|| self.switch_mode::<E>((output, mode), devices, options, state))
                 .transpose()
         });
 

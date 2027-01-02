@@ -11,3 +11,6 @@ pub mod output_color;
 pub mod panel_color;
 pub mod sdr_output;
 pub mod white_ease;
+
+#[cfg(test)]
+mod state_tests;

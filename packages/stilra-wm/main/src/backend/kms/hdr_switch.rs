@@ -1,19 +1,20 @@
 //! Runtime HDR on/off: prepare display resources, then replace them in place.
 
 use super::pause::disarm_for_replacement;
-use super::{devices::Devices, head::Head, session::Session, start::PreparedPlanes};
+use super::{devices::Devices, head::Head, session::Session};
 use crate::{
     render::color_announce::ColorState as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
 };
+use wm_backend_display::start::PreparedPlanes;
 use wm_kms::plan::{Options, Plan, hdr::Request};
 
 use wm_core::config::HdrMode;
 
-use super::start::Start as _;
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
+use wm_backend_display::start::Start as _;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
@@ -329,7 +330,7 @@ fn swap(
             state.in_view(output, |state| {
                 head.install(prepared, state);
                 planes.install(state);
-                if crate::render::output_color::stop(state).is_some() {
+                if wm_color_ops::output_color::stop(state).is_some() {
                     state.set_output_color(Default::default());
                 }
                 options.start_color(state, Some(&head.plan), "kms");

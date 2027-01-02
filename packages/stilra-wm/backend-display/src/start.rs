@@ -1,21 +1,21 @@
 //! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
 //! output color on `State` from a discovered plan, and runs `--dry-run`.
-use super::target::Pixels;
-use crate::output::output_scale::set_named_hdr;
-use crate::render::output_color::{
+use wm_color_ops::hdr_switch::set_named_hdr;
+use wm_color_ops::output_color::{
     Settings, {self},
 };
-use crate::render::planes::{PlaneModel, Planner};
-use crate::scanout::Scanout;
-use crate::state::State;
-use wm_kms::plan::Result;
-use wm_kms::{plan::Options, plan::Plan};
+use wm_core_api::pixels::Pixels;
+use wm_gpu_frame::scanout::Scanout;
+use wm_kms_plan::plan::Result;
+use wm_kms_plan::plan::{Options, Plan};
+use wm_kms_scanout::planes::{PlaneModel, Planner};
+use wm_state::State;
 
 use stilra_sys_display::drm::Card;
-use wm_kms::scanout::setup::device_planes;
+use wm_kms_scanout::scanout::setup::device_planes;
 
 /// Plane discovery can fail without replacing the active planner or its imports.
-pub(super) struct PreparedPlanes {
+pub struct PreparedPlanes {
     scanout: Option<Box<Scanout>>,
     planner: Option<Box<Planner>>,
     /// The KMS node's device number.
@@ -23,12 +23,12 @@ pub(super) struct PreparedPlanes {
 }
 
 impl PreparedPlanes {
-    pub(super) fn new(options: &Options, gpu: bool, plan: &Plan) -> Result<Self> {
+    pub fn new(options: &Options, gpu: bool, plan: &Plan) -> Result<Self> {
         Self::beside(options, gpu, plan, &[])
     }
 
     /// Without the overlay planes `taken` by other monitors.
-    pub(super) fn beside(options: &Options, gpu: bool, plan: &Plan, taken: &[u32]) -> Result<Self> {
+    pub fn beside(options: &Options, gpu: bool, plan: &Plan, taken: &[u32]) -> Result<Self> {
         if !options.scanout && !gpu {
             return Ok(Self {
                 scanout: None,
@@ -50,7 +50,7 @@ impl PreparedPlanes {
         })
     }
 
-    pub(super) fn install(self, state: &mut State) {
+    pub fn install(self, state: &mut State) {
         state.direct.scanout = self.scanout;
         state.direct.planes = self.planner;
         state.direct.device = self.device;
@@ -70,7 +70,7 @@ fn node_number(card: &Card) -> Option<u64> {
 }
 
 /// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
-pub(crate) trait Start {
+pub trait Start {
     /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
     /// scanout) or, with `--scanout auto`, from the planes of the KMS output `plan`.
     fn start_planes(
@@ -95,7 +95,7 @@ impl Start for Options {
     ) -> Result<()> {
         if let Some(mut model) = model {
             if let Some(device) = self.fake.take() {
-                crate::scanout::kms_like(&mut model);
+                wm_gpu_frame::scanout::kms_like(&mut model);
                 state.direct.scanout = Some(Scanout::fake(device, &model));
             }
 
@@ -186,24 +186,4 @@ impl Start for Options {
             output_color::start_sdr(state, settings);
         }
     }
-}
-
-/// `--dry-run`: prints the plan of the matching connector and the renderer it would
-/// open, or with `--kms-snapshot` the plan of a saved device.
-pub fn dry_run(opts: &Options, renderer: wm_gpu::options::Selection) -> Result<()> {
-    let Some(dir) = &opts.snapshot else {
-        // A live dry run is the preflight of `tty-check`: refuse off the foreground text VT.
-        stilra_sys_display::device::vt::Console::check()?;
-        let plan = Plan::discover(opts, |path| Card::open(path, false))?
-            .ok_or("no matching connected output")?;
-        let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
-        let gpu = renderer.open::<stilra_sys_vulkan::vk::Canvas>("kms", size)?;
-        println!(
-            "renderer={}",
-            if gpu.lavapipe() { "lavapipe" } else { "vulkan" }
-        );
-        return wm_kms::plan::readable_inputs(true);
-    };
-
-    Plan::print_snapshot(dir, opts)
 }

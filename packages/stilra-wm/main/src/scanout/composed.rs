@@ -13,12 +13,6 @@ use super::request::Prop;
 #[cfg(feature = "unit-tests")]
 use super::request::Shown;
 #[cfg(feature = "unit-tests")]
-use crate::render::planes::Format;
-#[cfg(feature = "unit-tests")]
-use crate::render::planes::PlaneModel;
-#[cfg(feature = "unit-tests")]
-use crate::render::planes::Slot;
-#[cfg(feature = "unit-tests")]
 use crate::render::views::frame::ViewsFrameState as _;
 #[cfg(feature = "unit-tests")]
 use crate::state::State;
@@ -28,6 +22,12 @@ use wm_core::layout::Rect;
 use wm_kms::gpu_target;
 #[cfg(feature = "unit-tests")]
 use wm_kms::gpu_target::GpuTargets;
+#[cfg(feature = "unit-tests")]
+use wm_kms::planes::Format;
+#[cfg(feature = "unit-tests")]
+use wm_kms::planes::PlaneModel;
+#[cfg(feature = "unit-tests")]
+use wm_kms::planes::Slot;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) mod tests;

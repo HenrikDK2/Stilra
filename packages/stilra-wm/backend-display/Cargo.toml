@@ -1,0 +1,52 @@
+[package]
+name = "wm-backend-display"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-backend-kms/unit-tests", "wm-state/unit-tests"]
+input-trace = ["wm-backend-kms/input-trace"]
+
+[dependencies]
+wm-desktop-model.workspace = true
+stilra-display.workspace = true
+stilra-dbus.workspace = true
+stilra-input.workspace = true
+stilra-log.workspace = true
+stilra-login.workspace = true
+stilra-sys-display.workspace = true
+stilra-sys.workspace = true
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-backend-kms.workspace = true
+wm-color-ops.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit.workspace = true
+wm-compose.workspace = true
+wm-core-api.workspace = true
+wm-dispatch-base.workspace = true
+wm-gpu-frame.workspace = true
+wm-gpu-paint.workspace = true
+wm-input-base.workspace = true
+wm-input.workspace = true
+wm-kms-api.workspace = true
+wm-kms-heads.workspace = true
+wm-kms-plan.workspace = true
+wm-kms-scanout.workspace = true
+wm-kms-timing.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output.workspace = true
+wm-render.workspace = true
+wm-scanout-model.workspace = true
+wm-seat-model.workspace = true
+wm-session-api.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-trace-model.workspace = true
+
+[lib]
+doctest = false

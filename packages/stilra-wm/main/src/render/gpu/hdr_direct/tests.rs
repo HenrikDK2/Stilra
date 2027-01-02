@@ -7,7 +7,7 @@ use crate::window_management::overview::OverviewControlState as _;
 #[stilra_unit::test]
 fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
     let (_display, mut state, _client) = crate::backend::kms::cursor_state();
-    let settings = crate::render::output_color::Settings {
+    let settings = wm_color_ops::output_color::Settings {
         white: Some(203),
         frame_average: None,
         peak: Some(1000.),
@@ -16,7 +16,7 @@ fn off_workspace_hdr_native_texture_is_evicted_unless_shown() {
         tuning: Default::default(),
         monitor: Default::default(),
     };
-    crate::render::output_color::start_with_target(
+    wm_color_ops::output_color::start_with_target(
         &mut state,
         settings,
         wm_core::pixels::Pixels::Pending,

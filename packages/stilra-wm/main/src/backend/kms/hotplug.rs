@@ -25,7 +25,8 @@ impl Session<'_> {
     pub(super) fn power_uevent(&mut self) -> io::Result<()> {
         let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
 
-        if !self.connectors.changed(self.poll) {
+        let poll = self.poll;
+        if !self.connectors.changed(poll) {
             return Ok(());
         }
 

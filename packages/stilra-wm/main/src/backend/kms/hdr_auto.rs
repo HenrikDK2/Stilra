@@ -260,7 +260,7 @@ fn an_expired_hdr_hold_restores_sdr_tuning_while_another_head_stays_hdr() {
         wm_core::keymap::Mods::SUPER,
     )
     .unwrap();
-    let settings = crate::render::output_color::Settings::reloaded(&config, None, None);
+    let settings = wm_color_ops::output_color::Settings::reloaded(&config, None, None);
     reapply_hdr(&mut state, &settings);
     assert!(state.render.sdr_output.is_none());
 
