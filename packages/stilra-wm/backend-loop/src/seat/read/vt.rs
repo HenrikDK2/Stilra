@@ -1,10 +1,12 @@
-use crate::backend::kms::seat::Seat;
-use crate::{state::State, trace::Event};
-use wm_core::trace::InputId;
+use crate::SeatHost;
+use crate::seat::Seat;
+use wm_core_api::trace::InputId;
+use wm_state::State;
+use wm_trace_model::Event;
 
-impl Seat<'_> {
+impl<H: SeatHost> Seat<'_, H> {
     /// A Ctrl+Alt+Fn VT switch key; `true` when the key was consumed.
-    pub(super) fn vt_key(
+    pub fn vt_key(
         &mut self,
         code: u16,
         (down, ctrl_alt): (bool, bool),
@@ -20,9 +22,7 @@ impl Seat<'_> {
 
         if down && ctrl_alt {
             state.trace.push(Event::Key(id, true));
-            wm_profile_report::frames::gauges::request(
-                wm_profile_report::frames::gauges::VT_SWITCH,
-            );
+            H::note_vt_switch();
             self.vt_keys |= bit;
             stilra_log::info!("logind", vt = vt, "switch VT");
             let result = self.devices.borrow_mut().seat.switch_vt(vt.into());

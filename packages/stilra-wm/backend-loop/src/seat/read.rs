@@ -1,23 +1,22 @@
 //! Named steps of the KMS event dispatch: DRM events, the repaint wake and input devices.
+use crate::SeatHost;
+use wm_state::State;
 
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::keys::KeyEntryState;
-use crate::input::ownership::OwnershipState as _;
-use crate::input::pointer::PointerEventState as _;
-use crate::input::pointer::PointerEventStateApi as _;
-use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::input::pointer::follow::PointerFollowState as _;
+use wm_compose::pointer_follow::PointerFollowState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_input_base::input::pointer::PointerEventState as _;
+use wm_input_base::input::pointer::PointerEventStateApi as _;
+use wm_input_base::input::pointer::coalesce::CoalesceState as _;
 
-use crate::backend::kms::seat::Seat;
-use crate::{state::State, trace::Event};
+use crate::seat::Seat;
 use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
-use wm_core::trace::InputId;
+use wm_core_api::trace::InputId;
 use wm_input::key_state::Record;
 use wm_input::{chord, noop::is_noop};
-use wm_kms::plan::Result;
+use wm_kms_plan::plan::Result;
+use wm_trace_model::Event;
 
 #[inline]
 fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize, id: InputId) {
@@ -38,8 +37,8 @@ fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize,
     );
 }
 
-impl Seat<'_> {
-    pub(crate) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
+impl<H: SeatHost> Seat<'_, H> {
+    pub fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {
         let mut batch = [evdev::InputEvent::default(); 32];
 
         loop {
@@ -132,7 +131,8 @@ impl Seat<'_> {
             if let Some(start) = routed_start.take() {
                 self.route_records(slot, &batch[start..count], state);
             }
-            rel.flush(time, state);
+
+            rel.flush::<H>(time, state);
 
             if drained {
                 return Ok(());
@@ -160,9 +160,9 @@ impl Seat<'_> {
             Record::Ignore => return Ok(false),
             Record::Dispatch => {}
             Record::Resync => {
-                rel.flush(time, state);
+                rel.flush::<H>(time, state);
                 if let Some(enabled) = device.device.num_lock_led().ok().flatten() {
-                    state.set_num_lock(enabled);
+                    H::set_num_lock(state, enabled);
                 }
 
                 self.release_pressed(slot, state);
@@ -171,7 +171,7 @@ impl Seat<'_> {
                     .as_mut()
                     .and_then(|device| device.routed.as_mut())
                 {
-                    super::route::register(route, state);
+                    crate::seat::route::register::<H>(route, state);
                 }
                 return Ok(false);
             }
@@ -191,16 +191,16 @@ impl Seat<'_> {
             // PERF: coalesce REL_X/REL_Y within an EV_SYN frame into one relative move.
             (2, 0) => rel.add_x(f64::from(event.value), source),
             (2, 1) => rel.add_y(f64::from(event.value), source),
-            (0, 0) => rel.flush(time, state),
+            (0, 0) => rel.flush::<H>(time, state),
             // EV_LED / LED_NUML reports the kernel's effective indicator.
-            (0x11, 0) if device.typing_keyboard => state.set_num_lock(event.value != 0),
+            (0x11, 0) if device.typing_keyboard => H::set_num_lock(state, event.value != 0),
             (1, _) if device.keys.transition(event, &mut self.held) => {
                 // Flush any accumulated pointer motion before key/button delivery.
-                rel.flush(time, state);
+                rel.flush::<H>(time, state);
                 return self.key_press(slot, event, id, time, state);
             }
             (2, code @ (6 | 8)) => {
-                rel.flush(time, state);
+                rel.flush::<H>(time, state);
                 state.flush_hover_focus();
                 state.note_input();
                 state.flush_motion();
@@ -249,7 +249,8 @@ impl Seat<'_> {
                 .typing(wm_backend_kms::routed::event_time_us(event));
         }
         if (272..=279).contains(&code) {
-            state.pointer_button_from_device(
+            H::pointer_button_from_device(
+                state,
                 time,
                 code.into(),
                 if down {
@@ -272,7 +273,7 @@ impl Seat<'_> {
 
         let ctrl_alt = held(29, 97) && held(56, 100);
 
-        let binding = if state.seat.binding_mod == wm_core::keymap::ALT {
+        let binding = if state.seat.binding_mod == wm_core_api::keymap::ALT {
             held(56, 100)
         } else {
             held(125, 126)
@@ -292,7 +293,7 @@ impl Seat<'_> {
         }
 
         if down || state.seat.pressed[i] {
-            state.key_from_device((time, code.into(), down), id, source, num_lock);
+            H::key_from_device(state, (time, code.into(), down), id, source, num_lock);
         }
 
         Ok(false)
@@ -302,7 +303,7 @@ impl Seat<'_> {
 mod vt;
 
 #[inline]
-pub(crate) fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
+pub fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
     matches!(
         (event.kind, event.code),
         (0, 0) | (2 | 3, _) | (1, 272..=279)
@@ -312,7 +313,7 @@ pub(crate) fn is_routed_pointer_event(event: &evdev::InputEvent) -> bool {
 /// Accumulates `REL_X`/`REL_Y` events within an `EV_SYN` frame so diagonal
 /// pointer packets dispatch as a single relative motion instead of two.
 #[derive(Default)]
-pub(crate) struct RelAccumulator {
+pub struct RelAccumulator {
     dx: f64,
     dy: f64,
     source: Option<u64>,
@@ -320,7 +321,7 @@ pub(crate) struct RelAccumulator {
 
 impl RelAccumulator {
     #[inline]
-    pub(crate) fn add_x(&mut self, dx: f64, source: Option<u64>) {
+    pub fn add_x(&mut self, dx: f64, source: Option<u64>) {
         self.dx += dx;
         if source.is_some() {
             self.source = source;
@@ -328,7 +329,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    pub(crate) fn add_y(&mut self, dy: f64, source: Option<u64>) {
+    pub fn add_y(&mut self, dy: f64, source: Option<u64>) {
         self.dy += dy;
         if source.is_some() {
             self.source = source;
@@ -336,7 +337,7 @@ impl RelAccumulator {
     }
 
     #[inline]
-    pub(crate) fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
+    pub fn take(&mut self) -> Option<((f64, f64), Option<u64>)> {
         if self.dx == 0.0 && self.dy == 0.0 {
             self.source = None;
             return None;
@@ -348,9 +349,9 @@ impl RelAccumulator {
     }
 
     #[inline]
-    pub(crate) fn flush(&mut self, time: u32, state: &mut State) {
+    pub fn flush<H: SeatHost>(&mut self, time: u32, state: &mut State) {
         if let Some((delta, source)) = self.take() {
-            state.pointer_relative(time, delta, delta, source);
+            H::pointer_relative(state, time, delta, delta, source);
         }
     }
 }

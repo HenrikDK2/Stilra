@@ -1,22 +1,22 @@
 //! The input devices of the session, opened through the login service.
-pub(crate) mod read;
-mod release;
-pub(super) mod route;
-use std::path::Path;
-use std::{cell::RefCell, io};
+use crate::SeatHost;
+pub mod read;
+pub mod release;
+pub mod route;
+use std::{cell::RefCell, io, marker::PhantomData, path::Path};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
 use wm_backend_kms::{devices, routed::Routed};
 use wm_input::key_state;
 
-pub(super) const TOKEN: u64 = 1 << 55;
-pub(super) const DIRECTORY: &str = "/dev/input";
+pub const TOKEN: u64 = 1 << 55;
+pub const DIRECTORY: &str = "/dev/input";
 
-pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
+pub fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
     wm_input::nodes::watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
 }
 
-pub(super) struct KeyboardPointer {
+pub struct KeyboardPointer {
     pub is_keyboard: bool,
     pub typing_keyboard: bool,
     pub path: std::path::PathBuf,
@@ -28,7 +28,7 @@ pub(super) struct KeyboardPointer {
     pub routed: Option<Routed>,
 }
 
-pub(super) struct Seat<'a> {
+pub struct Seat<'a, H> {
     pub devices: &'a RefCell<devices::Devices>,
     pub poll: &'a Poll,
     pub inputs: Vec<Option<KeyboardPointer>>,
@@ -37,9 +37,10 @@ pub(super) struct Seat<'a> {
     pub vt_keys: u16,
     /// A device that was there could not be opened. No event announces it again.
     pub short: bool,
+    host: PhantomData<H>,
 }
 
-impl<'a> Seat<'a> {
+impl<'a, H: SeatHost> Seat<'a, H> {
     pub fn new(devices: &'a RefCell<devices::Devices>, poll: &'a Poll) -> io::Result<Self> {
         Ok(Self {
             devices,
@@ -49,6 +50,7 @@ impl<'a> Seat<'a> {
             held: [0; evdev::KEY_COUNT],
             vt_keys: 0,
             short: false,
+            host: PhantomData,
         })
     }
 }

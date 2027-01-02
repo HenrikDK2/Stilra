@@ -1,6 +1,6 @@
 //! How the wakeups of an input device are named.
 
-#[stilra_unit::test]
+#[test]
 fn a_mouse_with_keys_is_not_reported_as_only_a_keyboard() {
     use super::{evdev, evdev_wakeup_name};
 

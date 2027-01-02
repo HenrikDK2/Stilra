@@ -224,6 +224,7 @@ wm-kms-api = { path = "packages/stilra-wm/kms/api" }
 wm-kms-timing = { path = "packages/stilra-wm/kms-timing" }
 wm-kms-heads = { path = "packages/stilra-wm/kms-heads" }
 wm-backend-display = { path = "packages/stilra-wm/backend-display" }
+wm-backend-loop = { path = "packages/stilra-wm/backend-loop" }
 wm-backend-kms = { path = "packages/stilra-wm/backend-kms" }
 wm-kms-scanout = { path = "packages/stilra-wm/kms-scanout" }
 wm-kms-plan = { path = "packages/stilra-wm/kms-plan" }
@@ -480,6 +481,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-backend-kms]
+opt-level = 1
+
+[profile.dev.package.wm-backend-loop]
 opt-level = 1
 
 [profile.dev.package.wm-backend-display]

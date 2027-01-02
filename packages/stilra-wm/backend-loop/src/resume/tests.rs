@@ -1,7 +1,7 @@
 use super::{ModeUnavailable, on_any_mode};
-use wm_kms::plan::Options;
+use wm_kms_plan::plan::Options;
 
-#[stilra_unit::test]
+#[test]
 fn a_monitor_without_the_asked_mode_comes_up_in_its_own() {
     let mut options = Options::default();
     options.mode = Some("3840x2160@60".into());
@@ -20,7 +20,7 @@ fn a_monitor_without_the_asked_mode_comes_up_in_its_own() {
 
     // Any other refusal waits for the next look.
     let mut calls = 0;
-    let missing = on_any_mode(&mut options, |_| -> wm_kms::plan::Result<()> {
+    let missing = on_any_mode(&mut options, |_| -> wm_kms_plan::plan::Result<()> {
         calls += 1;
         Err("no matching connected output".into())
     });

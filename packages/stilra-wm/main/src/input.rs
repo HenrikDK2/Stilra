@@ -3,6 +3,7 @@ pub(crate) mod caps;
 pub(crate) mod commands;
 pub(crate) use wm_input::cursor_theme;
 pub(crate) mod focus;
+mod host;
 pub(crate) mod input_devices;
 pub(crate) mod key_delivery;
 mod key_event;

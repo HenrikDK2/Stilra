@@ -1,21 +1,16 @@
 //! Records of routed devices go to the shared decoders.
+use crate::SeatHost;
 
-use crate::backend::kms::seat::Seat;
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
-use crate::state::State;
+use crate::seat::Seat;
+
 use stilra_input::Raw;
 use stilra_sys_display::evdev;
 use wm_backend_kms::routed::{Routed, event_time_us};
+use wm_state::State;
 
-impl Seat<'_> {
+impl<H: SeatHost> Seat<'_, H> {
     /// Decodes a batch of records of a routed device and moves the hardware cursor.
-    pub(super) fn route_records(
-        &mut self,
-        slot: usize,
-        batch: &[evdev::InputEvent],
-        state: &mut State,
-    ) {
+    pub fn route_records(&mut self, slot: usize, batch: &[evdev::InputEvent], state: &mut State) {
         let mut records = [Raw::default(); 32];
 
         for (record, event) in records.iter_mut().zip(batch) {
@@ -40,11 +35,16 @@ impl Seat<'_> {
                 .first()
                 .and_then(|event| device.device.event_timestamp_ns(event))
                 .is_some();
-        state.device_records_from(id, &records[..batch.len().min(records.len())], monotonic);
+        H::device_records_from(
+            state,
+            id,
+            &records[..batch.len().min(records.len())],
+            monotonic,
+        );
     }
 
     /// Releases the buttons a routed device held when it went away.
-    pub(super) fn forget_routed(&mut self, slot: usize, state: &mut State) {
+    pub fn forget_routed(&mut self, slot: usize, state: &mut State) {
         let id = self.inputs[slot]
             .as_mut()
             .and_then(|d| d.routed.as_mut())
@@ -54,11 +54,11 @@ impl Seat<'_> {
             return;
         };
 
-        state.remove_input_device(id);
+        H::remove_input_device(state, id);
     }
 }
 
 /// Hands the device to the shared decoders.
-pub(in crate::backend::kms) fn register(routed: &mut Routed, state: &mut State) {
-    routed.id = Some(state.add_input_device(&routed.name, routed.spec));
+pub fn register<H: SeatHost>(routed: &mut Routed, state: &mut State) {
+    routed.id = Some(H::add_input_device(state, &routed.name, routed.spec));
 }

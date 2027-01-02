@@ -8,10 +8,10 @@ pub(crate) mod hdr_switch;
 mod hotplug;
 mod pause;
 pub(crate) mod resume;
+pub(crate) use wm_backend_kms::frame_trace;
 #[cfg(feature = "unit-tests")]
 use wm_backend_kms::vblank;
-use wm_backend_kms::{cursor, draw, head, pacing, power, prepared, timing};
-pub(crate) use wm_backend_kms::{frame_trace, scanout};
+use wm_backend_kms::{cursor, pacing, power, timing};
 #[cfg(feature = "unit-tests")]
 mod tests {
     mod dispatch_drm;
@@ -24,12 +24,14 @@ mod tests {
     mod timing_lock;
     mod vblank;
 }
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_backend_loop::seat;
 pub(crate) use wm_kms::plan;
-pub(crate) mod seat;
 mod session;
 pub(crate) use dry_run::dry_run;
 pub use plan::{Options, Plan};
 pub use session::Session;
+pub(crate) use session::SessionLink;
 #[cfg(feature = "unit-tests")]
 pub(crate) use tests::timing::{cursor_state, present};
 pub(crate) use wm_backend_display::start::Start;

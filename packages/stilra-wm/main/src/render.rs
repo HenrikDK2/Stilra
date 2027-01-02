@@ -3,7 +3,6 @@ pub(crate) use wm_kms::planes;
 pub(crate) mod animation;
 #[cfg(feature = "unit-tests")]
 use wm_view_model::hdr_white;
-pub(crate) mod color_announce;
 pub(crate) mod effects;
 pub(crate) mod gpu;
 pub(crate) mod hdr_surface;

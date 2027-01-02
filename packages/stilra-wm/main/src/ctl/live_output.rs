@@ -52,7 +52,9 @@ impl Monitors for Live<'_, '_> {
         let session = self.kms.as_ref().and_then(|parts| parts.session.as_ref());
 
         if let (Some(mode), Some(session)) = (change.mode, session) {
-            session.offers(id, mode)?;
+            session
+                .offers(id, mode)
+                .map_err(|error| error.to_string())?;
         }
 
         change_output(self.state, id, change);
