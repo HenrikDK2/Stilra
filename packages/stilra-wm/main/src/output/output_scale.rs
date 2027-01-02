@@ -12,14 +12,10 @@ pub fn set_output_scales(
     state: &mut State,
     scale_120: Option<u32>,
     named: &[NamedOutput],
-    wm_xwayland: XwaylandScale,
+    xwayland: XwaylandScale,
     startup: bool,
 ) {
     wm_dispatch_base::output_cycle::scale::set_output_scales::<Effects>(
-        state,
-        scale_120,
-        named,
-        wm_xwayland,
-        startup,
+        state, scale_120, named, xwayland, startup,
     );
 }

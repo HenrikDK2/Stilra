@@ -1,6 +1,6 @@
 //! What wm keeps for the screen sharing portal: its connections and settings, the picker
 //! feed (`picker.rs`), global shortcuts (`shortcuts.rs`) and the share key binds and
-//! scope requests (`actions.rs`). The protocol itself is `handlers/capture/share.rs`.
+//! scope requests (`actions.rs`). The protocol itself is `wm-capture-proto`'s `share.rs`.
 
 use wm_links::panel_capture::PanelCaptureLive as _;
 pub mod actions;

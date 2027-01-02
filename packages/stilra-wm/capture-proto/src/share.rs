@@ -3,7 +3,7 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Only the portal's private
 //! connection sees the global. Sources and sessions map onto `capture/`
 //! streams; `session.rs` and `pool.rs` own sessions and pools. What wm remembers about
-//! the portal is `capture/share.rs`.
+//! the portal is `wm-capture-ops`' `share.rs`.
 
 use crate::prelude::*;
 use crate::share::sources::ShareSources as _;

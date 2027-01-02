@@ -28,7 +28,7 @@ pub struct Coalesce {
     pub deferred: Option<u64>,
     /// O(1) pointer hit-test cache (`input/pointer/hit.rs`).
     pub hit_cache: HitCacheState,
-    /// Debounced hover-focus state (`input/pointer/follow.rs`).
+    /// Debounced hover-focus state (`wm-compose`'s `pointer_follow.rs`).
     pub hover_focus: HoverFocusDebounce,
 }
 
