@@ -4613,6 +4613,7 @@ name = "wm-scene"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-sys",
  "stilra-sys-dmabuf",
  "stilra-sys-pixels",
  "wm-capture",
