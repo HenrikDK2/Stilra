@@ -1,13 +1,10 @@
-//! Profiling: the control socket and what it reads from `State` live in `wm-profile-glue`;
-//! `wm/main` adds the settings bisect, the report writers and the process's sampling allocator.
+//! Profiling: the control socket is `wm-profile-glue`'s and the writers behind it are
+//! `wm_profile_report::compositor`'s; `wm/main` adds the settings bisect, the issue report and the
+//! process's sampling allocator.
 mod bisect;
-mod dump;
-mod evidence;
-#[cfg(feature = "unit-tests")]
-mod evidence_scored;
-mod host;
 pub(crate) mod issue;
-mod memory;
+#[cfg(feature = "unit-tests")]
+mod memory_tests;
 
 use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
@@ -20,4 +17,5 @@ pub(crate) use wm_ops_base::profile::storage;
 pub(crate) use wm_ops_base::profile::surfaces;
 pub(crate) use wm_profile_glue::control::{BISECT_TIMER, TOKEN, remember_app_id};
 
-pub(crate) type Control = wm_profile_glue::control::Control<host::Reports>;
+pub(crate) type Control =
+    wm_profile_glue::control::Control<wm_profile_report::compositor::Reports<bisect::Bisect>>;
