@@ -3184,6 +3184,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-sys-dmabuf",
  "stilra-sys-vulkan-canvas",
  "wm-core-api",
@@ -4199,9 +4200,17 @@ dependencies = [
  "stilra-os-api",
  "stilra-score",
  "stilra-sys",
+ "stilra-sys-profiling",
+ "stilra-sys-vulkan-canvas",
  "stilra-trace",
+ "wayland-server",
+ "wm-capture",
+ "wm-ops-base",
+ "wm-profile-glue",
  "wm-profile-memory",
+ "wm-profile-probe",
  "wm-profile-report-api",
+ "wm-state",
 ]
 
 [[package]]

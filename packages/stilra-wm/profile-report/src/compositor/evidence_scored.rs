@@ -2,9 +2,9 @@
 //! gauge cannot ship unscored. Add the key to `libs/support/score/src/table.rs`.
 
 use super::evidence;
-use wm_profile_report::frames::gauges::Gauges;
+use crate::frames::gauges::Gauges;
 
-#[stilra_unit::test]
+#[test]
 fn every_profiler_json_gauge_has_an_area() {
     let mut out = Vec::new();
     evidence::overhead(
