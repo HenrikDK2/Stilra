@@ -1,4 +1,5 @@
 //! The input devices of the session, opened through the login service.
+mod release;
 use super::{devices, hotplug, routed::Routed};
 use std::{cell::RefCell, io};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};

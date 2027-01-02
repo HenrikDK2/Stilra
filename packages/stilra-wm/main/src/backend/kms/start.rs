@@ -84,16 +84,9 @@ pub(crate) trait Start {
 
     /// Headless color start: the fixture display and its monitor state.
     fn start_named_color(&self, state: &mut State);
-
-    /// The fake-clock session of `--kms-fake clock`, or `None` without it.
-    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock>;
 }
 
 impl Start for Options {
-    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock> {
-        super::fake_clock::clock(self, refresh)
-    }
-
     fn start_planes(
         &mut self,
         state: &mut State,

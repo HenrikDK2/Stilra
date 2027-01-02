@@ -5,7 +5,6 @@ use wm_kms::plan::Result;
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;
 
-mod release;
 mod steps;
 
 #[inline]
@@ -27,39 +26,37 @@ fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize,
     );
 }
 
-impl Session<'_> {
-    pub fn dispatch(&mut self, token: u64, state: &mut State) -> Result<()> {
-        if token == 6 {
-            return self.drm_events(state);
-        }
-
-        if let Some(head) = self.heads_mut().find(|head| head.repaint == token) {
-            return state.in_view(head.output, |state| head.repaint_wake(state));
-        }
-
-        if token == super::hotplug::TOKEN {
-            return self.input_nodes_changed(state);
-        }
-
-        if token == wm_kms::connectors::TOKEN {
-            return Ok(self.power_uevent()?);
-        }
-
-        if self.monitors.woke(token)? {
-            return Ok(());
-        }
-
-        if token == super::resume::TOKEN {
-            return Ok(self.retry_fired()?);
-        }
-
-        let Some(slot) = token
-            .checked_sub(super::hotplug::INPUT_TOKEN_BASE)
-            .map(|slot| slot as usize)
-        else {
-            return Ok(());
-        };
-
-        self.seat.read_input(slot, state)
+pub fn on_token(session: &mut Session<'_>, token: u64, state: &mut State) -> Result<()> {
+    if token == 6 {
+        return steps::drm::drm_events(session, state);
     }
+
+    if let Some(head) = session.heads_mut().find(|head| head.repaint == token) {
+        return state.in_view(head.output, |state| head.repaint_wake(state));
+    }
+
+    if token == super::hotplug::TOKEN {
+        return session.input_nodes_changed(state);
+    }
+
+    if token == wm_kms::connectors::TOKEN {
+        return Ok(session.power_uevent()?);
+    }
+
+    if session.monitors.woke(token)? {
+        return Ok(());
+    }
+
+    if token == super::resume::TOKEN {
+        return Ok(session.retry_fired()?);
+    }
+
+    let Some(slot) = token
+        .checked_sub(super::hotplug::INPUT_TOKEN_BASE)
+        .map(|slot| slot as usize)
+    else {
+        return Ok(());
+    };
+
+    steps::read_input(&mut session.seat, slot, state)
 }

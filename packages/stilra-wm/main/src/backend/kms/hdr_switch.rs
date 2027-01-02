@@ -1,5 +1,6 @@
 //! Runtime HDR on/off: prepare display resources, then replace them in place.
 
+use super::pause::disarm_for_replacement;
 use super::{devices::Devices, head::Head, session::Session, start::PreparedPlanes};
 use crate::{
     render::color_announce::ColorState as _,
@@ -318,8 +319,7 @@ fn swap(
         },
         |active| {
             let head = active.head_of(output).ok_or(gone)?;
-            head.disarm_for_replacement()
-                .map_err(|error| error.to_string())
+            disarm_for_replacement(head).map_err(|error| error.to_string())
         },
         |active, state, (prepared, planes)| {
             let Some(head) = active.head_of_mut(output) else {

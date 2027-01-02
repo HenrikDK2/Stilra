@@ -1,4 +1,5 @@
 //! Follows what the user sets for a monitor while it runs: its mode, and on or off.
+use super::super::pause::disarm_for_replacement;
 use super::light::same_mode;
 use crate::backend::kms::{
     devices::Devices, head::Head, prepared::Prepared, session::Session, start::PreparedPlanes,
@@ -121,7 +122,7 @@ impl Session<'_> {
 
         let head = self.head_of_mut(output);
         let head = head.ok_or("the monitor is gone")?;
-        head.disarm_for_replacement()?;
+        disarm_for_replacement(head)?;
         state.in_view(output, |state| {
             head.install(prepared, state);
             planes.install(state);

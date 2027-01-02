@@ -33,33 +33,31 @@ pub(super) fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io:
     }
 }
 
-impl Head<'_> {
-    fn begin_pause(&mut self, state: &mut State) {
-        self.phase = Phase::Paused;
-        self.retry_flip.cancel();
-        if self.pending.take().is_some() {
-            state.finish_dma_release();
-        }
-
-        self.vblank.cancel(state);
-        state.display_left();
+fn begin_pause(head: &mut Head<'_>, state: &mut State) {
+    head.phase = Phase::Paused;
+    head.retry_flip.cancel();
+    if head.pending.take().is_some() {
+        state.finish_dma_release();
     }
 
-    /// Lets go of the planes and framebuffers. Another session draws now.
-    fn leave_planes(&mut self, state: &mut State, cooperative: bool) {
-        restore_for_pause(cooperative, || self.restore_output());
-        self.begin_pause(state);
-        let card = self.plan.card.clone();
-        self.clips.reset(&card);
-        clear_scanout(state, &card);
-        state.direct.planes = None;
-    }
+    head.vblank.cancel(state);
+    state.display_left();
+}
 
-    /// HDR replaces only display resources; the card/input watches stay registered.
-    pub(super) fn disarm_for_replacement(&self) -> Result<()> {
-        disarm(self.pace.deadline, || self.pace.timer.set_at(0))?;
-        Ok(())
-    }
+/// Lets go of the planes and framebuffers. Another session draws now.
+fn leave_planes(head: &mut Head<'_>, state: &mut State, cooperative: bool) {
+    restore_for_pause(cooperative, || head.restore_output());
+    begin_pause(head, state);
+    let card = head.plan.card.clone();
+    head.clips.reset(&card);
+    clear_scanout(state, &card);
+    state.direct.planes = None;
+}
+
+/// HDR replaces only display resources; the card/input watches stay registered.
+pub(super) fn disarm_for_replacement(head: &Head<'_>) -> Result<()> {
+    disarm(head.pace.deadline, || head.pace.timer.set_at(0))?;
+    Ok(())
 }
 
 impl Seat<'_> {
@@ -80,11 +78,13 @@ impl Seat<'_> {
 impl Session<'_> {
     pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
         for mut head in self.others.drain(..).rev() {
-            state.in_view(head.output, |state| head.leave_planes(state, cooperative));
+            state.in_view(head.output, |state| {
+                leave_planes(&mut head, state, cooperative)
+            });
             state.drop_view(head.output);
         }
 
-        self.head.leave_planes(state, cooperative);
+        leave_planes(&mut self.head, state, cooperative);
 
         if let Err(error) = self.poll.unwatch(self.head.plan.card.as_fd()) {
             stilra_log::warn!("kms", "pause: unwatch card failed: {error}");

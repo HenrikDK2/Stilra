@@ -3,7 +3,7 @@ mod crtc_color;
 mod cursor;
 pub(crate) mod devices;
 mod diagnostics;
-mod dispatch;
+pub(crate) mod dispatch;
 mod draw;
 pub(crate) mod fake_clock;
 mod flip;

@@ -64,7 +64,7 @@ pub(crate) struct Clock {
 }
 
 /// The fake-clock session of `--kms-fake clock`, or `None` without it.
-pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+pub(crate) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
     if !options.fake.as_ref().is_some_and(|device| device.clock) {
         return None;
     }
