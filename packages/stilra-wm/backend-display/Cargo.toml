@@ -11,6 +11,9 @@ unit-tests = ["wm-backend-kms/unit-tests", "wm-state/unit-tests"]
 input-trace = ["wm-backend-kms/input-trace"]
 
 [dependencies]
+wm-profile-report.workspace = true
+wm-hdr.workspace = true
+wm-boot.workspace = true
 wm-desktop-model.workspace = true
 stilra-display.workspace = true
 stilra-dbus.workspace = true
@@ -50,3 +53,7 @@ wm-trace-model.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-testbed.workspace = true
+wm-window.workspace = true

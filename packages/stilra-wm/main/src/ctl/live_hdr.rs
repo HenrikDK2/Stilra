@@ -63,7 +63,12 @@ impl Live<'_, '_> {
             self.state.hdr.overrides.push((name.to_owned(), mode));
 
             if mode == HdrMode::Auto {
-                hdr_auto::step(None, self.options, self.state, hdr_auto::now());
+                hdr_auto::step(
+                    None::<hdr_switch::Parts<'_, '_>>,
+                    self.options,
+                    self.state,
+                    hdr_auto::now(),
+                );
             }
 
             reapply_hdr(self.state, &settings);

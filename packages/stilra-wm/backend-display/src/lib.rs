@@ -11,8 +11,11 @@ use wm_state::State;
 
 pub mod events;
 pub mod handoff;
+pub mod hdr_auto;
+pub mod hdr_switch;
 mod monitors;
 pub mod start;
+pub mod startup;
 mod unlit;
 
 pub use unlit::display_unlit;

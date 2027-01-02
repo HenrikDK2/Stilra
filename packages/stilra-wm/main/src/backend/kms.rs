@@ -27,13 +27,13 @@ mod tests {
 pub(crate) use wm_kms::plan;
 pub(crate) mod seat;
 mod session;
-pub(crate) mod startup;
 pub(crate) use dry_run::dry_run;
 pub use plan::{Options, Plan};
 pub use session::Session;
 #[cfg(feature = "unit-tests")]
 pub(crate) use tests::timing::{cursor_state, present};
 pub(crate) use wm_backend_display::start::Start;
+pub(crate) use wm_backend_display::startup;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_core::pixels::Pixels;
 

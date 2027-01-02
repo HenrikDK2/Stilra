@@ -10,7 +10,6 @@ use std::io;
 use std::os::fd::AsFd;
 #[cfg(feature = "unit-tests")]
 pub(super) use wm_backend_display::disarm;
-pub(super) use wm_backend_display::disarm_for_replacement;
 use wm_kms::plan::Result;
 use wm_kms_api::phase::Phase;
 

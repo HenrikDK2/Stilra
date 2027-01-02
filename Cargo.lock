@@ -3137,6 +3137,7 @@ dependencies = [
  "stilra-trace",
  "wayland-server",
  "wm-backend-kms",
+ "wm-boot",
  "wm-color-ops",
  "wm-commit",
  "wm-commit-dmabuf",
@@ -3146,6 +3147,7 @@ dependencies = [
  "wm-dispatch-base",
  "wm-gpu-frame",
  "wm-gpu-paint",
+ "wm-hdr",
  "wm-input",
  "wm-input-base",
  "wm-kms-api",
@@ -3156,13 +3158,16 @@ dependencies = [
  "wm-links",
  "wm-ops-base",
  "wm-output",
+ "wm-profile-report",
  "wm-render",
  "wm-scanout-model",
  "wm-seat-model",
  "wm-session-api",
  "wm-settings",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]
