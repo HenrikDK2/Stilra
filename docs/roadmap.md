@@ -372,7 +372,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - Backend, serial: `wm-backend-core` (`Head`, `Session` and their files) → `wm-backend-kms` → `wm-backend-display` → `wm-backend-loop`. `Head` and `Session` cannot be a bottom crate: their fields name types from across the compositor and about 30 files add inherent impls, which become traits or free functions. (Not named `wm-kms-head`: `wm-kms-heads` exists.)
   - *(Hardware `tty-check` after O3, O8 and the backend.)*
 - `[x]` **6.5 Harness.** `testing/` is `wm-journey`'s `testing` module, the crate that already hosts it for app journeys; its cases are in `main/tests/unit/testing/`. `stilra-wm` re-exports what they use as `wm::internals` under the `testing` feature. (A separate `wm-harness` crate would have made every `-api` dependency of `stilra-wm` a finding.)
-- `[x]` **6.6 Root and ledger.** `stilra-wm` keeps the entry, `run/`, `ctl/`, config application, `bin/` and the test-control handlers. Its `crate-size-caps` entry is removed and the ledger is empty; with the pure re-export files deleted, `wm/main/src` is `4,434` lines.
+- `[x]` **6.6 Root and ledger.** `stilra-wm` keeps the entry, `run/`, `ctl/`, config application, `bin/` and the test-control handlers. Its `crate-size-caps` entry is removed and the ledger is empty; with the pure re-export files deleted, `wm/main/src` is `4,470` lines.
 
 **Still open after the size goal:**
 
