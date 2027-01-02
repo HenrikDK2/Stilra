@@ -50,7 +50,7 @@ impl Dark<'_> {
 }
 
 /// Each look must not cause the next one: the session would spin until a monitor returns.
-#[stilra_unit::test]
+#[test]
 fn a_session_without_a_lit_monitor_sleeps_between_its_looks() {
     let poll = Poll::new().unwrap();
     let mut dark = Dark {

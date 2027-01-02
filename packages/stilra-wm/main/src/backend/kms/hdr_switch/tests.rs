@@ -1,7 +1,6 @@
 use super::{same_output, stage};
 use crate::State;
 use crate::backend::kms;
-use crate::render::planes::Planner;
 use kms::Start as _;
 use std::io::{
     Write, {self},
@@ -10,6 +9,7 @@ use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 use stilra_sys::event::{Poll, Timer, wait_readable};
+use wm_kms::planes::Planner;
 
 struct Active {
     card: UnixStream,

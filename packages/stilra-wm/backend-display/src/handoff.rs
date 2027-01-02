@@ -1,25 +1,26 @@
 //! End an accepted Stilra greeter session on an anonymous neutral frame: a fresh
 //! copy of the greeter's own last presented picture when that is proven, else black.
 //! The caller immediately drops the session. All other exits restore normally.
-use crate::render::animation::login::report::LoginReportState as _;
-use crate::render::views::ViewsState as _;
-use crate::session::idle::veil::IdleVeilState as _;
+use wm_ops_base::idle::veil::IdleVeilState as _;
+use wm_render::animation::login::report::LoginReportState as _;
+use wm_render::views::ViewsState as _;
 mod neutral;
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;
 
-pub(super) use wm_scanout_model::buffer::Image;
+pub use wm_scanout_model::buffer::Image;
 
-use super::{head::Head, prepared, session::Session};
-use crate::state::State;
+use crate::Display;
 use neutral::Device;
 use std::io;
 use stilra_login::greeter::Ending;
 use stilra_sys_display::drm::XR30;
+use wm_backend_kms::{head::Head, prepared};
 use wm_compose::mirror_paint::Buffer;
 use wm_compose::mirror_paint::OwnedFramebuffer;
-use wm_kms::plan::{FORMAT, Result};
 use wm_kms_api::phase::Phase;
+use wm_kms_plan::plan::{FORMAT, Result};
+use wm_state::State;
 
 /// The timeout exit's last frame is unknown: it may still show the login form.
 fn copies(ending: Ending) -> bool {
@@ -100,7 +101,10 @@ fn expand_bgra_to_xr30(bytes: &mut [u8]) {
     }
 }
 
-fn read_gpu_frame(plan: &wm_kms::Plan, gpu: &mut crate::gpu::Renderer) -> Option<GpuFrame> {
+fn read_gpu_frame(
+    plan: &wm_kms_plan::plan::Plan,
+    gpu: &mut wm_state::GpuRenderer,
+) -> Option<GpuFrame> {
     let size = (
         usize::from(plan.mode.hdisplay),
         usize::from(plan.mode.vdisplay),
@@ -132,7 +136,7 @@ fn transfer<Owner, Frame>(
 }
 
 /// Fresh scanout allocations for the plan's mode.
-struct Plane<'a>(&'a wm_kms::Plan);
+struct Plane<'a>(&'a wm_kms_plan::plan::Plan);
 
 impl Device for Plane<'_> {
     type Frame = OwnedFramebuffer;
@@ -151,19 +155,31 @@ impl Device for Plane<'_> {
     }
 }
 
-impl Session<'_> {
+/// Holds the display for the program that comes after this session.
+pub trait Keeper {
+    type Held;
+
+    /// Asks to hold the display that `plan` drives.
+    fn prepare(plan: &wm_kms_plan::plan::Plan) -> io::Result<Self::Held>;
+
+    fn confirm(held: Self::Held, id: u32, content: bool) -> io::Result<()>;
+}
+
+impl Display<'_> {
     /// The desktop takes over every monitor. The keeper holds the card open, so frames of the
     /// others stay as well; one in HDR goes back to the console's signalling.
-    pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
+    pub fn hand_off<K: Keeper>(&mut self, ending: Ending, state: &mut State) {
         state.login_session_ends(stilra_sys::time::monotonic_ns());
 
-        if !handoff(&mut self.head, ending, true, state) {
+        if !handoff::<K>(&mut self.head, ending, true, state) {
             return;
         }
 
         for head in &mut self.others {
             if head.plan.color.hdr.is_none() {
-                state.in_view(head.output, |state| handoff(head, ending, false, state));
+                state.in_view(head.output, |state| {
+                    handoff::<K>(head, ending, false, state)
+                });
             }
         }
     }
@@ -171,7 +187,12 @@ impl Session<'_> {
 
 /// Leaves a neutral frame that outlives this session; `false` when the display is
 /// restored instead. One monitor's is announced to the `keeper`.
-fn handoff(head: &mut Head<'_>, ending: Ending, keeper: bool, state: &mut State) -> bool {
+fn handoff<K: Keeper>(
+    head: &mut Head<'_>,
+    ending: Ending,
+    keeper: bool,
+    state: &mut State,
+) -> bool {
     if !eligible(head.phase, head.first_presented, head.modeset) {
         return false;
     }
@@ -211,14 +232,14 @@ fn handoff(head: &mut Head<'_>, ending: Ending, keeper: bool, state: &mut State)
         None
     };
     let result = transfer(
-        || keeper.then(|| wm_kms::keeper::prepare(plan)).transpose(),
+        || keeper.then(|| K::prepare(plan)).transpose(),
         || {
             let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
             commit(plan, fb, vrr.property.as_ref(), &frame)?;
             Ok((frame, content))
         },
         OwnedFramebuffer::close,
-        |held, id, content| held.map_or(Ok(()), |held| held.confirm(id, content)),
+        |held, id, content| held.map_or(Ok(()), |held| K::confirm(held, id, content)),
     );
     match result {
         Ok(content) => {
@@ -248,7 +269,7 @@ fn monotonic() -> u64 {
 }
 
 fn commit(
-    plan: &wm_kms::Plan,
+    plan: &wm_kms_plan::plan::Plan,
     fb: &stilra_sys_display::drm::ScalarProperty,
     vrr: Option<&stilra_sys_display::drm::ScalarProperty>,
     frame: &OwnedFramebuffer,

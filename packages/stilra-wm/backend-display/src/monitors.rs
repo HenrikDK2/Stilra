@@ -1,20 +1,22 @@
 //! The monitors beside the one a session starts with, and how they come and go.
 //!
 //! The kernel only announces that something changed on a connector. After a burst of such
-//! news the connectors are probed on a thread, then [`Session::look`] compares what is
+//! news the connectors are probed on a thread, then [`Display::look`] compares what is
 //! connected with what is lit. A running monitor keeps its hardware; a new one gets what is
 //! left, or stays dark with a notice that says why.
-use super::devices::Devices;
-use super::draw::Drawn;
-use super::{head::Head, session::Session};
-use crate::render::gpu::propagation::PropagationStateOps as _;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
+use crate::Display;
 use std::cell::RefCell;
 use std::io;
 use stilra_sys::time::monotonic_ns;
-use wm_kms::plan::Options;
-use wm_kms::plan::Result;
+use wm_backend_kms::devices::Devices;
+use wm_backend_kms::draw::Drawn;
+use wm_backend_kms::head::Head;
+use wm_compose::propagation::PropagationStateOps as _;
+use wm_dispatch_base::output_cycle::OutputEffects;
+use wm_kms_plan::plan::Options;
+use wm_kms_plan::plan::Result;
+use wm_render::views::ViewsState as _;
+use wm_state::State;
 
 mod find;
 mod lid;
@@ -26,26 +28,26 @@ mod settings;
 /// Wakeup of a repaint timer: this plus the id of its output.
 const REPAINT: u64 = (1 << 55) + 64;
 
-impl<'a> Session<'a> {
-    pub(super) fn heads(&self) -> impl Iterator<Item = &Head<'a>> {
+impl<'a> Display<'a> {
+    pub fn heads(&self) -> impl Iterator<Item = &Head<'a>> {
         std::iter::once(&self.head).chain(&self.others)
     }
 
-    pub(super) fn heads_mut(&mut self) -> impl Iterator<Item = &mut Head<'a>> {
+    pub fn heads_mut(&mut self) -> impl Iterator<Item = &mut Head<'a>> {
         std::iter::once(&mut self.head).chain(&mut self.others)
     }
 
     /// The monitor of `output`, if it is lit.
-    pub(super) fn head_of(&self, output: u32) -> Option<&Head<'a>> {
+    pub fn head_of(&self, output: u32) -> Option<&Head<'a>> {
         self.heads().find(|head| head.output == output)
     }
 
-    pub(super) fn head_of_mut(&mut self, output: u32) -> Option<&mut Head<'a>> {
+    pub fn head_of_mut(&mut self, output: u32) -> Option<&mut Head<'a>> {
         self.heads_mut().find(|head| head.output == output)
     }
 
     /// Follows plugging and unplugging. Runs every pass of the loop.
-    pub(super) fn follow_monitors(
+    pub fn follow_monitors<E: OutputEffects>(
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
@@ -58,7 +60,7 @@ impl<'a> Session<'a> {
         }
 
         if !self.waits_for_output() {
-            self.follow_settings(devices, options, state);
+            self.follow_settings::<E>(devices, options, state);
         }
 
         // One can have been unplugged while the screens were off.
@@ -75,7 +77,7 @@ impl<'a> Session<'a> {
 
             // The monitors that run go on whatever happened to another one.
             if !self.waits_for_output()
-                && let Err(error) = self.look(devices, options, state)
+                && let Err(error) = self.look::<E>(devices, options, state)
             {
                 stilra_log::warn!("kms", "looking for monitors: {error}");
             }
@@ -87,7 +89,7 @@ impl<'a> Session<'a> {
     }
 
     /// Asks the monitors what they are; the look follows when they answered.
-    pub(super) fn probe(&mut self) {
+    pub fn probe(&mut self) {
         let started = match &mut self.monitors.probe {
             Some(probe) => probe.start(&self.head.plan.card),
             None => Err(io::ErrorKind::Unsupported.into()),
@@ -102,7 +104,7 @@ impl<'a> Session<'a> {
 
     /// Draws every monitor that has something new and is ready for it. None waits for the
     /// refresh of another; one that fails goes dark alone. A test can have `refused` fail.
-    pub(super) fn draw_monitors(
+    pub fn draw_monitors<E: OutputEffects>(
         &mut self,
         state: &mut State,
         mut refused: Option<u32>,
@@ -139,7 +141,7 @@ impl<'a> Session<'a> {
             }
 
             for (output, reason) in failed {
-                self.give_up(output, &reason, state)?;
+                self.give_up::<E>(output, &reason, state)?;
             }
 
             if self.waits_for_output() {
@@ -155,5 +157,5 @@ impl<'a> Session<'a> {
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests;

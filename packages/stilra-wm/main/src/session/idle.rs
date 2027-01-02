@@ -8,6 +8,7 @@
 pub(crate) mod blank;
 pub(crate) use wm_ops_base::idle::logind;
 pub(crate) mod screensaver;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_ops_base::idle::veil;
 
 #[cfg(feature = "unit-tests")]

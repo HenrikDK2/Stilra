@@ -1,12 +1,12 @@
 use super::*;
 use crate::backend::kms::Pixels;
 use crate::output::output_size::display_replaced;
-use crate::render::output_color::{
-    Settings, {self},
-};
-use crate::render::planes::{PlaneModel, Planner};
 use crate::scanout::{FakeDevice, KmsScanoutState, Scanout, device};
 use wm_buffer::dmabuf::Image;
+use wm_color_ops::output_color::{
+    Settings, {self},
+};
+use wm_kms::planes::{PlaneModel, Planner};
 
 #[stilra_unit::test]
 fn primary_plane_uses_pq_only_when_the_output_preserves_every_code() {

@@ -62,7 +62,7 @@ pub fn retune(state: &mut State) {
 }
 
 /// Runtime SDR reference white in nits.
-#[cfg(feature = "unit-tests")]
+#[cfg(any(test, feature = "unit-tests"))]
 pub fn set_reference_white(wm: &mut State, nits: u16) {
     wm.trace.push(wm_trace_model::Event::Number(
         "runtime-white",

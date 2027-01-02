@@ -5,18 +5,18 @@ use super::Refused;
 #[cfg(feature = "unit-tests")]
 use super::Scanout;
 #[cfg(feature = "unit-tests")]
-use crate::render::planes::Format;
-#[cfg(feature = "unit-tests")]
-use crate::render::planes::Slot;
-#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::scanout::refusal::*;
+#[cfg(feature = "unit-tests")]
+use wm_kms::planes::Format;
+#[cfg(feature = "unit-tests")]
+use wm_kms::planes::Slot;
 
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::render::planes::PlaneModel;
     use crate::scanout::{Key, device, key_index};
     use wm_core::layout::Rect;
+    use wm_kms::planes::PlaneModel;
 
     #[stilra_unit::test]
     fn cursor_refusal_blames_cursor_before_composed_gpu_targets() {

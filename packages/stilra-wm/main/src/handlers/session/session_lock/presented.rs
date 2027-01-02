@@ -12,7 +12,6 @@
 
 use super::{State, lock};
 use crate::session::idle::blank::IdleBlankState as _;
-use wm_links::contracts::confirm_lock;
 use wm_seat_model::session_lock::Presentation;
 
 /// Sends `locked` now if the locked scene is shown, else after it is.
@@ -52,12 +51,5 @@ pub(crate) fn lock_outputs_changed(state: &mut State) {
     }
 }
 
-/// The last monitor is gone and its CRTC off. The output stays for programs, but shows
-/// nothing until [`Self::display_returned`].
-pub(crate) fn display_unlit(state: &mut State) {
-    state.displays.unlit = true;
-
-    if state.session.lock.locked() && !state.session.lock.presentation.shown {
-        confirm_lock(state, state.clock.seq);
-    }
-}
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_backend_display::display_unlit;

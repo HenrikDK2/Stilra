@@ -249,8 +249,8 @@ fn the_monitor_that_stays_keeps_its_parts() {
     }
 }
 
-fn plain_settings() -> crate::render::output_color::Settings {
-    crate::render::output_color::Settings {
+fn plain_settings() -> wm_color_ops::output_color::Settings {
+    wm_color_ops::output_color::Settings {
         white: None,
         frame_average: None,
         peak: None,
@@ -264,7 +264,7 @@ fn plain_settings() -> crate::render::output_color::Settings {
 /// The panel changes brightness and night light of every monitor, a later one included.
 #[stilra_unit::test]
 fn every_monitor_follows_brightness_and_night_light() {
-    use crate::render::output_color::{reload, start_sdr};
+    use wm_color_ops::output_color::{reload, start_sdr};
 
     let (Some(mut whole), Some(mut split)) = (desktop(), desktop()) else {
         return eprintln!("skipped: no Vulkan device");
@@ -310,7 +310,7 @@ fn every_monitor_follows_brightness_and_night_light() {
 
 #[stilra_unit::test]
 fn a_monitor_that_returns_keeps_the_brightness_and_night_light_of_the_panel() {
-    use crate::render::output_color::start_sdr;
+    use wm_color_ops::output_color::start_sdr;
 
     let mut scene = Scene::new(1);
     let state = &mut scene.state;

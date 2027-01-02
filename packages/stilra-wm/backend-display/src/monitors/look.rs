@@ -1,17 +1,21 @@
 //! Compares the monitors that are connected with the ones that are lit.
 use super::{find::New, light::Ready};
-use crate::backend::kms::{devices::Devices, head::Head, session::Session};
-use crate::{
-    output::hotplug::{Connected, monitors_connected},
-    render::views::ViewsState as _,
-    state::State,
-};
+use crate::Display;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
-use wm_kms::{heads::absence, plan::rotation};
-use wm_kms::{plan::Options, plan::Plan, plan::Result};
+use wm_backend_kms::devices::Devices;
+use wm_backend_kms::head::Head;
+use wm_dispatch_base::output_cycle::{
+    OutputEffects,
+    hotplug::{Connected, monitors_connected},
+};
+use wm_kms_heads::heads::absence;
+use wm_kms_plan::plan::rotation;
+use wm_kms_plan::plan::{Options, Plan, Result};
 use wm_ops_base::session::notice::SessionNoticeState as _;
+use wm_render::views::ViewsState as _;
+use wm_state::State;
 
 /// `drmModeConnection`: nothing is plugged in.
 const DISCONNECTED: u32 = 2;
@@ -85,9 +89,9 @@ fn connected(output: u32, plan: &Plan) -> Connected {
     }
 }
 
-impl Session<'_> {
+impl Display<'_> {
     /// Turns off what is gone, lights what is new, and tells the desktop.
-    pub(super) fn look(
+    pub fn look<E: OutputEffects>(
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
@@ -107,7 +111,7 @@ impl Session<'_> {
         }
 
         for output in broken {
-            self.train_link(output, devices, options, state);
+            self.train_link::<E>(output, devices, options, state);
         }
 
         let new = if all_gone {
@@ -133,7 +137,7 @@ impl Session<'_> {
         let lit = self.others.len();
         let settled = self.settled();
         let next = ready.zip(waiting.first().map(|monitor| monitor.id));
-        self.tell_desktop(waiting.clone(), all_gone, state);
+        self.tell_desktop::<E>(waiting.clone(), all_gone, state);
 
         if let Some(monitor) = next {
             let name = monitor.0.plan().name.clone();
@@ -145,7 +149,7 @@ impl Session<'_> {
                 self.monitors.rests.failed(&name, &reason, monotonic_ns());
                 self.monitors.look = true;
                 dark.push((name, reason));
-                self.tell_desktop(waiting, all_gone, state);
+                self.tell_desktop::<E>(waiting, all_gone, state);
             }
         }
 
@@ -230,18 +234,23 @@ impl Session<'_> {
     }
 
     /// Hands the desktop the lit monitors and the `waiting` ones; none when all are `gone`.
-    pub(super) fn tell_desktop(&self, waiting: Vec<Connected>, gone: bool, state: &mut State) {
+    pub fn tell_desktop<E: OutputEffects>(
+        &self,
+        waiting: Vec<Connected>,
+        gone: bool,
+        state: &mut State,
+    ) {
         let lit = self.heads().map(|head| connected(head.output, &head.plan));
         let monitors: Vec<_> = lit.chain(waiting).filter(|_| !gone).collect();
 
-        monitors_connected(state, &monitors);
+        monitors_connected::<E>(state, &monitors);
 
         self.divide_desktop(state);
     }
 
     /// The first monitor draws only its part from the moment the desktop has more of them,
     /// lit or not.
-    pub(super) fn divide_desktop(&self, state: &mut State) {
+    pub fn divide_desktop(&self, state: &mut State) {
         if !self.others.is_empty() {
             return;
         }

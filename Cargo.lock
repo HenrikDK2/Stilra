@@ -2817,6 +2817,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-anim",
+ "wm-backend-display",
  "wm-backend-kms",
  "wm-boot",
  "wm-buffer",
@@ -3122,6 +3123,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-backend-display"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-display",
+ "stilra-input",
+ "stilra-log",
+ "stilra-login",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-trace",
+ "wayland-server",
+ "wm-backend-kms",
+ "wm-color-ops",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-compose",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-dispatch-base",
+ "wm-gpu-frame",
+ "wm-gpu-paint",
+ "wm-input",
+ "wm-input-base",
+ "wm-kms-api",
+ "wm-kms-heads",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-kms-timing",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-render",
+ "wm-scanout-model",
+ "wm-seat-model",
+ "wm-session-api",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+]
+
+[[package]]
 name = "wm-backend-kms"
 version = "0.1.0"
 dependencies = [
@@ -3331,6 +3374,7 @@ name = "wm-color-ops"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-display",
  "stilra-log",
  "stilra-protocols",
  "stilra-sys",
@@ -3346,6 +3390,7 @@ dependencies = [
  "wm-render",
  "wm-settings",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
  "wm-view-model",
 ]
@@ -3739,7 +3784,9 @@ dependencies = [
  "wm-scanout-model",
  "wm-scene",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
+ "wm-view-model",
  "wm-window",
 ]
 

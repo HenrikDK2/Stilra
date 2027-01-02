@@ -1,10 +1,10 @@
-use super::complete_kms_staging;
 use crate::render::gpu::frame_loop::GpuLostState;
 use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::gpu::{CAPTURE, STAGING_IDLE};
 use crate::state::State;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+use wm_backend_display::events::complete_kms_staging;
 use wm_render::gpu_capture::CaptureStateOps;
 
 #[stilra_unit::test]
@@ -138,13 +138,13 @@ fn rel_accumulator_combines_xy_and_classifies_routed_pointer_events() {
 
 #[stilra_unit::test]
 fn callback_vblank_completion_records_wakeup_work() {
-    use super::complete_vblank_callback;
     use crate::backend::kms::{timing::Timing, vblank::Vblank};
     use std::{env, process::Command};
     use stilra_sys::event::{
         Poll, Timer, handler_done, handler_start, set_wakeup_counting, wakeup_sources,
     };
     use stilra_sys_display::drm::FlipEvent;
+    use wm_backend_display::events::complete_vblank_callback;
 
     const TOKEN: u64 = 0x7e57_d2a1;
 

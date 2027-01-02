@@ -303,7 +303,7 @@ fn reference_white_change_and_hdr_stop_remirror_cpu_shadow() {
     );
 
     // Stopping HDR invalidates again and restores the 203-nit SDR shadow.
-    assert!(crate::render::output_color::stop(&mut state).is_some());
+    assert!(wm_color_ops::output_color::stop(&mut state).is_some());
     assert!(state.surfaces[1].image.hdr.as_ref().unwrap().stale);
     state.dirty.add(rect);
     plan(&mut state, None);

@@ -1,23 +1,24 @@
 //! Follows what the user sets for a monitor while it runs: its mode, and on or off.
-use super::super::pause::disarm_for_replacement;
 use super::light::same_mode;
-use crate::backend::kms::{
-    devices::Devices, head::Head, prepared::Prepared, session::Session, start::PreparedPlanes,
-};
-use crate::{render::views::ViewsState as _, state::State};
+use crate::Display;
+use crate::disarm_for_replacement;
+use crate::start::PreparedPlanes;
 use std::cell::RefCell;
 use stilra_sys_display::drm::Mode;
-use wm_core::config;
-use wm_kms::{
-    heads::routes::Route,
-    plan::{Wanted, configured},
-};
-use wm_kms::{plan, plan::Options, plan::Plan};
+use wm_backend_kms::devices::Devices;
+use wm_backend_kms::head::Head;
+use wm_backend_kms::prepared::Prepared;
+use wm_dispatch_base::output_cycle::OutputEffects;
+use wm_kms_heads::heads::routes::Route;
+use wm_kms_plan::plan::Wanted;
+use wm_kms_plan::plan::{self, Options, Plan};
 use wm_ops_base::session::notice::SessionNoticeState as _;
+use wm_render::views::ViewsState as _;
+use wm_state::State;
 
-impl Session<'_> {
+impl Display<'_> {
     /// Brings the lit monitors in line with the outputs the desktop has and their settings.
-    pub(super) fn follow_settings(
+    pub fn follow_settings<E: OutputEffects>(
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
@@ -58,28 +59,13 @@ impl Session<'_> {
 
             self.monitors.look = true;
             // A session starts with the modes of its settings.
-            if !started && let Err(error) = self.follow_modes(devices, options, state) {
+            if !started && let Err(error) = self.follow_modes::<E>(devices, options, state) {
                 stilra_log::warn!("kms", "modes stay as they are: {error}");
             }
         }
     }
 
-    /// Whether the monitor of `output` has a mode like `asked`. One that is off may have it.
-    pub(crate) fn offers(&self, output: u32, asked: config::Mode) -> Result<(), String> {
-        let Some(head) = self.head_of(output) else {
-            return Ok(());
-        };
-        let plan = &head.plan;
-        let connector = plan.card.connector(plan.connector);
-        let modes = connector.map_err(|error| error.to_string())?.modes;
-
-        match configured::matching(&modes, asked) {
-            Some(_) => Ok(()),
-            None => Err(format!("{} has no such mode", plan.name)),
-        }
-    }
-
-    fn follow_modes(
+    fn follow_modes<E: OutputEffects>(
         &mut self,
         devices: &RefCell<Devices>,
         options: &Options,
@@ -96,7 +82,7 @@ impl Session<'_> {
         }
 
         for (output, mode) in changes {
-            if let Err(error) = self.switch_mode((output, mode), devices, options, state) {
+            if let Err(error) = self.switch_mode::<E>((output, mode), devices, options, state) {
                 let name = self.head_of(output);
                 let name = name.map_or("", |head| &head.plan.name);
                 state.show_notice(&format!("{name}: the mode stays as it is ({error})"));
@@ -107,7 +93,7 @@ impl Session<'_> {
     }
 
     /// The monitor of `output` takes `mode` with its next frame. A refusal changes nothing.
-    pub(super) fn switch_mode(
+    pub fn switch_mode<E: OutputEffects>(
         &mut self,
         (output, mode): (u32, Mode),
         devices: &RefCell<Devices>,
@@ -128,12 +114,12 @@ impl Session<'_> {
             planes.install(state);
         });
 
-        self.tell_desktop(Vec::new(), false, state);
+        self.tell_desktop::<E>(Vec::new(), false, state);
         Ok(())
     }
 
     /// The modes of a monitor now, and the one the settings choose.
-    pub(super) fn wanted_mode(
+    pub fn wanted_mode(
         &self,
         head: &Head<'_>,
         options: &Options,
@@ -148,7 +134,7 @@ impl Session<'_> {
     }
 
     /// A new plan for the running monitor of `output`, without the hardware of the others.
-    pub(crate) fn replan(
+    pub fn replan(
         &self,
         (output, mode): (u32, Mode),
         devices: &RefCell<Devices>,
@@ -172,7 +158,7 @@ impl Session<'_> {
     }
 
     /// The overlay planes the monitors beside that of `output` use.
-    pub(crate) fn overlays_beside(&self, output: u32, state: &mut State) -> Vec<u32> {
+    pub fn overlays_beside(&self, output: u32, state: &mut State) -> Vec<u32> {
         let routes = self.routes_beside(output, state);
         routes
             .into_iter()
