@@ -25,7 +25,7 @@ mod test_client;
 
 #[cfg(feature = "unit-tests")]
 use wm_seat_model::idle::NANOS_PER_MILLISECOND;
-pub(crate) use wm_seat_model::idle::{SUPPLY_TOKEN, TOKEN, Watch};
+pub(crate) use wm_seat_model::idle::{SUPPLY_TOKEN, TOKEN};
 #[cfg(feature = "unit-tests")]
 use wm_session::idle::stage;
 

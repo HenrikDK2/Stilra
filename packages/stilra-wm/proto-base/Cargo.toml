@@ -1,0 +1,39 @@
+[package]
+name = "wm-proto-base"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-input = { workspace = true }
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+stilra-sys = { workspace = true }
+stilra-unit = { workspace = true, optional = true }
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+wayland-server = "0.31"
+wm-buffer = { workspace = true }
+wm-capture-ops.workspace = true
+wm-core-api = { workspace = true }
+wm-settings = { workspace = true }
+wm-dispatch-base.workspace = true
+wm-focus.workspace = true
+wm-idle.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-seat-model = { workspace = true }
+wm-shell-model.workspace = true
+wm-state.workspace = true
+wm-surface-model = { workspace = true }
+wm-trace-model = { workspace = true }
+wm-view-model = { workspace = true }
+wm-window.workspace = true
+
+[features]
+unit-tests = ["wm-capture-ops/unit-tests", "wm-dispatch-base/unit-tests", "wm-focus/unit-tests", "wm-idle/unit-tests", "wm-links/unit-tests", "wm-seat-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

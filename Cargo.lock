@@ -2857,6 +2857,7 @@ dependencies = [
  "wm-profile-probe",
  "wm-profile-report",
  "wm-profile-report-api",
+ "wm-proto-base",
  "wm-render",
  "wm-scanout-model",
  "wm-scene",
@@ -4029,6 +4030,36 @@ version = "0.1.0"
 dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
+]
+
+[[package]]
+name = "wm-proto-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-unit",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-ops",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-idle",
+ "wm-links",
+ "wm-ops-base",
+ "wm-seat-model",
+ "wm-settings",
+ "wm-shell-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
 ]
 
 [[package]]

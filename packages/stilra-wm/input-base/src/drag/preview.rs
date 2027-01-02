@@ -69,6 +69,7 @@ impl DragPreviewState for State {
         } else {
             None
         };
+
         self.drag
             .as_mut()
             .expect("a drag is active, checked above")
