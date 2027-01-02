@@ -10,11 +10,6 @@ pub mod input_devices {
 pub mod keys {
     pub use crate::input::keys::KeyEntryState;
 }
-pub mod layouts {}
 pub mod ownership {
     pub use crate::input::ownership::OwnershipStateApi;
-}
-pub mod pointer {
-    pub mod coalesce {}
-    pub mod motion {}
 }

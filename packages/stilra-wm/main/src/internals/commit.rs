@@ -27,7 +27,6 @@ pub mod dmabuf {
 pub mod drain {
     pub use crate::commit::drain::DrainStateOps;
 }
-pub mod shm_warm {}
 pub mod subsurfaces {
     #[cfg(feature = "unit-tests")]
     pub use crate::commit::subsurfaces::SubsurfacesStateOps;
