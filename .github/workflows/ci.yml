@@ -736,7 +736,7 @@ jobs:
             -p wm-profile-memory -p wm-profile-report -p wm-portal-picker-ui \
             --features "$DEV_FEATURES" \
             -E 'not package(stilra-network) & (kind(lib) | binary_id(stilra-wm::unit)
-                | binary(hot_path_alloc) | binary_id(wm-session::report_alloc) | binary_id(wm-trace-model::alloc_zero) | binary_id(wm-capture-model::alloc_zero) | binary_id(wm-commit-model::alloc_zero) | binary_id(wm-input::alloc_zero) | binary_id(wm-capture::alloc_zero) | binary_id(wm-backend-kms::alloc_zero) | binary_id(wm-seat-model::mimes))' \
+                | binary(hot_path_alloc) | binary_id(wm-session::report_alloc) | binary_id(wm-trace-model::alloc_zero) | binary_id(wm-capture-model::alloc_zero) | binary_id(wm-commit-model::alloc_zero) | binary_id(wm-input::alloc_zero) | binary_id(wm-capture::alloc_zero) | binary_id(wm-backend-kms::alloc_zero) | binary_id(wm-seat-model::mimes) | binary_id(wm-seat-model::alloc_zero) | binary_id(wm-shell-model::alloc_zero) | binary_id(wm-state::alloc_zero) | binary_id(wm-scene::alloc_zero) | binary_id(wm-commit-pixels::pointer_hit_alloc))' \
             --success-output immediate 2>&1 | tee "$RUNNER_TEMP/wm-reliability.log"
       # nextest runs no doctests; the compile_fail ones pin the Vulkan soundness fixes.
       - name: Verify Vulkan soundness doctests
