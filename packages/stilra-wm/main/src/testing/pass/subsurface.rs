@@ -52,7 +52,7 @@ struct Handles {
     queue: QueueHandle<Client>,
 }
 
-pub(crate) fn pair() -> (Display<State>, State, Connection) {
+pub fn pair() -> (Display<State>, State, Connection) {
     let (display, state, connection, _) = connected();
     (display, state, connection)
 }

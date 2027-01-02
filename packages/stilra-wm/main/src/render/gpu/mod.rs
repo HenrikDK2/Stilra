@@ -29,7 +29,6 @@ pub(crate) mod hdr_scene;
 pub(crate) use wm_gpu_frame::kms;
 pub(crate) mod lazy;
 pub mod lost;
-mod occlusion;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_scene::overview;
 pub(crate) mod pinned;

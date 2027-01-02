@@ -38,7 +38,7 @@ mod pointer;
 #[cfg(feature = "unit-tests")]
 pub(crate) mod session_lock;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod subsurface;
+pub mod subsurface;
 
 pub struct PassHarness {
     display: Display<State>,

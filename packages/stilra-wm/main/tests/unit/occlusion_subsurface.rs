@@ -1,10 +1,17 @@
-use super::{Backdrops, Placement, Rect, Visible, Visual, cover, scene};
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::commit::timing::TimingStateOps as _;
-use crate::scale::Scale;
-use crate::state::State;
-use crate::testing::pass::subsurface::pair;
+//! Opaque synchronized subsurfaces cover their parent, on the whole compositor.
+
+use wm::testing::pass::subsurface::pair;
+use wm_commit_apply::subsurfaces::SubsurfacesStateOps;
+use wm_commit_apply::timing::TimingStateOps;
+use wm_core::layout::Rect;
 use wm_focus::place::PlaceState as _;
+use wm_gpu_scene::effects::Backdrops;
+use wm_gpu_scene::occlusion::{Visible, cover};
+use wm_gpu_scene::scene;
+use wm_lifecycle::hooks::WindowManager;
+use wm_output::scale::Scale;
+use wm_state::State;
+use wm_state::picture::{Placement, Visual};
 
 const DAMAGE: Rect = Rect {
     x: 0,
@@ -150,10 +157,10 @@ fn opaque_child_follows_parent_commit() {
     let parent = state.surfaces[0].obj.clone();
     state.surfaces[1].regions.pending_opaque = Some(Default::default());
     state.surfaces[1].staged.dirty = true;
-    state.commit(&child);
+    SubsurfacesStateOps::commit::<WindowManager>(&mut state, &child);
     assert_eq!(covered(&state), Some(DAMAGE));
-    state.commit(&parent);
-    state.schedule_commits().unwrap();
+    SubsurfacesStateOps::commit::<WindowManager>(&mut state, &parent);
+    TimingStateOps::schedule_commits::<WindowManager>(&mut state).unwrap();
     assert!(!state.surfaces[1].regions.opaque.covers(DAMAGE));
     assert_eq!(covered(&state), None);
 }
@@ -186,10 +193,10 @@ fn detaching_a_child_reveals_its_parent_across_both_damage_clips() {
     state.surfaces[1].staged.dirty = true;
     let child = state.surfaces[1].obj.clone();
     let parent = state.surfaces[0].obj.clone();
-    state.commit(&child);
+    SubsurfacesStateOps::commit::<WindowManager>(&mut state, &child);
     parent_visible(&state, false);
-    state.commit(&parent);
-    state.schedule_commits().unwrap();
+    SubsurfacesStateOps::commit::<WindowManager>(&mut state, &parent);
+    TimingStateOps::schedule_commits::<WindowManager>(&mut state).unwrap();
     assert!(!state.surfaces[1].mapped);
     assert!(state.dirty.iter().any(|rect| rect.clip(DAMAGE) == DAMAGE));
     // The test parent has no shell role to assign a tile on rearrange.
