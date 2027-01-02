@@ -1,5 +1,6 @@
 use wm_compose::mirror_paint as buffer;
 use wm_kms_scanout::blobs;
+pub(crate) mod console;
 mod crtc_color;
 mod cursor;
 pub(crate) mod devices;
