@@ -4,7 +4,7 @@ use crate::window_management::indicator::IndicatorArrangeState as _;
 pub(crate) mod companions;
 use crate::capture::indicator::colors::ShareIndicator as _;
 use crate::capture::share::ShareConfig as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::layouts::LayoutState as _;
 use crate::input::virtual_input::VirtualInputState as _;

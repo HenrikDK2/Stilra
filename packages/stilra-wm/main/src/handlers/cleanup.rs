@@ -5,7 +5,7 @@ use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
 use crate::drag::DragState as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
 use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::shell::activation::ActivationState as _;
 use crate::input::input_devices::touch::TouchState as _;

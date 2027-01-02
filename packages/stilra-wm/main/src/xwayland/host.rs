@@ -1,7 +1,7 @@
 //! The compositor side of the X11 window manager: [`XwmHost`] on [`XwmState`].
 
 use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowState as _;
 use crate::xwayland::finish::XKeyFocusState as _;
