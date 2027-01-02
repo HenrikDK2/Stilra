@@ -61,7 +61,7 @@ impl DragOffer {
     /// What a drag offer remembers; every `wl_data_offer` of a drag carries it.
     fn record(object: &WlDataOffer) -> Option<MutexGuard<'_, Self>> {
         object
-            .data::<Data<Mutex<Self>>>()
+            .data::<Data<Mutex<DragOffer>>>()
             .map(|data| crate::lock(data))
     }
 
