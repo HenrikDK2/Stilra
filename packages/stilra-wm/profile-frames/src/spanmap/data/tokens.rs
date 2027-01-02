@@ -144,13 +144,13 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855874,
         "profile control",
-        "packages/stilra-wm/main/src/profile.rs",
+        "packages/stilra-wm/profile-glue/src/control.rs",
         Some("TOKEN"),
     ),
     (
         144115188075855875,
         "profile bisect timer",
-        "packages/stilra-wm/main/src/profile.rs",
+        "packages/stilra-wm/profile-glue/src/control.rs",
         Some("BISECT_TIMER"),
     ),
     (

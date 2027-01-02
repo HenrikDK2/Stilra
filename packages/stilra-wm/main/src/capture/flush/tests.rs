@@ -1,6 +1,5 @@
 //! A locked session shows no output, region or screencopy capture anything but black,
 //! SDR or HDR, and never reads PQ pixels.
-use crate::user_data::Data;
 use crate::{
     backend::kms::Pixels,
     capture::{
@@ -69,7 +68,7 @@ impl LockedCapture {
             .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
                 &handle,
                 1,
-                Data(FrameData::new(id)),
+                wm_capture_proto::Data(FrameData::new(id)),
             )
             .unwrap();
         let mut frame = Frame::new(crate::capture::ext_frame(object), Rect::new(0, 0, w, h));
@@ -184,7 +183,7 @@ fn lock_repaints_every_pixel_of_buffers_already_captured() {
         .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
             &handle,
             1,
-            Data(FrameData::new(id)),
+            wm_capture_proto::Data(FrameData::new(id)),
         )
         .unwrap();
     let crop = Rect::new(0, 0, case.state.w, case.state.h);
@@ -273,7 +272,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
             &handle,
             1,
-            Data(FrameData::new(session_id)),
+            wm_capture_proto::Data(FrameData::new(session_id)),
         )
         .unwrap();
     let new_obj = case
@@ -281,7 +280,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
         .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
             &handle,
             1,
-            Data(FrameData::new(session_id)),
+            wm_capture_proto::Data(FrameData::new(session_id)),
         )
         .unwrap();
 

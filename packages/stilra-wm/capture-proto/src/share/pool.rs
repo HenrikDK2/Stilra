@@ -13,20 +13,16 @@ use super::{
     session::PoolData,
 };
 
-use crate::{
-    capture::{
-        hdr_stream::XR30,
-        jobs::Owner,
-        ring::{ArmError, Ring, SLOT_RANGE},
-        stream::XRGB8888,
-    },
-    handlers::*,
-};
+use crate::prelude::*;
+use wm_capture::ring::{ArmError, Ring, SLOT_RANGE};
+use wm_capture_model::stream::XRGB8888;
+use wm_capture_ops::jobs::Owner;
+use wm_render::hdr_stream::XR30;
 
 use wayland_server::backend::ClientId;
 
 /// `buffer_pool` arguments.
-pub(crate) struct PoolRequest {
+pub struct PoolRequest {
     pub(super) serial: u32,
     pub(super) slots: u32,
     pub(super) fourcc: u32,
@@ -36,7 +32,7 @@ pub(crate) struct PoolRequest {
     pub(super) max: (u32, u32),
 }
 
-pub(crate) trait SharePools {
+pub trait SharePools {
     fn buffer_pool(
         &mut self,
         object: &WmShareSessionV1,
@@ -175,6 +171,3 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
         state.capture.jobs.release(&state.sync.poll, ring);
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

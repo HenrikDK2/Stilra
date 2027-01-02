@@ -9,7 +9,6 @@ use crate::render::views::ViewsState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::state::State;
 use crate::testing::scene::Scene;
-use crate::user_data::Data;
 use stilra_sys::event::Poll;
 use stilra_sys::eventfd::EventFd;
 use wm_core::layout::Rect;
@@ -104,7 +103,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
             .create_resource::<ExtImageCopyCaptureFrameV1, _, State>(
                 &handle,
                 1,
-                Data(FrameData::new(id)),
+                wm_capture_proto::Data(FrameData::new(id)),
             )
             .unwrap();
         let mut frame = Frame::new(crate::capture::ext_frame(object), state.bounds());

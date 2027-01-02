@@ -4,7 +4,7 @@ Use `git grep -n -w NAME -- PATH` for definitions and callers, or `stilra-dev la
 
 ```text
 packages/<component>/<crate>/
-  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-surface-proto, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-testbed, wm-links, wm-idle, wm-render, wm-gpu-paint, wm-commit-intake, wm-compose, wm-commit-pixels, wm-hdr, wm-color-ops, wm-capture-ops, wm-gpu-scene, wm-gpu-frame, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
+  stilra-wm/         tiers, lowest first: wm-testkit, wm-core-api, wm-settings, wm-desktop-model, wm-core, wm-portal-picker-ui, wm-portal-picker, wm-portal-core, wm-portal-capture, wm-portal-shortcuts, wm-output, wm-effects, wm-buffer, wm-gpu, wm-kms-api, wm-kms-timing, wm-kms-heads, wm-kms-scanout, wm-kms-plan, wm-kms, wm-ctl, wm-capture, wm-session-api, wm-spawn, wm-session, wm-profile-probe, wm-profile-report-api, wm-profile-memory, wm-profile-report, wm-input, wm-xwayland, wm-trace-model, wm-view-model, wm-surface-model, wm-capture-model, wm-commit-model, wm-seat-model, wm-surface-proto, wm-scanout-model, wm-diagnostics-model, wm-shell-model, wm-state, wm-ops-base, wm-capture-window, wm-anim, wm-commit-dmabuf, wm-commit, wm-commit-shm, wm-focus, wm-scene, wm-window, wm-testbed, wm-links, wm-idle, wm-render, wm-gpu-paint, wm-commit-intake, wm-compose, wm-commit-pixels, wm-hdr, wm-color-ops, wm-capture-ops, wm-dispatch-base, wm-capture-proto, wm-gpu-scene, wm-gpu-frame, wm-profile-glue, profile-base, profile-symbols, profile-proc, profile-memory, profile-frames, profile-gpu, profile-stacks, profile-trace, profile-report-cli; then wm
     main/            bins: stilra-wm (I/O/protocols/devices/surfaces/State; src/commit applies client commits, src/window_management arranges and layers windows, src/handlers sweeps dead objects, src/scanout builds direct-scanout plane requests), stilra (report/shortcuts)
     journey/         wm-journey: bin journey-wm (private compositor for app journeys)
     flow-client/     wm-flow-client: example flow-client (journey Wayland client)
@@ -32,7 +32,7 @@ packages/<component>/<crate>/
     scanout-model/   wm-scanout-model: direct-scanout record, plane request, framebuffer imports, primary-plane damage clips, composed targets, dumb buffers, cursor plane, retired framebuffers and the per-monitor views; no State
     shell-model/     wm-shell-model: input-method, selection, popup and shell state the handlers drive; no State
     state/           wm-state: `State`, `Surface`, the renderer and animation records, id index and parents; above the model crates
-    ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket)
+    ops-base/        wm-ops-base: the lowest behaviour over `State` (storage tracing, idle blanking, notice banner, socket, dump protection)
     anim/            wm-anim: animation behaviour over `State` (dock peek, tiling drop zone, workspace swipe, focus indicator)
     commit-dmabuf/   wm-commit-dmabuf: dma-buf commit behaviour over `State` (held buffers, release, scanout feedback, sampling mode, renderer damage)
     commit-shm/      wm-commit-shm: SHM commit behaviour (warm-page release, commit digests, settled frames, renderer holds)
@@ -51,11 +51,12 @@ packages/<component>/<crate>/
     color-ops/       wm-color-ops: output colour orchestration on State: brightness, night light, colour control, white easing
     capture-ops/     wm-capture-ops: capture sessions, pacing, consent, share state and dialogs, plus autostart, close pictures and surface scale
     dispatch-base/   wm-dispatch-base: pending-state marking, dispatch macros, sandbox listeners and output globals
+    capture-proto/   wm-capture-proto: capture protocol dispatch on State (ext image capture, wlr screencopy, portal share)
     surface-proto/   wm-surface-proto: surface protocols (viewport, colour, dma-buf, sync, presentation) and deferred dma-buf commits
     gpu-scene/       wm-gpu-scene: what a frame draws (scene, effects, HDR scene, occlusion, overview) and what the renderer keeps
     gpu-frame/       wm-gpu-frame: composing a frame, dma-buf imports, direct scanout and recovery after a lost device
     hdr/             wm-hdr: HDR shadow planning and paths, GPU shadows
-    profile-glue/    wm-profile-glue: surface memory gauges, session metadata, recording commands
+    profile-glue/    wm-profile-glue: control socket, memory gauge walk, session and client metadata, issue-report facts
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State
     profile-report/  profile bundle writers: frames.jsonl timeline, off-loop writer, trim; no State
       memory/        wm-profile-memory: smaps, allocator and surface-peak memory snapshot writers; no State

@@ -34,7 +34,11 @@ impl ConsentCase {
         let data = Arc::new(Bind::default());
         data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Arc::clone(&data)))
+            .create_resource::<WmShareV1, _, State>(
+                &handle,
+                5,
+                wm_capture_proto::Data(Arc::clone(&data)),
+            )
             .unwrap();
         state.consent.share.binds.push((bind, data));
 

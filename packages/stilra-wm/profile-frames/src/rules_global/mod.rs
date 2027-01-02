@@ -213,7 +213,7 @@ fn no_change_frames(
     found
 }
 
-// Per-surface CPU pixel gauges (`profile/memory.rs`); peaks can occur at different times.
+// Per-surface CPU pixel gauges (`wm-profile-glue`, `surfaces.rs`); peaks can occur at different times.
 const CPU_COPIES: &[&str] = &[
     "Surface pixel copy",
     "Surface DMA-BUF fallback image",

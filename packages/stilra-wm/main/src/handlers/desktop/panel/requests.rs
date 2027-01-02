@@ -8,7 +8,6 @@ use crate::capture::share::ShareActions as _;
 use crate::capture::share::ShareConfig as _;
 use crate::capture::share::ShareStreams as _;
 use crate::capture::{CaptureLifecycle as _, StopReason};
-use crate::handlers::capture::share::preview::SharePreviews as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
 use crate::handlers::desktop::panel::hold::PanelHoldState as _;
 use crate::handlers::desktop::panel::keyboard::PanelKeyboardState as _;
@@ -23,6 +22,7 @@ use crate::state::State;
 use crate::user_data::Data;
 use stilra_protocols::server::panel::wm_panel_v1::{self, Mode, SessionAction, WmPanelV1};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
+use wm_capture_proto::share::preview::SharePreviews as _;
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
 
