@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::user_data::Data;
-use crate::window_management::window::WindowSurface as _;
+use wm_commit_apply::window::WindowSurface as _;
 use wm_shell_model::input_method::TextInput;
 
 global!(ti_manager::ZwpTextInputManagerV3);

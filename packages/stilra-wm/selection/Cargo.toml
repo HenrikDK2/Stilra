@@ -14,6 +14,8 @@ wayland-protocols = { version = "0.32", features = ["server", "staging", "unstab
 wayland-protocols-wlr = { version = "0.3", features = ["server"] }
 wayland-server = "0.31"
 wm-capture = { workspace = true }
+wm-core-api.workspace = true
+wm-links.workspace = true
 wm-dispatch-base.workspace = true
 wm-seat-model = { workspace = true }
 wm-shell-model.workspace = true

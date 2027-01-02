@@ -10,6 +10,7 @@ extern crate wm_dispatch_base;
 pub mod decoration;
 pub mod foreign_toplevel;
 pub mod foreign_toplevel_list;
+pub mod peek;
 pub mod popup;
 pub mod positioner;
 pub mod toplevel;
