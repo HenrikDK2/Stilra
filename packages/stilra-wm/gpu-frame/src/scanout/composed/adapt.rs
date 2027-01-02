@@ -1,13 +1,13 @@
 //! Adaptive swapchain depth: a third scanout image grows only when a frame found every
 //! image busy, and is freed after a quiet period.
-use super::Composed;
-use crate::scanout::Device;
-use stilra_sys_vulkan::vk::Canvas;
-use wm_kms::gpu_target;
+use stilra_sys_vulkan_canvas::Canvas;
+use wm_kms_scanout::gpu_target;
+use wm_kms_scanout::scanout::device::Device;
+use wm_scanout_model::composed::Composed;
 use wm_scanout_model::composed::scanout_format;
 
 /// Deepening the chain of a [`Composed`].
-pub(crate) trait ComposedGrow {
+pub trait ComposedGrow {
     /// Every image is busy: allocates and imports one more, up to `SWAPCHAIN`. A failure
     /// keeps the chain as is (the frame falls back to the dumb buffer).
     fn grow(&mut self, device: &mut (impl Device + ?Sized), canvas: &mut Canvas, hdr: bool);
@@ -42,7 +42,7 @@ impl ComposedGrow for Composed {
         if grown.is_err() {
             canvas.shrink_scanout(index);
         } else {
-            wm_profile_report::gauges::scanout::grew();
+            wm_profile_report_api::scanout::grew();
         }
     }
 }

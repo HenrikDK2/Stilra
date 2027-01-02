@@ -1,5 +1,6 @@
-use super::{Renderer, Selection};
+use super::Renderer;
 use std::io;
+use wm_gpu::options::Selection;
 
 pub(crate) fn renderer(size: (i32, i32)) -> Option<Renderer> {
     renderer_with_selection(Selection::Vulkan, size)

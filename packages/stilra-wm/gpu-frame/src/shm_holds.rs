@@ -1,16 +1,16 @@
 //! Where the renderer and the compositor state reach the holds of `wm-gpu-model`.
-use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::commit::shm_restore::ShmRestoreStateOps as _;
-use crate::render::gpu::frame_plan::GpuFramePlan;
-use crate::state::State;
-use crate::window_management::arrange::configure::ArrangeConfigureState as _;
+use crate::frame_plan::GpuFramePlan;
 use stilra_sys::time::monotonic_ns;
+use wm_commit_intake::configure::ArrangeConfigureState as _;
+use wm_commit_pixels::lazy::renderer::GpuLazyRenderer;
+use wm_commit_pixels::shm_restore::ShmRestoreStateOps as _;
 use wm_gpu_model::holds::Expired;
-pub(crate) use wm_gpu_model::holds::{Holds, TOKEN};
+pub use wm_gpu_model::holds::Holds;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
 
 /// Gpu shm holds behaviour of the compositor.
-pub(crate) trait GpuShmHoldsState {
+pub trait GpuShmHoldsState {
     /// The deadline timer fired: holds no frame copied go to the CPU copy.
     /// Returns whether any hold expired.
     fn expire_shm_holds(&mut self) -> bool;
@@ -34,7 +34,7 @@ impl GpuShmHoldsState for State {
 }
 
 /// Gpu shm holds behaviour of the compositor.
-pub(in crate::render::gpu) trait GpuShmHoldsNearState {
+pub trait GpuShmHoldsNearState {
     /// The buffers a recorded frame copies from stay held until it completes.
     fn retire_shm_copies(&mut self, gpu: &mut Renderer);
 }
@@ -56,7 +56,7 @@ trait GpuShmHoldsOwnState {
 
 impl GpuShmHoldsOwnState for State {
     fn finish_expired_shm_holds(&mut self, flushed: Vec<Expired>) {
-        let mut lookups = crate::state::IdLookups::default();
+        let mut lookups = wm_state::IdLookups::default();
         let mut repaint = false;
         for hold in flushed {
             let (id, incompatible) = match hold {
@@ -76,7 +76,7 @@ impl GpuShmHoldsOwnState for State {
                 let part = &mut self.surfaces[index];
                 let pending = std::mem::replace(
                     &mut part.damage,
-                    crate::render::Damage::new(part.image.w, part.image.h),
+                    wm_core_api::damage::Damage::new(part.image.w, part.image.h),
                 );
                 repaint |= self.restore_missing_lazy_pixels(index);
                 self.surfaces[index].damage = pending;
@@ -95,21 +95,21 @@ impl GpuShmHoldsOwnState for State {
 
 /// Evicts idle and off-workspace udmabuf pins and returns the remaining wait until the next
 /// non-pending pin expires, if any.
-pub(super) fn purge_idle(holds: &mut Holds, state: &State, now: u64) -> Option<u64> {
+pub fn purge_idle(holds: &mut Holds, state: &State, now: u64) -> Option<u64> {
     holds.purge_idle(now, || shown_surfaces(state))
 }
 
 /// Earliest monotonic deadline when a non-pending pinned SHM import can be evicted.
-pub(super) fn next_idle_deadline(holds: &Holds, state: &State) -> Option<u64> {
+pub fn next_idle_deadline(holds: &Holds, state: &State) -> Option<u64> {
     holds.next_idle_deadline(|| shown_surfaces(state))
 }
 
 /// The surfaces on screen, ascending: what `Holds` keeps imports for the longest.
-fn shown_surfaces(state: &State) -> Vec<u32> {
+pub fn shown_surfaces(state: &State) -> Vec<u32> {
     let mut ids: Vec<u32> = state
         .surfaces
         .iter()
-        .filter(|surface| crate::render::gpu::retention::surface_shown(state, surface))
+        .filter(|surface| wm_gpu_scene::retention::surface_shown(state, surface))
         .map(|surface| surface.id)
         .collect();
     ids.sort_unstable();

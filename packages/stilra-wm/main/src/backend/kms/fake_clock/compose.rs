@@ -1,7 +1,7 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::render::gpu::GpuModState as _;
+use crate::render::gpu::frame_loop::GpuModState as _;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::scanout::fake_cursor::fake_cursor_attached;
 use crate::state::State;

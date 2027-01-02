@@ -66,7 +66,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
     let mut headless =
         backend::headless::Events::new(&poll, refresh, dump, fake_clock, independent_clocks)?;
     let watchdog = args::stall_watchdog(&backend, scale)?;
-    let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
+    let mut kms = backend::kms::console::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
     first_frame((&mut s, &mut d), kms.as_mut(), &mut headless, restricted)?;
     let mut starts = autostart::Autostart::new(&poll, scale)?;

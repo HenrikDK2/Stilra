@@ -272,6 +272,7 @@ wm-dispatch-base = { path = "packages/stilra-wm/dispatch-base" }
 wm-proto-base = { path = "packages/stilra-wm/proto-base" }
 wm-input-base = { path = "packages/stilra-wm/input-base" }
 wm-gpu-scene = { path = "packages/stilra-wm/gpu-scene" }
+wm-gpu-frame = { path = "packages/stilra-wm/gpu-frame" }
 wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
@@ -468,6 +469,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-gpu-scene]
+opt-level = 1
+
+[profile.dev.package.wm-gpu-frame]
 opt-level = 1
 
 [profile.dev.package.wm-idle]

@@ -5,10 +5,12 @@ use wm_core::layout::Rect;
 pub(crate) use wm_scene::effects::Backdrop;
 #[cfg(feature = "unit-tests")]
 pub use wm_scene::effects::Grid;
+pub use wm_scene::effects::Region;
+#[cfg(any(feature = "testing", feature = "unit-tests"))]
+pub use wm_scene::effects::Scene;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::animated;
 pub(crate) use wm_scene::effects::{EffectsState, EffectsSurface};
-pub use wm_scene::effects::{Region, Scene};
 
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]

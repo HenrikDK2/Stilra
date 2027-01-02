@@ -5,6 +5,9 @@ use super::Wait;
 use std::{io, os::fd::OwnedFd};
 use stilra_sys::event::{Poll, Timer};
 
+/// Wakeup of the next attempt at the display.
+pub(in crate::backend::kms) const TOKEN: u64 = (1 << 55) + 7;
+
 /// What the session that left the display keeps for the next one.
 pub(in crate::backend::kms) struct Left {
     pub(super) plan: Plan,
@@ -17,7 +20,7 @@ pub(in crate::backend::kms) struct Left {
 
 impl Left {
     pub(super) fn new(plan: Plan, poll: &Poll) -> Self {
-        let retry = Timer::registered(poll, super::TOKEN)
+        let retry = Timer::registered(poll, TOKEN)
             .inspect_err(|error| stilra_log::warn!("kms", "no timer for the next resume: {error}"))
             .ok();
 
