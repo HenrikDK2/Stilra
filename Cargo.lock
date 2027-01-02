@@ -3537,14 +3537,23 @@ dependencies = [
  "wayland-server",
  "wm-buffer",
  "wm-capture-ops",
+ "wm-color-ops",
+ "wm-commit-intake",
  "wm-commit-model",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-idle",
  "wm-links",
+ "wm-ops-base",
  "wm-output",
+ "wm-render",
  "wm-seat-model",
+ "wm-settings",
  "wm-shell-model",
  "wm-state",
  "wm-trace-model",
  "wm-window",
+ "wm-xwayland",
 ]
 
 [[package]]

@@ -48,9 +48,9 @@ packages/<component>/<crate>/
     gpu-paint/       wm-gpu-paint: renderer leaves over `State` (banner, colour tables, pinned uploads, primitives, HDR foregrounds, small scanout helpers), veil display, SDR hardware switch, renderer callback retirement
     commit-intake/   wm-commit-intake: cursor surfaces, sampled dma-bufs, lazy uploads, downscale snapshots, share indicator colours, arrange configures and surface target scale
     compose/         wm-compose: plane scene, mirror painting, effect propagation, GPU targets and audit, ghosts, pointer-follow focus
-    color-ops/       wm-color-ops: output colour orchestration on State: brightness, night light, colour control, white easing
+    color-ops/       wm-color-ops: output colour orchestration on State: brightness, night light, colour control, white easing, per-output HDR switches
     capture-ops/     wm-capture-ops: capture sessions, pacing, consent, share state and dialogs, plus autostart, close pictures and surface scale
-    dispatch-base/   wm-dispatch-base: pending-state marking, dispatch macros, sandbox listeners and output globals
+    dispatch-base/   wm-dispatch-base: pending-state marking, dispatch macros, sandbox listeners, output globals, the output cycle (plugging, placing, scaling)
     capture-proto/   wm-capture-proto: capture protocol dispatch on State (ext image capture, wlr screencopy, portal share)
     gpu-scene/       wm-gpu-scene: what a frame draws (scene, effects, HDR scene, occlusion, overview) and what the renderer keeps
     gpu-frame/       wm-gpu-frame: composing a frame, dma-buf imports, direct scanout and recovery after a lost device

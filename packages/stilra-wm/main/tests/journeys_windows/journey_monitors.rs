@@ -13,6 +13,7 @@ const MONITORS_NUMBERED: Meta = Meta {
     paths: &[
         "packages/stilra-wm/desktop-model/src",
         "packages/stilra-wm/main/src/output",
+        "packages/stilra-wm/dispatch-base/src/output_cycle",
     ],
     ..Meta::DEFAULT
 };

@@ -16,6 +16,7 @@ const HDR_MIXED: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
+        "packages/stilra-wm/dispatch-base/src/output_cycle",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
