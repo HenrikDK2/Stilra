@@ -1,6 +1,7 @@
 //! The GPU frame: composing it, its dma-buf imports, direct scanout and recovery
 //! after a lost device.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 pub mod compose;
 pub mod direct;
 pub mod dmabuf;

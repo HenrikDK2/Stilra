@@ -154,9 +154,9 @@ impl DrainStateLocal for State {
 
         let mut progress = false;
 
-        while self.prepare_commit(index) {
-            let head = self.surfaces[index].dma.queue.front().unwrap();
-
+        while self.prepare_commit(index)
+            && let Some(head) = self.surfaces[index].dma.queue.front()
+        {
             if let Some(tree) = head.tree.clone() {
                 return self.apply_ready_tree::<H>(&tree) || progress;
             }
@@ -269,7 +269,9 @@ impl DrainStateLocal for State {
 
     fn apply_queued_commit<H: CommitHooks>(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
-        let mut commit = surface.dma.queue.pop_front().unwrap();
+        let Some(mut commit) = surface.dma.queue.pop_front() else {
+            return;
+        };
         let retry = (commit.copy == CopyState::ReadyRetry)
             .then(|| commit.buffer.as_set().cloned())
             .flatten();

@@ -3120,6 +3120,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-config",
+ "stilra-log",
  "stilra-sys",
  "wm-core-api",
  "wm-desktop-model",
@@ -3778,6 +3779,7 @@ dependencies = [
 name = "wm-dnd"
 version = "0.1.0"
 dependencies = [
+ "stilra-log",
  "wayland-protocols",
  "wayland-server",
  "wm-commit-intake",
@@ -3799,6 +3801,7 @@ name = "wm-effects"
 version = "0.1.0"
 dependencies = [
  "stilra-scale",
+ "stilra-sys",
  "wayland-backend",
  "wm-core",
  "wm-core-api",

@@ -24,6 +24,13 @@ use wm_gpu_frame::direct::PresentPath;
 use wm_kms_plan::plan::{Plan, Result};
 use wm_state::State;
 
+/// Puts the previous VRR state back into a request that did not go out.
+fn restore_vrr(req: &mut drm::AtomicRequest, crtc: u32, prop: &drm::ScalarProperty, on: bool) {
+    if let Err(error) = req.set(crtc, prop, on.into()) {
+        stilra_log::warn!("output", "set VRR: {error}");
+    }
+}
+
 /// What came of a frame.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Drawn {
@@ -194,7 +201,7 @@ impl Head<'_> {
             && changed
             && let Some(prop) = &self.vrr.property
         {
-            let _ = req.set(self.plan.crtc, prop, self.vrr.enabled.into());
+            restore_vrr(req, self.plan.crtc, prop, self.vrr.enabled);
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
@@ -248,7 +255,12 @@ impl Head<'_> {
                 .fall_back_to_sdr(state, &format!("modeset rejected ({error})"))
                 .map(Some);
         }
-        self.recover_modeset_cursor(state, (seq, link), initial.unwrap(), error)?;
+
+        let Some(initial) = initial else {
+            return Err(super::flip::rejected(state, error));
+        };
+
+        self.recover_modeset_cursor(state, (seq, link), initial, error)?;
         Ok(None)
     }
 

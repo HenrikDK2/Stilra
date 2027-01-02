@@ -102,8 +102,10 @@ impl AnimationIndicatorState for State {
 
     #[inline]
     fn indicator_expired(&mut self) -> bool {
-        if let Some(timer) = &mut self.render.anim.indicator.timer {
-            let _ = timer.consume();
+        if let Some(timer) = &mut self.render.anim.indicator.timer
+            && let Err(error) = timer.consume()
+        {
+            stilra_log::debug!("renderer", "indicator timer: {error}");
         }
         self.render.anim.indicator.armed = None;
 

@@ -10,7 +10,7 @@ use wm_input_base::input::pointer::grab::PointerGrabState as _;
 use wm_links::contracts::SeatCursorShapeState as _;
 use wm_ops_base::profile::surfaces::ProfileSurfacesState as _;
 use wm_seat_model::grab::Grab;
-use wm_selection::clipboard::source;
+use wm_selection::clipboard::lock_source;
 use wm_selection::dnd_contract::{
     AttachedSurface, DragOfferDevice, DragOfferOps, update_dnd_cursor,
 };
@@ -93,9 +93,7 @@ impl DndState for State {
         }
 
         if let Some(object) = &offered {
-            let mut source = source(object)
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut source = lock_source(object);
 
             if source.used {
                 device.post_error(
@@ -165,14 +163,16 @@ impl DndState for State {
 
         let mut target_changed = false;
 
-        if let Some(target) = drag.target.take_if(|target| {
+        if drag.target.as_ref().is_some_and(|target| {
             !target.device.is_alive()
                 || hit
                     .as_ref()
                     .is_none_or(|(surface, ..)| *surface != target.surface)
         }) {
             target_changed = true;
-            leave(target);
+            if let Some(target) = drag.target.take() {
+                leave(target);
+            }
 
             if let Some(source) = &drag.source {
                 source.target(None);
@@ -275,11 +275,7 @@ impl DndState for State {
         }
 
         if let Some(object) = drag.source.filter(Resource::is_alive) {
-            source(&object)
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .extension
-                .ended = true;
+            lock_source(&object).extension.ended = true;
             let detached = drop && drag.moving.is_some() && !dropped;
 
             if object.version() >= 3 && (dropped || detached) {
@@ -301,14 +297,10 @@ trait DndStateLocal {
 
 impl DndStateLocal for State {
     fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, (x, y): (f64, f64)) {
-        let attached = drag.source.as_ref().and_then(|object| {
-            source(object)
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .extension
-                .attached
-                .clone()
-        });
+        let attached = drag
+            .source
+            .as_ref()
+            .and_then(|object| lock_source(object).extension.attached.clone());
         let Some(attached) = attached else { return };
         let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
             if drag.moving.take().is_some() {

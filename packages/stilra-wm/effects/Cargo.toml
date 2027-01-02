@@ -17,4 +17,5 @@ wayland-backend = "0.3"
 doctest = false
 
 [dev-dependencies]
+stilra-sys = { workspace = true }
 wm-core.workspace = true

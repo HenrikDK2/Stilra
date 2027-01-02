@@ -1,6 +1,7 @@
 //! The display of one console session: its monitors, the frames they leave and the wait for
 //! one to return. `wm/main` adds the input devices and what needs the whole compositor.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use wm_backend_kms::{devices::Devices, head::Head, left, monitors::Monitors};

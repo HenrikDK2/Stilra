@@ -2,6 +2,7 @@
 //! resumes and follows the display. What only the compositor root can do arrives statically
 //! through [`SeatHost`].
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #![forbid(unsafe_code)]
 
 pub mod console;

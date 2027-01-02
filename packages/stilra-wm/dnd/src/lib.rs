@@ -1,5 +1,6 @@
 //! Drag and drop, the data devices that start it and set the clipboard, and dragging a toplevel
 //! along with its data.
+
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #![forbid(unsafe_code)]
 

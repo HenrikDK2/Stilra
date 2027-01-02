@@ -1,6 +1,7 @@
 //! The GPU scene: what a frame draws, in which order, and what the renderer
 //! keeps between frames.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 pub mod cursor;
 pub mod effects;
 #[cfg(feature = "testing")]

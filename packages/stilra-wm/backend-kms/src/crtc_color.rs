@@ -161,7 +161,9 @@ impl CrtcColor {
 
     fn destroy(&self, ids: &[u32]) {
         for &id in ids {
-            let _ = self.card.destroy_blob(id);
+            if let Err(error) = self.card.destroy_blob(id) {
+                stilra_log::debug!("output", "destroy colour blob: {error}");
+            }
         }
     }
 }

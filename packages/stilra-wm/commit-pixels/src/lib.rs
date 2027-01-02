@@ -1,6 +1,7 @@
 //! A surface's pixels from its client buffer: dma-buf import and lease, shm copies, lazy
 //! (GPU-only) content, resampling, and the corner radii read from them.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 pub mod corner_key;
 pub mod dmabuf;
 pub mod fast;
