@@ -1,8 +1,9 @@
-use crate::handlers::*;
 use crate::user_data::Data;
 use std::fs::File;
 use std::sync::{Arc, Mutex};
 use stilra_sys::memory::Mapping;
+use wayland_server::protocol::{wl_shm, wl_shm_pool};
+use wayland_server::{Resource, WEnum};
 use wm_buffer::shm::{Buffer, budget};
 
 struct Pool {
@@ -46,7 +47,7 @@ requests!(wl_shm::WlShm, Data<()>, |s, obj, req, _ud, init| {
 
         let shared = obj
             .client()
-            .is_some_and(|client| client.get_data::<crate::xwayland::Peer>().is_some());
+            .is_some_and(|client| client.get_data::<wm_seat_model::peer::Peer>().is_some());
         let quota = if shared { budget::SHARED_QUOTA } else { 1 };
 
         let Some((fd_lease, map_lease)) = budget::BUDGET
@@ -65,9 +66,8 @@ requests!(wl_shm::WlShm, Data<()>, |s, obj, req, _ud, init| {
 
                 if let (Ok(meta), Some(pid)) = (
                     fd.metadata(),
-                    obj.client().and_then(|client| {
-                        client.get_data::<crate::capture::policy::Origin>()?.pid
-                    }),
+                    obj.client()
+                        .and_then(|client| client.get_data::<wm_capture::policy::Origin>()?.pid),
                 ) {
                     stilra_sys::vma::pool_owner(meta.ino(), pid);
                 }

@@ -6,9 +6,11 @@ pub(crate) use wm_scene::effects::Backdrop;
 #[cfg(feature = "unit-tests")]
 pub use wm_scene::effects::Grid;
 #[cfg(feature = "unit-tests")]
+pub use wm_scene::effects::Region;
+pub use wm_scene::effects::Scene;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::animated;
 pub(crate) use wm_scene::effects::{EffectsState, EffectsSurface};
-pub use wm_scene::effects::{Region, Scene};
 
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]

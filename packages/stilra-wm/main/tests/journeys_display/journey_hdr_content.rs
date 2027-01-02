@@ -15,7 +15,7 @@ const HDR_CONTENT: Meta = Meta {
     doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/stilra-wm/main/src/render",
-        "packages/stilra-wm/main/src/handlers/surface/color_management.rs",
+        "packages/stilra-wm/surface-proto/src/color_management.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",

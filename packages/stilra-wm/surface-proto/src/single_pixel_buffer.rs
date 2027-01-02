@@ -1,9 +1,10 @@
 //! `wp_single_pixel_buffer_manager_v1`: a 1x1 premultiplied color as a `wl_buffer`.
-use crate::handlers::*;
 use crate::user_data::Data;
 use single_pixel::wp_single_pixel_buffer_manager_v1 as manager;
 use wayland_protocols::wp::single_pixel_buffer::v1::server as single_pixel;
+use wayland_server::DisplayHandle;
 use wm_buffer::SolidPixel;
+use wm_state::State;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpSinglePixelBufferManagerV1, _>(1, Data(()));

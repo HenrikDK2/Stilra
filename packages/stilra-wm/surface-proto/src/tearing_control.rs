@@ -1,7 +1,10 @@
-use crate::{handlers::*, user_data::Data};
+use crate::user_data::Data;
 use wayland_protocols::wp::tearing_control::v1::server::{
     wp_tearing_control_manager_v1 as manager, wp_tearing_control_v1 as control,
 };
+use wayland_server::protocol::wl_surface;
+use wayland_server::{DisplayHandle, Resource, WEnum};
+use wm_state::State;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpTearingControlManagerV1, _>(1, Data(()));

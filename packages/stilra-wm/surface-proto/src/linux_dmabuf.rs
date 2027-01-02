@@ -1,19 +1,20 @@
 //! `zwp_linux_dmabuf_v1`: formats, feedback objects and buffer creation. Commits are applied in
 //! `commit/dmabuf.rs`.
-use crate::commit::dmabuf::scanout::DmabufScanoutStateOps as _;
-use crate::commit::dmabuf::{Feedback, Shared};
-use crate::handlers::*;
 use crate::user_data::Data;
 use std::io;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
     zwp_linux_dmabuf_v1 as manager,
 };
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 use wm_buffer::dmabuf::{Account, FORMATS, Image};
+use wm_commit_dmabuf::scanout::DmabufScanoutStateOps as _;
+use wm_commit_model::feedback::{Feedback, Shared};
+use wm_state::State;
 
 mod parameters;
 
-pub(in crate::handlers) fn register(display: &DisplayHandle) -> io::Result<()> {
+pub fn register(display: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
     display
         .create_global::<State, manager::ZwpLinuxDmabufV1, _>(4, Data(std::sync::Arc::new(data)));
@@ -60,7 +61,9 @@ requests!(
     |s, manager, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
-                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
+                s.render
+                    .copier
+                    .prepare(wm_commit_intake::sampled::device(&s.render.gpu));
                 init.init(params_id, parameters::Planes::new(data.0.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id } => {
@@ -70,7 +73,9 @@ requests!(
                     return;
                 }
                 // Mesa allocates its EGL swapchain from the initial feedback.
-                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
+                s.render
+                    .copier
+                    .prepare(wm_commit_intake::sampled::device(&s.render.gpu));
                 s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.render.copier.listeners.push(obj);
             }
@@ -80,7 +85,9 @@ requests!(
                     manager.post_error(0u32, "too many dmabuf feedback objects");
                     return;
                 }
-                s.render.copier.prepare(crate::gpu::device(&s.render.gpu));
+                s.render
+                    .copier
+                    .prepare(wm_commit_intake::sampled::device(&s.render.gpu));
                 s.render.copier.initial_feedback(obj.clone(), &data.0.0);
                 s.watch_surface_feedback(obj, surface);
             }

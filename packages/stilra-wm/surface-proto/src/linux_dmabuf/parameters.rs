@@ -2,6 +2,7 @@
 use super::*;
 use params::{Request, ZwpLinuxBufferParamsV1};
 use std::sync::Mutex;
+use wayland_server::protocol::wl_buffer;
 use wm_buffer::dmabuf::{Descriptor, Error, Plane, Slots};
 
 /// One parameters object: its planes, and the client's descriptor count.
@@ -132,6 +133,3 @@ fn log_import_failure(
         "dma-buf import failed: {reason}"
     );
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

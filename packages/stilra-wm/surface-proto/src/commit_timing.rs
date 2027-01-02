@@ -1,16 +1,19 @@
 //! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit/timing.rs`).
-use crate::{handlers::*, user_data::Data};
+use crate::user_data::Data;
 use wayland_protocols::wp::{
     commit_timing::v1::server::{
         wp_commit_timer_v1 as timer, wp_commit_timing_manager_v1 as timing,
     },
     fifo::v1::server::{wp_fifo_manager_v1 as fifo_manager, wp_fifo_v1 as fifo},
 };
+use wayland_server::protocol::wl_surface;
+use wayland_server::{DisplayHandle, Resource};
 use wl_surface::WlSurface;
+use wm_state::State;
 
 const SECOND: u64 = 1_000_000_000;
 
-pub(in crate::handlers) fn register(display: &DisplayHandle) {
+pub fn register(display: &DisplayHandle) {
     display.create_global::<State, fifo_manager::WpFifoManagerV1, _>(1, Data(()));
     display.create_global::<State, timing::WpCommitTimingManagerV1, _>(1, Data(()));
 }

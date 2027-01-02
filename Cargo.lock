@@ -2865,6 +2865,7 @@ dependencies = [
  "wm-shell-model",
  "wm-state",
  "wm-surface-model",
+ "wm-surface-proto",
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
@@ -4231,6 +4232,35 @@ dependencies = [
  "wm-output",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-surface-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-seat-model",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]

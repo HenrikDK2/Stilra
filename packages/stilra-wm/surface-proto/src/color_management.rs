@@ -1,5 +1,3 @@
-use crate::handlers::*;
-use crate::render::color_announce::ColorState as _;
 use crate::user_data::Data;
 use std::sync::Mutex;
 use wayland_protocols::wp::color_management::v1::server::{
@@ -8,10 +6,14 @@ use wayland_protocols::wp::color_management::v1::server::{
     wp_image_description_creator_params_v1 as params, wp_image_description_info_v1 as info,
     wp_image_description_v1 as image,
 };
+use wayland_server::{DisplayHandle, Resource};
+use wm_render::color_announce::ColorState as _;
+use wm_state::State;
 
 use stilra_color::{ColorDescription, Primaries, Transfer};
+use wayland_server::protocol::wl_surface;
 use wl_surface::WlSurface;
-mod creator;
+pub mod creator;
 mod description;
 mod surface;
 use description::Image;
@@ -28,7 +30,7 @@ global!(manager::WpColorManagerV1, |_s, obj| {
         obj.supported_feature(f);
     }
 
-    for &(p, _) in crate::commit::color::PRIMARIES {
+    for &(p, _) in wm_commit::color::PRIMARIES {
         obj.supported_primaries_named(p);
     }
 
@@ -39,13 +41,6 @@ global!(manager::WpColorManagerV1, |_s, obj| {
     obj.done();
 });
 
-#[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::MAX_FEEDBACK_PER_CLIENT;
-#[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::MAX_OUTPUTS_PER_CLIENT;
-#[cfg(feature = "unit-tests")]
-use wm_view_model::color_protocol::OutputColor;
-
 requests!(
     manager::WpColorManagerV1,
     Data<()>,
@@ -54,7 +49,7 @@ requests!(
 
         match req {
             GetOutput { id, output } => {
-                let output = crate::output::outputs::output_id(&output);
+                let output = wm_dispatch_base::output_globals::output_id(&output);
                 s.displays.color.track_output(init.init(id, Data(output)));
             }
             GetSurface { id, surface } => {
@@ -85,9 +80,6 @@ requests!(
         }
     }
 );
-
-#[cfg(feature = "unit-tests")]
-mod tests;
 
 /// The image description a client receives for an output.
 fn image((color, id): (ColorDescription, u32)) -> Image {

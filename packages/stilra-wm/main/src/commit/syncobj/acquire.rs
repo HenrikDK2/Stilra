@@ -1,6 +1,7 @@
 //! What a commit's acquire point still waits for lives in `wm_window::syncobj::acquire`;
 //! its test needs the whole compositor.
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_window::syncobj::acquire::SyncobjAcquireStateOps;
 
 #[cfg(feature = "unit-tests")]

@@ -1,6 +1,7 @@
 use super::*;
-use crate::commit::color::PRIMARIES;
 use manager::TransferFunction as T;
+use wayland_server::{DataInit, New};
+use wm_commit::color::PRIMARIES;
 
 pub(super) const TRANSFERS: &[(T, Transfer)] = &[
     (T::Gamma22, Transfer::Gamma22),

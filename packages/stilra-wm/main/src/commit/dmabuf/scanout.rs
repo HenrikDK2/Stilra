@@ -1,5 +1,6 @@
 //! Lives in `wm_commit_dmabuf`; its tests need the whole compositor.
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_dmabuf::scanout::DmabufScanoutStateOps;
 #[cfg(feature = "unit-tests")]
 use wm_commit_dmabuf::scanout::MAX_FEEDBACK_PER_CLIENT;
