@@ -2837,6 +2837,7 @@ dependencies = [
  "wm-effects",
  "wm-focus",
  "wm-gpu",
+ "wm-gpu-frame",
  "wm-gpu-model",
  "wm-gpu-paint",
  "wm-gpu-scene",
@@ -3576,6 +3577,46 @@ dependencies = [
  "stilra-sys-vulkan-api",
  "stilra-trace",
  "wm-core-api",
+]
+
+[[package]]
+name = "wm-gpu-frame"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-vulkan-canvas",
+ "stilra-sys-vulkan-pipelines",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-ops",
+ "wm-color-ops",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-commit-pixels",
+ "wm-compose",
+ "wm-core-api",
+ "wm-effects",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-gpu-paint",
+ "wm-gpu-scene",
+ "wm-hdr",
+ "wm-kms-scanout",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-profile-report-api",
+ "wm-render",
+ "wm-scanout-model",
+ "wm-scene",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]

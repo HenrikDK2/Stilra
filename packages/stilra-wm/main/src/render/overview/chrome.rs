@@ -2,7 +2,6 @@
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_render::overview::chrome::Key;
-pub(crate) use wm_render::overview::chrome::OverviewChromeState;
 
 #[cfg(feature = "unit-tests")]
 use crate::render::overview::input::OverviewInputState as _;

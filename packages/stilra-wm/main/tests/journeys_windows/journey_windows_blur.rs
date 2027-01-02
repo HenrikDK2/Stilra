@@ -10,6 +10,7 @@ const WINDOWS_BLUR_MOVING: Meta = Meta {
     doc: "docs/usage/display.md#appearance",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/render/effects",
         "packages/stilra-wm/main/src/render/animation",
     ],

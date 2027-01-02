@@ -1,5 +1,4 @@
 //! Client dma-bufs become KMS framebuffers in `wm_gpu_paint::import`.
-pub(crate) use wm_gpu_paint::import::{acquire_fence, fb_source};
 
 #[cfg(feature = "unit-tests")]
 use super::FbSource;

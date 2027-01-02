@@ -16,6 +16,7 @@ const HDR_CURSOR: Meta = Meta {
     doc: "docs/usage/shortcuts.md#cursor-shape",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/render/sprite.rs",
         "packages/stilra-wm/core/api/src/sprite.rs",
         "packages/stilra-wm/main/src/handlers/seat/cursor_shape.rs",
@@ -38,6 +39,7 @@ const HDR_DITHER: Meta = Meta {
     doc: "docs/usage/display.md#hdr",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/render/output_kernel.rs",
         "packages/stilra-wm/view-model/src/output_kernel.rs",
         "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",

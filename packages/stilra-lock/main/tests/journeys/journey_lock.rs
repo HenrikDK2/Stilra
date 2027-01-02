@@ -58,6 +58,7 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/effects/src",

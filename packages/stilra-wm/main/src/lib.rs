@@ -35,7 +35,9 @@ use input::{cursor_theme, input_devices};
 use output::scale;
 #[cfg(feature = "unit-tests")]
 use render::animation;
-use render::{effects, gpu};
+#[cfg(feature = "unit-tests")]
+use render::effects;
+use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;
 
@@ -63,7 +65,7 @@ pub fn main() -> std::process::ExitCode {
     let keeper = std::env::args_os().skip(1).eq(["--display-keeper"]);
 
     // May re-exec; ambient capabilities survive that exec, so this comes before `startup`.
-    if !keeper && let Err(error) = gpu::Selection::prepare() {
+    if !keeper && let Err(error) = wm_gpu::options::Selection::prepare() {
         stilra_log::fatal(format_args!("cannot disable Vulkan layers: {error}"));
         return std::process::ExitCode::FAILURE;
     }

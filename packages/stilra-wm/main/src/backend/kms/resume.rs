@@ -30,14 +30,11 @@ use stilra_sys_display::drm::Card;
 
 mod left;
 
-pub(super) use left::Left;
+pub(super) use left::{Left, TOKEN};
 pub(super) use wm_kms_timing::wait::Wait;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// Wakeup of [`Session::arm_retry`].
-pub(super) const TOKEN: u64 = (1 << 55) + 7;
 
 /// Another session takes the display; its output is kept for [`resume`].
 pub(super) fn leave(

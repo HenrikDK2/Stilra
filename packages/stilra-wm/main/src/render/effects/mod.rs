@@ -7,6 +7,7 @@ pub(crate) use wm_scene::effects::Backdrop;
 pub use wm_scene::effects::Grid;
 #[cfg(feature = "unit-tests")]
 pub use wm_scene::effects::Region;
+#[cfg(any(feature = "testing", feature = "unit-tests"))]
 pub use wm_scene::effects::Scene;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::animated;

@@ -143,21 +143,21 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `prepare-draw` | cpu | scene | `handlers/pass.rs::before_draw` |
 | `wayland-flush` | cpu | dispatch | `handlers/pass.rs::flush_wayland` |
 | `compose` | cpu | compose | `render/src/entry.rs::compose` |
-| `damage` | cpu | compose | `render/gpu/frame_plan.rs::merge_dirty` |
-| `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
-| `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
+| `damage` | cpu | compose | `gpu-frame/src/frame_plan.rs::merge_dirty` |
+| `upload` | cpu | compose | `gpu-frame/src/compose.rs::draw_scene` |
+| `blur` | cpu | compose | `gpu-frame/src/compose.rs::draw_scene` |
 | `scale` | cpu | compose | `commit/scaled.rs::finish_scaled_import` |
 | `icc` | cpu | compose | `render/gpu/color.rs::upload` |
-| `record` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
-| `submit` | cpu | compose | `render/gpu/compose/submit.rs::record_and_submit` |
-| `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
+| `record` | cpu | compose | `gpu-frame/src/compose/submit.rs::record_and_submit` |
+| `submit` | cpu | compose | `gpu-frame/src/compose/submit.rs::record_and_submit` |
+| `fence` | wait | compose | `gpu-frame/src/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
 | `frame-callbacks` | cpu | frame-callbacks | `render/src/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
 | `surface-scene` | cpu | scene | `gpu-scene/src/scene/draw.rs::draw` |
 | `focus-change` | marker | evidence | `profile/surfaces.rs::profile_focus_change` |
 | `window-grab` | cpu | evidence | `profile/surfaces.rs::set_drag` |
 | `frame-paint-area` | marker | scene | `gpu-scene/src/scene.rs::paint_rects` |
-| `surface-import` | cpu | surface-import | `render/gpu/dmabuf/sample.rs::sample` |
+| `surface-import` | cpu | surface-import | `gpu-frame/src/dmabuf/sample.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `commit/dmabuf/yuv.rs::import_yuv` |
 | `surface-resample` | cpu | surface-import | `profile-probe/src/surfaces.rs::resample` |
 | `surface-readback` | cpu | surface-import | `commit/dmabuf/import.rs::profile_readback` |

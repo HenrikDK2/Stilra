@@ -4,6 +4,6 @@
 
 pub use wm_profile_memory::clients;
 pub mod cpu_sampler;
-pub mod scanout;
+pub use wm_profile_report_api::scanout;
 pub mod shm_routes;
 pub mod vram;

@@ -1,7 +1,7 @@
 //! The composed frame read back from the GPU, for dumps and cases.
-use super::hdr;
-use crate::state::State;
 use std::io::Result;
+use wm_gpu_scene::hdr;
+use wm_state::State;
 
 /// Gpu dump behaviour of the compositor.
 pub trait GpuDumpState {

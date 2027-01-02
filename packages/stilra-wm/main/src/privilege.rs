@@ -17,7 +17,7 @@
 //! compositor becomes dumpable again for profilers and core capture; the greeter stays
 //! non-dumpable (`dumps`).
 
-use crate::{dumps, gpu};
+use crate::dumps;
 use std::io;
 use std::sync::OnceLock;
 use stilra_sys::privilege::{self, NICE_BIT, Nice, TaskCaps};
@@ -63,7 +63,7 @@ static EARLY: OnceLock<Option<Early>> = OnceLock::new();
 
 /// Opens the renderer's device while `CAP_SYS_NICE` is held, then drops it everywhere.
 /// A failed drop is an error: the compositor must not run on with it.
-pub(crate) fn open_and_drop(renderer: gpu::Selection, backend: &str) -> io::Result<()> {
+pub(crate) fn open_and_drop(renderer: wm_gpu::options::Selection, backend: &str) -> io::Result<()> {
     let start = START.get().copied().flatten();
     let no_new_privs = privilege::no_new_privs()?;
     stilra_log::info!(

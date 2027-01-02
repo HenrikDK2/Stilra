@@ -12,6 +12,7 @@ use wm_anim::preview::AnimationPreviewState as _;
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_scene::scene::sink::SceneSink;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_scene::scene::*;
 
 #[cfg(feature = "unit-tests")]

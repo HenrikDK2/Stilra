@@ -2,22 +2,25 @@
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_gpu::coalesce;
 
-use super::{
-    super::{dmabuf, hdr, lazy, pinned},
-    State, Surface,
-};
-use crate::render::gpu::dmabuf::ImportsSample as _;
-use crate::render::gpu::hdr::NativeUpload as _;
-use crate::render::hdr_surface::shown::HdrShownState;
-use crate::{commit::scaled::downscale::ScaledDownscaleSurfaceOps as _, profile::surfaces};
+use crate::dmabuf;
+use crate::dmabuf::sample::ImportsSample as _;
 use lazy::upload_commits;
 use std::{collections::HashMap, io::Result};
-use stilra_sys_vulkan::vk::Uploads;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Uploads;
+use wm_commit_pixels::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use wm_core_api::layout::Rect;
+use wm_gpu_paint::pinned;
+use wm_gpu_scene::hdr;
+use wm_gpu_scene::hdr::NativeUpload as _;
+use wm_gpu_scene::lazy;
+use wm_ops_base::profile::surfaces;
+use wm_render::hdr_shown::HdrShownState;
+use wm_state::State;
+use wm_state::Surface;
 
 /// The renderer's per-surface upload state, borrowed beside the open `Uploads`.
-pub(super) struct Parts<'a> {
-    pub damage: &'a mut HashMap<u32, ((i32, i32), crate::render::Damage)>,
+pub struct Parts<'a> {
+    pub damage: &'a mut HashMap<u32, ((i32, i32), wm_core_api::damage::Damage)>,
     pub merged: &'a mut Vec<Rect>,
     pub holds: &'a mut wm_gpu_model::holds::Holds,
     pub native: &'a mut hdr::NativeImages,
@@ -25,7 +28,7 @@ pub(super) struct Parts<'a> {
 }
 
 impl Parts<'_> {
-    pub(super) fn upload(
+    pub fn upload(
         &mut self,
         uploads: &mut Uploads<'_>,
         state: &State,
@@ -69,7 +72,7 @@ impl Parts<'_> {
         let bind = dmabuf::Bind {
             alpha,
             refresh: damaged || repaint,
-            white: crate::render::hdr_surface::shadow_white(state, surf),
+            white: wm_scene::pixels::shadow_white(state, surf),
         };
         if self.imports.bind(uploads, surf, bind)? {
             self.damage.remove(&surf.id);
@@ -122,11 +125,11 @@ impl Parts<'_> {
 }
 
 /// Attribute the first upload to its surface, including prefiltered targets.
-pub(super) fn write_full(
+pub fn write_full(
     uploads: &mut Uploads<'_>,
     surf: &Surface,
     bounds: Rect,
-    pixels: &crate::state::PixelStorage,
+    pixels: &wm_core_api::pixels::PixelStorage,
 ) -> Result<()> {
     let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
     uploads.gpu_upload_boundary(0);
@@ -139,7 +142,7 @@ pub(super) fn write_full(
 // Changing the view's alpha mode replaces the texture. A lazy surface
 // has no other copy. Keep its original alpha and let scene::draw's opaque
 // black matte supply fullscreen coverage.
-fn texture_alpha(surface: &Surface, effects: bool) -> bool {
+pub fn texture_alpha(surface: &Surface, effects: bool) -> bool {
     let matte = effects && surface.material.force_opaque;
     surface.image.alpha && (surface.image.upload.lazy || !matte)
 }

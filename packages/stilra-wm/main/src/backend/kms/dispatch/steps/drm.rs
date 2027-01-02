@@ -5,7 +5,7 @@ use crate::backend::kms::vblank::Vblank;
 use crate::backend::kms::{FlipMode, Head, Session, frame_trace, timing};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::render::gpu::lost::GpuLostPeerState as _;
-use crate::render::gpu::options::GpuOptionsRenderer;
+use crate::render::gpu::staging::GpuStagingRenderer;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
 use crate::trace::Event;

@@ -28,7 +28,7 @@ pub(crate) fn initial_frame(
             .prepare(crate::gpu::device(&state.render.gpu));
         headless.draw(state, poll, None)?;
     } else {
-        crate::render::gpu::initial_frame(state, poll)?;
+        crate::render::gpu::start::initial_frame(state, poll)?;
     }
 
     #[cfg(feature = "testing")]

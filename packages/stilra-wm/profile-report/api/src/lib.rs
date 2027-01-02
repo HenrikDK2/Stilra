@@ -5,5 +5,6 @@
 
 pub mod opt;
 pub mod private;
+pub mod scanout;
 pub mod shm_routes;
 pub mod trim;

@@ -10,7 +10,7 @@
 use super::frame_trace::EBUSY;
 use super::head::Company;
 use super::plan::Result;
-use super::{Head, Phase, Plan, Session};
+use super::{Head, Phase, Plan};
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 use crate::state::State;
@@ -54,7 +54,7 @@ pub(crate) struct Power {
     /// The modeset of the current draw turns the CRTC back on.
     waking: bool,
     /// A wake found the connector gone: retry not before this time or a uevent.
-    retry_at: Option<u64>,
+    pub(super) retry_at: Option<u64>,
     /// Wakes in a row that the driver refused although the monitor is connected.
     refusals: u32,
 }
@@ -296,37 +296,6 @@ impl Head<'_> {
         if let Some(at) = self.power.retry_at() {
             self.pace.timer.set_at(at)?;
             self.pace.deadline = Some(at);
-        }
-        Ok(())
-    }
-}
-
-impl Session<'_> {
-    /// The connectors changed: a wake or a resume that waits tries again in this pass.
-    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
-        let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
-
-        if !self.connectors.changed(self.poll) {
-            return Ok(());
-        }
-
-        self.monitors.changed();
-
-        if waits {
-            wm_profile_report::frames::gauges::request(
-                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
-            );
-            self.wait.look_now();
-
-            for head in self.heads_mut() {
-                if head.power.retry_at.take().is_some() {
-                    head.cancel_repaint()?;
-                }
-            }
-
-            if self.wait.active() {
-                self.head.cancel_repaint()?;
-            }
         }
         Ok(())
     }

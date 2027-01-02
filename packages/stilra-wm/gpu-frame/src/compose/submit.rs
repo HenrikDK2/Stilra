@@ -1,17 +1,17 @@
 //! Recording and submitting the composed frame.
 
-use super::*;
-use crate::render::gpu::hdr_submit;
+use crate::compose::*;
+use crate::hdr_submit;
 
-pub(super) struct SubmitFrame<'a> {
-    pub(super) hdr_params: Option<HdrSceneParams>,
-    pub(super) backdrops: &'a effects::Backdrops,
-    pub(super) overview: &'a overview::Frame,
-    pub(super) probe: Probe,
-    pub(super) job: u64,
+pub struct SubmitFrame<'a> {
+    pub hdr_params: Option<HdrSceneParams>,
+    pub backdrops: &'a effects::Backdrops,
+    pub overview: &'a overview::Frame,
+    pub probe: Probe,
+    pub job: u64,
 }
 
-pub(super) fn record_and_submit(
+pub fn record_and_submit(
     state: &State,
     uploads: Uploads<'_>,
     frame: SubmitFrame<'_>,

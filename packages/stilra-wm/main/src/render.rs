@@ -8,8 +8,9 @@ pub(crate) mod hdr_surface;
 pub(crate) mod panel_color;
 pub(crate) mod visibility;
 
+#[cfg(feature = "unit-tests")]
 use crate::state::State;
-use crate::state::Surface;
+#[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
 pub(super) use wm_render::image_rect;
 #[cfg(feature = "unit-tests")]
@@ -26,7 +27,6 @@ pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;
 mod output_kernel;
-pub(crate) mod plane_lease;
 pub(crate) mod planes;
 pub(crate) mod presentation;
 pub(crate) mod sdr_hardware;
@@ -35,6 +35,7 @@ pub(crate) mod sprite;
 pub(crate) mod views;
 pub(crate) mod white_ease;
 pub use damage::Damage;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::fill;
 
 pub(crate) mod corner_key;

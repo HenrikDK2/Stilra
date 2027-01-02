@@ -59,7 +59,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/frame_plan.rs",
+            "packages/stilra-wm/gpu-frame/src/frame_plan.rs",
             "merge_dirty",
         )],
     ),
@@ -67,19 +67,13 @@ pub(super) const HEAD: &[Span] = &[
         "upload",
         "cpu",
         "compose",
-        &[(
-            "packages/stilra-wm/main/src/render/gpu/compose.rs",
-            "draw_scene",
-        )],
+        &[("packages/stilra-wm/gpu-frame/src/compose.rs", "draw_scene")],
     ),
     (
         "blur",
         "cpu",
         "compose",
-        &[(
-            "packages/stilra-wm/main/src/render/gpu/compose.rs",
-            "draw_scene",
-        )],
+        &[("packages/stilra-wm/gpu-frame/src/compose.rs", "draw_scene")],
     ),
     (
         "scale",
@@ -101,7 +95,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/compose/submit.rs",
+            "packages/stilra-wm/gpu-frame/src/compose/submit.rs",
             "record_and_submit",
         )],
     ),
@@ -110,7 +104,7 @@ pub(super) const HEAD: &[Span] = &[
         "cpu",
         "compose",
         &[(
-            "packages/stilra-wm/main/src/render/gpu/compose/submit.rs",
+            "packages/stilra-wm/gpu-frame/src/compose/submit.rs",
             "record_and_submit",
         )],
     ),
@@ -119,12 +113,9 @@ pub(super) const HEAD: &[Span] = &[
         "wait",
         "compose",
         &[
+            ("packages/stilra-wm/gpu-frame/src/kms.rs", "kms_compose"),
             (
-                "packages/stilra-wm/main/src/render/gpu/kms.rs",
-                "kms_compose",
-            ),
-            (
-                "packages/stilra-wm/main/src/render/gpu/frame_loop.rs",
+                "packages/stilra-wm/gpu-frame/src/frame_loop.rs",
                 "headless_compose",
             ),
         ],

@@ -196,7 +196,7 @@ impl Start for Options {
 
 /// `--dry-run`: prints the plan of the matching connector and the renderer it would
 /// open, or with `--kms-snapshot` the plan of a saved device.
-pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
+pub fn dry_run(opts: &Options, renderer: wm_gpu::options::Selection) -> Result<()> {
     let Some(dir) = &opts.snapshot else {
         // A live dry run is the preflight of `tty-check`: refuse off the foreground text VT.
         stilra_sys_display::device::vt::Console::check()?;

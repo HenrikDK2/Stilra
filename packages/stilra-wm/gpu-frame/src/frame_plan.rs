@@ -1,17 +1,18 @@
 //! What the renderer settles before it draws a frame.
-use super::{hdr_scene, scene};
-use crate::commit::dmabuf::sampled::import::ImportsMark as _;
-use crate::commit::shm::holds::GpuShmHoldsNearRenderer as _;
-use crate::render::gpu::overview::OverviewLayers as _;
-use crate::render::gpu::propagation::PropagationTrack as _;
-use crate::state::State;
+use wm_commit_intake::sampled::import::ImportsMark as _;
+use wm_commit_pixels::shm::holds::GpuShmHoldsNearRenderer as _;
 use wm_compose::gpu_targets::GpuTargetState as _;
+use wm_compose::propagation::PropagationTrack as _;
 use wm_gpu::coalesce;
+use wm_gpu_scene::hdr_scene;
+use wm_gpu_scene::overview::OverviewLayers as _;
+use wm_gpu_scene::scene;
 use wm_render::gpu_capture as capture;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
 
 /// Frame planning of the renderer over `State`.
-pub(crate) trait GpuFramePlan {
+pub trait GpuFramePlan {
     /// Syncs unified HDR mode transitions, plans HDR paths, propagates backdrop
     /// damage, and coalesces output damage before drawing a frame.
     fn prepare_frame(&mut self, state: &mut State);
@@ -32,7 +33,7 @@ impl GpuFramePlan for Renderer {
             self.overview.forget();
         }
 
-        crate::render::hdr_surface::plan(state, Some(self));
+        wm_hdr::paths::plan(state, Some(self));
         self.propagation.apply(state, &mut self.caches);
         self.merge_dirty(state);
     }

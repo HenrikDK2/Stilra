@@ -14,6 +14,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -32,6 +33,7 @@ const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/state",
     ],
     ..Meta::DEFAULT
@@ -44,6 +46,7 @@ const DEVICE_LOSS_NO_LAVAPIPE: Meta = Meta {
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
+        "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
     ],
