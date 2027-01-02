@@ -1,7 +1,6 @@
 //! Virtual wheel requests reach receivers as complete versioned pointer frames.
 use super::*;
 use crate::input::pointer::motion::PointerMotionState as _;
-use crate::user_data::Data;
 use wayland_client::{
     WEnum,
     protocol::{
@@ -13,6 +12,7 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 as PointerManager,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer,
 };
+use wm_lifecycle::Data;
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Recorded {

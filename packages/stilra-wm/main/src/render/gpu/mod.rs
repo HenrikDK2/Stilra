@@ -19,7 +19,6 @@ mod effects;
 pub(crate) use wm_gpu_scene::emulated;
 pub(crate) mod fallback;
 pub(crate) use wm_gpu_frame::frame_loop;
-pub(crate) use wm_gpu_frame::frame_plan;
 mod ghost;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_scene::hdr;

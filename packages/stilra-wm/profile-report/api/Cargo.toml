@@ -9,6 +9,7 @@ workspace = true
 [dependencies]
 stilra-sys.workspace = true
 stilra-sys-profiling.workspace = true
+stilra-trace.workspace = true
 
 [lib]
 doctest = false

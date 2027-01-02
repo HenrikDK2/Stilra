@@ -2,8 +2,8 @@ use super::*;
 use crate::render::animation::hooks::AnimationHooksState as _;
 use crate::render::direct::DirectState;
 use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::user_data::Data;
 use crate::window_management::arrange::ArrangeState as _;
+use wm_lifecycle::Data;
 
 fn state() -> State {
     let (harness, _client) = crate::testing::PassHarness::new(false);

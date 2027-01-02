@@ -7,7 +7,7 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrL
 use wayland_server::Resource;
 
 use crate::state::State;
-use crate::user_data::Data;
+use wm_lifecycle::Data;
 use wm_links::panel_capture_hold::PanelCaptureHold as _;
 
 thread_local! {

@@ -224,6 +224,7 @@ wm-kms-api = { path = "packages/stilra-wm/kms/api" }
 wm-kms-timing = { path = "packages/stilra-wm/kms-timing" }
 wm-kms-heads = { path = "packages/stilra-wm/kms-heads" }
 wm-backend-display = { path = "packages/stilra-wm/backend-display" }
+wm-backend-loop = { path = "packages/stilra-wm/backend-loop" }
 wm-backend-kms = { path = "packages/stilra-wm/backend-kms" }
 wm-kms-scanout = { path = "packages/stilra-wm/kms-scanout" }
 wm-kms-plan = { path = "packages/stilra-wm/kms-plan" }
@@ -282,7 +283,10 @@ wm-gpu-frame = { path = "packages/stilra-wm/gpu-frame" }
 wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
 wm-commit-apply = { path = "packages/stilra-wm/commit-apply" }
 wm-window-ops = { path = "packages/stilra-wm/window-ops" }
+wm-dnd = { path = "packages/stilra-wm/dnd" }
 wm-shell-proto = { path = "packages/stilra-wm/shell-proto" }
+wm-input-ops = { path = "packages/stilra-wm/input-ops" }
+wm-lifecycle = { path = "packages/stilra-wm/lifecycle" }
 wm-xwayland-ops = { path = "packages/stilra-wm/xwayland-ops" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
@@ -398,7 +402,16 @@ opt-level = 1
 [profile.dev.package.wm-window-ops]
 opt-level = 1
 
+[profile.dev.package.wm-dnd]
+opt-level = 1
+
 [profile.dev.package.wm-shell-proto]
+opt-level = 1
+
+[profile.dev.package.wm-lifecycle]
+opt-level = 1
+
+[profile.dev.package.wm-input-ops]
 opt-level = 1
 
 [profile.dev.package.wm-xwayland-ops]
@@ -488,6 +501,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-backend-kms]
+opt-level = 1
+
+[profile.dev.package.wm-backend-loop]
 opt-level = 1
 
 [profile.dev.package.wm-backend-display]

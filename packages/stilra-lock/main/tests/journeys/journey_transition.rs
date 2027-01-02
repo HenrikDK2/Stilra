@@ -7,7 +7,7 @@ const LOCK_TRANSITION: Meta = Meta {
     doc: "docs/usage/session.md#session-lock",
     paths: &[
         "packages/stilra-lock/main",
-        "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
+        "packages/stilra-wm/lifecycle/src/session_lock.rs",
         "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/gpu-scene/src/scene.rs",
         "packages/stilra-wm/anim/src",

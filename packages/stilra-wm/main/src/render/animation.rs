@@ -16,12 +16,12 @@ pub(crate) mod login;
 #[cfg(feature = "unit-tests")]
 use wm_view_model::animation_path as path;
 pub(crate) mod peek;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_anim::preview;
 pub(crate) mod session;
 pub(crate) mod workspace_swipe;
 #[cfg(feature = "unit-tests")]
 pub(crate) use preview::Zone;
-pub(crate) use wm_state::anim::swipe::PreviewEnd;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use ghost::Ghost;

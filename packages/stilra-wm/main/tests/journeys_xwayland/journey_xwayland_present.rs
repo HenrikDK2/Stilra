@@ -23,7 +23,7 @@ const XWAYLAND_CURSOR: Meta = Meta {
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/shell-model/src",
         "packages/stilra-wm/input-base/src",
-        "packages/stilra-wm/main/src/input/pointer_gestures.rs",
+        "packages/stilra-wm/input-ops/src/pointer_gestures.rs",
         "packages/stilra-wm/proto-base/src",
         "packages/stilra-wm/xwayland-ops/src",
     ],

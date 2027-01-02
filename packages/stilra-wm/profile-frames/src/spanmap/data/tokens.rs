@@ -108,7 +108,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         36028797018963968,
         "input hotplug",
-        "packages/stilra-wm/main/src/backend/kms/seat.rs",
+        "packages/stilra-wm/backend-loop/src/seat.rs",
         Some("TOKEN"),
     ),
     (

@@ -3,5 +3,4 @@
 //! are in `wm_ops_base::trace`.
 
 pub(crate) use wm_ops_base::trace::TraceState;
-pub(crate) use wm_trace_model::protocol;
 pub use wm_trace_model::{Event, Trace};

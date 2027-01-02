@@ -2,16 +2,9 @@
 //! relay between them live in `wm_proto_base::handlers::seat::input_method`.
 
 use crate::handlers::*;
-use crate::state::contracts::InputMethodPopupState as _;
-use crate::user_data::Data;
-pub(crate) mod method;
-pub(crate) mod popup;
 
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3 as ti_manager;
-use wayland_protocols_misc::zwp_input_method_v2::server::{
-    zwp_input_method_manager_v2 as method_manager, zwp_input_method_v2 as method_object,
-    zwp_input_popup_surface_v2 as popup_object,
-};
+use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2 as method_manager;
 pub(crate) use wm_proto_base::handlers::seat::input_method::*;
 
 pub fn register(display: &DisplayHandle) {
@@ -19,7 +12,10 @@ pub fn register(display: &DisplayHandle) {
         1,
         wm_proto_base::user_data::Data(()),
     );
-    display.create_global::<State, method_manager::ZwpInputMethodManagerV2, _>(1, Data(()));
+    display.create_global::<State, method_manager::ZwpInputMethodManagerV2, _>(
+        1,
+        wm_lifecycle::Data(()),
+    );
 }
 
 #[cfg(feature = "unit-tests")]

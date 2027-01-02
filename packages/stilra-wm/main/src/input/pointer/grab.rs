@@ -1,4 +1,5 @@
 //! Lives in `wm_input_base`; its tests need the whole compositor.
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_input_base::input::pointer::grab::*;
 
 #[cfg(feature = "unit-tests")]
