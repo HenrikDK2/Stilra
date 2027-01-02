@@ -1,4 +1,3 @@
-use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{
     drag::DragState as _,
     handlers::{State, selection::dnd::DndState as _, wl_surface::WlSurface},
@@ -17,8 +16,6 @@ pub(crate) trait DndGrabState {
 
     fn record_grab(&mut self, surface: WlSurface, grab: Grab);
 
-    fn take_drag_press(&mut self);
-
     fn popup_grab_allowed(&self, popup: &WlSurface, serial: u32) -> bool;
 
     fn update_pointer_dnd(&mut self, time: u32) -> bool;
@@ -30,8 +27,6 @@ pub(crate) trait DndGrabState {
     fn dnd_touch_motion(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) -> bool;
 
     fn dnd_touch_end(&mut self, device: usize, slot: Option<u32>) -> bool;
-
-    fn finish_drag(&mut self, dropped: bool);
 }
 
 impl DndGrabState for State {
@@ -74,12 +69,6 @@ impl DndGrabState for State {
 
     fn record_grab(&mut self, surface: WlSurface, grab: Grab) {
         self.seat.handlers.grab_press = Some(Press::new(surface, self.serial, grab));
-    }
-
-    fn take_drag_press(&mut self) {
-        if let Some(press) = &mut self.seat.handlers.grab_press {
-            press.use_for_drag();
-        }
     }
 
     fn popup_grab_allowed(&self, popup: &WlSurface, serial: u32) -> bool {
@@ -219,24 +208,5 @@ impl DndGrabState for State {
         }
 
         false
-    }
-
-    fn finish_drag(&mut self, dropped: bool) {
-        let drag = self.selection.drag_drop.take().unwrap();
-        let pointer = !matches!(drag.grab, Grab::Touch { .. });
-
-        if matches!(drag.grab, Grab::Pointer(_)) {
-            self.seat.pressed_button = None;
-        }
-
-        self.end_dnd(drag, dropped);
-
-        // A repoint without the drag and drop that just ended.
-        if pointer && !self.session.lock.locked() {
-            let (x, y) = self.pointer.hover.position;
-            if !self.drag_motion(x as i32, y as i32) {
-                self.route_pointer(0, true, None);
-            }
-        }
     }
 }

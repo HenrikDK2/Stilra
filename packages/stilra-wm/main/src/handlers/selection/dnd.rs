@@ -1,17 +1,16 @@
 use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
 use crate::drag::DragState as _;
 use crate::drag::float::drop_on_output;
-use crate::handlers::selection::dnd_contract::{AttachedSurface, DragOfferDevice, DragOfferOps};
-use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use crate::handlers::selection::dnd_contract::{
+    AttachedSurface, DragOfferDevice, DragOfferOps, update_dnd_cursor,
+};
 use crate::handlers::*;
-use crate::input::input_devices::touch::TouchState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
-use wl_data_device_manager::DndAction;
 use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_focus::drag_icon::DragIconState as _;
@@ -21,8 +20,6 @@ use wm_shell_model::selection::{DragDrop, Target};
 
 pub(crate) trait DndState {
     fn update_dnd_modifiers(&mut self);
-
-    fn update_dnd_cursor(&mut self);
 
     fn start_dnd(
         &mut self,
@@ -34,6 +31,8 @@ pub(crate) trait DndState {
     );
 
     fn update_dnd(&mut self, time: u32) -> bool;
+
+    fn finish_drag(&mut self, dropped: bool);
 
     fn cleanup_dnd(&mut self);
 
@@ -52,34 +51,7 @@ impl DndState for State {
             offer.drag_modifiers(self.seat.mods[0]);
         }
 
-        self.update_dnd_cursor();
-    }
-
-    fn update_dnd_cursor(&mut self) {
-        let Some(drag) = self.selection.drag_drop.as_ref() else {
-            return;
-        };
-
-        if !matches!(drag.grab, Grab::Pointer(_)) || drag.source.is_none() || drag.moving.is_some()
-        {
-            return;
-        }
-
-        let action = drag
-            .target
-            .as_ref()
-            .and_then(|target| target.offer.as_ref())
-            .filter(|offer| offer.is_alive())
-            .map(DragOfferOps::drag_action);
-
-        let shape = match action {
-            Some(DndAction::Copy) => Shape::Copy,
-            Some(DndAction::Move) => Shape::Move,
-            Some(DndAction::Ask) => Shape::DndAsk,
-            _ => Shape::NoDrop,
-        };
-
-        self.set_cursor_shape(shape as u32);
+        update_dnd_cursor(self);
     }
 
     fn start_dnd(
@@ -148,12 +120,14 @@ impl DndState for State {
         }
 
         if matches!(grab, Grab::Touch { .. }) {
-            self.cancel_touches();
+            wm_input::touch::cancel_all(&mut self.seat.touches);
         } else {
             self.pointer_leave();
         }
 
-        self.take_drag_press();
+        if let Some(press) = &mut self.seat.handlers.grab_press {
+            press.use_for_drag();
+        }
         self.selection.drag_drop = Some(DragDrop {
             source: offered,
             origin,
@@ -163,7 +137,7 @@ impl DndState for State {
             target: None,
         });
         self.update_dnd(0);
-        self.update_dnd_cursor();
+        update_dnd_cursor(self);
     }
 
     fn update_dnd(&mut self, time: u32) -> bool {
@@ -229,10 +203,29 @@ impl DndState for State {
         self.selection.drag_drop = Some(drag);
 
         if target_changed {
-            self.update_dnd_cursor();
+            update_dnd_cursor(self);
         }
 
         true
+    }
+
+    fn finish_drag(&mut self, dropped: bool) {
+        let drag = self.selection.drag_drop.take().unwrap();
+        let pointer = !matches!(drag.grab, Grab::Touch { .. });
+
+        if matches!(drag.grab, Grab::Pointer(_)) {
+            self.seat.pressed_button = None;
+        }
+
+        self.end_dnd(drag, dropped);
+
+        // A repoint without the drag and drop that just ended.
+        if pointer && !self.session.lock.locked() {
+            let (x, y) = self.pointer.hover.position;
+            if !self.drag_motion(x as i32, y as i32) {
+                self.route_pointer(0, true, None);
+            }
+        }
     }
 
     fn cleanup_dnd(&mut self) {

@@ -1,9 +1,11 @@
 use crate::{
     handlers::{
-        selection::{dnd::DndState as _, dnd_contract::AttachedSurface},
+        selection::{
+            dnd::DndState as _,
+            dnd_contract::{AttachedSurface, generation},
+        },
         *,
     },
-    state::Surface,
     user_data::Data,
 };
 use wayland_protocols::xdg::toplevel_drag::v1::server::{
@@ -18,23 +20,6 @@ pub(in crate::handlers) fn register(display: &DisplayHandle) {
 }
 
 global!(manager::XdgToplevelDragManagerV1);
-
-/// Valid from attachment through the next map, and invalid after its unmap.
-fn generation(surface: &Surface) -> u64 {
-    surface
-        .map_generation
-        .wrapping_sub(u64::from(surface.mapped))
-}
-
-impl AttachedSurface for Attachment {
-    fn surface<'a>(&self, state: &'a State) -> Option<&'a Surface> {
-        state.surfaces.iter().find(|surface| {
-            surface.window.toplevel.as_ref() == Some(&self.top)
-                && self.top.is_alive()
-                && generation(surface) == self.generation
-        })
-    }
-}
 
 requests!(
     manager::XdgToplevelDragManagerV1,
