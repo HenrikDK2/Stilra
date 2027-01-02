@@ -1,9 +1,12 @@
 //! Which output is the primary one, for the panel and, as `wm_monitors_v1`, for the lock and
 //! login screens.
 
-use super::WmPanelV1;
-use crate::{handlers::*, user_data::Data};
+use crate::handlers::security_context;
+use crate::state::State;
+use crate::user_data::Data;
 use stilra_protocols::server::monitors::wm_monitors_v1::{self, WmMonitorsV1};
+use stilra_protocols::server::panel::wm_panel_v1::WmPanelV1;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 /// First `wm_panel_v1` version with `primary_output`.
 const PANEL_VERSION: u32 = 14;

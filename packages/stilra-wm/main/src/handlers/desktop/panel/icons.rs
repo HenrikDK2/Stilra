@@ -1,5 +1,6 @@
-use super::{State, WmPanelV1};
+use crate::state::State;
 use std::sync::Arc;
+use stilra_protocols::server::panel::wm_panel_v1::WmPanelV1;
 use wayland_server::{DisplayHandle, Resource};
 use wm_shell_model::panel::WindowIcon;
 use wm_surface_model::icon::pixel_file;

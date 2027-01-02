@@ -176,7 +176,6 @@ pub(crate) mod surface;
 #[cfg(feature = "testing")]
 pub(crate) mod test_control;
 
-pub(crate) use desktop::panel;
 pub(crate) use seat::{input_method, tablet};
 pub(crate) use selection::data_control::OwnerData;
 pub(crate) use selection::data_control::focus::ClipboardData;
@@ -217,7 +216,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 
     session::register(display);
     output::output_power::register(display);
-    desktop::panel::register(display);
+    desktop::panel::requests::register(display);
     desktop::panel::primary::register(display);
     desktop::workspace::register(display);
 

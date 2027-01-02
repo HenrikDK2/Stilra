@@ -1,6 +1,6 @@
 use crate::{
     capture::{consent::ConsentRequests as _, policy::List},
-    handlers::{panel::flush_panel_icons, *},
+    handlers::{desktop::panel::icons::flush_panel_icons, *},
     user_data::Data,
 };
 use std::collections::{BTreeMap, HashSet};

@@ -139,7 +139,7 @@ impl ShareSessions for State {
             self.panel_stream_started(
                 stream_id,
                 request.app.to_owned(),
-                crate::handlers::panel::capture::source_text(&label),
+                crate::handlers::desktop::panel::capture::source_text(&label),
             );
             self.trace.push(Event::Capture(CaptureEvent::Portal {
                 id: stream_id,
