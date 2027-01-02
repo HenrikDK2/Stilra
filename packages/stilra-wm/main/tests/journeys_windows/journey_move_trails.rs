@@ -11,6 +11,8 @@ const MOVE_TRAILS: Meta = Meta {
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
         "packages/stilra-wm/main/src",
+        "packages/stilra-wm/boot/src",
+        "packages/stilra-wm/surface-proto/src",
         "packages/stilra-wm/core/src",
         "packages/stilra-wm/desktop-model/src",
         "packages/stilra-wm/core/api/src",

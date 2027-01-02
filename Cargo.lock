@@ -2817,6 +2817,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-anim",
+ "wm-boot",
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
@@ -3131,6 +3132,22 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-boot"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-ops-base",
+ "wm-xwayland",
 ]
 
 [[package]]
