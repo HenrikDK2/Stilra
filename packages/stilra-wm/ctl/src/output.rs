@@ -185,7 +185,7 @@ fn line(monitor: &MonitorStatus) -> String {
     let mut text = format!("{}:", monitor.name);
 
     if !monitor.description.is_empty() {
-        write!(text, " \"{}\"", monitor.description).expect("write to string");
+        write!(text, " \"{}\"", monitor.description).ok();
     }
 
     let Some(shown) = &monitor.shown else {
@@ -202,7 +202,7 @@ fn line(monitor: &MonitorStatus) -> String {
         hertz(shown.refresh_mhz),
         shown.scale,
     )
-    .expect("write to string");
+    .ok();
 
     if shown.primary {
         text.push_str(" primary");

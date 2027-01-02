@@ -6,7 +6,6 @@ use wayland_protocols::xdg::toplevel_drag::v1::server::{
 use wm_selection::dnd_contract::{AttachedSurface, generation};
 
 use wl_data_source::WlDataSource;
-use wm_selection::clipboard::lock_source;
 use wm_shell_model::selection::Attachment;
 
 pub fn register(display: &DisplayHandle) {
@@ -20,7 +19,9 @@ requests!(
     Data<()>,
     |_state, object, message, _data, init| {
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
-            let mut source = lock_source(&data_source);
+            let mut source = wm_selection::clipboard::source(&data_source)
+                .lock()
+                .expect("invariant");
 
             if source.extension.requested || source.used {
                 object.post_error(manager::Error::InvalidSource, "data source already used");
@@ -40,7 +41,9 @@ requests!(
             return;
         }
 
-        let mut source = lock_source(data_source);
+        let mut source = wm_selection::clipboard::source(data_source)
+            .lock()
+            .expect("lock poisoned");
         let extension = &mut source.extension;
 
         match message {

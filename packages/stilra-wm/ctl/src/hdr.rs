@@ -64,17 +64,17 @@ fn line(status: &OutputStatus) -> String {
 
     match status.peak {
         Some(peak) if status.hdr => {
-            write!(text, " peak={peak} nits").expect("write to string");
+            write!(text, " peak={peak} nits").ok();
         }
         _ => text.push_str(" peak=-"),
     }
 
     if let Some(gamut) = status.gamut.as_ref().filter(|_| status.hdr) {
-        write!(text, " gamut={gamut}").expect("write to string");
+        write!(text, " gamut={gamut}").ok();
     }
 
     if let Some(reason) = &status.incapable {
-        write!(text, " hdr-capable=no ({reason})").expect("write to string");
+        write!(text, " hdr-capable=no ({reason})").ok();
     }
 
     if status.overridden {
@@ -88,10 +88,10 @@ fn line(status: &OutputStatus) -> String {
                 " hdr-mode=auto: {} ({reason})",
                 if status.hdr { "hdr" } else { "sdr" }
             )
-            .expect("write to string");
+            .ok();
         }
         (Some(mode), _) => {
-            write!(text, " hdr-mode={}", mode.name()).expect("write to string");
+            write!(text, " hdr-mode={}", mode.name()).ok();
         }
         (None, _) => text.push_str(" hdr-mode=default (display capabilities)"),
     }

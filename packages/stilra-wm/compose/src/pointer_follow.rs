@@ -34,10 +34,8 @@ pub trait PointerFollowState {
 
 impl PointerFollowState for State {
     fn hover_focus_timer_fired(&mut self) {
-        if let Some(timer) = &mut self.pointer.motion.hover_focus.timer
-            && let Err(error) = timer.consume()
-        {
-            stilra_log::debug!("input", "hover focus timer: {error}");
+        if let Some(timer) = &mut self.pointer.motion.hover_focus.timer {
+            timer.consume().ok();
         }
         self.pointer.motion.hover_focus.armed = false;
 

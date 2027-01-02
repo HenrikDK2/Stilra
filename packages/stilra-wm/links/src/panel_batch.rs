@@ -211,12 +211,14 @@ impl PanelCaptureState for State {
 
         let grants = &mut self.panel.live.grants;
         grants.retain(|grant| grant.id != id);
-        let grant = Grant {
+        grants.push(Grant {
             id,
             app_key,
             source_label: label,
             persist_mode: mode,
-        };
+        });
+
+        let grant = grants.last().expect("invariant");
 
         for obj in &self.panel.clients {
             if obj.version() >= CAPTURE_VERSION {
@@ -228,8 +230,6 @@ impl PanelCaptureState for State {
                 );
             }
         }
-
-        grants.push(grant);
     }
 
     fn panel_grant_removed(&mut self, id: &str) {

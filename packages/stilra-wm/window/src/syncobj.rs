@@ -42,13 +42,15 @@ impl SyncobjSurfaceOps for Surface {
             return true;
         };
 
-        let Some(object) = sync.object.as_ref() else {
+        if sync.object.is_none() {
             if self.sub.is_some() && !self.staged.buffer.is_preserved() {
                 let cleared = std::mem::take(&mut sync.cached);
                 releases.signal_now(cleared.release);
             }
             return true;
-        };
+        }
+
+        let object = sync.object.as_ref().expect("invariant");
         let buffer = self.staged.buffer.as_set();
         let points = &sync.pending;
 
@@ -95,14 +97,9 @@ impl SyncobjSurfaceOps for Surface {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
-
-            // `conflict` refused a buffer without a release point above.
-            let release = sync.cached.release.clone();
-            releases.add(buffer, release.expect("a set buffer has a release point"));
+            releases.add(buffer, sync.cached.release.clone().expect("invariant"));
         } else {
-            let release = points.release.clone();
-            releases.add(buffer, release.expect("a set buffer has a release point"));
-
+            releases.add(buffer, points.release.clone().expect("invariant"));
             sync.pending = points;
         }
 

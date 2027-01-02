@@ -16,12 +16,12 @@ pub fn facts(state: &State) -> String {
         "software"
     };
 
-    writeln!(out, "renderer: {renderer}").expect("write to string");
+    writeln!(out, "renderer: {renderer}").ok();
     let shm = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
         |gpu: &wm_state::GpuRenderer| gpu.core.shm_import_report(),
     );
-    writeln!(out, "shm import: {shm}").expect("write to string");
+    writeln!(out, "shm import: {shm}").ok();
 
     for output in &state.outputs {
         let (width, height) = output.native_size();
@@ -32,7 +32,7 @@ pub fn facts(state: &State) -> String {
             f64::from(output.refresh_mhz) / 1000.0,
             output.scale.factor()
         )
-        .expect("write to string");
+        .ok();
     }
 
     if let Some(color) = &state.render.output_color {
@@ -42,7 +42,7 @@ pub fn facts(state: &State) -> String {
             color.description.luminance.reference_white,
             color.white_source.as_str()
         )
-        .expect("write to string");
+        .ok();
     }
 
     out

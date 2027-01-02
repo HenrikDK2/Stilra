@@ -58,11 +58,9 @@ requests!(
 
 fn snapshot(region: Option<wl_region::WlRegion>) -> Option<Region> {
     region.and_then(|region| {
-        region.data::<Data<RegionData>>().map(|data| {
-            data.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone()
-        })
+        region
+            .data::<Data<RegionData>>()
+            .map(|data| data.lock().expect("lock poisoned").clone())
     })
 }
 

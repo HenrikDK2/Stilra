@@ -101,9 +101,7 @@ impl GpuModState for State {
             .and_then(|gpu| gpu.core.pending.take())
         {
             poll.unwatch(fd.as_fd())?;
-            let Some(gpu) = self.render.gpu.as_mut() else {
-                return Ok(());
-            };
+            let gpu = self.render.gpu.as_mut().expect("invariant");
             drop(gpu.core.profile_fence.take());
             gpu.core.job_fence_wake(fd.as_fd());
 
@@ -114,9 +112,7 @@ impl GpuModState for State {
                 .reap_completed()
                 .and_then(|_| lost::check(lost::Point::Fence))
             {
-                let Some(mut gpu) = self.render.gpu.take() else {
-                    return Ok(());
-                };
+                let mut gpu = self.render.gpu.take().expect("invariant");
                 gpu.core.pending = Some(fd);
                 self.gpu_lost(gpu, cause, poll);
 
@@ -138,14 +134,16 @@ impl GpuModState for State {
                 wm_commit_dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
                 let output_id = self.arranger.output_id;
                 let ready = callbacks::complete(self, Some(refresh), output_id);
-                if let Some(gpu) = self.render.gpu.as_mut() {
-                    gpu.core.completed_callbacks = ready;
-                }
+                self.render
+                    .gpu
+                    .as_mut()
+                    .expect("invariant")
+                    .core
+                    .completed_callbacks = ready;
             }
 
-            if let Some(gpu) = self.render.gpu.as_mut() {
-                gpu.core.publish_gpu_profile();
-            }
+            let gpu = self.render.gpu.as_mut().expect("invariant");
+            gpu.core.publish_gpu_profile();
 
             self.clock.seq += 1;
             self.trace_frame(None, self.clock.seq, self.clock.fake_kms);
@@ -167,11 +165,16 @@ impl GpuModState for State {
     fn headless_compose_inner(&mut self, poll: &Poll, retry: bool) -> Result<()> {
         self.note_headless_cursor();
 
-        let Some(mut gpu) = self.render.gpu.take() else {
+        let Some(pending) = self
+            .render
+            .gpu
+            .as_ref()
+            .map(|gpu| gpu.core.pending.is_some())
+        else {
             return Err(std::io::Error::other("no renderer to compose with"));
         };
 
-        let pending = gpu.core.pending.is_some();
+        let mut gpu = self.render.gpu.take().expect("invariant");
         let drawn =
             cursor::frames_cursor() && (self.render.output_color.is_some() || dumb::emulating());
         cursor::sync(&mut gpu.cursor, self, drawn);
@@ -188,9 +191,7 @@ impl GpuModState for State {
             self.prepare_present();
         }
 
-        let Some(mut gpu) = self.render.gpu.take() else {
-            return Err(std::io::Error::other("no renderer to compose with"));
-        };
+        let mut gpu = self.render.gpu.take().expect("invariant");
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {

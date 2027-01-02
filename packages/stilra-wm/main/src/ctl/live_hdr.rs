@@ -142,7 +142,7 @@ mod tests {
     fn assert_white(state: &mut State, output: u32, runtime: u16, displayed: u16) {
         state.in_view(output, |state| {
             assert_eq!(state.render.color_control.white(), Some(runtime));
-            let color = state.render.output_color.as_ref().expect("test fixture");
+            let color = state.render.output_color.as_ref().expect("invariant");
             assert_eq!(
                 color.description.luminance.reference_white as u16,
                 displayed
@@ -161,7 +161,7 @@ mod tests {
             assert_white(state, output, 180, 300);
             Ok(())
         })
-        .expect("test fixture");
+        .expect("invariant");
         assert_white(state, output, 180, 180);
     }
 
@@ -176,7 +176,7 @@ mod tests {
             assert_white(state, output, 180, 180);
             Ok(())
         })
-        .expect("test fixture");
+        .expect("invariant");
         assert_white(state, output, 180, 135);
     }
 
@@ -207,7 +207,7 @@ mod tests {
                 assert_white(state, id, runtime, 320);
                 Ok(())
             })
-            .expect("test fixture");
+            .expect("invariant");
             assert_white(state, home, 180, 180);
             assert_white(state, other, 240, 240);
             assert_untouched(state, peer);
@@ -221,7 +221,7 @@ mod tests {
                 .render
                 .output_color
                 .as_mut()
-                .expect("test fixture")
+                .expect("invariant")
                 .tuning
                 .vividness = 17;
         });
@@ -234,7 +234,7 @@ mod tests {
                     .render
                     .output_color
                     .as_ref()
-                    .expect("test fixture")
+                    .expect("invariant")
                     .tuning
                     .vividness,
                 17
@@ -255,7 +255,7 @@ mod tests {
                     assert_white(state, other, 240, shown);
                     Ok(())
                 })
-                .expect("test fixture");
+                .expect("invariant");
                 assert_untouched(state, other);
                 assert_white(state, home, 180, 180);
                 assert_white(state, other, 240, shown);

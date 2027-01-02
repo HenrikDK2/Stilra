@@ -40,18 +40,16 @@ pub fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&P
     if image
         .fallback
         .as_ref()
-        .is_some_and(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
+        .is_none_or(|(ten, cached, _)| *ten != ten_bit || *cached != bits)
     {
-        image.fallback = None;
-    }
-
-    let (_, _, rows) = image.fallback.get_or_insert_with(|| {
-        (
+        image.fallback = Some((
             ten_bit,
             bits,
             crate::pixels::sdr_rows(&image.source, ten_bit, white),
-        )
-    });
+        ));
+    }
+
+    let (_, _, rows) = image.fallback.as_ref().expect("invariant");
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;
 

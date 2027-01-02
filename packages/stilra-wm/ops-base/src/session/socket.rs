@@ -95,10 +95,7 @@ fn bind(
         ListeningSocket::bind_auto("wayland", 1..64)?
     };
 
-    let Some(name) = socket.socket_name() else {
-        return Err("the Wayland socket has no name".into());
-    };
-
+    let name = socket.socket_name().expect("invariant");
     let socket_path = PathBuf::from(runtime).join(name);
     let lock_path = socket_path.with_extension("lock");
     let previous = std::panic::take_hook();

@@ -142,11 +142,11 @@ impl ScaledGpuSurfaceOps for Surface {
     fn materialize_scaled_pixels(&mut self) {
         // A color conversion or a closing animation can replace the shown
         // pixels independently of the original retained for viewport changes.
-        if let Some(region) = self.restore_row_crop()
-            && let Some(other) = &self.scaling.other
-        {
+        if let Some(region) = self.restore_row_crop() {
             self.image.pixels = PixelStorage::new(region.len());
-            self.image.pixels.copy_from_slice(&other.pixels[region]);
+            self.image
+                .pixels
+                .copy_from_slice(&self.scaling.other.as_ref().expect("invariant").pixels[region]);
         }
 
         if self.scaling.gpu_pixels.is_some() && self.image.pixels.is_empty() {

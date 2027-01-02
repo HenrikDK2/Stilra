@@ -25,10 +25,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let formats = state.render.copier.accepted_formats();
-        let mut slots = data
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut slots = data.0.lock().expect("lock poisoned");
 
         let (id, width, height, format, flags) = match req {
             Request::Add {

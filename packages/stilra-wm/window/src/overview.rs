@@ -57,7 +57,7 @@ impl OverviewTestsState for State {
     fn hover_first_card(&mut self, over: bool) {
         let duration = self.render.anim.overview_duration(135);
         let overview = &mut self.render.anim.overview;
-        let card = overview.cards.expect("test fixture").workspaces[0];
+        let card = overview.cards.expect("invariant").workspaces[0];
         overview.hover[card].target(u8::from(over).into(), overview.now, duration);
         self.refresh_overview(false);
     }
