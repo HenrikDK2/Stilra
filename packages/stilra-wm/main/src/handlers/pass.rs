@@ -1,8 +1,5 @@
 pub(crate) use wm_lifecycle::pass::*;
 
-#[cfg(feature = "unit-tests")]
-mod tests;
-
 /// The table `State::new` takes: the entries only the compositor can write.
 pub(crate) const HOOKS: wm_state::ArrangeHooks =
     wm_input_ops::hooks::hooks(crate::profile::issue::hotkey, test_flush, test_pending);

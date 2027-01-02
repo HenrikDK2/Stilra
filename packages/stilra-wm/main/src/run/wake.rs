@@ -34,7 +34,7 @@ use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_idle::supply::IdleSupplyState as _;
 
 /// Whether [`serve`] handles `token`.
-pub(crate) fn owned(token: u64) -> bool {
+pub fn owned(token: u64) -> bool {
     matches!(
         token,
         commit::dmabuf::fence::TOKEN
@@ -61,7 +61,7 @@ pub(crate) fn owned(token: u64) -> bool {
 
 /// Serves a wakeup for which [`owned`] holds. Returns `true` when the wakeup
 /// was pure internal maintenance that emitted no Wayland client events.
-pub(crate) fn serve(
+pub fn serve(
     state: &mut State,
     token: u64,
     poll: &Poll,
@@ -107,6 +107,3 @@ pub(crate) fn serve(
 
     Ok(maintenance_quiet)
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

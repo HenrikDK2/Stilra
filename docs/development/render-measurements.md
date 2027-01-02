@@ -10,7 +10,7 @@ Run `cargo test -p wm-core-api damage`; verify clips, capture and ICC on hardwar
 - CPU YUV imports decode damaged rows once. Beyond 64 rectangles, `damage-neighbors` checks 63 adjacent pairs when insertion wastes more than the added area.
 - SHM keeps at most 8 empty pending lists and 1 completed vector, each capped at 64 records. Staging budgets are separate.
 - `vk-clip-viewport` sets one viewport per SDR, HDR encode or downscale batch.
-- `vk-backdrop-fill` skips a draw behind [fully covering opaque wallpaper](../../packages/stilra-wm/main/src/render/gpu/propagation/tests/pixels/wallpaper.rs). `vk-backdrop-reuse` keeps one empty map (capacity ≤64) while filtering; [tests](../../packages/stilra-wm/gpu-scene/src/effects/tests.rs) count growth.
+- `vk-backdrop-fill` skips a draw behind [fully covering opaque wallpaper](../../packages/stilra-wm/main/tests/unit/render/gpu/propagation/tests/pixels/wallpaper.rs). `vk-backdrop-reuse` keeps one empty map (capacity ≤64) while filtering; [tests](../../packages/stilra-wm/gpu-scene/src/effects/tests.rs) count growth.
 - `hdr-damage-area` rounds partial encode bounds out to Vulkan granularity for initialized offscreen PQ images without overlays. Direct encoding and swapchains keep full bounds.
 
 ## Files previews

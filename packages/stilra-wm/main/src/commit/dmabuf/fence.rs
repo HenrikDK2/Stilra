@@ -8,17 +8,13 @@ use crate::render::direct::DirectState as _;
 use crate::state::State;
 #[cfg(feature = "unit-tests")]
 use wm_surface_proto::dmabuf_fence::DmabufFenceStateOps as _;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_surface_proto::dmabuf_fence::DmabufFenceSurfaceOps;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_surface_proto::dmabuf_fence::FENCED_PER_CLIENT;
 
 pub(crate) use wm_commit_model::readback::TOKEN;
 
 /// Queues surface `index`'s commit behind its acquire fence, keeping main's scanout rule
 /// for buffers a plane may hold.
 #[cfg(feature = "unit-tests")]
-pub(crate) trait DmabufFenceStateOps {
+pub trait DmabufFenceStateOps {
     fn defer_dma(
         &mut self,
         index: usize,
