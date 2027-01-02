@@ -1,22 +1,24 @@
-use super::*;
-use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::{
-    commit::{
-        scaled::{
-            downscale::ScaledDownscaleSurfaceOps as _, texture::ScaledTextureSurfaceOps as _,
-        },
-        shm::ShmSurfaceOps as _,
-        viewport::Swapped,
-    },
-    scale::surface::Placement,
-    state::{PixelStorage, Surface},
-};
 use std::os::unix::fs::FileExt;
 use stilra_sys_vulkan::vk::Area;
+use wayland_server::Resource;
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::copies::{THRESHOLD, Waiting};
 use wm_buffer::shm::{
     copies::Prepared,
     rows::{self, PendingRows},
 };
+use wm_commit::viewport::Swapped;
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::lazy::renderer::GpuLazyRenderer;
+use wm_commit_pixels::scaled::downscale::ScaledDownscaleSurfaceOps as _;
+use wm_commit_pixels::scaled::texture::ScaledTextureSurfaceOps as _;
+use wm_commit_pixels::shm::ShmSurfaceOps as _;
+use wm_commit_pixels::shm_copy::ShmCopyStateLocal as _;
+use wm_core::pixels::PixelStorage;
+use wm_core_api::layout::Rect;
+use wm_output::scale::surface::Placement;
+use wm_state::State;
+use wm_state::Surface;
 
 const W: i32 = 512;
 const H: i32 = 512;
@@ -57,7 +59,7 @@ fn set_scaled_import_phase(surface: &mut Surface, importing: bool) {
     }
 }
 
-fn upload_linear_texture(renderer: &mut crate::gpu::Renderer, id: u32, pixels: &[u8]) {
+fn upload_linear_texture(renderer: &mut wm_state::GpuRenderer, id: u32, pixels: &[u8]) {
     let canvas = &mut renderer.core.canvas;
     let mut uploads = canvas.uploads().unwrap();
     uploads
@@ -139,12 +141,11 @@ fn submit_and_take_hashed_bands(
         .expect("hash-only diff must produce changed bands")
 }
 
-#[stilra_unit::test]
+#[test]
 fn downscaled_lazy_surface_hashes_off_thread_widens_bands_and_skips_unchanged_copies() {
-    let Some(mut renderer) = crate::gpu::test_vulkan::renderer_with_selection(
-        wm_gpu::options::Selection::Software,
-        (W, H),
-    ) else {
+    let Some(mut renderer) =
+        wm_testbed::vulkan::renderer_with_selection(wm_gpu::options::Selection::Software, (W, H))
+    else {
         return;
     };
 
@@ -152,7 +153,7 @@ fn downscaled_lazy_surface_hashes_off_thread_widens_bands_and_skips_unchanged_co
     let bytes = W as usize * H as usize * 4;
     assert!(bytes >= THRESHOLD);
 
-    let (display, mut state, _client_guard) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client_guard) = wm_testbed::cursor_state();
     let id = state.surfaces[1].id;
     let client = state.surfaces[1].obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, W, H);
@@ -235,13 +236,13 @@ fn downscaled_lazy_surface_hashes_off_thread_widens_bands_and_skips_unchanged_co
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn downscaled_submit_uses_hash_only_and_widens_bands_without_gpu() {
     let bounds = Rect::new(0, 0, W, H);
     let bytes = W as usize * H as usize * 4;
     assert!(bytes >= THRESHOLD);
 
-    let (_display, mut state, _client_guard) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client_guard) = wm_testbed::cursor_state();
     let id = state.surfaces[1].id;
     let client = state.surfaces[1].obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, W, H);

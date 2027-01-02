@@ -2,6 +2,4 @@
 
 pub(crate) use wm_commit_pixels::fast::FastStateOps;
 #[cfg(feature = "unit-tests")]
-mod digest_tests;
-#[cfg(feature = "unit-tests")]
 mod tests;

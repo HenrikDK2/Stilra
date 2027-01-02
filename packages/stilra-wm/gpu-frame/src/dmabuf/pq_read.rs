@@ -129,3 +129,6 @@ pub fn land_reads(state: &mut State, capture: fn(&mut State, usize)) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

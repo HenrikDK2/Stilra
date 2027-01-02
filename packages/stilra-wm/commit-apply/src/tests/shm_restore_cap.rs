@@ -1,9 +1,20 @@
-use super::*;
-use crate::{commit::lazy::LazyStateOps as _, state::Configure, user_data::Data};
+use std::sync::Arc;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
+use wm_commit_model::shm_source::Attachment;
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::shm::ShmSurfaceOps as _;
+use wm_commit_pixels::shm_restore::{
+    MAX_KEPT_POOL_BYTES, ShmRestoreStateOps as _, ShmRestoreSurfaceOps as _,
+};
+use wm_core_api::layout::Rect;
+use wm_state::Configure;
+use wm_state::State;
+use wm_testbed::SurfaceData;
 
-#[stilra_unit::test]
+#[test]
 fn oversized_pool_is_not_pinned_and_requests_repaint_on_loss() {
     // 8 MiB + 4 KiB exceeds MAX_KEPT_POOL_BYTES; exact 8 MiB is still eligible.
     const OVER_W: i32 = 1024;
@@ -15,14 +26,14 @@ fn oversized_pool_is_not_pinned_and_requests_repaint_on_loss() {
         assert!(CAP_W as usize * CAP_H as usize * 4 == MAX_KEPT_POOL_BYTES);
     }
 
-    let mut scene = crate::testing::scene::Scene::new(2);
+    let mut scene = wm_testbed::Scene::new(2);
     let index = scene.surface(1, 1);
     let handle = scene.display.handle();
     let surface = &mut scene.state.surfaces[index];
     let client = surface.obj.client().unwrap();
 
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, SurfaceData)
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "panel".into();

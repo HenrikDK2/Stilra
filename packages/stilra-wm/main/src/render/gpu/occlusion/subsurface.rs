@@ -206,6 +206,7 @@ fn clipping_the_parent_preserves_vulkan_pixels() {
         eprintln!("skipped: no Vulkan device");
         return;
     };
+
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let (_display, mut state, _connection) = pair();
     setup(&mut state);

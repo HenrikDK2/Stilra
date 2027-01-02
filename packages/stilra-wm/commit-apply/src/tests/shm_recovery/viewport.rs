@@ -1,15 +1,17 @@
-use super::{super::pixel_copy::needs_full_copy, *};
-use crate::commit::{PixelStorage, scaled::rescale::ScaledRescaleStateOps as _};
+use super::*;
+use wm_commit_pixels::scaled::rescale::ScaledRescaleStateOps as _;
+use wm_commit_pixels::shm_copy::pixel_copy::needs_full_copy;
+use wm_core::pixels::PixelStorage;
 
-#[stilra_unit::test]
+#[test]
 fn full_copy_tracks_the_retained_image_across_viewport_changes() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let buffer = pool(&state);
     let surface = &mut state.surfaces[1];
     let size = (WIDTH, HEIGHT);
     assert!(needs_full_copy(surface, &buffer, size));
     surface.mapped = true;
-    surface.scale = crate::scale::Scale::ONE;
+    surface.scale = wm_output::scale::Scale::ONE;
     surface.set_shm_image(Rect::new(0, 0, WIDTH, HEIGHT), &buffer);
     surface.image.pixels = PixelStorage::new(WIDTH as usize * HEIGHT as usize * 4);
     assert!(!needs_full_copy(surface, &buffer, size));

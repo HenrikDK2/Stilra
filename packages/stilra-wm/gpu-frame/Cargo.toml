@@ -48,3 +48,7 @@ wm-window.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-sys-vulkan = { workspace = true }
+wm-testbed.workspace = true

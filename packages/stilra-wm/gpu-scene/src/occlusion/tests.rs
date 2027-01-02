@@ -1,6 +1,3 @@
-use crate::render::fill::FillState as _;
-mod subsurface;
-
 use super::{
     super::{
         effects::{self, Backdrops},
@@ -8,16 +5,18 @@ use super::{
     },
     Visible, cover, pixels,
 };
-use crate::{animation::Visual, render::animated::Placement};
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
+use wm_scene::fill::FillState as _;
+use wm_state::picture::Placement;
+use wm_view_model::animation_path::Visual;
 
-fn placed(surface: &crate::state::Surface) -> (i8, &crate::state::Surface, Placement) {
+fn placed(surface: &wm_state::Surface) -> (i8, &wm_state::Surface, Placement) {
     (0, surface, Placement::of(surface).unwrap())
 }
 
-#[stilra_unit::test]
+#[test]
 fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
 
     let damage = Rect::new(0, 0, 1920, 1080);
     let base = Rect::new(1100, 0, 820, 1080);
@@ -60,9 +59,9 @@ fn full_opacity_resize_culls_pixels_under_its_drawn_image() {
     assert_eq!(visibility.open, [damage]);
 }
 
-#[stilra_unit::test]
+#[test]
 fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let damage = Rect::new(0, 0, 96, 48);
     let left = Rect::new(0, 0, 48, 48);
     let right = Rect::new(48, 0, 48, 48);
@@ -92,7 +91,7 @@ fn adjacent_opaque_surfaces_cover_damage_as_a_union() {
     assert_eq!(visibility.of(1), [right]);
 }
 
-#[stilra_unit::test]
+#[test]
 fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
     use std::rc::Rc;
     use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
@@ -102,7 +101,7 @@ fn occlusion_preserves_vulkan_pixels_during_fractional_resize_and_effects() {
         return;
     };
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let damage = Rect::new(0, 0, 96, 48);
     let base = Rect::new(48, 0, 48, 48);
     let tile = Rect::new(-7, 5, 65, 36);

@@ -1,14 +1,12 @@
-//! Lives in `wm_commit_shm`; its test needs the whole compositor.
-
-#[cfg(feature = "unit-tests")]
 mod tests {
-    use crate::commit::{apply::ApplyStateOps as _, fast::FastStateOps as _};
+    use crate::tests::ApplyStateOps as _;
+    use wm_commit_pixels::fast::FastStateOps as _;
     use wm_commit_shm::digest::FastDigestStateOps as _;
-    use wm_core::layout::Rect;
+    use wm_core_api::layout::Rect;
 
-    #[stilra_unit::test]
+    #[test]
     fn callback_prediction_matches_full_finish_and_observes_other_damage() {
-        let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+        let (_display, mut state, _client) = wm_testbed::cursor_state();
         let obj = state.surfaces[1].obj.clone();
         state.surfaces[1].frames.committed = 0;
         let expected = state.commit_digest(&obj, true);

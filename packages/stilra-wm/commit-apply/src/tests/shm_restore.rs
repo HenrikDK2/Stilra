@@ -1,20 +1,22 @@
-use super::*;
-use crate::{
-    commit::{
-        lazy::LazyStateOps as _,
-        lazy_leave::{LazyLeaveStateOps as _, LazyLeaveSurfaceOps as _},
-    },
-    state::Configure,
-    user_data::Data,
-};
-use std::{
-    fs::File,
-    os::unix::fs::FileExt,
-    sync::{Arc, Weak as SyncWeak},
-};
+use std::sync::Arc;
+use std::{fs::File, os::unix::fs::FileExt, sync::Weak as SyncWeak};
 use stilra_sys::memory::Mapping;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_buffer::shm::rows;
 use wm_buffer::{shm::Buffer, staged::Update};
+use wm_commit_model::shm_source::Attachment;
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::lazy_leave::{LazyLeaveStateOps as _, LazyLeaveSurfaceOps as _};
+use wm_commit_pixels::scaled::rescale::ScaledRescaleStateOps as _;
+use wm_commit_pixels::shm::ShmSurfaceOps as _;
+use wm_commit_pixels::shm_restore::{ShmRestoreStateOps as _, ShmRestoreSurfaceOps as _};
+use wm_core::pixels::PixelStorage;
+use wm_core_api::layout::Rect;
 use wm_ops_base::pixels::PhysicalPixels as _;
+use wm_state::Configure;
+use wm_state::State;
+use wm_testbed::SurfaceData;
 
 /// What the row table knows of the last commit.
 #[derive(Clone, Copy)]
@@ -35,7 +37,7 @@ struct Idle {
 }
 
 fn idle((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
-    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (mut display, mut state, _client) = wm_testbed::cursor_state();
     let handle = display.handle();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
@@ -80,7 +82,7 @@ fn idle((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn an_idle_window_is_restored_however_it_was_drawn() {
     // A thumbnail, and a window of 1.2 MiB.
     for (w, h) in [(32, 3), (640, 480)] {
@@ -95,7 +97,7 @@ fn an_idle_window_is_restored_however_it_was_drawn() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_known_row_the_client_reused_is_not_shown() {
     for known in [Known::Every, Known::AllButFirst] {
         let image = [0x67; 32 * 4 * 3];
@@ -111,7 +113,7 @@ fn a_known_row_the_client_reused_is_not_shown() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_kept_pool_outlives_recovery_and_readback_but_not_its_image() {
     let mut idle = idle((32, 3), &[0x67; 32 * 4 * 3], Known::Every);
     idle.state.surfaces[1].image.upload.rows.discard();
@@ -129,9 +131,9 @@ fn a_kept_pool_outlives_recovery_and_readback_but_not_its_image() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_client_short_of_budget_has_no_buffer_kept() {
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     // More than half of the 256 pools a client may hold.
@@ -150,7 +152,7 @@ fn a_client_short_of_budget_has_no_buffer_kept() {
     ));
 }
 
-#[stilra_unit::test]
+#[test]
 fn only_pools_the_client_dropped_count_as_kept() {
     let image = vec![7; 64 * 64 * 4];
     let Idle { state, file, .. } = idle((64, 64), &image, Known::Nothing);
@@ -169,7 +171,7 @@ fn shrunk((w, h): (i32, i32), image: &[u8], known: Known) -> Idle {
     surface.image.upload.lazy = false;
     surface.image.committed = true;
     surface.scaling.current.buffer_scale = 2;
-    surface.scaling.other = Some(Box::new(crate::commit::viewport::Swapped {
+    surface.scaling.other = Some(Box::new(wm_commit::viewport::Swapped {
         pixels: PixelStorage::default(),
         width: w,
         height: h,
@@ -188,13 +190,13 @@ fn stripes((w, h): (i32, i32)) -> Vec<u8> {
     [[0u8; 4], [255; 4]].concat().repeat((w * h / 2) as usize)
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_shrunk_window_is_sharp_again_when_the_scale_goes_up() {
     let size = (32, 16);
     for known in [Known::Every, Known::AllButFirst, Known::Nothing] {
         let image = stripes(size);
         let mut idle = shrunk(size, &image, known);
-        idle.state.surfaces[1].scale = crate::scale::Scale::from_120(240);
+        idle.state.surfaces[1].scale = wm_output::scale::Scale::from_120(240);
         idle.state.rescale_image(1);
         let surface = &idle.state.surfaces[1];
         assert_eq!((surface.image.w, surface.image.h), size);
@@ -203,7 +205,7 @@ fn a_shrunk_window_is_sharp_again_when_the_scale_goes_up() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn a_shrunk_window_keeps_its_copy_when_the_client_reused_the_buffer() {
     let size = (32, 16);
     let image = stripes(size);
@@ -211,7 +213,7 @@ fn a_shrunk_window_keeps_its_copy_when_the_client_reused_the_buffer() {
     idle.file
         .write_all_at(&[0x99], image.len() as u64 - 1)
         .unwrap();
-    idle.state.surfaces[1].scale = crate::scale::Scale::from_120(240);
+    idle.state.surfaces[1].scale = wm_output::scale::Scale::from_120(240);
     idle.state.rescale_image(1);
     let surface = &idle.state.surfaces[1];
     assert_eq!((surface.image.w, surface.image.h), size);
@@ -219,11 +221,11 @@ fn a_shrunk_window_keeps_its_copy_when_the_client_reused_the_buffer() {
     assert_eq!(surface.scaling.downscale.snapshot_buffer, Some(size));
 }
 
-#[stilra_unit::test]
+#[test]
 fn wallpaper_layer_drops_pool_instead_of_pinning_and_requests_repaint_on_loss() {
     use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 
-    let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (mut display, mut state, _client) = wm_testbed::cursor_state();
     let handle = display.handle();
     let (w, h) = (64, 64);
     let image = vec![0x42; (w * h * 4) as usize];
@@ -231,7 +233,7 @@ fn wallpaper_layer_drops_pool_instead_of_pinning_and_requests_repaint_on_loss() 
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, SurfaceData)
         .unwrap();
     surface.layer_shell.role = Some(layer);
     surface.layer_shell.namespace = "wallpaper".into();
