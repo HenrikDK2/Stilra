@@ -63,7 +63,7 @@ struct ClipboardCase {
 
 impl ClipboardCase {
     fn new(mimes: &[&str]) -> Self {
-        let (harness, peer) = wm::testing::PassHarness::new(false);
+        let (harness, peer) = stilra_journey::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, client_peer) = UnixStream::pair().unwrap();

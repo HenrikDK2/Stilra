@@ -6,7 +6,7 @@ use wm_surface_proto::presentation::{MAX_PENDING_FEEDBACK, push_pending_feedback
 
 #[stilra_unit::test]
 fn pending_feedback_is_capped_and_overflow_is_discarded() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 1);
     let mut handle = scene.display.handle();
     let (server, _peer) = UnixStream::pair().unwrap();

@@ -25,7 +25,7 @@ Complete, resumable architecture refactor plan and live progress ledger agreed d
 5. Obtain an independent review of the integrated wave diff.
 6. Update this file (`docs/roadmap.md`) with commit hashes, verified benchmark deltas, and updated crate line counts, commit locally, and push the checkpoint to `origin/refactor/opt-switches-and-instant-files-sizes`.
 
-> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. The 6 active remaining oversized runtime crates are tracked in `tools/scripts/checks/baselines/crate-size-caps`.
+> **Harness & Remaining Queue Note:** This branch uses `agent task` (`.agent.toml`) with `export PATH="$HOME/.local/bin:$PATH"`. If resuming in the existing VM, run `agent task` directly; if resuming on a fresh clone/VM without local harness task state, run `agent task` to initialize and add the remaining Wave 4–6 and Merge & CI tasks from this roadmap. `tools/scripts/checks/baselines/crate-size-caps` tracks any oversized runtime crate; it has no entries.
 
 ---
 
@@ -132,7 +132,7 @@ All 15 runtime crates exceeding the `5,000`-line `src/` ceiling at `a36d63b` (to
 | 14 | `packages/stilra-wm/profile-report` | 5,205 → **4,036** | `frames/` 2.9k, `gauges/` 0.5k | Extracted `wm-profile-memory` (**1,213**), leaving `wm-profile-report` (**4,036**); removed from `crate-size-caps` | 5 | `[x]` |
 | 15 | `packages/stilra-wm/session` | 5,024 → **5,000** | `report/` 2.1k, `spawn/` 1.1k, `bin/` 0.8k, `idle/` 0.6k | Trimmed to the `5,000` ceiling; removed from `crate-size-caps`; audited and hardened in Wave 5 | 1A/5 | `[x]` |
 
-**Progress:** **14 of 15 oversized runtime crates DONE** (`sys-vulkan`, `wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`, `wm-portal-picker`, `wm-kms`, `wm-profile-report`, `stilra-wm/profile`); **1 remaining** in `tools/scripts/checks/baselines/crate-size-caps` (`stilra-wm/main`).
+**Progress:** **14 of 15 oversized runtime crates DONE** (`sys-vulkan`, `wm-session`, `share-guard`, `files-ops`, `files/main`, `screenshot/editor`, `panel/system`, `task-manager/main`, `panel/main`, `wm-portal`, `wm-portal-picker`, `wm-kms`, `wm-profile-report`, `stilra-wm/profile`); **none remaining** in `tools/scripts/checks/baselines/crate-size-caps`.
 
 ### Wave 5 benches: portal and session
 
@@ -354,7 +354,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - **Done (`wm-surface-proto`):** the surface protocol handlers except `compositor` and `subcompositor` (they call main's subsurface, lifecycle and seat traits), `wl_shm`, `wl_region` and the deferred dma-buf fence path, which takes the scanout retain rule as a static hook. Their compositor-harness tests stay in `wm/main`.
   - **Done (`wm-boot`):** the command line (`args`) and `CAP_SYS_NICE` handling (`privilege`), unchanged. `backend/mod` stays: it drives the compositor's KMS session and headless backend. `render/gpu/{ghost,propagation/reference}` hold only test code.
   - **Done (`wm-selection`, first part):** data control (with `ext_data_control` and `wlr_data_control`), the primary selection, data sources and clipboard offers, and clipboard upkeep. `data_device` and drag and drop stay until their cycle is cut. HDR content visibility moved to `wm-hdr`.
-  - **Done (`wm-boot`, second part):** the wait for a display and the startup deadline (`startup`). `Startup`, which holds the compositor's KMS devices, later moved to `wm-backend-display`. Cap is now `8,030`.
+  - **Done (`wm-boot`, second part):** the wait for a display and the startup deadline (`startup`). `Startup`, which holds the compositor's KMS devices, later moved to `wm-backend-display`. The test harness then moved to `wm-journey` (`testing`): `wm/main/src` is `4,859` lines and its `crate-size-caps` entry is gone.
 - `[ ]` **6.4 Behaviour crates, bottom-up.** A group starts when the group before it has merged; crates in one group may run in parallel only when neither calls the other. O3 and O9 call both ways: cut those cycles first, then extract. O6, O8, O12 and O14 have one-way calls: extract each of these serially, callee first.
   - O0 `wm-ops-base` · O1 `wm-anim` · O2 `wm-scene`
   - O3 `wm-scene-color` + `wm-scanout`
@@ -371,7 +371,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
   - **Done (state-free parts, no new crate):** `wm/main` `119,418 -> 117,423`, above its `115,108` cap at that point (under it since the `wm-ops-base` part). `key_state` and the `/dev/input` watch are in `wm-input`; the blob owner, the live-link reuse check and the CRTC stop in `wm-kms-scanout`; the monitor pauses in `wm-kms-heads`; the resume wait in `wm-kms-timing`; the colour restore in `wm-scanout-model`. No release-build comparison against `2bfc343c` yet; none has been made for the later moves either.
   - Backend, serial: `wm-backend-core` (`Head`, `Session` and their files) → `wm-backend-kms` → `wm-backend-display` → `wm-backend-loop`. `Head` and `Session` cannot be a bottom crate: their fields name types from across the compositor and about 30 files add inherent impls, which become traits or free functions. (Not named `wm-kms-head`: `wm-kms-heads` exists.)
   - *(Hardware `tty-check` after O3, O8 and the backend.)*
-- `[ ]` **6.5 Harness.** `testing/` → `wm-harness` + `wm-harness-client`. It reaches into most behaviour crates, so it goes after the backend.
+- `[x]` **6.5 Harness.** `testing/` is `wm-journey`'s `testing` module, the crate that already hosts it for app journeys; its cases are in `main/tests/unit/testing/`. `stilra-wm` re-exports what they use as `wm::internals` under the `testing` feature. (A separate `wm-harness` crate would have made every `-api` dependency of `stilra-wm` a finding.)
 - `[ ]` **6.6 Root and ledger.** `stilra-wm` keeps the entry, `run/`, `ctl/`, config application, `bin/` and the test-control handlers. Remove its `crate-size-caps` entry.
 
 **Tests move with every step.** A test needing only its crate goes to that crate's `tests/`; one needing the whole compositor goes to `packages/stilra-wm/main/tests/unit/`. Neither counts toward `src/`, and both need `pub` seams. Each new crate forwards the `testing` and `unit-tests` features, and its test binaries are added to the workflow lists.

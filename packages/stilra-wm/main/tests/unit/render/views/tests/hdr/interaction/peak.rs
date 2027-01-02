@@ -1,5 +1,5 @@
 use super::*;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_commit_pixels::scaled::rescale::ScaledRescaleStateOps as _;
 use wm_gpu_frame::direct::DirectState;
 

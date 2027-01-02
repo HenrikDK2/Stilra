@@ -4,7 +4,7 @@
 //! design and says nothing (docs/usage/display.md).
 
 use std::time::Duration;
-use wm::testing::{Control, Fixture, Options};
+use stilra_journey::testing::{Control, Fixture, Options};
 
 #[test]
 fn no_gpu_boot_composes_on_lavapipe_with_notice() {

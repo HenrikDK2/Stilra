@@ -1,8 +1,8 @@
 //! Main-thread CPU of one `finish_dma_release` pass with many surfaces that each hold many
 //! buffers. Run with `just bench wm release`.
 
+use stilra_journey::testing::ReleaseLoad;
 use stilra_microbench::Bench;
-use wm::testing::ReleaseLoad;
 
 fn main() {
     let mut bench = Bench::from_args();

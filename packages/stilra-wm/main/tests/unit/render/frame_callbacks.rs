@@ -3,7 +3,7 @@ use wm_render::frame_callbacks::FrameCallbacksState;
 
 #[stilra_unit::test]
 fn occlusion_key_tracks_force_opaque_and_outline_alpha() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 4);
     scene.state.surfaces[idx].decoration.indicator.handle = false;
     scene.state.dirty.clear();

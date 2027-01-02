@@ -6,5 +6,3 @@ pub use wm_output::outputs::*;
 #[cfg(feature = "unit-tests")]
 pub use wm_window::outputs::add_outputs;
 pub(crate) use wm_window::outputs::log_outputs;
-#[cfg(feature = "testing")]
-pub(crate) use wm_window::outputs::output_at;

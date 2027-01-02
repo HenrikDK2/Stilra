@@ -2,7 +2,7 @@ use super::*;
 
 #[stilra_unit::test]
 fn fake_pointer_removal_retires_its_routed_hold() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let id = state.add_input_device("fake pointer", Spec::Mouse);
     let other = state.add_input_device("other pointer", Spec::Mouse);

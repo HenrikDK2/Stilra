@@ -1,7 +1,7 @@
 //! Regression tests for C6: stale scanout requests and closed fences across modesets.
 
 use std::os::fd::AsRawFd;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_backend_kms::scanout::session::{apply_with, reset_for_modeset};
 use wm_core::layout::Rect;
 use wm_gpu_frame::scanout::fake_cursor::{
@@ -76,7 +76,7 @@ fn fake_device_committed_keeps_request_for_headless_cursor_moves() {
 
 #[stilra_unit::test]
 fn modeset_reset_clears_request_fences_tested_and_scanned_out() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.direct.scanout = Some(staged_scanout(None));
     let mut scanned_out = true;
@@ -92,7 +92,7 @@ fn modeset_reset_clears_request_fences_tested_and_scanned_out() {
 
 #[stilra_unit::test]
 fn modeset_skips_scanout_apply_even_with_staged_request() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.direct.scanout = Some(staged_scanout(None));
 
@@ -117,7 +117,7 @@ fn modeset_skips_scanout_apply_even_with_staged_request() {
 
 #[stilra_unit::test]
 fn scan_out_fake_preserves_cursor_plane_for_move_fake_cursor_plane() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let model: PlaneModel = "default".parse().unwrap();
     let device: FakeDevice = "default".parse().unwrap();
@@ -173,7 +173,7 @@ fn a_cursor_refused_on_the_second_monitor_uses_local_coordinates_and_detaches() 
         }
     }
 
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     add_outputs(&mut state, 1);
     display_replaced(&mut state, 1, (128, 96), 60_000);

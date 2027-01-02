@@ -9,9 +9,9 @@
 //! Run with `just bench stilra-wm animation --counters`.
 
 use std::time::Duration;
+use stilra_journey::testing::{Control, Fixture, Input, Options};
 use stilra_microbench::Bench;
 use stilra_sys_vulkan::vk::{register_bench_probe, sim_counters};
-use wm::testing::{Control, Fixture, Input, Options};
 
 const WINDOWS: usize = 6;
 const FRAMES: u32 = 24;

@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::os::fd::AsFd;
+use stilra_journey::testing::PassHarness;
 use stilra_sys::event::{Poll, Timer};
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -26,9 +27,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     Anchor, ZwlrLayerSurfaceV1 as LayerSurface, {self as layer_surface},
 };
 use wayland_server::Display;
-use wm::testing::PassHarness;
-use wm::testing::internals::commit::timing::TimingStateOps as _;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::commit::timing::TimingStateOps as _;
+use wm::internals::output::output_size::display_replaced;
 use wm_backend_kms::draw::held_by_login;
 use wm_backend_kms::pacing::Pace;
 use wm_commit_model::direct::Pixel;
@@ -52,7 +52,7 @@ struct Probe {
     configure: Option<(u32, u32, u32)>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 
 noop_core!(Probe: WlCompositor, WlSurface, WlOutput, wl_shm::WlShm, WlShmPool, WlBuffer, LockManager, Lock, LayerShell);
 
@@ -101,7 +101,7 @@ impl Dispatch<LayerSurface, ()> for Probe {
 pub(super) struct Rig {
     display: Display<State>,
     pub(super) state: State,
-    client: [Option<wm::testing::peer::Peer<Probe>>; 1],
+    client: [Option<stilra_journey::testing::peer::Peer<Probe>>; 1],
     pub(super) pace: Pace,
     poll: Poll,
     screen: Vec<u8>,
@@ -129,7 +129,7 @@ impl Rig {
         let mut rig = Self {
             display,
             state,
-            client: [Some(wm::testing::peer::Peer::new(stream))],
+            client: [Some(stilra_journey::testing::peer::Peer::new(stream))],
             pace,
             poll: Poll::new().unwrap(),
             screen: Vec::new(),
@@ -141,12 +141,12 @@ impl Rig {
         Some(rig)
     }
 
-    fn peer(&self) -> &wm::testing::peer::Peer<Probe> {
+    fn peer(&self) -> &stilra_journey::testing::peer::Peer<Probe> {
         self.client[0].as_ref().unwrap()
     }
 
     pub(super) fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.client, || {
+        stilra_journey::testing::peer::pump(&mut self.client, || {
             self.state.dispatch_clients(&mut self.display).unwrap();
             self.state.schedule_commits().unwrap();
             self.state.before_draw(&self.display.handle());

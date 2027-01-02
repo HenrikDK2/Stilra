@@ -1,7 +1,7 @@
 use super::*;
 use stilra_color::pq_encode;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm::testing::internals::commit::apply::ApplyStateOps as _;
+use wm::internals::commit::apply::ApplyStateOps as _;
 use wm_buffer::{dmabuf::Image, staged::Update};
 use wm_color_ops::color_control::set_reference_white;
 use wm_color_ops::hdr_switch::reapply_hdr;

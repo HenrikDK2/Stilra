@@ -10,8 +10,8 @@ pub mod clipboard;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_fakes::x11;
+use stilra_journey::testing::XDisplay;
 use stilra_journey::{Frame, Journey, Pixels, Rect};
-use wm::testing::XDisplay;
 
 /// X server replies and event deliveries are real-time; generous against a loaded host.
 const LIMIT: Duration = Duration::from_secs(3);

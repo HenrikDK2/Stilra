@@ -4,7 +4,7 @@ use wm_input_ops::ownership::OwnershipState as _;
 use wm_links::contracts::ArrangeRequestState as _;
 use wm_window::outputs::{add_outputs, output_at};
 
-use wm::testing::internals::output::output_size::sync_output_monitors;
+use wm::internals::output::output_size::sync_output_monitors;
 
 #[stilra_unit::test]
 fn leaving_windows_clears_an_armed_hover_before_a_flush() {

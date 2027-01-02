@@ -3,7 +3,7 @@ use wm_profile_report::compositor::observe;
 
 #[stilra_unit::test]
 fn owner_observation_does_not_change_compositor_state() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, state) = harness.into_parts();
     let before = (
         state.frame.len(),

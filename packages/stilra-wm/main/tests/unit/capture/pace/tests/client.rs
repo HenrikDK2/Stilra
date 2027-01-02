@@ -71,7 +71,7 @@ pub(super) struct Harness {
 
 impl Harness {
     pub(super) fn new() -> Self {
-        let (harness, _ordinary) = wm::testing::PassHarness::new(false);
+        let (harness, _ordinary) = stilra_journey::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         state.outputs[0].canvas = Rect::new(0, 0, SIDE as i32, SIDE as i32);
         state.frame = PixelStorage::new(SIDE * SIDE * 4);
@@ -112,7 +112,7 @@ impl Harness {
         self.client.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+        stilra_journey::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
             .unwrap_or_else(|error| panic!("dispatch failed: {error}"));
     }
 

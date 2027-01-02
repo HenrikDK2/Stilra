@@ -1,4 +1,5 @@
 //! Real protocol requests around a pointer drag, without a renderer or SHM buffers.
+use stilra_journey::testing::PassHarness;
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
@@ -6,7 +7,6 @@ use wayland_client::protocol::wl_data_offer::WlDataOffer;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Display;
 use wayland_server::protocol::wl_pointer::ButtonState;
-use wm::testing::PassHarness;
 use wm_core::layout::Rect;
 use wm_input_ops::ownership::OwnershipStateApi as _;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
@@ -31,7 +31,7 @@ impl Pair {
     pub fn new(source_version: u32, target_version: u32) -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = wm::testing::peer::connect(&display, &state.consent.policy);
+        let second = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,
@@ -60,7 +60,7 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.peers, || {
+        stilra_journey::testing::peer::pump(&mut self.peers, || {
             self.display.dispatch_clients(&mut self.state).unwrap();
             self.state.cleanup();
             self.state.flush_client_events(&mut self.display).unwrap();

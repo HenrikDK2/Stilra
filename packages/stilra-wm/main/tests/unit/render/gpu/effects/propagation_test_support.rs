@@ -25,7 +25,7 @@ pub(in super::super) fn warm(state: &State) -> BlurCaches {
 
 #[stilra_unit::test]
 fn warmed_filter_metadata_covers_the_animated_and_resting_tiles() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let index = scene.surface(0, 4);
     let state = &mut scene.state;
     state.render.effects_enabled = true;

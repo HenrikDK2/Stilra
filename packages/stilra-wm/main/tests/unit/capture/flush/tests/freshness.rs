@@ -1,5 +1,5 @@
 //! GPU capture freshness predicate and capture epoch invalidation tests.
-use wm::testing::scene::Scene;
+use stilra_journey::testing::scene::Scene;
 use wm_capture::content::Content;
 use wm_capture_ops::jobs::CaptureJobsDone as _;
 use wm_capture_ops::lifecycle::CaptureLifecycle as _;

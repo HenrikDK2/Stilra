@@ -85,7 +85,7 @@ impl Dispatch<zxdg_imported_v2::ZxdgImportedV2, ()> for Probe {
     }
 }
 
-pub(super) type Peer = wm::testing::peer::Peer<Probe>;
+pub(super) type Peer = stilra_journey::testing::peer::Peer<Probe>;
 
 #[stilra_unit::test]
 fn disconnect_closes_transport_with_a_duplicate_descriptor() {

@@ -33,7 +33,7 @@ fn down() -> Fade {
 
 #[stilra_unit::test]
 fn night_fade_requests_no_frames() {
-    let (harness, _client) = wm::testing::pass::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::pass::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.render.night.target = 3400.;
     state.render.night.fade = Some(down());
@@ -50,7 +50,7 @@ fn night_fade_requests_no_frames() {
 
 #[stilra_unit::test]
 fn neutral_night_light_leaves_no_sdr_stage() {
-    let (harness, _client) = wm::testing::pass::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::pass::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let mut tuning = state
         .render

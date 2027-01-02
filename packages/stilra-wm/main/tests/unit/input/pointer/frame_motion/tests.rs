@@ -1,5 +1,6 @@
 //! What a client sees when a frame callback and a held motion are due together.
 use crate::backend::kms::tests::timing::present;
+use stilra_journey::testing::PassHarness;
 use stilra_sys::opt::with_opt;
 use stilra_sys::time::monotonic_ns;
 use stilra_wlclient::noop_core;
@@ -10,7 +11,6 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
-use wm::testing::PassHarness;
 use wm_core::layout::Rect;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
 
@@ -86,7 +86,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Probe {
 /// One client with a window under the pointer, and a second surface that draws.
 struct Scene {
     harness: PassHarness,
-    client: [Option<wm::testing::peer::Peer<Probe>>; 1],
+    client: [Option<stilra_journey::testing::peer::Peer<Probe>>; 1],
     surfaces: Vec<WlSurface>,
 }
 
@@ -95,7 +95,7 @@ impl Scene {
         let (harness, stream) = PassHarness::new(false);
         let mut scene = Self {
             harness,
-            client: [Some(wm::testing::peer::Peer::new(stream))],
+            client: [Some(stilra_journey::testing::peer::Peer::new(stream))],
             surfaces: Vec::new(),
         };
         scene.pump();
@@ -113,7 +113,7 @@ impl Scene {
     }
 
     fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.client, || {
+        stilra_journey::testing::peer::pump(&mut self.client, || {
             self.harness.dispatch_and_flush();
             self.harness.flush_wayland();
         });

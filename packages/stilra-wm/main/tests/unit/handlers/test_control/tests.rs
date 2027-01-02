@@ -1,4 +1,4 @@
-use wm::testing::internals::handlers::test_control::matches;
+use wm::internals::handlers::test_control::matches;
 
 // Risk: a prefix or empty secret unlocking the control global.
 #[stilra_unit::test]

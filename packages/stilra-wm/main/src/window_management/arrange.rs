@@ -1,3 +1,3 @@
 //! Lives in `wm_window_ops::arrange`.
 
-pub(crate) use wm_window_ops::arrange::ArrangeState;
+pub use wm_window_ops::arrange::ArrangeState;

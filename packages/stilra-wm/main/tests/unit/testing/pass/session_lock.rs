@@ -31,7 +31,7 @@ pub(crate) struct LockPeer {
 
 impl LockPeer {
     pub(crate) fn new() -> Self {
-        let (harness, stream) = wm::testing::PassHarness::new(false);
+        let (harness, stream) = stilra_journey::testing::PassHarness::new(false);
         let (display, state) = harness.into_parts();
         let socket = stream.try_clone().unwrap();
         let connection = Connection::from_socket(stream).unwrap();
@@ -81,7 +81,7 @@ impl LockPeer {
         connection.flush().map_err(|error| error.to_string())?;
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut self.queue, &mut self.events)
+        stilra_journey::testing::wayland::dispatch_available(&mut self.queue, &mut self.events)
             .map_err(|error| error.to_string())
     }
 

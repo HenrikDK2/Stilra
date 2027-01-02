@@ -20,7 +20,7 @@ impl LockedCapture {
             )
             .unwrap();
         let crop = Rect::new(0, 0, self.state.w, self.state.h);
-        let mut frame = Frame::new(wm::testing::internals::capture::ext_frame(object), crop);
+        let mut frame = Frame::new(wm::internals::capture::ext_frame(object), crop);
         frame.buffer = Some(self.buffer.clone());
         frame.captured = true;
         frame.wait_for_damage = false;

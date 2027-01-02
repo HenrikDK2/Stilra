@@ -27,7 +27,7 @@ struct ConsentCase {
 
 impl ConsentCase {
     fn new() -> Self {
-        let (harness, peer) = wm::testing::PassHarness::new(false);
+        let (harness, peer) = stilra_journey::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         state.consent.policy.default = wm_core::config::Direct::Ask;
         let mut handle = display.handle();

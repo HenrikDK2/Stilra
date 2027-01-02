@@ -4,7 +4,7 @@ use std::io;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::{Display, protocol::wl_surface::WlSurface};
-use wm::testing::internals::commit::subsurfaces::SubsurfacesStateOps as _;
+use wm::internals::commit::subsurfaces::SubsurfacesStateOps as _;
 use wm_buffer::staged::Update;
 use wm_core::layout::Rect;
 use wm_core::pixels::PixelStorage;
@@ -60,7 +60,7 @@ impl TreeCase {
     pub(super) fn new() -> Self {
         let serial = EXPORT_FLAG.lock().unwrap_or_else(|e| e.into_inner());
         set_export_supported(true);
-        let (harness, socket) = wm::testing::PassHarness::new(false);
+        let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
         let mut queue = connection.new_event_queue::<Client>();

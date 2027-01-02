@@ -1,6 +1,6 @@
 //! Capture freshness isolation for uninitialized multi-monitor views.
 use super::*;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_render::views::frame::ViewsFrameState as _;
 use wm_window::outputs::add_outputs;
 

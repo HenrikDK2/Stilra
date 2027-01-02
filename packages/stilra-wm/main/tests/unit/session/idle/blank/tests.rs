@@ -1,7 +1,7 @@
 //! A blanked output composes its black frame once, then client damage under it is dropped.
 
-use wm::testing::PassHarness;
-use wm::testing::internals::output::hotplug::apply_output_states;
+use stilra_journey::testing::PassHarness;
+use wm::internals::output::hotplug::apply_output_states;
 use wm_core::layout::Rect;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_idle::stages::IdleStagesState as _;

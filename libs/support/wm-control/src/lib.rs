@@ -1,5 +1,5 @@
 //! Test control of a running compositor, shared by wm's in-process fixture
-//! (`wm::testing::Fixture`) and the journey harness, which drives the same fixture in a
+//! (`wm_journey::testing::Fixture`) and the journey harness, which drives the same fixture in a
 //! separate `journey-wm` process over [`wire`]. App test crates link only this crate and
 //! the harness, never the compositor, so a compositor edit does not rebuild them.
 //!

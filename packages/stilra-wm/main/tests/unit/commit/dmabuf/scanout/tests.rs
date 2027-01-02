@@ -155,7 +155,7 @@ fn request(indices: Option<(Vec<u16>, Vec<u8>)>) -> Probe {
         connection.flush().unwrap();
         display.dispatch_clients(&mut server).unwrap();
         display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut queue, probe).unwrap();
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, probe).unwrap();
     };
     pump(&mut probe);
     pump(&mut probe);
@@ -229,7 +229,7 @@ fn dmabuf_feedback_enforces_cap_and_prunes_dead_watches() {
     wayland_client::delegate_noop!(Client: ignore client_manager::ZwpLinuxDmabufV1);
     wayland_client::delegate_noop!(Client: ignore client_feedback::ZwpLinuxDmabufFeedbackV1);
 
-    let (harness, socket) = wm::testing::PassHarness::new(false);
+    let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let connection = Connection::from_socket(socket).unwrap();
     let mut queue = connection.new_event_queue::<Client>();
@@ -261,7 +261,7 @@ fn dmabuf_feedback_enforces_cap_and_prunes_dead_watches() {
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    wm::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+    stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
 
     let total = state.render.copier.listeners.len() + state.render.copier.watches.len();
     assert_eq!(total, MAX_FEEDBACK_PER_CLIENT);
@@ -285,14 +285,14 @@ fn dmabuf_feedback_enforces_cap_and_prunes_dead_watches() {
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    wm::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+    stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
 
     let _extra = dmabuf.get_default_feedback(&handle, ());
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
     assert!(
-        wm::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 dmabuf feedback object must disconnect client"
     );
 

@@ -22,6 +22,6 @@ pub(crate) mod window_management;
 pub(crate) mod xwayland;
 
 fn main() {
-    wm::testing::link_unit_tests();
+    wm::link_unit_tests();
     stilra_unit::main()
 }

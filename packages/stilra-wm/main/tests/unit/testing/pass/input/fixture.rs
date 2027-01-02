@@ -1,11 +1,11 @@
 use super::*;
-use wm::testing::PassHarness;
-use wm::testing::internals::config::ConfigState as _;
+use stilra_journey::testing::PassHarness;
+use wm::internals::config::ConfigState as _;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 
 use std::os::fd::AsFd;
 
-pub(super) type Peer = wm::testing::peer::Peer<Probe>;
+pub(super) type Peer = stilra_journey::testing::peer::Peer<Probe>;
 
 pub(super) struct Fixture {
     pub harness: PassHarness,
@@ -46,8 +46,10 @@ impl Fixture {
     }
 
     pub fn add_peer(&mut self) -> usize {
-        let client =
-            wm::testing::peer::connect(&self.harness.display, &self.harness.state.consent.policy);
+        let client = stilra_journey::testing::peer::connect(
+            &self.harness.display,
+            &self.harness.state.consent.policy,
+        );
         let index = self.clients.len();
         self.clients.push(Some(Peer::new(client)));
         self.initialize(index);
@@ -83,7 +85,7 @@ impl Fixture {
     }
 
     pub fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.clients, || {
+        stilra_journey::testing::peer::pump(&mut self.clients, || {
             self.harness.dispatch_and_flush();
             self.harness.state.cleanup();
             self.harness.flush_wayland();

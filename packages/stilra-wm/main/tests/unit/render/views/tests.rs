@@ -1,6 +1,7 @@
 //! Monitors drawn one at a time show the pixels one frame of the whole desktop has.
 use stilra_color::ColorDescription;
-use wm::{testing::internals::output::output_size::display_replaced, testing::scene::Scene};
+use stilra_journey::testing::scene::Scene;
+use wm::internals::output::output_size::display_replaced;
 use wm_color_ops::color_control::{
     keeping_colors, set_brightness, set_night_light, set_reference_white,
 };

@@ -1,8 +1,8 @@
 use super::tests::{Probe, make_popup};
+use stilra_journey::testing::PassHarness;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_server::protocol::*;
-use wm::testing::PassHarness;
 use wm_shell_proto::popup::PopupState as _;
 use wm_state::State;
 
@@ -11,8 +11,8 @@ fn duplicate_xdg_surface_and_dual_role_are_rejected() {
     // 1) Duplicate GetXdgSurface on the same wl_surface posts a protocol error.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();
@@ -34,8 +34,8 @@ fn duplicate_xdg_surface_and_dual_role_are_rejected() {
     // 2) Parentless GetPopup followed by GetToplevel must fail instead of creating dual role.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();
@@ -64,8 +64,8 @@ fn popup_cycles_are_rejected_and_grab_walk_terminates() {
     // 1) Cyclic popup chain (A -> B -> A) is rejected with a protocol error.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();
@@ -93,8 +93,8 @@ fn popup_cycles_are_rejected_and_grab_walk_terminates() {
     // 2) Even if a cyclic parent link were constructed in state, inside_popup_grab must terminate.
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();

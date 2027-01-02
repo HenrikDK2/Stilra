@@ -1,5 +1,5 @@
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 use wm_buffer::{dmabuf::Image, staged::Update};
 use wm_capture_ops::window::intake::WindowIntake as _;
 use wm_commit_dmabuf::commit::{CopyState, enqueue_commit, snapshot_commit};

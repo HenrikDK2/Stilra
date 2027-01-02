@@ -12,7 +12,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_captu
 
 #[stilra_unit::test]
 fn cursor_session_admits_ask_up_to_cap_and_rejects_overflow_or_deny() {
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     state.consent.policy.default = wm_core::config::Direct::Ask;
     let mut handle = display.handle();

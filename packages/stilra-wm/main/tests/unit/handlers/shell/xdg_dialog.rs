@@ -5,7 +5,7 @@ use wm_surface_model::roles::Dialog;
 
 #[stilra_unit::test]
 fn cyclic_parent_id_is_detected_and_modal_child_terminates() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let a = scene.surface(0, 4);
     let b = scene.surface(0, 4);
     let id_a = scene.state.surfaces[a].id;

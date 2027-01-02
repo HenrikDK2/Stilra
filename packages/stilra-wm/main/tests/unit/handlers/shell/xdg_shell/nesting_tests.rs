@@ -1,6 +1,7 @@
 //! Popup and child window chains: how deep they may get, and that each walk visits a popup once.
 
 use super::tests::{Probe, make_popup};
+use stilra_journey::testing::PassHarness;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
@@ -10,7 +11,6 @@ use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_protocols::xdg::shell::server::xdg_popup;
 use wayland_server::{Display, Resource};
-use wm::testing::PassHarness;
 use wm_lifecycle::Data;
 use wm_lifecycle::xdg_shell::*;
 use wm_shell_model::positioner::Positioner;
@@ -20,7 +20,7 @@ use wm_state::{MAX_NESTING_DEPTH, State, SurfaceIndex};
 struct Rig {
     display: Display<State>,
     state: State,
-    client: wm::testing::peer::Peer<Probe>,
+    client: stilra_journey::testing::peer::Peer<Probe>,
     compositor: WlCompositor,
     wm_base: XdgWmBase,
 }
@@ -29,7 +29,7 @@ impl Rig {
     fn new() -> Self {
         let (harness, stream) = PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
-        let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
+        let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
         client.dispatch();
         display.dispatch_clients(&mut state).unwrap();
         display.flush_clients().unwrap();

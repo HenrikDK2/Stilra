@@ -1,7 +1,7 @@
 //! A locked session on several monitors.
 use super::*;
-use wm::testing::internals::output::hotplug::monitors_connected;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::hotplug::monitors_connected;
+use wm::internals::output::output_size::display_replaced;
 use wm_backend_display::display_unlit;
 use wm_gpu_frame::direct::DirectState;
 use wm_links::contracts::SessionLockPresentedState as _;

@@ -1,5 +1,5 @@
+pub(crate) use stilra_journey::testing::cursor::{cursor_state, present};
 use stilra_sys_display::drm::FlipEvent;
-pub(crate) use wm::testing::cursor::{cursor_state, present};
 use wm_backend_kms::timing::*;
 use wm_render::frame_callbacks::FrameCallbacksState as _;
 

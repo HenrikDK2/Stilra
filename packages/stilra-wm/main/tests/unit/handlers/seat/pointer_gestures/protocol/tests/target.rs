@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 use stilra_input::Event as Input;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop, protocol::*};
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_pinch_v1 as pinch, zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
 };
-use wm::testing::PassHarness;
 use wm_input_ops::pointer_gestures::GestureDeliveryState as _;
 
 #[derive(Default)]
@@ -16,7 +16,7 @@ struct Probe {
     seen: Vec<&'static str>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(Probe: wl_seat::WlSeat, wl_pointer::WlPointer, wl_compositor::WlCompositor, wl_surface::WlSurface);
 delegate_noop!(Probe: ignore ZwpPointerGesturesV1);
 
@@ -42,13 +42,13 @@ impl Dispatch<pinch::ZwpPointerGesturePinchV1, ()> for Probe {
 fn a_gesture_ends_where_it_began() {
     let (harness, first) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let second = wm::testing::peer::connect(&display, &state.consent.policy);
-    let mut peers =
-        [first, second].map(|stream| Some(wm::testing::peer::Peer::<Probe>::new(stream)));
-    let mut pump = |peers: &mut [Option<wm::testing::peer::Peer<Probe>>],
+    let second = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
+    let mut peers = [first, second]
+        .map(|stream| Some(stilra_journey::testing::peer::Peer::<Probe>::new(stream)));
+    let mut pump = |peers: &mut [Option<stilra_journey::testing::peer::Peer<Probe>>],
                     state: &mut wm_state::State| {
         for _ in 0..2 {
-            wm::testing::peer::pump(peers, || {
+            stilra_journey::testing::peer::pump(peers, || {
                 display.dispatch_clients(state).unwrap();
                 display.flush_clients().unwrap();
             });
@@ -85,7 +85,7 @@ fn a_gesture_ends_where_it_began() {
     state.gesture_event(0, 2, 2, update);
     state.gesture_event(0, 3, 3, Input::PinchEnd { cancelled: false });
     pump(&mut peers, &mut state);
-    let seen = |peers: &mut [Option<wm::testing::peer::Peer<Probe>>]| {
+    let seen = |peers: &mut [Option<stilra_journey::testing::peer::Peer<Probe>>]| {
         [0, 1].map(|index| std::mem::take(&mut peers[index].as_mut().unwrap().probe.seen))
     };
     assert_eq!(seen(&mut peers), [vec!["begin", "update", "end"], vec![]]);

@@ -123,9 +123,9 @@ mod tests {
             output_color::{Settings, start_with_target},
             views::ViewsState as _,
         },
-        testing::scene::Scene,
     };
     use wm_core::pixels::Pixels;
+    use wm_testbed::Scene;
 
     fn start_hdr(state: &mut State, configured: u16, brightness: u8) {
         let settings = Settings {

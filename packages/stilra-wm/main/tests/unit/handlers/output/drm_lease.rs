@@ -3,7 +3,7 @@ use wm_proto_base::handlers::output::drm_lease::*;
 fn destroyed_lease_device_is_pruned_from_fake_leases() {
     use wm_view_model::fake_leases::Binding;
 
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let client = scene.clients[0].0.clone();
     let dev = test_device(&client, &scene.display.handle()).unwrap();
     scene.state.displays.leases.bindings.push(Binding {

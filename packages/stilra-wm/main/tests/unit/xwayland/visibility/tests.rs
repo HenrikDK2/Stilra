@@ -13,7 +13,7 @@ fn make_state() -> (
     wayland_server::Client,
     [UnixStream; 2],
 ) {
-    let (harness, peer) = wm::testing::PassHarness::new(false);
+    let (harness, peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, client_peer) = UnixStream::pair().unwrap();

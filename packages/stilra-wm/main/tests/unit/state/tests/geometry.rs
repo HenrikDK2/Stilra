@@ -6,7 +6,7 @@ use wm_window_ops::lifecycle::LifecycleState as _;
 
 #[stilra_unit::test]
 fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
-    let (harness, _ordinary) = wm::testing::PassHarness::new(false);
+    let (harness, _ordinary) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _peer) = UnixStream::pair().unwrap();

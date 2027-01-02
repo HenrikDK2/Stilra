@@ -1,12 +1,12 @@
 //! Surface-only mapped windows, as in PassHarness; no SHM or GPU is needed.
 use super::protocol::{Peer, confined, locked, manager, relative_manager};
+use stilra_journey::testing::PassHarness;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
 use wayland_server::Display;
-use wm::testing::PassHarness;
 use wm_core::config::{FocusIndicator, IndicatorStyle};
 use wm_core::layout::Rect;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;

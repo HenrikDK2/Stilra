@@ -68,7 +68,7 @@ pub(super) fn stays_hidden(journey: &mut Journey, what: &str) {
     }
 }
 
-pub(super) fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str) {
+pub(super) fn open(journey: &mut Journey, client: stilra_journey::testing::ClientId, app_id: &str) {
     let count = journey.windows().len();
     journey.client(client).create_window(app_id, 0x30_40_50);
     journey.until(&format!("{app_id} to map"), |journey| {

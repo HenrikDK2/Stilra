@@ -62,7 +62,7 @@ fn metadata(journey: &mut Journey) {
 }
 
 fn switch(journey: &mut Journey) {
-    let config = std::fs::read(wm::testing::Fixture::config_path()).expect("config");
+    let config = std::fs::read(stilra_journey::testing::Fixture::config_path()).expect("config");
     let status = journey.hdr_status();
     assert_eq!(
         mode(&status),
@@ -111,7 +111,7 @@ fn switch(journey: &mut Journey) {
             .unwrap_or_else(|e| panic!("{words}: {e}"));
     }
 
-    let after = std::fs::read(wm::testing::Fixture::config_path()).expect("config");
+    let after = std::fs::read(stilra_journey::testing::Fixture::config_path()).expect("config");
     assert!(after == config, "a runtime mode switch rewrote the config");
 }
 

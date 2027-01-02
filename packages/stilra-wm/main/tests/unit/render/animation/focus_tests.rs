@@ -1,4 +1,4 @@
-use wm::testing::PassHarness;
+use stilra_journey::testing::PassHarness;
 use wm_anim::indicator::AnimationIndicatorState as _;
 use wm_commit_apply::window::WindowSurface as _;
 use wm_core::config::Animations as Settings;

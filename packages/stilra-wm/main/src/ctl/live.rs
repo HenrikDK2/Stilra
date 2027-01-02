@@ -23,7 +23,7 @@ pub struct Live<'a, 'k> {
 }
 
 impl<'a, 'k> Live<'a, 'k> {
-    pub(crate) fn new(
+    pub fn new(
         state: &'a mut State,
         options: &'a mut Options,
         kms: Option<hdr_switch::Parts<'a, 'k>>,

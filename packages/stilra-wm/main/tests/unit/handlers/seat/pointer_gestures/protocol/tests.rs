@@ -48,7 +48,7 @@ delegate_noop!(Client: ignore client_hold::ZwpPointerGestureHoldV1);
 
 #[stilra_unit::test]
 fn pointer_gestures_enforce_cap_and_prune_on_disconnect() {
-    let (harness, socket) = wm::testing::PassHarness::new(false);
+    let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let connection = Connection::from_socket(socket).unwrap();
     let mut queue = connection.new_event_queue::<Client>();
@@ -78,7 +78,7 @@ fn pointer_gestures_enforce_cap_and_prune_on_disconnect() {
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    wm::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+    stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
 
     let total = state.seat.handlers.gestures.swipes.len()
         + state.seat.handlers.gestures.pinches.len()
@@ -91,7 +91,7 @@ fn pointer_gestures_enforce_cap_and_prune_on_disconnect() {
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
     assert!(
-        wm::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 gesture object must disconnect client"
     );
 

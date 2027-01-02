@@ -40,7 +40,7 @@ struct LockedCapture {
 impl LockedCapture {
     /// One output session with a captured frame into an XRGB8888 or XRGB2101010 buffer.
     fn new(ten_bit: bool) -> Self {
-        let (harness, peer) = wm::testing::PassHarness::new(false);
+        let (harness, peer) = stilra_journey::testing::PassHarness::new(false);
         let (display, mut state) = harness.into_parts();
         let mut handle = display.handle();
         let (server, client_peer) = UnixStream::pair().unwrap();
@@ -69,7 +69,7 @@ impl LockedCapture {
             )
             .unwrap();
         let mut frame = Frame::new(
-            wm::testing::internals::capture::ext_frame(object),
+            wm::internals::capture::ext_frame(object),
             Rect::new(0, 0, w, h),
         );
         frame.buffer = Some(buffer.clone());
@@ -187,7 +187,7 @@ fn lock_repaints_every_pixel_of_buffers_already_captured() {
         )
         .unwrap();
     let crop = Rect::new(0, 0, case.state.w, case.state.h);
-    let mut frame = Frame::new(wm::testing::internals::capture::ext_frame(object), crop);
+    let mut frame = Frame::new(wm::internals::capture::ext_frame(object), crop);
     frame.buffer = Some(case.buffer.clone());
     frame.captured = true;
     frame.wait_for_damage = true;
@@ -286,7 +286,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
     let session = &mut case.state.capture.sessions[0];
     session.slots[0].target.begin().unwrap();
     session.copying = Some(InFlight {
-        frame: Some(wm::testing::internals::capture::ext_frame(old_obj)),
+        frame: Some(wm::internals::capture::ext_frame(old_obj)),
         masked: false,
         index: 0,
         damage: FrameDamage::full(crop),
@@ -296,7 +296,7 @@ fn handoff_finish_does_not_complete_replacement_frame_with_destroyed_frames_copy
     });
     // The earlier frame was destroyed and replaced by a newly created frame before finish().
     session.frame = Some(Frame::new(
-        wm::testing::internals::capture::ext_frame(new_obj.clone()),
+        wm::internals::capture::ext_frame(new_obj.clone()),
         crop,
     ));
 

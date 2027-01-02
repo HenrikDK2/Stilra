@@ -3,7 +3,7 @@ use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, protocol::*};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 use wayland_server::Display;
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 use wm_core::layout::Rect;
 use wm_state::State;
 
@@ -132,7 +132,7 @@ impl Wire {
 
     pub(super) fn with_surfaces(count: usize) -> Self {
         assert!(count >= 2);
-        let (harness, socket) = wm::testing::PassHarness::new(false);
+        let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
         let mut queue = connection.new_event_queue::<Client>();
@@ -198,7 +198,7 @@ impl Wire {
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.state.ready_dma();
         self.display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
+        stilra_journey::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
             .unwrap_or_else(|error| panic!("read presentation events: {error}"));
     }
 

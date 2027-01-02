@@ -26,7 +26,7 @@ fn listener() -> UnixListener {
 
 #[stilra_unit::test]
 fn connected_socket_cannot_be_registered_as_a_listener() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let (socket, mut peer) = UnixStream::pair().unwrap();
     let (close, _keep_open) = UnixStream::pair().unwrap();
@@ -44,7 +44,7 @@ fn connected_socket_cannot_be_registered_as_a_listener() {
 
 #[stilra_unit::test]
 fn failed_close_watch_removes_the_listener_watch() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let socket = listener();
     let close = std::fs::File::open("/dev/null").unwrap();
@@ -62,7 +62,7 @@ fn failed_close_watch_removes_the_listener_watch() {
 
 #[stilra_unit::test]
 fn terminal_accept_error_removes_both_watches() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let (socket, mut peer) = UnixStream::pair().unwrap();
     let (close, keep_open) = UnixStream::pair().unwrap();
@@ -93,7 +93,7 @@ fn terminal_accept_error_removes_both_watches() {
 
 #[stilra_unit::test]
 fn valid_listener_accepts_clients_until_its_close_signal() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let socket = listener();
     let (close, keep_open) = UnixStream::pair().unwrap();

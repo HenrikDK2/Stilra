@@ -170,7 +170,7 @@ fn hdr_auto() {
 
 /// Runs `phase` and checks it left the user config byte for byte.
 fn untouched(journey: &mut Journey, phase: fn(&mut Journey)) {
-    let read = || std::fs::read(wm::testing::Fixture::config_path()).expect("config");
+    let read = || std::fs::read(stilra_journey::testing::Fixture::config_path()).expect("config");
     let before = read();
     phase(journey);
     assert!(read() == before, "HDR switching rewrote the config");

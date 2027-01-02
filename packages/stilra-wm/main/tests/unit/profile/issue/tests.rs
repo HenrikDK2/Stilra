@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 use stilra_sys::event::Poll;
-use wm::testing::internals::profile::issue::{hotkey, run_snapshot};
+use wm::internals::profile::issue::{hotkey, run_snapshot};
 use wm_diagnostics_model::issue::Snapshot;
 use wm_profile_glue::issue::{TOKEN, facts, finish, format_result};
 
@@ -51,7 +51,7 @@ fn snapshot_in(home: PathBuf, logs: PathBuf, config: PathBuf, facts: &str) -> Sn
 
 #[stilra_unit::test]
 fn issue_report_worker_runs_off_thread_wakes_poll_and_bounds_concurrency() {
-    assert!(wm::testing::internals::run::wake::owned(TOKEN));
+    assert!(wm::internals::run::wake::owned(TOKEN));
 
     let (_display, mut state, _client) = crate::backend::kms::tests::timing::cursor_state();
     // Draining an idle worker is a safe no-op.
@@ -179,8 +179,8 @@ fn issue_report_settles_through_wake_serve_and_publishes_zip() {
             }
         };
 
-        if wm::testing::internals::run::wake::owned(token) {
-            wm::testing::internals::run::wake::serve(&mut state, token, &poll, 60).unwrap();
+        if wm::internals::run::wake::owned(token) {
+            wm::internals::run::wake::serve(&mut state, token, &poll, 60).unwrap();
         }
     }
 

@@ -6,7 +6,7 @@ use wayland_client::{
     protocol::{wl_registry, wl_seat::WlSeat},
 };
 use wayland_server::Display;
-use wm::testing::internals::config::ConfigState as _;
+use wm::internals::config::ConfigState as _;
 use wm_core::{config::Config, keymap::Mods};
 use wm_state::State;
 
@@ -51,7 +51,7 @@ struct TestSeat {
 
 impl TestSeat {
     fn new(approval: &str) -> Self {
-        let (harness, client) = wm::testing::PassHarness::new(false);
+        let (harness, client) = stilra_journey::testing::PassHarness::new(false);
         let (display, state) = harness.into_parts();
         let client = Connection::from_socket(client).unwrap();
         let queue = client.new_event_queue();
@@ -92,7 +92,7 @@ impl TestSeat {
         self.client.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
+        stilra_journey::testing::wayland::dispatch_available(&mut self.queue, &mut self.probe)
             .unwrap_or_else(|error| panic!("dispatch failed: {error}"));
     }
 }

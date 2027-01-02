@@ -4,7 +4,7 @@ use wm_state::State;
 
 #[stilra_unit::test]
 fn active_peek_retargets_covers_and_releases_the_old_lift() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     for (id, x) in [(7, 0), (8, 10), (9, 60)] {
         let index = scene.surface(0, id);
         let surface = &mut scene.state.surfaces[index];
@@ -36,7 +36,7 @@ fn active_peek_retargets_covers_and_releases_the_old_lift() {
 fn peek_lift_and_fade_follow_the_whole_subsurface_tree() {
     use wayland_server::protocol::{wl_subsurface::WlSubsurface, wl_surface::WlSurface};
 
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     for (id, x) in [(7, 0), (8, 1), (9, 10), (10, 11)] {
         let index = scene.surface(0, id);
         let surface = &mut scene.state.surfaces[index];

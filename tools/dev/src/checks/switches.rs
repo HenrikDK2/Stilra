@@ -27,7 +27,7 @@ const GATED: &[&str] = &[
     "libs/platform/sys/src/opt.rs",
     "libs/platform/sys/runtime/src/vclock.rs",
     "libs/platform/sys/runtime/src/vclock/",
-    "packages/stilra-wm/main/src/testing/",
+    "packages/stilra-wm/journey/src/testing/",
     "packages/stilra-wm/testkit/src/clock.rs",
     "packages/stilra-wm/main/src/handlers/test_control",
 ];

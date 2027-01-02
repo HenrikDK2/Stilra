@@ -2,7 +2,7 @@
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::Display;
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 use wm_state::State;
 
 #[derive(Default)]
@@ -59,7 +59,7 @@ pub(crate) fn pair() -> (Display<State>, State, Connection) {
 }
 
 fn connected() -> (Display<State>, State, Connection, Handles) {
-    let (harness, socket) = wm::testing::PassHarness::new(false);
+    let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let connection = Connection::from_socket(socket).unwrap();
     let mut queue = connection.new_event_queue::<Client>();

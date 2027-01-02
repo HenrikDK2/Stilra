@@ -5,7 +5,8 @@
 //! binary in a process of its own.
 
 pub use stilra_journey::*;
-use wm::testing::Fixture;
+pub mod testing;
+use testing::Fixture;
 
 /// The running case on the in-process fixture.
 pub type Journey = stilra_journey::Journey<Fixture>;

@@ -1,7 +1,7 @@
 use wm_shell_proto::foreign_toplevel::ForeignToplevelState as _;
 #[stilra_unit::test]
 fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let dh = display.handle();
 

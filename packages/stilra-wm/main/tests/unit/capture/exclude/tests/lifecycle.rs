@@ -11,7 +11,7 @@ use wm_scene::underlay::UnderlayState as _;
 
 #[stilra_unit::test]
 fn animate_close_skips_ghosts_for_overlapped_and_overview_excluded_windows() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let bounds = Rect::new(0, 0, 200, 100);
     scene.state.w = bounds.w;
     scene.state.h = bounds.h;
@@ -87,7 +87,7 @@ fn animate_close_skips_ghosts_for_overlapped_and_overview_excluded_windows() {
 
 #[stilra_unit::test]
 fn prepare_capture_masks_inflight_non_window_sessions_on_exclusion_change() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let bounds = Rect::new(0, 0, 100, 100);
     scene.state.w = bounds.w;
     scene.state.h = bounds.h;

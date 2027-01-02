@@ -10,7 +10,7 @@ use wm_scene::fill::FillState as _;
 
 #[stilra_unit::test]
 fn animated_rect_is_redacted_and_animating_surface_is_not_opaque() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let bounds = Rect::new(0, 0, 200, 100);
     scene.state.w = bounds.w;
     scene.state.h = bounds.h;

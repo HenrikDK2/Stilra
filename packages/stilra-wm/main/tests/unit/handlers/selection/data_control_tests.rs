@@ -29,7 +29,7 @@ impl ControlDevice for FakeDevice {
 #[stilra_unit::test]
 fn control_device_cap_rejects_excess_and_prunes_dead_entries() {
     use std::os::unix::net::UnixStream;
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _client_peer) = UnixStream::pair().unwrap();

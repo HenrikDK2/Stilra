@@ -6,6 +6,7 @@ use wm_state::State;
 pub(crate) mod security_tests {
     use super::*;
     use std::collections::BTreeMap;
+    use stilra_journey::testing::PassHarness;
     use stilra_wlclient::noop_core;
     use wayland_client::protocol::wl_compositor::WlCompositor;
     use wayland_client::protocol::wl_seat::WlSeat;
@@ -24,8 +25,7 @@ pub(crate) mod security_tests {
     use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_manager_v1::{
         ZwlrForeignToplevelManagerV1 as WlrManager, {self as wlr_manager},
     };
-    use wm::testing::PassHarness;
-    use wm::testing::internals::config::ConfigState as _;
+    use wm::internals::config::ConfigState as _;
     use wm_core::config::Config;
     use wm_core::keymap::Mods;
     use wm_dnd::dnd_grab::Grab;
@@ -40,7 +40,7 @@ pub(crate) mod security_tests {
         wlr_handles: Vec<WlrHandle>,
     }
 
-    wm::testing::peer::record_globals!(Probe);
+    stilra_journey::testing::peer::record_globals!(Probe);
     noop_core!(
         Probe: WlCompositor, WlSurface, WlSeat, XdgWmBase, XdgSurface, XdgToplevel,
         XdgActivationV1, WlrHandle, LockManager, Lock
@@ -81,7 +81,7 @@ pub(crate) mod security_tests {
     }
 
     fn create_toplevel(
-        peer: &wm::testing::peer::Peer<Probe>,
+        peer: &stilra_journey::testing::peer::Peer<Probe>,
     ) -> (WlSurface, XdgSurface, XdgToplevel, XdgActivationV1, WlSeat) {
         let q = peer.queue.handle();
         let compositor: WlCompositor = peer.bind_default();
@@ -98,11 +98,11 @@ pub(crate) mod security_tests {
     fn hover_enter_serial_cannot_steal_focus_but_press_serial_succeeds() {
         let (harness, stream_a) = PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
-        let stream_b = wm::testing::peer::connect(&display, &state.consent.policy);
-        let mut peer_a = wm::testing::peer::Peer::<Probe>::new(stream_a);
-        let mut peer_b = wm::testing::peer::Peer::<Probe>::new(stream_b);
-        let mut pump = |a: &mut wm::testing::peer::Peer<Probe>,
-                        b: &mut wm::testing::peer::Peer<Probe>,
+        let stream_b = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
+        let mut peer_a = stilra_journey::testing::peer::Peer::<Probe>::new(stream_a);
+        let mut peer_b = stilra_journey::testing::peer::Peer::<Probe>::new(stream_b);
+        let mut pump = |a: &mut stilra_journey::testing::peer::Peer<Probe>,
+                        b: &mut stilra_journey::testing::peer::Peer<Probe>,
                         s: &mut State| {
             a.dispatch();
             b.dispatch();
@@ -213,8 +213,8 @@ pub(crate) mod security_tests {
         state.apply_apps(config.apps, Default::default());
 
         let dh = display.handle();
-        let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-        let mut pump = |c: &mut wm::testing::peer::Peer<Probe>, s: &mut State| {
+        let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+        let mut pump = |c: &mut stilra_journey::testing::peer::Peer<Probe>, s: &mut State| {
             c.dispatch();
             display.dispatch_clients(s).unwrap();
             display.flush_clients().unwrap();

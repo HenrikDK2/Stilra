@@ -539,6 +539,9 @@ opt-level = 1
 [profile.dev.package.wm-testbed]
 opt-level = 1
 
+[profile.dev.package.wm-journey]
+opt-level = 1
+
 [profile.dev.package.wm-links]
 opt-level = 1
 

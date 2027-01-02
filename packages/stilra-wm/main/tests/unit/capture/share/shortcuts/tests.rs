@@ -8,7 +8,7 @@ use wm_state::State;
 
 #[stilra_unit::test]
 fn held_global_shortcut_is_released_when_locked_without_timestamp_leak() {
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, mut portal_peer) = UnixStream::pair().unwrap();
