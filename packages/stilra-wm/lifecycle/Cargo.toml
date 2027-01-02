@@ -27,11 +27,7 @@ wm-capture-model = { workspace = true }
 wm-capture-ops.workspace = true
 wm-capture-proto.workspace = true
 wm-color-ops.workspace = true
-wm-buffer.workspace = true
 wm-commit-apply.workspace = true
-wm-commit-model.workspace = true
-wm-commit-shm.workspace = true
-wm-output.workspace = true
 wm-commit-intake.workspace = true
 wm-commit-pixels.workspace = true
 wm-compose.workspace = true

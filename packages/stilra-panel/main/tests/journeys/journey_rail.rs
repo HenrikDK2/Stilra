@@ -20,6 +20,8 @@ const PANEL_RAIL: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",
         "packages/stilra-wm/proto-base/src",
+        "packages/stilra-wm/lifecycle/src",
+        "packages/stilra-wm/shell-proto/src",
     ],
     replaces: "python journey panel_cases.py panel_flush, window_after_panel, \
                 workspace_labels, dock menu open/Escape and assert_opaque_menu (backdrop \

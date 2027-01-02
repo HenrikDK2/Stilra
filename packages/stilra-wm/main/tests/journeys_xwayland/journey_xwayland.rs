@@ -15,7 +15,7 @@ const XWAYLAND_BUTTONS: Meta = Meta {
            X11 raw-event listener, or left/right buttons leak to it",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/xwayland/src",
@@ -24,6 +24,10 @@ const XWAYLAND_BUTTONS: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey xwayland_buttons.py step 'an X11 raw-event listener sees \
                side buttons pressed over a native window' (case xwayland-buttons; foot \
@@ -38,7 +42,7 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
            without a rule under the default --xwayland-keys rules",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/xwayland/src",
@@ -47,6 +51,10 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey xwayland_buttons.py hook_only (case xwayland-buttons)",
     ..Meta::DEFAULT
@@ -133,10 +141,11 @@ const XWAYLAND_WINE_FOCUS: Meta = Meta {
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
         "libs/protocol/x11/src/requests.rs",
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/xwayland-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -252,7 +261,7 @@ const XWAYLAND_FOCUS_RETRY: Meta = Meta {
     risk: "after an ignored focus offer or lost child focus a click cannot restore typing",
     paths: &[
         "packages/stilra-wm/main/src/input",
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/compose/src",
         "packages/stilra-wm/focus/src",
@@ -260,6 +269,10 @@ const XWAYLAND_FOCUS_RETRY: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     ..XWAYLAND_WINE_FOCUS
 };

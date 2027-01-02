@@ -5,7 +5,6 @@ use crate::handlers::*;
 
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3 as ti_manager;
 use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2 as method_manager;
-#[cfg(feature = "unit-tests")]
 pub(crate) use wm_proto_base::handlers::seat::input_method::*;
 
 pub fn register(display: &DisplayHandle) {
@@ -17,20 +16,4 @@ pub fn register(display: &DisplayHandle) {
         1,
         wm_lifecycle::Data(()),
     );
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use wm_proto_base::handlers::seat::input_method::grab_live as live;
-
-    #[stilra_unit::test]
-    fn grab_is_dead_while_locked_or_without_text_input() {
-        assert!(live(false, true));
-        assert!(
-            !live(true, true),
-            "locked session must not feed the IME grab"
-        );
-        assert!(!live(false, false), "no enabled text input");
-        assert!(!live(true, false));
-    }
 }

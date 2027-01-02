@@ -54,6 +54,8 @@ const DUMB_BUFFER: Meta = Meta {
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/scanout-model/src",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

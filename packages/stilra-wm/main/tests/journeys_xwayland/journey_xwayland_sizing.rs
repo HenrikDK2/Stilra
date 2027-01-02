@@ -15,11 +15,12 @@ const XWAYLAND_SIZING: Meta = Meta {
     paths: &[
         "libs/protocol/x11/src/wm",
         "packages/stilra-wm/xwayland/src",
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/window-ops/src/window.rs",
         "packages/stilra-wm/commit-apply/src/window.rs",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/xwayland-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -134,7 +135,7 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
     doc: "docs/usage/desktop.md#floating",
     paths: &[
         "packages/stilra-wm/main/src/state",
-        "packages/stilra-wm/main/src/xwayland",
+        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/commit-intake/src",
@@ -146,6 +147,8 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/backend-loop/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

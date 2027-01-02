@@ -17,7 +17,6 @@ const HDR_CURSOR: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/main/src/render/sprite.rs",
         "packages/stilra-wm/core/api/src/sprite.rs",
         "packages/stilra-wm/main/src/handlers/seat/cursor_shape.rs",
         "packages/stilra-wm/input/src/cursor.rs",
@@ -35,6 +34,9 @@ const HDR_CURSOR: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/links/src/cursor_shape.rs",
         "packages/stilra-wm/proto-base/src/handlers/seat/cursor_shape.rs",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
                replaced by an in-process client asking for the text shape)",
@@ -50,9 +52,7 @@ const HDR_DITHER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/main/src/render/output_kernel.rs",
         "packages/stilra-wm/view-model/src/output_kernel.rs",
-        "packages/stilra-wm/main/src/render/hdr_surface/pixels.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
@@ -65,6 +65,9 @@ const HDR_DITHER: Meta = Meta {
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/scene/src/pixels.rs",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \
                the software renderer pass stays in Python)",

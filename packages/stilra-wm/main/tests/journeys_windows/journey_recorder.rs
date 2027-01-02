@@ -14,6 +14,9 @@ const RECORDER: Meta = Meta {
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

@@ -499,6 +499,7 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit
+            cargo nextest run --locked -p wm-commit-apply --lib
           ' 2>&1 | tee "$RUNNER_TEMP/shm.log"
           grep -E 'PASS \[.*::quiet_pools_are_unmapped_one_sweep_after_their_last_read$' "$RUNNER_TEMP/shm.log"
       - name: Verify native Files network browsing
@@ -629,9 +630,9 @@ jobs:
             export VK_DRIVER_FILES="${icds[0]}"
             export VK_LOADER_LAYERS_DISABLE="*"
             cargo nextest run --locked -p stilra-sys-mapping --lib -E "test(memory::)" --success-output immediate
-            cargo nextest run --locked -p stilra-wm --test unit --run-ignored all --no-capture -E \
-              "test(commit::shm_copy::recovery_tests)"
-            cargo nextest run --locked -p stilra-wm --test unit --no-capture -E "test(render::direct_source::tests)"
+            cargo nextest run --locked -p wm-commit-apply --lib --run-ignored all --no-capture -E \
+              "test(tests::shm_recovery)"
+            cargo nextest run --locked -p wm-render --lib --no-capture -E "test(direct_source::tests)"
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-sys-vulkan -p stilra-sys-vulkan-memory -p stilra-sys-vulkan-resources -p wm-gpu -p wm-buffer \
               --success-output immediate -E "
               (binary_id(stilra-sys-vulkan-memory) & test(commit_pool::tests::))
@@ -645,8 +646,9 @@ jobs:
             cargo nextest run --locked --features stilra-sys/test-switches -p stilra-wm --test unit --no-capture -E "
               test(render::gpu::retention::tests) | test(handlers::capture::share::session::tests)
               | test(capture::hdr::tests) | test(render::views::tests::hdr::)
-              | test(render::gpu::test_vulkan::) | test(render::direct::tests::pq_scanout::)
+              | test(render::direct::tests::pq_scanout::)
               | test(render::hdr_surface::gpu_tests::)"
+            cargo nextest run --locked -p wm-testbed --lib --no-capture -E "test(vulkan::)"
             cargo nextest run --locked -p stilra-trace -p stilra-trace-resources -p stilra-sys-profiling --lib
             cargo nextest run --locked -p stilra-profile -p profile-proc -E "test(resources::)"
           ' 2>&1 | tee "$RUNNER_TEMP/wm-resources.log"

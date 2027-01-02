@@ -18,7 +18,6 @@ const HDR_POINTER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/main/src/render/sprite.rs",
         "packages/stilra-wm/core/api/src/sprite.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -31,6 +30,9 @@ const HDR_POINTER: Meta = Meta {
         "packages/stilra-wm/gpu-paint/src",
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES hdr-parity (the pointer in mixed \
                HDR/SDR frames ran only on the software renderer)",

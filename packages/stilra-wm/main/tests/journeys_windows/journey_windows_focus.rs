@@ -43,7 +43,12 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
-        "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/input-ops/src",
     ],
     replaces: "python journey window_focus.py focus_pixels, its OUTLINE/DIVIDER border checks \
                included (case windows; coloured foot terminals replaced by in-process test \
@@ -68,6 +73,9 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
         "packages/stilra-wm/focus/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey window_focus.py keyboard_focus step 'move keyboard focus \
                left, right, up and down between real windows' (case windows; GTK4 and Qt6 \

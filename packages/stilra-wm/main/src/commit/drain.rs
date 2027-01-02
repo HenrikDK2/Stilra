@@ -2,20 +2,9 @@
 
 use crate::commit::apply::Hooks;
 use crate::state::State;
-#[cfg(feature = "unit-tests")]
-use {
-    std::os::fd::AsFd as _,
-    stilra_sys_dmabuf::dmabuf::sync_file_ready,
-    wayland_server::Resource,
-    wm_buffer::dmabuf::Image,
-    wm_commit_dmabuf::commit::CopyState,
-    wm_commit_pixels::dmabuf::lease::recovery::DmabufLeaseRecoveryStateOps as _,
-    wm_window::fence::gate_passed,
-    wm_window::syncobj::{ShownAcquire, SyncobjSurfaceOps as _},
-};
 
 /// `State` operations of this module.
-pub(crate) trait DrainStateOps {
+pub trait DrainStateOps {
     fn ready_dma(&mut self);
 
     #[cfg(feature = "unit-tests")]
@@ -41,8 +30,3 @@ impl DrainStateOps for State {
         wm_commit_apply::drain::DrainStateOps::apply_ready_tree_with::<Hooks>(self, tree, recover)
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;
-#[cfg(feature = "unit-tests")]
-mod udmabuf_tests;

@@ -14,7 +14,6 @@ const HDR_MIXED_TUNED: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
-        "packages/stilra-wm/dispatch-base/src/output_cycle",
         "libs/platform/sys-vulkan/src/vk",
         "libs/platform/sys-vulkan-canvas/src",
         "libs/platform/sys-vulkan-resources/src",
@@ -52,7 +51,11 @@ const HDR_MIXED_TUNED: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/dispatch-base/src",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "none (SDR tuning beside an HDR output ran only on the software renderer)",
     ..Meta::DEFAULT

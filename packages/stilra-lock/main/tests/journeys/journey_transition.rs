@@ -15,6 +15,7 @@ const LOCK_TRANSITION: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

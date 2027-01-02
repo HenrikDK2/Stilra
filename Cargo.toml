@@ -545,6 +545,9 @@ opt-level = 1
 [profile.dev.package.wm-render]
 opt-level = 1
 
+[profile.dev.package.wm-profile-report]
+opt-level = 1
+
 [profile.dev.package.wm-profile-glue]
 opt-level = 1
 

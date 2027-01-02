@@ -50,7 +50,7 @@ impl Companions {
     }
 }
 
-pub(crate) trait StartupState {
+pub trait StartupState {
     fn apply_startup_config(
         &mut self,
         config: Config,

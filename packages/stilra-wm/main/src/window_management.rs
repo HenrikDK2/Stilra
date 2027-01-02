@@ -2,11 +2,8 @@
 //! and the pass that applies it. It changes `State` and drives the layers between the two.
 
 pub(crate) mod arrange;
-pub(crate) mod close;
 pub(crate) mod indicator;
-pub(crate) mod layers;
 pub(crate) mod lifecycle;
 pub(crate) mod overview;
 pub(crate) mod surface_scale;
-pub(crate) mod toplevel;
 pub(crate) mod window;

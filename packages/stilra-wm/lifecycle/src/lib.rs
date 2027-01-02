@@ -9,7 +9,6 @@
 extern crate wm_dispatch_base;
 
 pub mod cleanup;
-pub mod hooks;
 pub mod input_method;
 pub mod layer_shell;
 pub mod panel_requests;
@@ -17,7 +16,6 @@ pub mod pass;
 pub mod role;
 pub mod seat;
 pub mod session_lock;
-pub mod surface;
 pub mod virtual_keyboard;
 pub mod virtual_pointer;
 pub mod workspace;

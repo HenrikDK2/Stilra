@@ -29,6 +29,7 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/backend-loop/src",
     ],
     replaces: "python journey window_tiling.py normal_default and center_drop (case windows; \
                foot replaced by in-process test clients)",
@@ -71,6 +72,9 @@ const WINDOWS_TILING_ZONES: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/input-ops/src",
     ],
     replaces: "python journey window_tiling.py check_zones, repeat_zone_drop and \
                move_after_drop (case windows; foot replaced by an in-process test client)",
