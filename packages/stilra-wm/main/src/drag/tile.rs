@@ -1,7 +1,8 @@
-use super::{Drag, State};
+use crate::state::State;
 use crate::trace::Event;
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;
+use wm_seat_model::drag::Drag;
 
 /// Drag tile behaviour of the compositor.
 pub(crate) trait DragTileState {

@@ -13,6 +13,14 @@ use wayland_server::{
 
 use wm_core_api::trace::{Detail, Event, Trace};
 
+/// Where a delivered key went.
+pub enum KeyDispatch {
+    Other,
+    Focused,
+    FocusHeld,
+    Grabbed,
+}
+
 #[derive(Copy, Clone, Default, PartialEq, Eq)]
 pub enum KeyRoute {
     #[default]

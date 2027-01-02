@@ -3,16 +3,24 @@
 use super::{PointerEventState as _, PointerEventStateApi as _, PointerEventStateLocal as _};
 use crate::capture::share::shortcuts::{PortalShortcuts as _, ShortcutOwners as _};
 use crate::drag::DragState as _;
+use crate::drag::float;
+use crate::drag::preview::DragPreviewState as _;
+use crate::drag::tile::DragTileState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::{PointerGrabState as _, PointerGrabStateParent as _};
 use crate::input::pointer::recorder::PointerRecorderStateParent as _;
+use crate::profile::surfaces::ProfileSurfacesState as _;
+use crate::render::animation::indicator::AnimationIndicatorState as _;
+use crate::render::animation::preview::AnimationPreviewState as _;
 use crate::state::State;
+use crate::state::contracts::SeatCursorShapeState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::overview::OverviewControlState as _;
 use crate::xwayland::buttons::XButtonState as _;
 use stilra_trace::profile::Span;
+use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 use wayland_server::protocol::wl_pointer as server_pointer;
 use wm_idle::evaluate::IdleEvaluateState as _;
@@ -181,5 +189,81 @@ impl PointerButtonState for State {
         }
 
         self.finish_pointer_button(time, down);
+    }
+}
+
+pub(crate) trait DragButtonState {
+    fn drag_button(&mut self, button: u32, down: bool) -> bool;
+}
+
+impl DragButtonState for State {
+    fn drag_button(&mut self, button: u32, down: bool) -> bool {
+        let mask = match button {
+            272 => 1,
+            273 => 2,
+            _ => 0,
+        };
+
+        if !down {
+            let consumed = self.pointer.consumed_buttons & mask != 0;
+            self.pointer.consumed_buttons &= !mask;
+
+            self.seat.pressed_button.take_if(|(_, b, _)| *b == button);
+
+            if self.drag.is_some_and(|d| d.button == button) {
+                self.refresh_tile_preview();
+                let d = self.take_drag().unwrap();
+                self.show_tile_preview(None);
+
+                if !d.resize && !self.finish_tile_drop(d) {
+                    float::drop_on_output(self, d.id);
+                }
+
+                if d.consumed {
+                    self.set_cursor_shape(Shape::Default as u32);
+                    // A repoint without the window drag that just ended.
+                    let (x, y) = self.pointer.hover.position;
+                    if !self.update_pointer_dnd(0) && !self.drag_motion(x as i32, y as i32) {
+                        self.route_pointer(0, true, None);
+                    }
+                }
+
+                return d.consumed;
+            }
+
+            return consumed;
+        }
+
+        let Some(s) = self.surfaces.iter().find(|s| {
+            Some(&s.obj) == self.pointer.hover.over.as_ref()
+                && (s.window.toplevel.is_some() || s.x.window.is_some() && !s.x.floating)
+        }) else {
+            return false;
+        };
+        let id = s.id;
+
+        if self.seat.mods[0] == self.seat.binding_mod && matches!(button, 272 | 273) {
+            self.pointer.consumed_buttons |= mask;
+
+            if self.drag.is_none() {
+                self.start_interactive(id, button, button == 273, true);
+            }
+
+            return true;
+        }
+
+        // A click focuses any window; a floating one also rises on every click.
+        if self.model.floating(id) || self.model.current() != Some(id) {
+            if let Some(r) = s.rect {
+                self.dirty.add(r);
+            }
+
+            self.pointer_focus(id);
+            self.arrange();
+        }
+
+        self.seat.pressed_button = Some((id, button, self.serial));
+
+        false
     }
 }

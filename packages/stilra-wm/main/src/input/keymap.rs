@@ -1,10 +1,10 @@
 use super::*;
 use crate::drag::preview::DragPreviewState as _;
 use crate::handlers::{seat::input_method::ImeGrab as _, selection::dnd::DndState as _};
-use crate::input::key_event::KeyDispatch;
 use crate::window_management::indicator::IndicatorArrangeState as _;
 use crate::window_management::overview::OverviewControlState as _;
 use wayland_server::protocol::wl_keyboard::WlKeyboard;
+use wm_input::keyboard::KeyDispatch;
 use wm_input::keyboard::KeyLane;
 
 use std::fs::File;
@@ -43,18 +43,12 @@ impl KeymapStateApi for State {
 
 pub(crate) trait KeymapState {
     fn source_modifiers(&mut self, mods: [u32; 4]);
-
-    fn active_keymap(&self) -> (&File, u32);
 }
 
 impl KeymapState for State {
     fn source_modifiers(&mut self, mods: [u32; 4]) {
         self.seat.source_keyboard_group = mods[3];
         self.modifiers(mods);
-    }
-
-    fn active_keymap(&self) -> (&File, u32) {
-        self.seat.active_keymap()
     }
 }
 

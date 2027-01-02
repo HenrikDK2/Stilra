@@ -1,5 +1,5 @@
 //! Offers the clipboard to the focused client's data devices, after either side changed it.
-use super::OwnerData as _;
+use super::types::OwnerData as _;
 use crate::state::State;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_data_device::WlDataDevice, wl_data_offer};

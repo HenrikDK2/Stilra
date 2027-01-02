@@ -10,6 +10,8 @@ pub struct ArrangeHooks {
     pub full: fn(&mut State),
     /// The focus-only update; `false` if a full arrange is required.
     pub focus: fn(&mut State, Option<u32>, u32) -> bool,
+    /// Moves keyboard focus to the window id an arrange picked: focus sits above arranging.
+    pub change_focus: fn(&mut State, Option<u32>),
     /// The id in a `wl_output`'s user data, a type only the compositor declares.
     pub output_id: fn(&WlOutput) -> u32,
 }
