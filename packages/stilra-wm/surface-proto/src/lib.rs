@@ -25,5 +25,6 @@ pub mod presentation;
 pub mod region;
 pub mod shm;
 pub mod single_pixel_buffer;
+pub mod subcompositor_place;
 pub mod tearing_control;
 pub mod viewporter;

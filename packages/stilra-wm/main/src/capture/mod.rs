@@ -58,7 +58,9 @@ pub(crate) use stream::{Purpose, Stream};
 pub(crate) use exclude::ApplyExclusions;
 #[cfg(feature = "unit-tests")]
 use window::ComposeWindow;
-pub(crate) use wm_capture_model::{IDLE_PAGES, Source};
+pub(crate) use wm_capture_model::IDLE_PAGES;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_capture_model::Source;
 
 pub(crate) use flush::FlushCaptures;
 pub(crate) use handoff::IdlePagesReady;

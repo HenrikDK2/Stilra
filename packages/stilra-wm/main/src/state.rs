@@ -5,10 +5,12 @@ pub use crate::output::outputs::Output;
 pub use wm_links::contracts;
 pub(crate) use wm_state::IdLookups;
 pub(crate) use wm_state::NestingError;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::SurfaceIndex;
 pub(crate) use wm_state::check_nesting;
 #[cfg(feature = "unit-tests")]
 mod place_tests;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::Configure;
 pub(crate) use wm_state::InputRegionUpdate;
 pub use wm_state::Surface;

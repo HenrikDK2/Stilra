@@ -2871,6 +2871,7 @@ dependencies = [
  "wm-session",
  "wm-session-api",
  "wm-shell-model",
+ "wm-shell-proto",
  "wm-state",
  "wm-surface-model",
  "wm-surface-proto",
@@ -4230,10 +4231,13 @@ dependencies = [
  "stilra-sys",
  "stilra-unit",
  "wayland-protocols",
+ "wayland-protocols-misc",
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-buffer",
+ "wm-capture",
  "wm-capture-ops",
+ "wm-commit-apply",
  "wm-core-api",
  "wm-dispatch-base",
  "wm-focus",
@@ -4364,7 +4368,9 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-capture",
+ "wm-core-api",
  "wm-dispatch-base",
+ "wm-links",
  "wm-seat-model",
  "wm-shell-model",
  "wm-state",
@@ -4425,6 +4431,32 @@ dependencies = [
  "wm-output",
  "wm-seat-model",
  "wm-surface-model",
+]
+
+[[package]]
+name = "wm-shell-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-model",
+ "wm-capture-ops",
+ "wm-capture-proto",
+ "wm-commit-apply",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-links",
+ "wm-proto-base",
+ "wm-scene",
+ "wm-shell-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-window-ops",
 ]
 
 [[package]]
@@ -4629,6 +4661,7 @@ name = "wm-window-ops"
 version = "0.1.0"
 dependencies = [
  "stilra-input",
+ "stilra-protocols",
  "stilra-sys",
  "wayland-protocols",
  "wayland-server",

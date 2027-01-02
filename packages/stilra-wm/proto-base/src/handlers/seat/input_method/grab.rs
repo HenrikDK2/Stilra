@@ -10,12 +10,12 @@ use wm_capture::policy::access::can_use_method;
 
 /// Whether the grab may see new key presses and modifier state: never while the session is
 /// locked (the lock client alone sees keys), and only for an enabled text input.
-fn live(locked: bool, text_input_active: bool) -> bool {
+pub fn live(locked: bool, text_input_active: bool) -> bool {
     !locked && text_input_active
 }
 
 /// The input method's keyboard grab, as the key pipeline drives it.
-pub(crate) trait ImeGrab {
+pub trait ImeGrab {
     /// The method's virtual keyboard forwards a separate stream after its grab.
     fn ime_forwarding(&self, keyboard: &wayland_server::backend::ObjectId) -> bool;
 
@@ -36,7 +36,7 @@ pub(crate) trait ImeGrab {
 }
 
 /// The grab request of the input method protocol object.
-pub(super) trait ImeGrabBind {
+pub trait ImeGrabBind {
     fn ime_grab(
         &mut self,
         init: &mut DataInit<'_, State>,
@@ -190,19 +190,3 @@ impl ImeGrab for State {
 }
 
 requests!(grab_object::ZwpInputMethodKeyboardGrabV2);
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::live;
-
-    #[stilra_unit::test]
-    fn grab_is_dead_while_locked_or_without_text_input() {
-        assert!(live(false, true));
-        assert!(
-            !live(true, true),
-            "locked session must not feed the IME grab"
-        );
-        assert!(!live(false, false), "no enabled text input");
-        assert!(!live(true, false));
-    }
-}

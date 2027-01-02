@@ -15,4 +15,5 @@ pub mod discard_image;
 pub mod drag;
 pub mod lifecycle;
 pub mod overview;
+pub mod panel;
 pub mod window;

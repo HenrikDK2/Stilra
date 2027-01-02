@@ -78,7 +78,12 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,Data(()));)*}}
     add!(wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6);
     surface::shm::register(display);
-    add!(wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>6,zxdg_decoration_manager_v1::ZxdgDecorationManagerV1=>1,zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
+    add!(wl_seat::WlSeat=>5,wl_data_device_manager::WlDataDeviceManager=>3,xdg_wm_base::XdgWmBase=>6);
+    display.create_global::<State, zxdg_decoration_manager_v1::ZxdgDecorationManagerV1, _>(
+        1,
+        wm_shell_proto::Data(()),
+    );
+    add!(zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1=>1,zwlr_layer_shell_v1::ZwlrLayerShellV1=>4);
 
     Ok(())
 }

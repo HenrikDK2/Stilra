@@ -1,5 +1,5 @@
 //! The clipboard and primary selections: data control, data sources and offers, and their
-//! upkeep. Drag and drop stays with the compositor.
+//! upkeep, and the offers of a drag. Driving drag and drop stays with the compositor.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +14,8 @@ pub use user_data::Data;
 
 pub mod clipboard;
 pub mod data_control;
+pub mod dnd_contract;
+pub mod dnd_offer;
 pub mod ext_data_control;
 pub mod primary_selection;
 pub mod upkeep;
