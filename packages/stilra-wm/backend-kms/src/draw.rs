@@ -256,9 +256,7 @@ impl Head<'_> {
                 .map(Some);
         }
 
-        let Some(initial) = initial else {
-            return Err(super::flip::rejected(state, error));
-        };
+        let initial = initial.expect("a modeset keeps its initial request");
 
         self.recover_modeset_cursor(state, (seq, link), initial, error)?;
         Ok(None)
