@@ -22,7 +22,7 @@ const OTHER_DATA: &[&str] = &[
     "Data<(Manager,usize)>",
     "Data<(u32,u64)>",
     "Data<(Shared,Account)>",
-    "Data<Bind>",
+    "Data<Arc<Bind>>",
     "Buffer",
     "ControlOffer",
     "CursorData",
@@ -203,10 +203,11 @@ fn every_request_path_classifies_its_surface() {
 fn handlers() -> Vec<Handler> {
     let mut found = Vec::new();
 
-    // wm-state dispatches the `wl_buffer` data read below it.
+    // wm-state dispatches the `wl_buffer` data read below it, wm-capture-ops consent answers.
     for (file, text) in sources("src/handlers")
         .into_iter()
         .chain(sources("../state/src"))
+        .chain(sources("../capture-ops/src"))
     {
         scan(&file, &text, &mut found);
     }

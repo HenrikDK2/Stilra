@@ -24,9 +24,9 @@ use wm_core::layout::Rect;
 pub(crate) use wm_hdr::gpu::invalidate_shadows;
 #[cfg(feature = "unit-tests")]
 use wm_hdr::gpu::reread_stale_half_floats;
+pub(crate) use wm_hdr::paths::plan;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_hdr::paths::plan_unified;
-pub(crate) use wm_hdr::paths::{ensure_shadow, plan, release_shadow};
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::hdr_image::Image;

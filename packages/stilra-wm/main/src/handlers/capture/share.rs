@@ -22,9 +22,8 @@ use crate::{
     },
     user_data::Data,
 };
-use std::sync::atomic::Ordering;
+use std::sync::{Arc, atomic::Ordering};
 
-mod consent;
 mod pool;
 pub(crate) mod preview;
 mod session;
@@ -77,11 +76,12 @@ impl GlobalDispatch<WmShareV1, Data<()>> for State {
         _: &Data<()>,
         init: &mut DataInit<'_, Self>,
     ) {
-        let bind = init.init(new, Data(Bind::default()));
+        let ready = Arc::new(Bind::default());
+        let bind = init.init(new, Data(Arc::clone(&ready)));
         bind.capabilities(CURSOR_MODES, memory());
         send_config(&bind, &state.consent.share.settings);
         bind.private(state.capture.private.into());
-        state.consent.share.binds.push(bind);
+        state.consent.share.binds.push((bind, ready));
     }
 
     fn can_view(client: Client, _: &Data<()>) -> bool {
@@ -89,13 +89,13 @@ impl GlobalDispatch<WmShareV1, Data<()>> for State {
     }
 }
 
-impl Dispatch<WmShareV1, Data<Bind>> for State {
+impl Dispatch<WmShareV1, Data<Arc<Bind>>> for State {
     fn request(
         state: &mut Self,
         client: &Client,
         bind: &WmShareV1,
         request: manager::Request,
-        data: &Data<Bind>,
+        data: &Data<Arc<Bind>>,
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
@@ -176,9 +176,9 @@ impl Dispatch<WmShareV1, Data<Bind>> for State {
         state: &mut Self,
         client: wayland_server::backend::ClientId,
         bind: &WmShareV1,
-        _: &Data<Bind>,
+        _: &Data<Arc<Bind>>,
     ) {
-        state.consent.share.binds.retain(|held| held != bind);
+        state.consent.share.binds.retain(|(held, _)| held != bind);
         state.consent.share.shortcuts.drop_bind(bind);
         state
             .session

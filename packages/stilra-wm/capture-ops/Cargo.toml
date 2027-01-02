@@ -1,0 +1,46 @@
+[package]
+name = "wm-capture-ops"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+stilra-desktop-entries.workspace = true
+stilra-log.workspace = true
+stilra-protocols = { workspace = true, features = ["server"] }
+stilra-share-protocol.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+stilra-trace.workspace = true
+wayland-server = "0.31"
+wm-capture = { workspace = true }
+wm-capture-model = { workspace = true }
+wm-capture-window.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-pixels.workspace = true
+wm-core-api.workspace = true
+wm-gpu = { workspace = true }
+wm-gpu-model = { workspace = true }
+wm-hdr.workspace = true
+wm-input = { workspace = true }
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-output = { workspace = true }
+wm-render.workspace = true
+wm-scene.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-view-model = { workspace = true }
+wm-window.workspace = true
+
+[features]
+unit-tests = ["wm-capture-model/unit-tests", "wm-capture-window/unit-tests", "wm-commit-dmabuf/unit-tests", "wm-commit-intake/unit-tests", "wm-commit-pixels/unit-tests", "wm-hdr/unit-tests", "wm-links/unit-tests", "wm-render/unit-tests", "wm-scene/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

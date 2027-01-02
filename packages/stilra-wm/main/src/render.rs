@@ -1,4 +1,6 @@
 pub(crate) mod animation;
+#[cfg(feature = "unit-tests")]
+use wm_view_model::hdr_white;
 pub(crate) mod color_announce;
 pub(crate) mod effects;
 pub(crate) mod gpu;
@@ -20,8 +22,6 @@ pub(crate) mod direct;
 pub(crate) mod direct_source;
 pub(crate) mod entry;
 pub(crate) mod frame_callbacks;
-use wm_view_model::hdr_icc;
-use wm_view_model::hdr_white;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;

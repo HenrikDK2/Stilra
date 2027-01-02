@@ -31,12 +31,12 @@ impl ConsentCase {
         let portal = handle
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
-        let data = Bind::default();
+        let data = Arc::new(Bind::default());
         data.ready.store(true, Ordering::Relaxed);
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(data))
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Arc::clone(&data)))
             .unwrap();
-        state.consent.share.binds.push(bind);
+        state.consent.share.binds.push((bind, data));
 
         Self {
             display,

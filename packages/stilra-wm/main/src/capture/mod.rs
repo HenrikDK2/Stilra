@@ -10,6 +10,7 @@ mod flush;
 mod handoff {
     mod idle_pages;
     pub(crate) use idle_pages::IdlePagesReady;
+    #[cfg(feature = "unit-tests")]
     pub(super) use wm_capture_model::handoff::*;
 }
 mod hdr;
@@ -29,7 +30,7 @@ mod window;
 
 #[cfg(feature = "unit-tests")]
 use wm_capture::damage;
-use wm_capture::{copy, frame, overlay, target};
+use wm_capture::{frame, target};
 pub(crate) use wm_capture::{jobs::TOKEN, ring, stream_cursor};
 
 pub(crate) use cursor::CursorSession;
@@ -40,13 +41,14 @@ pub(crate) use trace::{CaptureEvent, StopReason};
 pub(crate) use wm_capture::content::Content;
 
 pub(crate) use stream::{Purpose, Stream};
-pub(crate) use target::Kind;
 pub(crate) use trace::OUTPUT_NAME;
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use exclude::ApplyExclusions;
 pub(crate) use source::ResolveSource;
+#[cfg(feature = "unit-tests")]
 use window::ComposeWindow;
-pub(crate) use wm_capture_model::{Capture, IDLE_PAGES, MAX_SESSIONS, Source};
+pub(crate) use wm_capture_model::{IDLE_PAGES, MAX_SESSIONS, Source};
 
 pub(crate) use cursor::CursorSessions;
 pub(crate) use flush::FlushCaptures;
@@ -55,6 +57,7 @@ pub(crate) use hdr::HdrCapture;
 pub(crate) use lifecycle::CaptureLifecycle;
 pub(crate) use pace::StreamPacing;
 pub(crate) use share::ShareStreams;
+#[cfg(feature = "unit-tests")]
 pub(in crate::capture) use window::HiddenWindowCapture;
 pub(crate) use window::{DirectWindowCapture, WindowIntake};
 

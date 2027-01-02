@@ -32,7 +32,7 @@ mod tests {
             .insert_client(server, Arc::new(crate::spawn::PortalPeer))
             .unwrap();
         let bind = portal
-            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Bind::default()))
+            .create_resource::<WmShareV1, _, State>(&handle, 5, Data(Arc::new(Bind::default())))
             .unwrap();
         let combo = Combo {
             modifiers: wm_core::keymap::Mods::default(),

@@ -2820,7 +2820,9 @@ dependencies = [
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
+ "wm-capture-ops",
  "wm-capture-window",
+ "wm-color-ops",
  "wm-commit",
  "wm-commit-dmabuf",
  "wm-commit-intake",
@@ -3183,6 +3185,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-capture-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-desktop-entries",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-capture",
+ "wm-capture-model",
+ "wm-capture-window",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-gpu-model",
+ "wm-hdr",
+ "wm-input",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
+]
+
+[[package]]
 name = "wm-capture-window"
 version = "0.1.0"
 dependencies = [
@@ -3195,6 +3234,30 @@ dependencies = [
  "wm-ops-base",
  "wm-output",
  "wm-state",
+]
+
+[[package]]
+name = "wm-color-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-time",
+ "wayland-server",
+ "wm-commit-intake",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-gpu-paint",
+ "wm-hdr",
+ "wm-kms-heads",
+ "wm-kms-plan",
+ "wm-render",
+ "wm-settings",
+ "wm-state",
+ "wm-trace-model",
+ "wm-view-model",
 ]
 
 [[package]]
