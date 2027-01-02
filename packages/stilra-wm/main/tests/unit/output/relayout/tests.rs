@@ -1,6 +1,6 @@
-use wm::testing::internals::output::hotplug::apply_output_states;
-use wm::testing::internals::output::output_scale::set_output_scales;
-use wm::testing::internals::output::output_size::outputs_changed;
+use wm::internals::output::hotplug::apply_output_states;
+use wm::internals::output::output_scale::set_output_scales;
+use wm::internals::output::output_size::outputs_changed;
 use wm_core::config::NamedOutput;
 use wm_core::layout::Rect;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;
@@ -12,7 +12,7 @@ use wm_window_ops::drag::DragState as _;
 
 /// Three outputs side by side and what a config that turns off `names` says.
 fn three_outputs() -> (wayland_server::Display<State>, State) {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     add_outputs(&mut state, 2);
     set_output_scales(&mut state, None, &[], Default::default(), true);

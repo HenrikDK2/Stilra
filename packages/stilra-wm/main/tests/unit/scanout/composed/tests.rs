@@ -91,7 +91,7 @@ pub(crate) fn target_history(device: &mut dyn Device) -> (Box<Scanout>, Vec<u32>
 
 #[stilra_unit::test]
 fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let mut device = RecordingDevice::new();
     let mut scanout = with_targets(&mut device);
@@ -129,7 +129,7 @@ fn renderer_boundary_clears_target_refusal_and_preserves_retired_framebuffers() 
 
 #[stilra_unit::test]
 fn renderer_boundary_retires_displayed_and_queued_targets_only_after_flip() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let mut device = RecordingDevice::new();
     let mut scanout = with_targets(&mut device);

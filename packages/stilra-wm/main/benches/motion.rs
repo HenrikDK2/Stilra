@@ -6,8 +6,8 @@
 //! clients'.
 
 use std::time::Duration;
+use stilra_journey::testing::{Control, Fixture, Input};
 use stilra_microbench::Bench;
-use wm::testing::{Control, Fixture, Input};
 
 const WINDOWS: usize = 8;
 

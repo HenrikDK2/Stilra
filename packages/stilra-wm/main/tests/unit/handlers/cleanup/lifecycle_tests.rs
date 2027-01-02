@@ -1,5 +1,5 @@
+use stilra_journey::testing::scene::Scene;
 use wayland_server::Resource as _;
-use wm::testing::scene::Scene;
 use wm_core::layout::Rect;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_state::{State, Surface};

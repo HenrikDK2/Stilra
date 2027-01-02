@@ -87,7 +87,11 @@ fn release_super(journey: &mut Journey) {
 }
 
 /// Opens a window on 1-based workspace `number`.
-fn window_on(journey: &mut Journey, number: usize, color: u32) -> wm::testing::ClientId {
+fn window_on(
+    journey: &mut Journey,
+    number: usize,
+    color: u32,
+) -> stilra_journey::testing::ClientId {
     journey.key(&format!("Super+{}", number % 10));
     let client = journey.add_client();
     let app_id = format!("on-{number}");

@@ -6,7 +6,12 @@ use stilra_journey::{Control, Journey, Pixels, frame};
 pub(super) const RED: u32 = 0xad352b;
 pub(super) const BLUE: u32 = 0x295caa;
 
-pub(super) fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str, color: u32) {
+pub(super) fn open(
+    journey: &mut Journey,
+    client: stilra_journey::testing::ClientId,
+    app_id: &str,
+    color: u32,
+) {
     let count = journey.windows().len();
     journey.client(client).create_window(app_id, color);
     journey.until(&format!("{app_id} to map"), |journey| {

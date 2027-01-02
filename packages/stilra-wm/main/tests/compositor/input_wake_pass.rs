@@ -15,8 +15,8 @@ use wayland_client::{
     },
 };
 
+use stilra_journey::testing::PassHarness;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
-use wm::testing::PassHarness;
 use wm_core::layout::Rect;
 
 #[derive(Default)]

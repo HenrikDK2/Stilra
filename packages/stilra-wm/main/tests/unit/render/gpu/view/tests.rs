@@ -1,7 +1,7 @@
+use stilra_journey::testing::scene::Scene;
 use stilra_sys::event::Poll;
 use stilra_sys::eventfd::EventFd;
-use wm::testing::internals::output::output_size::display_replaced;
-use wm::testing::scene::Scene;
+use wm::internals::output::output_size::display_replaced;
 use wm_capture_ops::flush::FlushCaptures as _;
 use wm_capture_ops::lifecycle::CaptureLifecycle as _;
 use wm_core::layout::Rect;
@@ -75,7 +75,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
     use wayland_server::protocol::wl_buffer::WlBuffer;
     use wm_buffer::shm::Buffer;
 
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let Ok(renderer) = wm_gpu::options::Selection::Vulkan.open("headless", (state.w, state.h))
     else {
@@ -107,10 +107,7 @@ fn gpu_capture_delivers_with_queued_damage_and_waits_after_exclusion_change() {
                 wm_capture_proto::Data(FrameData::new(id)),
             )
             .unwrap();
-        let mut frame = Frame::new(
-            wm::testing::internals::capture::ext_frame(object),
-            state.bounds(),
-        );
+        let mut frame = Frame::new(wm::internals::capture::ext_frame(object), state.bounds());
         frame.buffer = Some(buffer.clone());
         frame.captured = true;
         state.capture.sessions[0].frame = Some(frame);

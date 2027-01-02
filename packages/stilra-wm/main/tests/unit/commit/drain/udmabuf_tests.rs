@@ -1,13 +1,13 @@
 //! H28: mapped dma-buf (`udmabuf`) commits with unsignaled fences must arm the 1s
 //! timeout and count toward `FENCED_PER_CLIENT` (128).
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 
 use std::sync::Arc;
 use stilra_sys_display::drm::syncobj::Timeline;
 use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
 use wayland_server::Resource;
 use wayland_server::{Display, protocol::wl_buffer::WlBuffer};
-use wm::testing::internals::commit::dmabuf::fence::DmabufFenceStateOps as _;
+use wm::internals::commit::dmabuf::fence::DmabufFenceStateOps as _;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::staged::Update;
 use wm_state::State;
@@ -49,7 +49,7 @@ struct UdmabufRig {
 
 impl UdmabufRig {
     fn new(surface_count: usize) -> Self {
-        let (harness, socket) = wm::testing::PassHarness::new(false);
+        let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
         let mut queue = connection.new_event_queue::<Client>();
@@ -165,7 +165,7 @@ fn udmabuf_fenced_commits_enforce_per_client_cap_and_reject_cap_plus_one() {
     let mut queue = rig.connection.new_event_queue::<Client>();
     let mut client = Client::default();
     assert!(
-        wm::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 fenced udmabuf commit must disconnect client with protocol error"
     );
 }

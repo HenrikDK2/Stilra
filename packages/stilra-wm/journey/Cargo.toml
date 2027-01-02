@@ -4,7 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 # wm's own journeys (the harness with the compositor in process) and `journey-wm`, the
-# compositor process the app crates' journeys drive (stilra-journey's `Remote`).
+# compositor process the app crates' journeys drive (stilra-journey's `Remote`). `testing` is the
+# compositor in one test process, which wm's unit tests and benches use directly.
 [lib]
 doctest = false
 
@@ -12,12 +13,55 @@ doctest = false
 name = "journey-wm"
 path = "src/host.rs"
 
+[features]
+# The parts of `testing` only wm's unit tests use.
+unit-tests = ["stilra-wm/unit-tests", "wm-testkit/unit-tests", "dep:stilra-unit"]
+
 [lints]
 workspace = true
 
 [dependencies]
+stilra-input = { workspace = true }
 stilra-journey.workspace = true
+stilra-log.workspace = true
+stilra-scale.workspace = true
 # Direct so `--features stilra-sys/test-switches` (cargo flow-build) can name it.
 stilra-sys.workspace = true
+stilra-sys-display = { workspace = true }
+stilra-trace.workspace = true
+stilra-unit = { workspace = true, optional = true }
 stilra-wm = { workspace = true, features = ["testing"] }
 stilra-wm-control.workspace = true
+wayland-client = "0.31"
+wayland-server = "0.31"
+wm-backend-display.workspace = true
+wm-backend-kms.workspace = true
+wm-backend-loop.workspace = true
+wm-boot.workspace = true
+wm-buffer = { workspace = true }
+wm-capture.workspace = true
+wm-capture-ops.workspace = true
+wm-commit-model = { workspace = true }
+wm-commit-shm.workspace = true
+wm-core = { workspace = true }
+wm-ctl.workspace = true
+wm-dnd.workspace = true
+wm-focus.workspace = true
+wm-gpu = { workspace = true }
+wm-gpu-frame.workspace = true
+wm-gpu-scene.workspace = true
+wm-idle.workspace = true
+wm-input = { workspace = true }
+wm-input-base.workspace = true
+wm-input-ops.workspace = true
+wm-kms = { workspace = true }
+wm-lifecycle.workspace = true
+wm-render.workspace = true
+wm-scene.workspace = true
+wm-session = { workspace = true }
+wm-state.workspace = true
+wm-testkit = { workspace = true }
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+wm-xwayland = { workspace = true }
+wm-xwayland-ops.workspace = true

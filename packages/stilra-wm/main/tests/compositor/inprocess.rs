@@ -1,9 +1,9 @@
 //! In-process compositor cases (tier 1): compositor and clients in this process, driven
-//! through `wm::testing::Control`. Run under nextest, one process per case (the fixture
+//! through `stilra_journey::testing::Control`. Run under nextest, one process per case (the fixture
 //! re-executes the case once to install its virtual clock page).
 
 use std::time::Duration;
-use wm::testing::{Control, Fixture, Options};
+use stilra_journey::testing::{Control, Fixture, Options};
 
 const FRAME: Duration = Duration::from_millis(9);
 const BLUE: u32 = 0x20_60_c0;
@@ -131,7 +131,7 @@ fn focus_tile(wm: &mut Fixture, app: &str) {
     let (x, y) = center(window.rect.expect("tile"));
     let previous = wm.focused().expect("previously focused tile");
     assert_ne!(previous, window.id);
-    wm.input(wm::testing::Input::PointerTo {
+    wm.input(stilra_journey::testing::Input::PointerTo {
         x: x as f64,
         y: y as f64,
     });
@@ -140,7 +140,7 @@ fn focus_tile(wm: &mut Fixture, app: &str) {
     // restart the wait or delay the first focused frame past 28 ms.
     wm.advance(Duration::from_millis(27));
     assert_eq!(wm.focused(), Some(previous));
-    wm.input(wm::testing::Input::PointerTo {
+    wm.input(stilra_journey::testing::Input::PointerTo {
         x: (x + 1) as f64,
         y: y as f64,
     });
@@ -197,7 +197,7 @@ fn disabled_focus_motion_transfers_immediately() {
 #[test]
 fn directional_focus_and_move_follow_stacked_outputs() {
     use stilra_journey::KEY_LEFTMETA;
-    use wm::testing::Input;
+    use stilra_journey::testing::Input;
     const SHIFT: u32 = 42;
     const UP: u32 = 103;
     const DOWN: u32 = 108;

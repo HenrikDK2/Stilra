@@ -1,6 +1,6 @@
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
-use wm::testing::internals::commit::apply::ApplyStateOps as _;
+use wm::internals::commit::apply::ApplyStateOps as _;
 use wm_buffer::shm::Buffer;
 use wm_capture_ops::surface_scale::SurfaceTargetScaleState as _;
 use wm_commit_pixels::fast::FastStateOps as _;

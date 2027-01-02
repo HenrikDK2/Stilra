@@ -1,4 +1,4 @@
-use wm::testing::scene::Scene;
+use stilra_journey::testing::scene::Scene;
 use wm_commit_pixels::fast::FastStateOps as _;
 use wm_core::layout::Rect;
 use wm_window_ops::arrange::ArrangeState as _;

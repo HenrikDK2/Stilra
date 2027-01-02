@@ -286,7 +286,7 @@ fn exclusion_layout_change_masks_inflight_non_window_copy() {
 
     // A secret surface is now excluded before the in-flight worker copy completes.
     let state = harness.state_mut();
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 1);
     let mut surf = scene.state.surfaces.remove(idx);
     surf.mapped = true;

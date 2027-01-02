@@ -1,9 +1,9 @@
+use stilra_journey::testing::scene::Scene;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_subsurface::WlSubsurface;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm::testing::scene::Scene;
 use wm_buffer::staged::Update;
 use wm_commit_dmabuf::commit::snapshot_commit;
 use wm_commit_dmabuf::held::{Snapshot, SurfaceHolds};

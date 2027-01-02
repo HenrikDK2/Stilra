@@ -3,8 +3,6 @@ pub(crate) use crate::commit::dmabuf::sampled::device;
 pub(crate) use wm_gpu_frame::dump;
 pub(crate) use wm_gpu_frame::frame_loop;
 pub(crate) use wm_gpu_frame::start;
-#[cfg(feature = "testing")]
-pub(crate) use wm_gpu_scene::emulated;
 pub(crate) use wm_render::gpu_capture::CAPTURE;
 pub mod lost;
 pub(crate) mod retention;

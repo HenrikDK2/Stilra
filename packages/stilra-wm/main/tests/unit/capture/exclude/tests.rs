@@ -20,7 +20,7 @@ fn rule(app_id: &str, mode: ExcludeMode) -> ExcludeRule {
 }
 
 fn add_toplevel(
-    scene: &mut wm::testing::scene::Scene,
+    scene: &mut stilra_journey::testing::scene::Scene,
     id: u32,
     app_id: &str,
     workspace: usize,
@@ -68,7 +68,7 @@ fn update(
 
 #[stilra_unit::test]
 fn overview_suppresses_fullscreen_exclusions_and_blocks_hdr_for_hidden_workspaces() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     scene.state.w = 200;
     scene.state.h = 100;
     scene.state.outputs[0].canvas = Rect::new(0, 0, 200, 100);
@@ -145,7 +145,7 @@ fn overview_suppresses_fullscreen_exclusions_and_blocks_hdr_for_hidden_workspace
 
 #[stilra_unit::test]
 fn overview_marks_redacted_when_only_hidden_workspace_has_excluded_window() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     scene.state.w = 200;
     scene.state.h = 100;
     scene.state.outputs[0].canvas = Rect::new(0, 0, 200, 100);
@@ -186,7 +186,7 @@ fn overview_marks_redacted_when_only_hidden_workspace_has_excluded_window() {
 
 #[stilra_unit::test]
 fn overview_preserves_exclusions_on_other_outputs() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     scene.state.w = 200;
     scene.state.h = 100;
     scene.state.outputs[0].canvas = Rect::new(0, 0, 100, 100);
@@ -235,7 +235,7 @@ fn overview_preserves_exclusions_on_other_outputs() {
 
 #[stilra_unit::test]
 fn overview_scene_filters_excluded_windows_and_children_across_all_workspaces() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let bounds = Rect::new(0, 0, 200, 100);
     scene.state.w = bounds.w;
     scene.state.h = bounds.h;

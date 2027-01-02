@@ -49,7 +49,7 @@ delegate_noop!(Client: ignore client_xdg_output::ZxdgOutputV1);
 
 #[stilra_unit::test]
 fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
-    let (harness, socket) = wm::testing::PassHarness::new(false);
+    let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let connection = Connection::from_socket(socket).unwrap();
     let mut queue = connection.new_event_queue::<Client>();
@@ -72,7 +72,7 @@ fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    wm::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+    stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
     assert_eq!(state.displays.xdg.len(), MAX_OUTPUTS_PER_CLIENT);
 
     // Cap + 1 must be rejected.
@@ -81,7 +81,7 @@ fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
     assert!(
-        wm::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 xdg_output must disconnect client"
     );
 
@@ -93,7 +93,7 @@ fn xdg_output_enforces_cap_and_prunes_on_disconnect() {
 
 #[stilra_unit::test]
 fn wl_output_enforces_cap_and_prunes_on_disconnect() {
-    let (harness, socket) = wm::testing::PassHarness::new(false);
+    let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let connection = Connection::from_socket(socket).unwrap();
     let mut queue = connection.new_event_queue::<Client>();
@@ -116,7 +116,7 @@ fn wl_output_enforces_cap_and_prunes_on_disconnect() {
     connection.flush().unwrap();
     display.dispatch_clients(&mut state).unwrap();
     display.flush_clients().unwrap();
-    wm::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
+    stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).unwrap();
     assert_eq!(state.displays.wl.len(), MAX_OUTPUTS_PER_CLIENT);
 
     // Cap + 1 bind must post a protocol error without growing wl_outputs.
@@ -126,7 +126,7 @@ fn wl_output_enforces_cap_and_prunes_on_disconnect() {
     display.flush_clients().unwrap();
     assert_eq!(state.displays.wl.len(), MAX_OUTPUTS_PER_CLIENT);
     assert!(
-        wm::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
+        stilra_journey::testing::wayland::dispatch_available(&mut queue, &mut client).is_err(),
         "cap + 1 wl_output bind must disconnect client"
     );
 

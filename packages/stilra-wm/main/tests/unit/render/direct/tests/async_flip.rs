@@ -1,5 +1,5 @@
 use super::*;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_commit::hints::ContentKind;
 use wm_core::layout::Rect;
 use wm_ops_base::session::notice::SessionNoticeState as _;

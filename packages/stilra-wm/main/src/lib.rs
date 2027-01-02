@@ -1,5 +1,5 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
-//! `testing` feature adds an in-process fixture (absent from product builds).
+//! `testing` feature opens it to the in-process fixture (`wm-harness`) (absent from product builds).
 
 pub(crate) mod backend;
 mod capture;
@@ -12,15 +12,15 @@ use wm_boot::{args, privilege};
 use wm_ops_base::dumps;
 pub(crate) mod handlers;
 mod input;
+/// Items of this crate that `wm-harness` and the unit tests use.
+#[cfg(feature = "testing")]
+pub mod internals;
 pub(crate) mod output;
 pub(crate) mod profile;
 pub(crate) mod render;
 mod run;
-pub(crate) mod scanout;
 pub(crate) mod session;
 pub(crate) mod state;
-#[cfg(feature = "testing")]
-pub mod testing;
 pub(crate) mod trace;
 mod user_data;
 mod window_management;
@@ -28,11 +28,13 @@ mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
 use input::input_devices;
-#[cfg(feature = "unit-tests")]
-use output::scale;
 use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;
+
+/// Links this library into the `unit` test binary, whose tests register themselves.
+#[cfg(feature = "unit-tests")]
+pub fn link_unit_tests() {}
 
 /// The built-in configuration, as `stilra config default` prints it.
 pub fn default_config() -> &'static str {

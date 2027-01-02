@@ -1,7 +1,7 @@
 //! The black reveal and the wait for the wallpaper. The frame by frame tests are
 //! beside the KMS gate, in `backend/kms/draw/steps/tests.rs`.
-use wm::testing::PassHarness;
-use wm::testing::internals::output::output_size::display_replaced;
+use stilra_journey::testing::PassHarness;
+use wm::internals::output::output_size::display_replaced;
 use wm_core::{config::Animations as Settings, layout::Rect};
 use wm_render::animation::login::AnimationLoginState as _;
 use wm_render::animation::login::report::LoginReportState as _;
@@ -18,7 +18,7 @@ fn state() -> State {
 }
 
 /// A wallpaper surface covering `rect`, mapped. Returns its id.
-fn map_wallpaper(scene: &mut wm::testing::scene::Scene, id: u32, rect: Rect) -> u32 {
+fn map_wallpaper(scene: &mut stilra_journey::testing::scene::Scene, id: u32, rect: Rect) -> u32 {
     let index = scene.surface(0, id);
     let surface = &mut scene.state.surfaces[index];
     surface.layer_shell.namespace = "wallpaper".into();
@@ -68,7 +68,7 @@ fn the_first_present_waits_at_most_the_hold_for_a_wallpaper() {
 
 #[stilra_unit::test]
 fn the_wait_ends_as_soon_as_the_wallpaper_is_there() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let id = scene.state.outputs[0].id;
     let canvas = scene.state.outputs[0].canvas;
     scene.state.begin_login(&[id]);
@@ -83,13 +83,13 @@ const MS: u64 = 1_000_000;
 /// A desktop revealing itself over the outputs whose indices are in `copied`,
 /// told at `start` nanoseconds.
 struct Login {
-    scene: wm::testing::scene::Scene,
+    scene: stilra_journey::testing::scene::Scene,
     start: u64,
 }
 
 impl Login {
     fn new(wallpaper: bool, outputs: usize, copied: &[usize]) -> Self {
-        let mut scene = wm::testing::scene::Scene::new(1);
+        let mut scene = stilra_journey::testing::scene::Scene::new(1);
         let state = &mut scene.state;
         add_outputs(state, outputs - 1);
         // A change of size lays the outputs out beside each other.

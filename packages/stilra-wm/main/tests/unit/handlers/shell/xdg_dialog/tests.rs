@@ -1,5 +1,6 @@
 //! A dialog object outliving its toplevel leaves the surface's next toplevel alone.
 use std::collections::BTreeMap;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -9,7 +10,6 @@ use wayland_protocols::xdg::dialog::v1::client::{
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::XdgSurface, xdg_toplevel::XdgToplevel, xdg_wm_base::XdgWmBase,
 };
-use wm::testing::PassHarness;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_state::State;
 use wm_surface_model::roles::Dialog;
@@ -19,7 +19,7 @@ struct Probe {
     globals: BTreeMap<String, u32>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(
     Probe: WlCompositor, WlSurface, XdgWmBase, XdgSurface, XdgToplevel, XdgWmDialogV1,
     XdgDialogV1
@@ -29,8 +29,8 @@ noop_core!(
 fn a_stale_dialog_object_does_not_change_the_next_toplevel() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         state.dispatch_clients(&mut display).unwrap();
         display.flush_clients().unwrap();

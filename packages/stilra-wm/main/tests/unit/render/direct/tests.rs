@@ -2,7 +2,7 @@ use std::os::unix::fs::FileExt;
 use stilra_color::{ColorDescription, Transfer};
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_buffer::shm::Buffer;
 use wm_buffer::staged::Update;
 use wm_compose::plane_scene::PlanesSceneState as _;

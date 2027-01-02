@@ -7,7 +7,7 @@ use wm_scanout_model::imports::{Imports, MAX_IMPORTS};
 
 #[stilra_unit::test]
 fn importing_an_overlay_cannot_evict_the_already_selected_primary() {
-    let scene = wm::testing::scene::Scene::new(1);
+    let scene = stilra_journey::testing::scene::Scene::new(1);
     let mut device: FakeDevice = "default".parse().unwrap();
     let file = stilra_sys::memory::anonymous_file().unwrap();
     let source = FbSource {

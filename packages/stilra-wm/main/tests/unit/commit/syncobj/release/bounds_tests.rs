@@ -3,12 +3,12 @@
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_surface_v1 as surface;
 
 use std::sync::Arc;
+use stilra_journey::testing::scene::Scene;
 use stilra_sys_display::drm::syncobj::Timeline;
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Dispatch, Resource};
-use wm::testing::scene::Scene;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::staged::Update;
 use wm_commit_model::syncobj::{

@@ -1,11 +1,11 @@
 //! Two ordinary Wayland clients with native toplevels and foreign-handle events.
+use stilra_journey::testing::PassHarness;
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::xdg::foreign::zv2::client::{zxdg_exported_v2, zxdg_imported_v2};
 use wayland_protocols::xdg::shell::client::xdg_surface;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 use wayland_server::{Display, Resource};
-use wm::testing::PassHarness;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_lifecycle::pass::PassState as _;
 use wm_state::State;
@@ -39,7 +39,7 @@ impl Pair {
     pub fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = wm::testing::peer::connect(&display, &state.consent.policy);
+        let second = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,
@@ -51,7 +51,7 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.peers, || {
+        stilra_journey::testing::peer::pump(&mut self.peers, || {
             self.display.dispatch_clients(&mut self.state).unwrap();
             self.state.cleanup();
             self.state.flush_client_events(&mut self.display).unwrap();

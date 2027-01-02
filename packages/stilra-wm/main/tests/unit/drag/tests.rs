@@ -3,11 +3,11 @@ use wm_window::outputs::add_outputs;
 use wm_window_ops::arrange::ArrangeState as _;
 use wm_window_ops::drag::DragState as _;
 
-use wm::testing::internals::output::output_scale::set_output_scales;
+use wm::internals::output::output_scale::set_output_scales;
 
 #[stilra_unit::test]
 fn a_tile_on_the_monitor_without_focus_can_be_dragged() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let state = &mut scene.state;
     add_outputs(state, 1);
     set_output_scales(state, None, &[], Default::default(), true);
@@ -33,7 +33,7 @@ fn a_tile_on_the_monitor_without_focus_can_be_dragged() {
 
 #[stilra_unit::test]
 fn a_window_follows_the_pointer_onto_another_monitor() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     add_outputs(&mut scene.state, 1);
     set_output_scales(&mut scene.state, None, &[], Default::default(), true);
     let index = scene.surface(0, 4);

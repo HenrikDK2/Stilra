@@ -10,7 +10,11 @@ pub(super) fn boxed(left: i32, top: i32, right: i32, bottom: i32) -> [i32; 4] {
     [left, top, right - left + 1, bottom - top + 1]
 }
 
-pub(super) fn open(journey: &mut Journey, client: wm::testing::ClientId, app_id: &str) -> [i32; 4] {
+pub(super) fn open(
+    journey: &mut Journey,
+    client: stilra_journey::testing::ClientId,
+    app_id: &str,
+) -> [i32; 4] {
     let count = journey.windows().len();
     journey.client(client).create_window(app_id, 0x20_60_c0);
     journey.until(&format!("{app_id} to tile"), |journey| {

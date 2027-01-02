@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::ext::{
@@ -14,8 +15,7 @@ use wayland_protocols::ext::{
         },
     },
 };
-use wm::testing::PassHarness;
-use wm::testing::internals::config::ConfigState as _;
+use wm::internals::config::ConfigState as _;
 use wm_core::{config::Config, keymap::Mods};
 use wm_state::State;
 
@@ -26,7 +26,7 @@ struct Probe {
     capabilities: Vec<client_space::WorkspaceCapabilities>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(Probe: ClientGroup, LockManager, Lock);
 
 impl Dispatch<ClientManager, ()> for Probe {
@@ -71,8 +71,8 @@ impl Dispatch<ClientSpace, ()> for Probe {
 fn untrusted_client_and_locked_panel_cannot_switch_workspace() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |c: &mut wm::testing::peer::Peer<Probe>, s: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |c: &mut stilra_journey::testing::peer::Peer<Probe>, s: &mut State| {
         c.dispatch();
         display.dispatch_clients(s).unwrap();
         display.flush_clients().unwrap();

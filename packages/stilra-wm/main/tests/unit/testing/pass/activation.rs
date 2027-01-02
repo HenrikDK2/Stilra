@@ -1,4 +1,4 @@
-use wm::testing::{Client, PassHarness};
+use stilra_journey::testing::{Client, PassHarness};
 use wm_anim::indicator::AnimationIndicatorState as _;
 use wm_commit_pixels::corner_key::CornerOutlineState as _;
 use wm_core::layout::Rect;

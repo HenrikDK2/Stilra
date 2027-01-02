@@ -6,7 +6,7 @@ fn key_recordings_are_opaque_even_while_locked() {
 
     let sandbox = stilra_test::Sandbox::new("key-privacy");
     let path = sandbox.join("trace");
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.trace = wm_trace_model::Trace::new(Some(path.clone()), 128).unwrap();
     let _profiler = stilra_test::profiler_lock();
@@ -88,7 +88,7 @@ fn rolling_recorder_keeps_only_opaque_key_correlators() {
         return;
     }
 
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     profile::start();
     for locked in [false, true] {

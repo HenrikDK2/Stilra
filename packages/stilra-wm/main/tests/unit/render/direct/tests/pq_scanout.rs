@@ -1,5 +1,5 @@
 use super::*;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_buffer::dmabuf::Image;
 use wm_color_ops::output_color::{
     Settings, {self},

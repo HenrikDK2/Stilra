@@ -27,11 +27,11 @@ use stilra_wm_control::{
     wire::{self, Request, Wire},
 };
 
-/// A test client of the remote fixture (`wm::testing::ClientId`).
+/// A test client of the remote fixture (`wm_journey::testing::ClientId`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClientId(pub usize);
 
-/// A window a test client created (`wm::testing::WindowId`).
+/// A window a test client created (`wm_journey::testing::WindowId`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowId(pub usize);
 
@@ -133,12 +133,12 @@ impl Remote {
         self.call(&Request::ReloadConfig)
     }
 
-    /// See `wm::testing::Fixture::add_client`.
+    /// See `wm_journey::testing::Fixture::add_client`.
     pub fn add_client(&mut self) -> ClientId {
         ClientId(self.call::<u64>(&Request::AddClient) as usize)
     }
 
-    /// See `wm::testing::Fixture::client`: the client's calls go through the host.
+    /// See `wm_journey::testing::Fixture::client`: the client's calls go through the host.
     pub fn client(&mut self, id: ClientId) -> RemoteClient<'_> {
         RemoteClient { remote: self, id }
     }
@@ -163,13 +163,13 @@ impl Remote {
         self.call(&Request::DeviceLossPending)
     }
 
-    /// See `wm::testing::Fixture::login_reveal`.
+    /// See `wm_journey::testing::Fixture::login_reveal`.
     pub fn login_reveal(&mut self, content: bool) -> bool {
         self.call(&Request::LoginReveal(content))
     }
 }
 
-/// One remote test client, as `wm::testing::Client`.
+/// One remote test client, as `wm_journey::testing::Client`.
 pub struct RemoteClient<'a> {
     remote: &'a mut Remote,
     id: ClientId,

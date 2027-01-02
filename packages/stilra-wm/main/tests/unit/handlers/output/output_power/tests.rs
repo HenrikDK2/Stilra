@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::wl_output::WlOutput;
 use wayland_protocols::ext::session_lock::v1::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager;
@@ -7,7 +8,6 @@ use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_powe
 use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_v1::{
     Mode, ZwlrOutputPowerV1 as ClientPower,
 };
-use wm::testing::PassHarness;
 use wm_gpu_frame::direct::DirectState;
 use wm_links::contracts::SessionLockPresentedState as _;
 use wm_state::State;
@@ -17,15 +17,15 @@ struct Probe {
     globals: BTreeMap<String, u32>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(Probe: WlOutput, ClientManager, ClientPower, LockManager, Lock);
 
 #[stilra_unit::test]
 fn output_power_set_mode_ignored_while_locked() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |c: &mut wm::testing::peer::Peer<Probe>, s: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |c: &mut stilra_journey::testing::peer::Peer<Probe>, s: &mut State| {
         c.dispatch();
         display.dispatch_clients(s).unwrap();
         display.flush_clients().unwrap();

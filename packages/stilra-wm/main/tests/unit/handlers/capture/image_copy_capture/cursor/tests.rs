@@ -9,7 +9,7 @@ use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_captu
 
 #[stilra_unit::test]
 fn stop_all_captures_stops_cursor_sessions() {
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _client_peer) = UnixStream::pair().unwrap();

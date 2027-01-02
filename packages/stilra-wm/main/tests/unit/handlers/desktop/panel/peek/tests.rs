@@ -8,7 +8,7 @@ use wm_state::State;
 /// crate's `Data` finds nothing, which answers every preview with "source gone".
 #[stilra_unit::test]
 fn toplevel_handle_resolves_to_its_surface_and_generation() {
-    let (harness, _first) = wm::testing::PassHarness::new(false);
+    let (harness, _first) = stilra_journey::testing::PassHarness::new(false);
     let (display, state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _peer) = UnixStream::pair().expect("socket pair");

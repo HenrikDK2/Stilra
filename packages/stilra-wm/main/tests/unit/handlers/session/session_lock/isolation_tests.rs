@@ -9,6 +9,7 @@ pub(crate) mod clipboard;
 pub(crate) mod drag;
 
 use std::collections::BTreeMap;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -42,7 +43,6 @@ use wayland_protocols::{
     },
 };
 use wayland_server::Display;
-use wm::testing::PassHarness;
 use wm_state::State;
 
 #[derive(Default)]
@@ -61,7 +61,7 @@ struct Probe {
     primary_offer: Option<PrimaryOffer>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 
 noop_core!(
     Probe: WlCompositor, WlSurface, WlSeat, WlOutput,
@@ -164,33 +164,34 @@ impl Dispatch<PrimarySource, ()> for Probe {
 struct Rig {
     display: Display<State>,
     state: State,
-    peers: [Option<wm::testing::peer::Peer<Probe>>; 2],
+    peers: [Option<stilra_journey::testing::peer::Peer<Probe>>; 2],
 }
 
 impl Rig {
     fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
         let (display, state) = harness.into_parts();
-        let second = wm::testing::peer::connect(&display, &state.consent.policy);
+        let second = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
         let mut rig = Self {
             display,
             state,
-            peers: [first, second].map(|stream| Some(wm::testing::peer::Peer::new(stream))),
+            peers: [first, second]
+                .map(|stream| Some(stilra_journey::testing::peer::Peer::new(stream))),
         };
         rig.pump();
         rig
     }
 
-    fn peer(&self, index: usize) -> &wm::testing::peer::Peer<Probe> {
+    fn peer(&self, index: usize) -> &stilra_journey::testing::peer::Peer<Probe> {
         self.peers[index].as_ref().unwrap()
     }
 
-    fn peer_mut(&mut self, index: usize) -> &mut wm::testing::peer::Peer<Probe> {
+    fn peer_mut(&mut self, index: usize) -> &mut stilra_journey::testing::peer::Peer<Probe> {
         self.peers[index].as_mut().unwrap()
     }
 
     fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.peers, || {
+        stilra_journey::testing::peer::pump(&mut self.peers, || {
             self.display.dispatch_clients(&mut self.state).unwrap();
             self.state.cleanup();
             self.state.flush_client_events(&mut self.display).unwrap();

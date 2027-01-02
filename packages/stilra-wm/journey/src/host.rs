@@ -16,7 +16,7 @@ use stilra_wm_control::{
     Codes, Compositor, Control, Frame,
     wire::{self, Request, Wire},
 };
-use wm::testing::{ClientId, Fixture};
+use wm_journey::testing::{ClientId, Fixture};
 
 fn main() {
     let stdin = io::stdin().as_fd().try_clone_to_owned();

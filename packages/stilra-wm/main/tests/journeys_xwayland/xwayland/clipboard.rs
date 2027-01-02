@@ -6,8 +6,8 @@ use super::{QUIET, click, fifo, lines, release, serve_for, serve_until, shows, x
 use std::io::Read;
 use std::path::PathBuf;
 use stilra_fakes::x11_clipboard as clipboard;
+use stilra_journey::testing::{ClientId, XDisplay};
 use stilra_journey::{BUTTON_LEFT, Control, Journey};
-use wm::testing::{ClientId, XDisplay};
 
 /// Text with multibyte characters and a newline, to catch re-encoding and truncation.
 pub const X_TEXT: &str = "x11-text ä€\nsecond line";

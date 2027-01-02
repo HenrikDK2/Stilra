@@ -1,8 +1,8 @@
 //! A fullscreen window rules only the monitor it is on.
 use super::locked::connected;
 use super::*;
-use wm::testing::internals::config::ConfigState as _;
-use wm::testing::internals::output::hotplug::monitors_connected;
+use wm::internals::config::ConfigState as _;
+use wm::internals::output::hotplug::monitors_connected;
 use wm_render::views::frame::ViewsFrameState as _;
 use wm_window_ops::arrange::ArrangeState as _;
 

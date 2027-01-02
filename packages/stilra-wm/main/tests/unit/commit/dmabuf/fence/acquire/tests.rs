@@ -4,7 +4,7 @@ use wm_window::fence::{DmabufFenceAcquireStateOps, fence_timeout};
 
 #[stilra_unit::test]
 fn persistent_fence_timer_reuses_fd_and_disarms_lazily_on_expiry() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let first = fence_timeout(&state.sync.poll, &mut state.sync.fence_timer).unwrap();
     let first_fd = first.as_fd().as_raw_fd();

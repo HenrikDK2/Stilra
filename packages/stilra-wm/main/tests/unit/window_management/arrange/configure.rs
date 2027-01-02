@@ -3,7 +3,7 @@ use wm_core::layout::Rect;
 
 #[stilra_unit::test]
 fn flush_configures_skips_visible_quiet_surfaces_and_clears_hidden_timing() {
-    let mut scene = wm::testing::scene::Scene::new(2);
+    let mut scene = stilra_journey::testing::scene::Scene::new(2);
     let visible = scene.surface(0, 1);
     let hidden = scene.surface(0, 2);
     scene.state.surfaces[visible].rect = Some(Rect::new(0, 0, 100, 100));

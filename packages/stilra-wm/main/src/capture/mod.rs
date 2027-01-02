@@ -9,7 +9,6 @@ mod handoff {
     pub(crate) use idle_pages::IdlePagesReady;
 }
 pub(crate) mod indicator;
-pub(crate) mod policy;
 pub(crate) mod share;
 
 #[cfg(feature = "unit-tests")]

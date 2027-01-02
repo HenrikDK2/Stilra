@@ -9,7 +9,7 @@ use crate::State;
 use std::{cell::RefCell, io};
 use stilra_sys::event::{Poll, StallWatchdog};
 
-pub(crate) fn initial_frame(
+pub fn initial_frame(
     state: &mut State,
     kms: Option<&mut kms::Session<'_>>,
     headless: &mut headless::Events,

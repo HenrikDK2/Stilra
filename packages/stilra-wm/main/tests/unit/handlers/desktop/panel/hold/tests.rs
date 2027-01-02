@@ -47,7 +47,7 @@ fn events(stream: &mut UnixStream) -> Vec<(u32, u16, u32)> {
 
 #[stilra_unit::test]
 fn companion_receives_hold_on_bind_and_on_lock_changes() {
-    let (harness, _first) = wm::testing::PassHarness::new(false);
+    let (harness, _first) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let handle = display.handle();
     let (client, mut stream) = extra_client(&handle, &state);
@@ -75,7 +75,7 @@ fn companion_receives_hold_on_bind_and_on_lock_changes() {
 
 #[stilra_unit::test]
 fn unrelated_panel_changes_send_the_companion_nothing() {
-    let (harness, _first) = wm::testing::PassHarness::new(false);
+    let (harness, _first) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let handle = display.handle();
     let (client, mut stream) = extra_client(&handle, &state);

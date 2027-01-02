@@ -58,7 +58,7 @@ fn public(
 }
 
 fn disconnected() -> (wayland_server::Display<State>, State) {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, socket) = UnixStream::pair().unwrap();
@@ -157,7 +157,7 @@ fn supervised_unlock_needs_both_request_and_successful_exit() {
 
 #[stilra_unit::test]
 fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (display, mut state) = harness.into_parts();
     let (server, _peer) = UnixStream::pair().unwrap();
     let origin = Origin::new(&server, &state.consent.policy);

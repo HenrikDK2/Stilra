@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Display, Resource};
-use wm::testing::internals::commit::dmabuf::fence::DmabufFenceStateOps as _;
+use wm::internals::commit::dmabuf::fence::DmabufFenceStateOps as _;
 use wm_buffer::{shm::Buffer, staged::Update};
 use wm_gpu_frame::dmabuf::retention::*;
 use wm_gpu_model::dmabuf::Imports;

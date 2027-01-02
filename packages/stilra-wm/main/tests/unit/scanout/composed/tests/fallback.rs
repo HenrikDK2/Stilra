@@ -1,6 +1,6 @@
 use super::*;
 use stilra_sys_vulkan::vk::Format as VkFormat;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_color_ops::output_color;
 use wm_compose::gpu_targets::GpuTargetState;
 use wm_core::pixels::Pixels;

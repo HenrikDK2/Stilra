@@ -1,5 +1,5 @@
-use wm::testing::internals::output::hotplug::monitors_connected;
-use wm::testing::internals::output::settings::reload_outputs;
+use wm::internals::output::hotplug::monitors_connected;
+use wm::internals::output::settings::reload_outputs;
 use wm_core::config::Config;
 use wm_core::layout::Rect;
 use wm_dispatch_base::output_cycle::hotplug::Connected;
@@ -23,7 +23,7 @@ fn names(state: &State) -> Vec<&str> {
 /// Plugs in a dock with two monitors, moves one to another connector and pulls both out.
 #[stilra_unit::test]
 fn outputs_follow_the_monitors_that_are_connected() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     monitors_connected(&mut state, &[monitor(1, "eDP-1")]);
     state.model.insert_with_geometry(7, None, None);
@@ -67,7 +67,7 @@ fn outputs_follow_the_monitors_that_are_connected() {
 /// A monitor turned off in the config stays off however often it is plugged in.
 #[stilra_unit::test]
 fn a_disabled_monitor_stays_off_when_plugged_in() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let config = "output DP-1 {\n  enabled = no\n}\n";
     let config = Config::parse(config, wm_core::keymap::Mods::SUPER).unwrap();
@@ -83,7 +83,7 @@ fn a_disabled_monitor_stays_off_when_plugged_in() {
 
 #[stilra_unit::test]
 fn a_returning_monitor_uses_its_new_connectors_layout_on_first_announcement() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let config = Config::parse(
         "output DP-1 {\n scale = 1.25\n position = 1000,0\n}\n\
@@ -109,7 +109,7 @@ fn a_returning_monitor_uses_its_new_connectors_layout_on_first_announcement() {
 /// The only monitor is swapped for another one, or turned off and on by its button.
 #[stilra_unit::test]
 fn the_only_monitor_can_drop_and_return_or_be_swapped() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     monitors_connected(&mut state, &[monitor(1, "DP-1")]);
     state.model.switch(1);

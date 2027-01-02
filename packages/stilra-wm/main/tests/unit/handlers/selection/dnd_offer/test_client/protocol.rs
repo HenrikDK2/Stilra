@@ -1,5 +1,6 @@
 //! Wire events and nonblocking transport for the two-client DND fixture.
 use std::collections::BTreeMap;
+use stilra_journey::testing::peer::record_globals;
 use stilra_wlclient::noop_core;
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum,
@@ -9,7 +10,6 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
-use wm::testing::peer::record_globals;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceEvent {
@@ -97,4 +97,4 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for Probe {
     }
 }
 
-pub(super) type Peer = wm::testing::peer::Peer<Probe>;
+pub(super) type Peer = stilra_journey::testing::peer::Peer<Probe>;

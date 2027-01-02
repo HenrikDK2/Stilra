@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use stilra_journey::testing::peer::record_globals;
 use stilra_wlclient::noop_core;
 pub(super) use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_keyboard, wl_pointer, wl_seat::WlSeat, wl_surface::WlSurface,
@@ -31,7 +32,6 @@ pub(super) use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1 as PointerManager,
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as VirtualPointer,
 };
-use wm::testing::peer::record_globals;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Wire {

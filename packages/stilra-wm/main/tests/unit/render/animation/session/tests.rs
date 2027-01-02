@@ -12,7 +12,7 @@ use wm_state::State;
 use wm_window_ops::arrange::ArrangeState as _;
 
 fn state() -> State {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     state.render.anim.settings = Settings::default();
     state.clock.presentation = true;
@@ -96,11 +96,11 @@ fn reduced_motion_never_queues_a_shade() {
     assert!(!state.render.anim.active());
 }
 
-fn panel_state() -> (wm::testing::scene::Scene, u32, Rect) {
+fn panel_state() -> (stilra_journey::testing::scene::Scene, u32, Rect) {
     use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
         Anchor, ZwlrLayerSurfaceV1,
     };
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let idx = scene.surface(0, 1);
     let wl_surface = scene.state.surfaces[idx].obj.clone();
     let role = scene.clients[0]

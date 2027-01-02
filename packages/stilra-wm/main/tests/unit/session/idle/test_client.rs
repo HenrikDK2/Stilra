@@ -1,6 +1,7 @@
 //! Two clients around the ordinary dispatch/cleanup/pass boundary, without a renderer.
 use std::os::fd::AsFd;
 use std::time::Duration;
+use stilra_journey::testing::PassHarness;
 use stilra_sys::event::wait_readable;
 use stilra_sys::time::monotonic_ns;
 use wayland_client::protocol::wl_compositor::WlCompositor;
@@ -16,7 +17,6 @@ use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_powe
     Mode, ZwlrOutputPowerV1,
 };
 use wayland_server::Display;
-use wm::testing::PassHarness;
 use wm_core::config::Idle as IdleConfig;
 use wm_core::layout::Rect;
 use wm_idle::evaluate::IdleEvaluateState as _;
@@ -59,7 +59,7 @@ impl Pair {
             suspend: None,
             ..IdleConfig::default()
         });
-        let second = wm::testing::peer::connect(&display, &state.consent.policy);
+        let second = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
         let mut pair = Self {
             state,
             display,
@@ -71,7 +71,7 @@ impl Pair {
     }
 
     pub fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.peers, || {
+        stilra_journey::testing::peer::pump(&mut self.peers, || {
             self.display.dispatch_clients(&mut self.state).unwrap();
             self.state.cleanup();
             self.state.before_draw(&self.display.handle());

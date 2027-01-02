@@ -1,6 +1,6 @@
 use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_backend_kms::pacing::*;
 use wm_buffer::shm::Buffer;
 use wm_gpu_frame::direct::DirectPresent;

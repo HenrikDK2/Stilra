@@ -1,10 +1,10 @@
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_window_ops::arrange::ArrangeState as _;
 
 /// Another monitor can be connected while another console shows.
 #[stilra_unit::test]
 fn a_replaced_display_keeps_its_windows_and_pointer_on_screen() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     display_replaced(&mut state, 1, (1920, 1080), 60_000);
     state.model.insert_with_geometry(7, None, None);

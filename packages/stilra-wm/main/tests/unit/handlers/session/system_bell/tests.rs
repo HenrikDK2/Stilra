@@ -1,4 +1,5 @@
 use std::{collections::BTreeMap, os::unix::net::UnixStream, sync::Arc};
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface};
 use wayland_protocols::{
@@ -8,7 +9,6 @@ use wayland_protocols::{
     },
     xdg::system_bell::v1::client::xdg_system_bell_v1::XdgSystemBellV1,
 };
-use wm::testing::PassHarness;
 use wm_capture_ops::policy::{Origin, Sandbox};
 use wm_gpu_frame::direct::DirectState;
 use wm_links::contracts::{SessionLockPresentedState as _, SessionSystemBellState as _};
@@ -20,7 +20,7 @@ struct Probe {
     globals: BTreeMap<String, u32>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(Probe: WlCompositor, WlSurface, XdgSystemBellV1, LockManager, Lock);
 
 #[stilra_unit::test]
@@ -28,7 +28,7 @@ fn system_bell_blocked_for_sandboxed_unfocused_locked_and_greeter() {
     let (harness, stream_a) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
     configure_bell_flash(&mut state, true);
-    let stream_b = wm::testing::peer::connect(&display, &state.consent.policy);
+    let stream_b = stilra_journey::testing::peer::connect(&display, &state.consent.policy);
     let (server_s, stream_s) = UnixStream::pair().unwrap();
     let sandbox = Arc::new(Sandbox {
         engine: "test".into(),
@@ -41,12 +41,12 @@ fn system_bell_blocked_for_sandboxed_unfocused_locked_and_greeter() {
         .insert_client(server_s, Arc::new(origin_s))
         .unwrap();
 
-    let mut peer_a = wm::testing::peer::Peer::<Probe>::new(stream_a);
-    let mut peer_b = wm::testing::peer::Peer::<Probe>::new(stream_b);
-    let mut peer_s = wm::testing::peer::Peer::<Probe>::new(stream_s);
-    let mut pump = |a: &mut wm::testing::peer::Peer<Probe>,
-                    b: &mut wm::testing::peer::Peer<Probe>,
-                    s: &mut wm::testing::peer::Peer<Probe>,
+    let mut peer_a = stilra_journey::testing::peer::Peer::<Probe>::new(stream_a);
+    let mut peer_b = stilra_journey::testing::peer::Peer::<Probe>::new(stream_b);
+    let mut peer_s = stilra_journey::testing::peer::Peer::<Probe>::new(stream_s);
+    let mut pump = |a: &mut stilra_journey::testing::peer::Peer<Probe>,
+                    b: &mut stilra_journey::testing::peer::Peer<Probe>,
+                    s: &mut stilra_journey::testing::peer::Peer<Probe>,
                     st: &mut State| {
         a.dispatch();
         b.dispatch();

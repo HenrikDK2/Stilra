@@ -19,7 +19,7 @@ fn identity_serial_wraps_without_panic() {
 
 #[stilra_unit::test]
 fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
-    let (harness, _peer) = wm::testing::PassHarness::new(false);
+    let (harness, _peer) = stilra_journey::testing::PassHarness::new(false);
     let (display, state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _client_peer) = UnixStream::pair().unwrap();

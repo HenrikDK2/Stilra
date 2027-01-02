@@ -11,7 +11,7 @@ use wayland_server::{
     Display, Resource,
     backend::{ClientId, Handle, ObjectData, ObjectId, protocol::Message},
 };
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_capture::ring::Ring;
 use wm_capture_model::source::ShareSource;
 use wm_capture_model::stream::{Stream, XRGB8888};

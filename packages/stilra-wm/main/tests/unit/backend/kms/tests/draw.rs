@@ -11,9 +11,9 @@ pub(crate) mod log;
 pub(crate) mod rig;
 
 use rig::{FRACTIONAL, PICTURE, Rig, SECOND, SIZE, filled};
+use stilra_journey::testing::scene::Scene;
 use stilra_sys::event::{Poll, Timer};
-use wm::testing::internals::output::hotplug::monitors_connected;
-use wm::testing::scene::Scene;
+use wm::internals::output::hotplug::monitors_connected;
 use wm_backend_display::display_unlit;
 use wm_backend_kms::draw::held_by_login;
 use wm_backend_kms::pacing::Pace;

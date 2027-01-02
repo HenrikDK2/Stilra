@@ -1,7 +1,7 @@
 pub(crate) use wm_lifecycle::pass::*;
 
 /// The table `State::new` takes: the entries only the compositor can write.
-pub(crate) const HOOKS: wm_state::ArrangeHooks =
+pub const HOOKS: wm_state::ArrangeHooks =
     wm_input_ops::hooks::hooks(crate::profile::issue::hotkey, test_flush, test_pending);
 
 fn test_flush(_state: &mut crate::state::State) {

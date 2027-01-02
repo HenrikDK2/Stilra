@@ -1,6 +1,6 @@
 //! A synchronized child retains cached attachments until its parent applies them.
 use super::*;
-use wm::testing::internals::commit::subsurfaces::SubsurfacesStateOps as _;
+use wm::internals::commit::subsurfaces::SubsurfacesStateOps as _;
 use wm_state::ImportsDestroy;
 
 #[stilra_unit::test]

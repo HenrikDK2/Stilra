@@ -1,5 +1,5 @@
 //! Ordinary pointer grabs keep delivery paired across clients and cancellation.
-use wm::testing::internals::testing::pass::PassHarness;
+use stilra_journey::testing::PassHarness;
 use wm_core::layout::Rect;
 use wm_input_base::input::pointer::grab::PointerGrabState as _;
 use wm_input_ops::ownership::OwnershipStateApi as _;
@@ -73,7 +73,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     }
 }
 
-type Peer = wm::testing::peer::Peer<Probe>;
+type Peer = stilra_journey::testing::peer::Peer<Probe>;
 
 struct Pair {
     harness: PassHarness,
@@ -85,7 +85,8 @@ struct Pair {
 impl Pair {
     fn new() -> Self {
         let (harness, first) = PassHarness::new(false);
-        let second = wm::testing::peer::connect(&harness.display, &harness.state.consent.policy);
+        let second =
+            stilra_journey::testing::peer::connect(&harness.display, &harness.state.consent.policy);
         let mut pair = Self {
             harness,
             clients: [first, second].map(|stream| Some(Peer::new(stream))),
@@ -113,7 +114,7 @@ impl Pair {
     }
 
     fn pump(&mut self) {
-        wm::testing::peer::pump(&mut self.clients, || {
+        stilra_journey::testing::peer::pump(&mut self.clients, || {
             self.harness.dispatch_and_flush();
             self.harness.state.cleanup();
             self.harness.flush_wayland();

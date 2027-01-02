@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use stilra_journey::testing::PassHarness;
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_surface::WlSurface;
@@ -9,7 +10,6 @@ use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
 use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
-use wm::testing::PassHarness;
 use wm_core::layout::Rect;
 use wm_focus::place::PlaceState as _;
 use wm_focus::popup_place::PopupPlaceState as _;
@@ -25,7 +25,7 @@ pub(super) struct Probe {
     repositioned: Vec<u32>,
 }
 
-wm::testing::peer::record_globals!(Probe);
+stilra_journey::testing::peer::record_globals!(Probe);
 noop_core!(
     Probe: WlCompositor, WlSurface, XdgWmBase, XdgSurface, XdgToplevel, XdgPositioner,
     LockManager, Lock
@@ -73,8 +73,8 @@ fn rect_of(state: &State, id: u32) -> Option<Rect> {
 fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();
@@ -161,8 +161,8 @@ fn nested_popups_in_reverse_order_clear_on_lock_and_parent_hide() {
 fn popup_created_while_locked_receives_configure_on_unlock() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();
@@ -251,8 +251,8 @@ fn popup_created_while_locked_receives_configure_on_unlock() {
 fn a_reposition_is_answered_while_the_parent_is_not_shown() {
     let (harness, stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
-    let mut client = wm::testing::peer::Peer::<Probe>::new(stream);
-    let mut pump = |client: &mut wm::testing::peer::Peer<Probe>, state: &mut State| {
+    let mut client = stilra_journey::testing::peer::Peer::<Probe>::new(stream);
+    let mut pump = |client: &mut stilra_journey::testing::peer::Peer<Probe>, state: &mut State| {
         client.dispatch();
         display.dispatch_clients(state).unwrap();
         display.flush_clients().unwrap();

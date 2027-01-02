@@ -1,8 +1,8 @@
 //! What happens to a capture of one output when another one, or its own, comes or goes.
 
 use super::{LockedCapture, SHOWN, STALE};
-use wm::testing::internals::output::hotplug::apply_output_states;
-use wm::testing::internals::output::output_scale::set_output_scales;
+use wm::internals::output::hotplug::apply_output_states;
+use wm::internals::output::output_scale::set_output_scales;
 use wm_capture_model::source::{Resolved, ShareSource};
 use wm_capture_ops::flush::FlushCaptures as _;
 use wm_capture_proto::share::ShareSessions as _;

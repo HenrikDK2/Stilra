@@ -1,5 +1,6 @@
 //! Ordinary constraint and relative-pointer events over a private socket pair.
 use std::collections::BTreeMap;
+use stilra_journey::testing::peer::record_globals;
 use stilra_wlclient::{noop_core, xdg_ack, xdg_ping};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -15,7 +16,6 @@ pub(super) use wayland_protocols::wp::{
     },
 };
 use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
-use wm::testing::peer::record_globals;
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -116,4 +116,4 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
     }
 }
 
-pub(super) type Peer = wm::testing::peer::Peer<Probe>;
+pub(super) type Peer = stilra_journey::testing::peer::Peer<Probe>;

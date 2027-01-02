@@ -4,7 +4,7 @@
 use stilra_wlclient::noop_core;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, protocol::*};
 use wayland_server::{Display, Resource};
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 use wm_state::State;
 
 #[derive(Default)]
@@ -50,7 +50,7 @@ struct PlaceRig {
 
 impl PlaceRig {
     fn new() -> Self {
-        let (harness, socket) = wm::testing::PassHarness::new(false);
+        let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
         let mut queue = connection.new_event_queue::<Client>();

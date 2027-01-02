@@ -1,12 +1,12 @@
 pub(crate) mod tests;
-use wm::testing::internals::output::hotplug::apply_output_states;
+use wm::internals::output::hotplug::apply_output_states;
 
 use wm_core::config::NamedOutput;
 use wm_window::outputs::add_outputs;
 
 #[stilra_unit::test]
 fn output_swap_switches_to_a_previously_disabled_monitor_in_one_reload() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     add_outputs(&mut state, 1);
     let mut first = NamedOutput::new(&state.outputs[0].name);

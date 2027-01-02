@@ -10,7 +10,7 @@ const CAPS: Caps = Caps {
 };
 
 fn state() -> State {
-    let (harness, _socket) = wm::testing::PassHarness::new(false);
+    let (harness, _socket) = stilra_journey::testing::PassHarness::new(false);
     harness.into_parts().1
 }
 

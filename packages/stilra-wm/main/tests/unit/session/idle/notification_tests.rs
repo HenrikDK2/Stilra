@@ -78,9 +78,9 @@ fn sandboxed_client_cannot_see_idle_notifier_global() {
     use std::collections::BTreeMap;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
+    use stilra_journey::testing::PassHarness;
     use wayland_client::Proxy;
     use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
-    use wm::testing::PassHarness;
     use wm_capture_ops::policy::Origin;
     use wm_capture_ops::policy::Sandbox;
 
@@ -88,7 +88,7 @@ fn sandboxed_client_cannot_see_idle_notifier_global() {
     struct Globals {
         globals: BTreeMap<String, u32>,
     }
-    wm::testing::peer::record_globals!(Globals);
+    stilra_journey::testing::peer::record_globals!(Globals);
 
     let (harness, unrestricted_stream) = PassHarness::new(false);
     let (mut display, mut state) = harness.into_parts();
@@ -104,10 +104,14 @@ fn sandboxed_client_cannot_see_idle_notifier_global() {
         .unwrap();
 
     let mut peers = [
-        Some(wm::testing::peer::Peer::<Globals>::new(unrestricted_stream)),
-        Some(wm::testing::peer::Peer::<Globals>::new(sandboxed_stream)),
+        Some(stilra_journey::testing::peer::Peer::<Globals>::new(
+            unrestricted_stream,
+        )),
+        Some(stilra_journey::testing::peer::Peer::<Globals>::new(
+            sandboxed_stream,
+        )),
     ];
-    wm::testing::peer::pump(&mut peers, || {
+    stilra_journey::testing::peer::pump(&mut peers, || {
         display.dispatch_clients(&mut state).unwrap();
         state.flush_client_events(&mut display).unwrap();
     });

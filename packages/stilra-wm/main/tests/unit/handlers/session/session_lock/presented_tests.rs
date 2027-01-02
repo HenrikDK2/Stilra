@@ -1,6 +1,6 @@
 //! `locked` follows the presentation of the first frame composed while locked.
 use crate::testing::pass::session_lock::LockPeer;
-use wm::testing::internals::output::hotplug::apply_output_states;
+use wm::internals::output::hotplug::apply_output_states;
 use wm_core::config::NamedOutput;
 use wm_links::contracts::SessionLockPresentedState as _;
 use wm_window::outputs::add_outputs;

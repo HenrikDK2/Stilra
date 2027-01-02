@@ -2,6 +2,7 @@
 //! its first frame it shows the plain background, never the window that waits there.
 
 use std::time::Duration;
+use stilra_journey::testing::{Control, Fixture, Frame, Input, Options};
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop, protocol::wl_registry,
 };
@@ -9,7 +10,6 @@ use wayland_protocols::ext::session_lock::v1::client::{
     ext_session_lock_manager_v1::ExtSessionLockManagerV1 as Manager,
     ext_session_lock_v1::ExtSessionLockV1 as Lock,
 };
-use wm::testing::{Control, Fixture, Frame, Input, Options};
 
 const FRAME: Duration = Duration::from_millis(9);
 const SIZE: (i32, i32) = (640, 400);

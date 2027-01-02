@@ -8,8 +8,8 @@ use wm_scene::effects::Backdrop;
 use wm_state::State;
 
 use std::rc::Rc;
+use stilra_journey::testing::scene::Scene as TestScene;
 use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
-use wm::testing::scene::Scene as TestScene;
 
 fn make_filtered_surface(state: &mut State, index: usize, rect: Rect, layer: i8, blur: u16) {
     let surface = &mut state.surfaces[index];

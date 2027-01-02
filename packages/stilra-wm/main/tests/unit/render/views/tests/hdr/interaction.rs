@@ -5,7 +5,7 @@ use wm_gpu_frame::dumb::GpuDumbState;
 pub(crate) mod peak;
 
 use super::*;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 
 // The central strip of the 5120×1440 reproduction keeps the dither phase
 // and actual horizontal coordinates without repeated full-height readbacks.

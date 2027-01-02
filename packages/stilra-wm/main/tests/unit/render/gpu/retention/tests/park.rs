@@ -1,5 +1,5 @@
 use super::*;
-use wm::testing::internals::commit::apply::ApplyStateOps as _;
+use wm::internals::commit::apply::ApplyStateOps as _;
 use wm_commit_dmabuf::sampled_surface::SampledSurfaceOps;
 use wm_commit_pixels::lazy::renderer::GpuLazyRenderer;
 use wm_commit_pixels::scaled::downscale::ScaledDownscaleSurfaceOps as _;

@@ -1,8 +1,8 @@
 //! The fake clock powers a blanked output off like KMS: after its black frame, with no
 //! flip or callback while off, and back on with a full frame.
 
+use stilra_journey::testing::PassHarness;
 use stilra_sys::event::Timer;
-use wm::testing::PassHarness;
 use wm_backend_loop::fake_clock::{Clock, clock};
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_idle::stages::IdleStagesState as _;
@@ -202,7 +202,7 @@ fn a_captured_frame_reports_the_refresh_it_is_shown_at() {
 /// A program draws into the buffers it got back; without one it waits.
 #[stilra_unit::test]
 fn buffers_replaced_while_the_display_is_off_are_released() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let mut options = Options::default();
     options.fake = Some("clock".parse().unwrap());
     let mut clock = clock(&options, 60).unwrap();

@@ -4,7 +4,7 @@ pub(crate) mod calibration;
 pub(crate) mod interaction;
 use super::*;
 use stilra_color::Transfer;
-use wm::testing::internals::output::output_size::display_replaced;
+use wm::internals::output::output_size::display_replaced;
 use wm_color_ops::color_control::{
     panel_color_report, set_brightness, set_night_light, set_reference_white,
 };

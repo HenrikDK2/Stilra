@@ -1,6 +1,6 @@
 use crate::testing::pass::subsurface::pair;
-use wm::testing::internals::commit::subsurfaces::SubsurfacesStateOps as _;
-use wm::testing::internals::commit::timing::TimingStateOps as _;
+use wm::internals::commit::subsurfaces::SubsurfacesStateOps as _;
+use wm::internals::commit::timing::TimingStateOps as _;
 use wm_core::layout::Rect;
 use wm_focus::place::PlaceState as _;
 use wm_gpu_scene::effects::Backdrops;

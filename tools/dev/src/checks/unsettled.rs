@@ -25,7 +25,7 @@ const ALLOWLIST: Allowlist = Allowlist {
     exempt: &[
         ":!libs/support/journey/src/journey.rs",
         ":!libs/support/journey/src/journey/settle.rs",
-        ":!packages/stilra-wm/main/src/testing/**",
+        ":!packages/stilra-wm/journey/src/testing/**",
         // The journey-wm host forwards a client's already settled `Journey::frame`.
         ":!packages/stilra-wm/journey/src/host.rs",
     ],

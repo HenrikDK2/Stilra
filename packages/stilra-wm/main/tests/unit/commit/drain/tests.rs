@@ -2,7 +2,7 @@ use std::os::fd::AsFd as _;
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys_dmabuf::dmabuf::sync_file_ready;
 use wayland_server::Resource;
-use wm::testing::internals::commit::drain::DrainStateOps as _;
+use wm::internals::commit::drain::DrainStateOps as _;
 use wm_buffer::dmabuf::Image;
 use wm_capture_ops::surface_scale::SurfaceScaleState as _;
 use wm_commit_dmabuf::commit::CopyState;

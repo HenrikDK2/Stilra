@@ -1,11 +1,11 @@
 use std::os::unix::net::UnixStream;
-use wm::testing::internals::config::ConfigState as _;
+use wm::internals::config::ConfigState as _;
 use wm_capture_ops::policy::{Grant, Origin, Verdict};
 use wm_core::config::{App, Direct, Screenshare};
 
 #[stilra_unit::test]
 fn a_reload_applies_the_direct_capture_rules() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let (stream, _peer) = UnixStream::pair().unwrap();
     let origin = Origin::new(&stream, &state.consent.policy);

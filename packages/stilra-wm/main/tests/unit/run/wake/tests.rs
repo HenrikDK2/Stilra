@@ -1,6 +1,6 @@
+use stilra_journey::testing::PassHarness;
 use stilra_sys::event::{Poll, Timer};
-use wm::testing::PassHarness;
-use wm::testing::internals::run::wake::serve;
+use wm::internals::run::wake::serve;
 use wm_ops_base::session::notice::SessionNoticeState as _;
 
 /// One `epoll_wait` returns up to 64 tokens. Serving one of them can move or stop a timer

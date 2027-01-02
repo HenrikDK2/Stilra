@@ -20,7 +20,7 @@ fn press(state: &mut State, keys: &[u32]) {
 /// A password can need the other layout; nothing else may run behind the lock.
 #[stilra_unit::test]
 fn a_locked_session_switches_its_layout_and_runs_no_other_shortcut() {
-    let (harness, _client) = wm::testing::PassHarness::new(false);
+    let (harness, _client) = stilra_journey::testing::PassHarness::new(false);
     let (_display, mut state) = harness.into_parts();
     let mut config = Config::default();
     config.keyboard_layouts = ["us", "de"].map(Into::into).to_vec();

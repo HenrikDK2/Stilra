@@ -216,7 +216,7 @@ fn callback_vblank_completion_records_wakeup_work() {
 
 #[stilra_unit::test]
 fn is_evdev_token_excludes_kms_control_and_secondary_repaint_tokens() {
-    use wm::testing::internals::backend::kms::is_evdev_token;
+    use wm::internals::backend::kms::is_evdev_token;
 
     assert!(!is_evdev_token(0));
     assert!(!is_evdev_token((1 << 54) - 1));

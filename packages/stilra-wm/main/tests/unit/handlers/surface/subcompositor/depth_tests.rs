@@ -49,7 +49,7 @@ struct SubRig {
 
 impl SubRig {
     fn new() -> Self {
-        let (harness, socket) = wm::testing::PassHarness::new(false);
+        let (harness, socket) = stilra_journey::testing::PassHarness::new(false);
         let (mut display, mut state) = harness.into_parts();
         let connection = Connection::from_socket(socket).unwrap();
         let mut queue = connection.new_event_queue::<Client>();
@@ -91,7 +91,7 @@ impl SubRig {
         self.connection.flush().unwrap();
         self.display.dispatch_clients(&mut self.state).unwrap();
         self.display.flush_clients().unwrap();
-        wm::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
+        stilra_journey::testing::wayland::dispatch_available(&mut self.queue, &mut self.client)
     }
 }
 

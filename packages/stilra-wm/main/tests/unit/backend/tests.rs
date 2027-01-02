@@ -1,11 +1,11 @@
 use stilra_sys::event::Poll;
-use wm::testing::internals::backend::draw;
+use wm::internals::backend::draw;
 use wm_backend_loop::headless;
 
 /// A console switch drops the KMS session, so nobody else releases buffers meanwhile.
 #[stilra_unit::test]
 fn buffers_replaced_while_another_session_has_the_display_are_released() {
-    let mut scene = wm::testing::scene::Scene::new(1);
+    let mut scene = stilra_journey::testing::scene::Scene::new(1);
     let poll = Poll::new().unwrap();
     let mut headless = headless::Events::new(&poll, 60, None, None, false).unwrap();
 

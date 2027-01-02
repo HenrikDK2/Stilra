@@ -8,7 +8,7 @@ use wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::protocol::wl_surface::{self, WlSurface};
-use wm::testing::internals::user_data::Data;
+use wm::internals::user_data::Data;
 use wm_dispatch_base::pending::{buffers, target};
 use wm_shell_model::positioner::Positioner;
 use wm_shell_proto::toplevel::{OfToplevel, Toplevel};
@@ -35,7 +35,7 @@ fn wl_surface_requests_mark_except_frame_and_commit() {
 /// callback-only fast path drop what the object's requests staged.
 #[stilra_unit::test]
 fn every_surface_bearing_type_is_recognised() {
-    let (harness, _ordinary) = wm::testing::PassHarness::new(false);
+    let (harness, _ordinary) = stilra_journey::testing::PassHarness::new(false);
     let (display, _state) = harness.into_parts();
     let mut handle = display.handle();
     let (server, _peer) = UnixStream::pair().unwrap();

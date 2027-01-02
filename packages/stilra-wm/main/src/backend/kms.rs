@@ -6,7 +6,6 @@ pub(crate) mod fake_clock;
 pub(crate) mod hdr_auto;
 pub(crate) mod hdr_switch;
 mod hotplug;
-mod pause;
 pub(crate) mod resume;
 pub(crate) use wm_backend_kms::frame_trace;
 pub(crate) use wm_kms::plan;
@@ -23,5 +22,3 @@ pub(crate) use wm_backend_display::startup;
 pub fn is_evdev_token(token: u64) -> bool {
     (hotplug::INPUT_TOKEN_BASE..hotplug::TOKEN).contains(&token)
 }
-#[cfg(feature = "unit-tests")]
-pub(crate) use crate::testing::cursor::cursor_state;

@@ -1,4 +1,4 @@
-use wm::testing::internals::commit::apply::ApplyStateOps as _;
+use wm::internals::commit::apply::ApplyStateOps as _;
 use wm_buffer::staged::Update;
 use wm_commit_pixels::lazy_leave::LazyLeaveStateOps as _;
 use wm_commit_pixels::shm::ShmStateOps as _;

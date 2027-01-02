@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-/// The compositor's user config file (`wm::testing::Fixture::config_path`), in the case's
+/// The compositor's user config file (`wm_journey::testing::Fixture::config_path`), in the case's
 /// private config home.
 pub(super) fn config_path() -> std::path::PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
