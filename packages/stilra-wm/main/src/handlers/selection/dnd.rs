@@ -9,7 +9,6 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::state::contracts::SeatCursorShapeState as _;
-use std::sync::Mutex;
 use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
@@ -17,15 +16,8 @@ use wl_data_source::WlDataSource;
 use wl_surface::WlSurface;
 use wm_focus::drag_icon::DragIconState as _;
 use wm_seat_model::grab::Grab;
-use wm_shell_model::selection::{DragDrop, Source, Target};
-
-unbound!(std::sync::Mutex<Source>);
-
-pub(super) fn source(object: &WlDataSource) -> &Mutex<Source> {
-    object
-        .data::<Data<Mutex<Source>>>()
-        .expect("data source state")
-}
+use wm_selection::clipboard::source;
+use wm_shell_model::selection::{DragDrop, Target};
 
 pub(crate) trait DndState {
     fn update_dnd_modifiers(&mut self);

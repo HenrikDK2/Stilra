@@ -1,6 +1,5 @@
 //! Lives in `wm_render::frame_callbacks`; its tests need the whole compositor.
 
-pub(crate) mod occlusion;
 pub(crate) mod overdue;
 pub(crate) use wm_render::frame_callbacks::{
     FrameCallbacksState, FrameCallbacksSurface, PendingCallbacks, verify_fast_path,

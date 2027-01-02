@@ -71,7 +71,7 @@ impl DragOffer {
     }
 
     fn actions(&self) -> DndAction {
-        super::dnd::source(&self.source)
+        wm_selection::clipboard::source(&self.source)
             .lock()
             .unwrap()
             .actions
@@ -79,7 +79,7 @@ impl DragOffer {
     }
 
     fn offers(&self, mime: &str) -> bool {
-        super::dnd::source(&self.source)
+        wm_selection::clipboard::source(&self.source)
             .lock()
             .unwrap()
             .mimes
@@ -109,7 +109,7 @@ impl DragOffer {
             )
             .ok()?;
         device.data_offer(&offer);
-        let source = super::dnd::source(source).lock().unwrap();
+        let source = wm_selection::clipboard::source(source).lock().unwrap();
 
         for mime in &source.mimes {
             offer.offer(mime.clone());

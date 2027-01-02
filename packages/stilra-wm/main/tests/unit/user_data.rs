@@ -168,6 +168,7 @@ fn state_impls_carry_local_user_data() {
     found.extend(sources("../dispatch-base/src"));
     found.extend(sources("../capture-proto/src"));
     found.extend(sources("../surface-proto/src"));
+    found.extend(sources("../selection/src"));
     found.extend(sources("../proto-base/src"));
     let sources = found;
     let local: std::collections::BTreeSet<&str> = sources
@@ -262,6 +263,7 @@ fn handlers() -> Vec<Handler> {
         .chain(sources("../dispatch-base/src"))
         .chain(sources("../capture-proto/src"))
         .chain(sources("../surface-proto/src"))
+        .chain(sources("../selection/src"))
         .chain(sources("../proto-base/src"))
     {
         scan(&file, &text, &mut found);

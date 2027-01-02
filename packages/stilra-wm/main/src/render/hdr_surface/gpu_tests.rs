@@ -1,4 +1,5 @@
 use super::*;
+use wm_core::layout::Rect;
 
 #[stilra_unit::test]
 fn begin_keeps_converted_images_pixel_less_across_commits() {

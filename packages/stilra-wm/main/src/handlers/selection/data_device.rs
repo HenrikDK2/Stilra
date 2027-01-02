@@ -1,15 +1,14 @@
-use super::data_control::focus::{ClipboardData as _, ClipboardFocusState as _, Offer};
-use super::data_control::{OwnerData, announce_controls};
-use super::dnd::source;
+use super::data_control::announce_controls;
+use super::data_control::focus::{ClipboardData as _, ClipboardFocusState as _};
 use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::*;
 use crate::user_data::Data;
 use std::sync::Mutex;
+use wm_selection::clipboard::source;
 #[cfg(feature = "unit-tests")]
 use wm_shell_model::selection::Owner;
 use wm_shell_model::selection::Source;
 
-unbound!(Offer);
 global!(wl_data_device_manager::WlDataDeviceManager);
 requests!(
     wl_data_device_manager::WlDataDeviceManager,
@@ -38,36 +37,7 @@ requests!(
                 s.selection.clipboard.devices.push(dev);
             }
             wl_data_device_manager::Request::CreateDataSource { id } => {
-                init.init(id, Data(Mutex::new(Source::default())));
-            }
-            _ => {}
-        }
-    }
-);
-tracked_requests!(
-    wl_data_source::WlDataSource,
-    Data<Mutex<Source>>,
-    |_s, object, req, data, _init| {
-        let mut data = data.lock().unwrap();
-
-        match req {
-            wl_data_source::Request::Offer { mime_type } => {
-                super::mimes::add(&mut data.mimes, mime_type)
-            }
-            wl_data_source::Request::SetActions { dnd_actions } => {
-                if data.used || data.actions.is_some() {
-                    object.post_error(
-                        wl_data_source::Error::InvalidSource,
-                        "actions already set or source used",
-                    );
-                } else if let WEnum::Value(actions) = dnd_actions {
-                    data.actions = Some(actions);
-                } else {
-                    object.post_error(
-                        wl_data_source::Error::InvalidActionMask,
-                        "invalid source actions",
-                    );
-                }
+                init.init(id, wm_selection::Data(Mutex::new(Source::default())));
             }
             _ => {}
         }
@@ -141,23 +111,7 @@ tracked_requests!(
         }
     }
 );
-requests!(
-    wl_data_offer::WlDataOffer,
-    Offer,
-    |s, obj, req, offer, _init| {
-        if let wl_data_offer::Request::Receive { mime_type, fd } = req
-            && !s.session.lock.locked()
-            && s.selection.clipboard.generation() == offer.generation
-            && s.focused
-                .as_ref()
-                .is_some_and(|f| f.id().same_client_as(&obj.id()))
-            && let Some(owner) = &offer.owner
-        {
-            owner.send(&mime_type, fd, &mut s.selection.clipboard.writes)
-        }
-    }
-);
-pub(crate) mod upkeep;
+pub(crate) use wm_selection::upkeep;
 
 #[cfg(feature = "unit-tests")]
 mod native_text_tests;

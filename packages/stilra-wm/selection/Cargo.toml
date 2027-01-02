@@ -1,0 +1,23 @@
+[package]
+name = "wm-selection"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+unit-tests = ["wm-state/unit-tests"]
+
+[dependencies]
+wayland-protocols = { version = "0.32", features = ["server", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wayland-server = "0.31"
+wm-capture = { workspace = true }
+wm-dispatch-base.workspace = true
+wm-seat-model = { workspace = true }
+wm-shell-model.workspace = true
+wm-state.workspace = true
+
+[lib]
+doctest = false

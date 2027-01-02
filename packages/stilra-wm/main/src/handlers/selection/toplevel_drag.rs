@@ -41,7 +41,9 @@ requests!(
     Data<()>,
     |_state, object, message, _data, init| {
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
-            let mut source = super::dnd::source(&data_source).lock().unwrap();
+            let mut source = wm_selection::clipboard::source(&data_source)
+                .lock()
+                .unwrap();
 
             if source.extension.requested || source.used {
                 object.post_error(manager::Error::InvalidSource, "data source already used");
@@ -61,7 +63,7 @@ requests!(
             return;
         }
 
-        let mut source = super::dnd::source(data_source).lock().unwrap();
+        let mut source = wm_selection::clipboard::source(data_source).lock().unwrap();
         let extension = &mut source.extension;
 
         match message {

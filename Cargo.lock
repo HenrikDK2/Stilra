@@ -2866,6 +2866,7 @@ dependencies = [
  "wm-scanout-model",
  "wm-scene",
  "wm-seat-model",
+ "wm-selection",
  "wm-session",
  "wm-session-api",
  "wm-shell-model",
@@ -4295,6 +4296,20 @@ dependencies = [
  "wm-session-api",
  "wm-settings",
  "wm-spawn",
+]
+
+[[package]]
+name = "wm-selection"
+version = "0.1.0"
+dependencies = [
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-capture",
+ "wm-dispatch-base",
+ "wm-seat-model",
+ "wm-shell-model",
+ "wm-state",
 ]
 
 [[package]]

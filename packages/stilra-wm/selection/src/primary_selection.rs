@@ -5,16 +5,18 @@
 //! re-offered to the newly focused client. Data-control clients (ext and wlr) see every change
 //! and may set it without focus; their side lives in `data_control.rs`. The X11 PRIMARY selection
 //! is not bridged.
-use super::data_control::OwnerData;
-use crate::handlers::*;
+use crate::data_control::OwnerData;
 use crate::user_data::Data;
 use std::sync::{Arc, Mutex};
 use wayland_protocols::wp::primary_selection::zv1::server::{
     zwp_primary_selection_device_manager_v1 as manager, zwp_primary_selection_device_v1 as device,
     zwp_primary_selection_offer_v1 as offer, zwp_primary_selection_source_v1 as source,
 };
+use wayland_server::{DisplayHandle, Resource};
+use wm_seat_model::mimes;
 use wm_shell_model::selection::{ControlSource, Owner, Primary};
 pub use wm_shell_model::selection::{PrimaryDevice, PrimarySource};
+use wm_state::State;
 
 type PrimaryOffer = offer::ZwpPrimarySelectionOfferV1;
 
@@ -55,7 +57,7 @@ requests!(
             manager::Request::GetDevice { id, .. } => {
                 let device = init.init(id, Data(()));
 
-                if super::mimes::too_many_devices(&s.selection.clipboard.primary.devices, &device) {
+                if mimes::too_many_devices(&s.selection.clipboard.primary.devices, &device) {
                     device.post_error(0u32, "too many primary selection devices");
                     return;
                 }
@@ -80,7 +82,7 @@ tracked_requests!(
     Data<Mutex<Vec<String>>>,
     |_s, _obj, req, mimes, _init| {
         if let source::Request::Offer { mime_type } = req {
-            super::mimes::add(
+            mimes::add(
                 &mut mimes
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
@@ -118,7 +120,7 @@ requests!(
     }
 );
 
-pub(crate) trait PrimaryData {
+pub trait PrimaryData {
     fn offer(&self, dev: &PrimaryDevice);
 }
 
@@ -154,7 +156,7 @@ impl PrimaryData for Primary {
     }
 }
 
-pub(crate) trait PrimaryControlState {
+pub trait PrimaryControlState {
     /// A new owner takes the primary selection; the old one is cancelled. `None`, `None` clears.
     fn replace_primary(
         &mut self,

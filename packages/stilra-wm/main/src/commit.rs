@@ -7,6 +7,7 @@
 //! physical size.
 
 pub(crate) mod apply;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit::color;
 pub(crate) use wm_commit_intake::cursor_surface;
 pub(crate) mod dmabuf;

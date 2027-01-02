@@ -1,14 +1,15 @@
 //! `ext_data_control_manager_v1`: clipboard access for unfocused clients over the wl_data_device
 //! selection. Logic shared with wlr in `data_control.rs`.
-use super::data_control::{ControlDevice, ControlSource, Owner, SourceMimes, control_protocol};
-use crate::handlers::selection::primary_selection::PrimaryControlState as _;
-use crate::handlers::*;
+use crate::data_control::{ControlDevice, ControlSource, Owner, SourceMimes, control_protocol};
+use crate::primary_selection::PrimaryControlState as _;
 use crate::user_data::Data;
 use std::sync::Arc;
 use wayland_protocols::ext::data_control::v1::server::{
     ext_data_control_device_v1, ext_data_control_manager_v1, ext_data_control_offer_v1,
     ext_data_control_source_v1,
 };
+use wayland_server::{DisplayHandle, Resource};
+use wm_state::State;
 
 use wayland_server::backend::ObjectId;
 

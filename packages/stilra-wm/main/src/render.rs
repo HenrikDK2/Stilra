@@ -12,7 +12,6 @@ pub(crate) mod visibility;
 use crate::state::State;
 #[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
-pub(super) use wm_render::image_rect;
 #[cfg(feature = "unit-tests")]
 pub(super) use wm_render::uses_rounded_outline;
 pub(crate) mod animated;

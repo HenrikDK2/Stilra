@@ -83,6 +83,7 @@ const WALLPAPER_DEFAULT: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/surface-proto/src",
+        "packages/stilra-wm/selection/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
     ],
