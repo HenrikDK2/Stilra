@@ -23,6 +23,35 @@ pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
 }
 
 impl Session<'_> {
+    /// The connectors changed: a wake or a resume that waits tries again in this pass.
+    pub(super) fn power_uevent(&mut self) -> io::Result<()> {
+        let waits = self.heads().any(|head| head.power.retry_at.is_some()) || self.wait.active();
+
+        if !self.connectors.changed(self.poll) {
+            return Ok(());
+        }
+
+        self.monitors.changed();
+
+        if waits {
+            wm_profile_report::frames::gauges::request(
+                wm_profile_report::frames::gauges::OUTPUT_HOTPLUG,
+            );
+            self.wait.look_now();
+
+            for head in self.heads_mut() {
+                if head.power.retry_at.take().is_some() {
+                    head.cancel_repaint()?;
+                }
+            }
+
+            if self.wait.active() {
+                self.head.cancel_repaint()?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn input_nodes_changed(&mut self, state: &mut State) -> plan::Result<()> {
         let changes = Changes::drain(&self.seat.hotplug, Path::new(DIRECTORY))?;
 
