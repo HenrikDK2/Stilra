@@ -12,7 +12,7 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
            or releasing Super does not switch to the selection",
     doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
-        "packages/stilra-wm/main/src/render/overview",
+        "packages/stilra-wm/render/src/overview",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -42,7 +42,7 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
            is open loses the selection or the focus on release",
     doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
-        "packages/stilra-wm/main/src/render/overview",
+        "packages/stilra-wm/render/src/overview",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -205,7 +205,7 @@ const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
            even when the shortcut is disabled",
     doc: "docs/usage/desktop.md#workspaces",
     paths: &[
-        "packages/stilra-wm/main/src/render/overview",
+        "packages/stilra-wm/render/src/overview",
         "packages/stilra-wm/settings/src/config",
         "packages/stilra-wm/window-ops/src/drag.rs",
         "packages/stilra-wm/render/src",

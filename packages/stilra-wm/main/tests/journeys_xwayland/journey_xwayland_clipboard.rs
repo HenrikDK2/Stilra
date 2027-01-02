@@ -11,7 +11,7 @@ use xwayland::clipboard::{Owner, Paster, WAYLAND_TEXT, X_TEXT, focus_native, nat
 
 pub const PATHS: &[&str] = &[
     "packages/stilra-wm/xwayland/src",
-    "packages/stilra-wm/main/src/xwayland",
+    "packages/stilra-wm/main/src/xwayland.rs",
     "packages/stilra-wm/main/src/handlers/selection",
     "packages/stilra-wm/selection/src",
     "libs/support/fakes/src/x11_clipboard.rs",

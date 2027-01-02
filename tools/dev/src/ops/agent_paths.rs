@@ -162,7 +162,6 @@ const ROUTES: &[(&str, &[&str])] = &[
         "packages/stilra-wm/dispatch-base/src/security_context.rs",
         SESSION,
     ),
-    ("packages/stilra-wm/main/src/xwayland", &[WINDOWING]),
     ("packages/stilra-wm/main/src/xwayland.rs", &[WINDOWING]),
     ("packages/stilra-wm/main/src/drag", &[WINDOWING]),
     ("packages/stilra-wm/main/src/drag.rs", &[WINDOWING]),
