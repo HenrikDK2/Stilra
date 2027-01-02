@@ -43,5 +43,6 @@ pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
 
 pub use wm_gpu::COMPLETE;
+pub use wm_gpu::options::Selection;
 
 pub use wm_state::GpuRenderer as Renderer;
