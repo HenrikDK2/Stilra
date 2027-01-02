@@ -43,6 +43,7 @@ const HDR_IDENTITY: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "python journey hdr_identity.py identity and unusable_native (case hdr-identity) \
                and python journey hdr_banner.py (case hdr-banner); Vulkan only",

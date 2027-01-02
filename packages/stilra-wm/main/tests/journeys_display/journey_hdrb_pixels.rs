@@ -34,6 +34,7 @@ const HDR_CURSOR: Meta = Meta {
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/links/src/cursor_shape.rs",
+        "packages/stilra-wm/proto-base/src/handlers/seat/cursor_shape.rs",
     ],
     replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
                replaced by an in-process client asking for the text shape)",

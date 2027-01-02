@@ -19,6 +19,7 @@ const PANEL_MONITORS: Meta = Meta {
         "packages/stilra-wm/color-ops/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",
+        "packages/stilra-wm/proto-base/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

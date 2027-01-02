@@ -53,6 +53,7 @@ const HDR_VEIL: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES capture-veil (a capture under the \
                veil ran only on the software renderer)",

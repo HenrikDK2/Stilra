@@ -52,6 +52,7 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/input-base/src",
     ],
     replaces: "python journey windows.py step 'float, move, resize, tile and fullscreen foot' \
                (case windows; foot replaced by an in-process test client; cursor shapes and \

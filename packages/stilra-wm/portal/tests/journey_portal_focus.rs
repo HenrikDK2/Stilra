@@ -17,6 +17,7 @@ const FOCUS: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/capture-proto/src",
+        "packages/stilra-wm/main/src/input/keys.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

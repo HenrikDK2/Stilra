@@ -472,6 +472,11 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-surface-proto]
+opt-level = 1
+
+[profile.dev.package.wm-backend-kms]
+opt-level = 1
+
 [profile.dev.package.wm-boot]
 opt-level = 1
 

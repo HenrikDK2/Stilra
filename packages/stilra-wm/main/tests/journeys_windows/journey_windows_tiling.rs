@@ -70,6 +70,7 @@ const WINDOWS_TILING_ZONES: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/input-base/src",
     ],
     replaces: "python journey window_tiling.py check_zones, repeat_zone_drop and \
                move_after_drop (case windows; foot replaced by an in-process test client)",

@@ -52,6 +52,7 @@ const CAPTURE_EXCLUDE: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "none (exclusions under a frame capture ran only on the software renderer)",
     ..Meta::DEFAULT

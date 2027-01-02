@@ -22,6 +22,9 @@ const XWAYLAND_CURSOR: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/shell-model/src",
+        "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/main/src/input/pointer_gestures.rs",
+        "packages/stilra-wm/proto-base/src",
     ],
     replaces: "python journey xwayland_cursor.py (case xwayland-cursor; the grim cursor \
                capture replaced by the compositor's pointer image)",
@@ -37,6 +40,7 @@ const XWAYLAND_DRI3: Meta = Meta {
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
+        "packages/stilra-wm/input-base/src",
     ],
     replaces: "python journey xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
     ..Meta::DEFAULT
@@ -51,6 +55,7 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
+        "packages/stilra-wm/input-base/src",
     ],
     replaces: "python journey xwayland_dri3.py xwayland_glamor_fallback (case \
                xwayland-glamor-fallback; the PATH stand-in replaced by the fixture's \

@@ -92,6 +92,7 @@ const LOCK_KEYBIND: Meta = Meta {
         "packages/stilra-wm/focus/src",
         "packages/stilra-wm/seat-model/src",
         "packages/stilra-wm/window/src/spawn.rs",
+        "packages/stilra-wm/input-base/src",
     ],
     replaces: "python journey shell_cases.py lock (step 'lock with Super+L', spawn part; \
                the started lock's own connection needs a listening socket: tier 2)",

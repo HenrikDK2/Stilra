@@ -59,6 +59,10 @@ const MOVE_TRAILS: Meta = Meta {
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/capture-proto/src",
         "packages/stilra-wm/dispatch-base/src",
+        "packages/stilra-wm/backend-kms/src",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/proto-base/src",
     ],
     replaces: "python journey window_move_trails.py scene (case window-move-trails, SDR \
                outline drag; foot replaced by an in-process test client)",

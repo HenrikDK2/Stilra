@@ -52,6 +52,7 @@ const HDR_MIXED_TUNED: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "none (SDR tuning beside an HDR output ran only on the software renderer)",
     ..Meta::DEFAULT

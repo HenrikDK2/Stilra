@@ -130,11 +130,20 @@ fn every_user_data_lookup_names_declared_data() {
     assert!(errors.is_empty(), "{}", errors.join("\n"));
 }
 
-/// The directory of the compositor crate a source file belongs to.
+/// The directory of the compositor crate a source file belongs to. Read below the component
+/// directory: a checkout under some `src` directory must not change the answer.
 fn crate_of(file: &str) -> &str {
-    let root = file.split("/src/").next().unwrap_or(file);
+    // Paths are `<component>/main/<dir>` with `<dir>` being `src/..` or `../<crate>/src/..`.
+    let own = env!("CARGO_MANIFEST_DIR");
+    let below = file
+        .strip_prefix(own)
+        .unwrap_or(file)
+        .trim_start_matches('/');
 
-    root.rsplit('/').next().unwrap_or(root)
+    match below.strip_prefix("../") {
+        Some(sibling) => sibling.split('/').next().unwrap_or(sibling),
+        None => "main",
+    }
 }
 
 /// The directory of the crate whose `Data` a lookup written as `written` names: the one its path or

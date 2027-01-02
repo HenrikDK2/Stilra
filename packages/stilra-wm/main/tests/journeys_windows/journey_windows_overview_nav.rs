@@ -27,6 +27,7 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "python journey window_overview.py steps 'wrap from workspace 7 to 1, then \
                cancel to workspace 2' and the release that picks the selection (case \
@@ -56,6 +57,7 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "python journey window_overview.py changing_workspaces (case windows; the \
                card pixels replaced by the selection, the GTK window by a test client)",
@@ -208,6 +210,7 @@ const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
         "packages/stilra-wm/main/src/drag.rs",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/main/src/window_management/overview.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT
