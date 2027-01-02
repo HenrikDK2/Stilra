@@ -9,7 +9,11 @@ let
   # POSIX extended expressions reject escaped closing brackets/braces.
   pathCall = ''#[[:space:]]*[[][[:space:]]*path[[:space:]]*=[[:space:]]*"([^"\\]+)"[[:space:]]*[]]'';
   literal = argument: builtins.match ''[[:space:]]*"([^"\\]+)"[[:space:]]*,?[[:space:]]*'' argument;
-  simpleCfgAttr = ''cfg_attr[[:space:]]*[(][[:space:]]*test[[:space:]]*,[[:space:]]*derive[[:space:]]*[(][[:space:]]*Debug[[:space:]]*(,[[:space:]]*PartialEq[[:space:]]*)?[)][[:space:]]*[)]'';
+  # The two conditional attributes that cannot synthesize a path: test derives and
+  # non-test lint levels. Their argument sets admit no `=`, string or comment.
+  testDerive = ''test[[:space:]]*,[[:space:]]*derive[[:space:]]*[(][[:space:]]*Debug[[:space:]]*(,[[:space:]]*PartialEq[[:space:]]*)?[)]'';
+  lintDeny = ''not[[:space:]]*[(][[:space:]]*test[[:space:]]*[)][[:space:]]*,[[:space:]]*deny[[:space:]]*[(][a-z_:,[:space:]]*[)]'';
+  simpleCfgAttr = ''cfg_attr[[:space:]]*[(][[:space:]]*(${testDerive}|${lintDeny})[[:space:]]*[)]'';
   # Audited dynamic readers (nix/lib/audited-hashes.nix): the log script uses the
   # explicit Nix revision, the private shader macro embeds only files in its own
   # directory. A changed file fails evaluation until its hash is re-pinned.
@@ -56,8 +60,8 @@ let
       ) resolved;
       # Comments may separate attribute tokens, and cfg_attr can synthesize path.
       # Treat forms outside the literal parser as opaque, including false positives.
-      # Only the existing conditional test derives are transparent. Count tokens
-      # against that bounded form; whole-file wildcard alternation stalled here.
+      # Only the bounded forms above are transparent. Count tokens against them;
+      # whole-file wildcard alternation stalled here.
       opaqueAttribute = matches ''#[[:space:]]*(![[:space:]]*)?([[][[:space:]]*)?/[/*]'' text != []
         || builtins.length (cfg "cfg_attr") != builtins.length (cfg simpleCfgAttr);
       includeAlias = includes ''(::|[{]|,)[[:space:]]*(r#)?include[[:space:]]*(as|,|;|[}])'' != []

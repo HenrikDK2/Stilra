@@ -25,8 +25,8 @@ back to the full source. Review readers and inputs, then re-pin the hash.
 Sources broaden for symlinks, external targets, unknown includes, unaudited workspace
 procedural macros and unreviewed build scripts.
 Unsupported tokens, renamed includes, inner path attributes and
-conditional attributes beyond existing Debug/PartialEq test derives broaden
-sources.
+conditional attributes other than Debug/PartialEq test derives and non-test
+`deny` lint lists broaden sources.
 
 Development `.cargo` configuration stays outside Nix sources;
 packages supply frame pointers and Nix owns the target directory.
