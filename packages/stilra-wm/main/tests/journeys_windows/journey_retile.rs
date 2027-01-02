@@ -33,6 +33,7 @@ const RETILE: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "python layout_flow.py retile, with both a delayed and an unacknowledged smaller buffer",
     ..Meta::DEFAULT

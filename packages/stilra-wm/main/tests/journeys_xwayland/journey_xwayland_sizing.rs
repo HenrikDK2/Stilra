@@ -20,6 +20,7 @@ const XWAYLAND_SIZING: Meta = Meta {
         "packages/stilra-wm/commit-apply/src/window.rs",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/xwayland-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -146,6 +147,7 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
+        "packages/stilra-wm/xwayland-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

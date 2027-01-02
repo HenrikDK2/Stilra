@@ -35,6 +35,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \
                surface step replaced by stilra_journey::compositor::Painter, \
@@ -68,6 +69,7 @@ const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/testbed/src",
     ],
     ..Meta::DEFAULT
 };
@@ -90,6 +92,7 @@ const DEVICE_LOSS_NO_LAVAPIPE: Meta = Meta {
         "packages/stilra-wm/gpu-paint/src",
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
+        "packages/stilra-wm/testbed/src",
     ],
     ..Meta::DEFAULT
 };

@@ -41,6 +41,8 @@ const HDR_SDR_MATCH: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/window-ops/src/overview.rs",
+        "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/testbed/src",
     ],
     replaces: "python journey hdr_sdr_match.py and hdr_report.py check (case hdr-sdr-match); \
                the desktop background stands in for the solid wallpaper client; the bundle \

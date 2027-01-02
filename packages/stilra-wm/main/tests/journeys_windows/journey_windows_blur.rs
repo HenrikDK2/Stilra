@@ -27,6 +27,7 @@ const WINDOWS_BLUR_MOVING: Meta = Meta {
         "packages/stilra-wm/scene/src",
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/testbed/src",
     ],
     ..Meta::DEFAULT
 };
