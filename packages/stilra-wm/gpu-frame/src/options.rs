@@ -1,10 +1,10 @@
 //! Renderer selection lives in `wm_gpu::options`; the root shows its notice.
-use crate::state::State;
 pub use wm_gpu::options::*;
 use wm_ops_base::session::notice::SessionNoticeState as _;
+use wm_state::State;
 
 /// Gpu options behaviour of the compositor.
-pub(crate) trait GpuOptionsCrateState {
+pub trait GpuOptionsCrateState {
     /// Shows the pending lavapipe notice on the banner (before a frame composes).
     fn show_renderer_notice(&mut self);
 }

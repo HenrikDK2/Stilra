@@ -4,17 +4,20 @@
 //! that content and everything above it, into an offscreen layer that is
 //! copied over the readback. `State.frame` then already holds the underlay,
 //! so the capture overlay restores from it (`underlay_source`).
-use super::{
-    effects::{self, Backdrops},
-    scene::{area, background, draw, visible},
-};
-use crate::{render::views::frame::ViewsFrameState as _, state::State};
 use std::io::Result;
-use stilra_sys_vulkan::vk::Uploads;
-use wm_core::layout::Rect;
+use stilra_sys_vulkan_canvas::Uploads;
+use wm_core_api::layout::Rect;
+use wm_gpu_scene::effects;
+use wm_gpu_scene::effects::Backdrops;
+use wm_gpu_scene::scene::area;
+use wm_gpu_scene::scene::background;
+use wm_gpu_scene::scene::draw;
+use wm_gpu_scene::scene::visible;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 /// Patches the capture readback `readback` with the underlay of every restored piece in it.
-pub(super) fn patch(
+pub fn patch(
     state: &State,
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,

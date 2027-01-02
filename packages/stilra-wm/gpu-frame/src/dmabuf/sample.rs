@@ -1,8 +1,8 @@
 //! Importing client buffers and binding what a surface shows.
-use super::*;
-use crate::commit::dmabuf::sampled::import::ImportsImport;
+use crate::dmabuf::*;
+use wm_commit_intake::sampled::import::ImportsImport;
 
-pub(in crate::render::gpu) trait ImportsSample {
+pub trait ImportsSample {
     /// Moves import outcomes since the last compose to `trace`.
     fn begin_compose(&mut self, trace: &mut Trace);
     /// Binds the import `surface` shows for this frame. Returns false when it
@@ -82,7 +82,7 @@ impl ImportsSample for Imports {
         let (id, signal_gain, crop) = match mode {
             Sampling::Gain(gain) => (surface.id, gain, crop),
             // The shadow and the output-space image place the buffer (`converted_area`).
-            Sampling::Convert => (super::super::hdr::native_texture(surface.id), 1., None),
+            Sampling::Convert => (wm_gpu_scene::hdr::native_texture(surface.id), 1., None),
         };
 
         uploads.dmabuf(

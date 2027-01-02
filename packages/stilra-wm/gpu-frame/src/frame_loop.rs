@@ -1,41 +1,46 @@
 //! Composing and completing a frame of the headless and fake-KMS paths.
 
-use super::start::watch_or_restore;
-use super::{callbacks, cursor, dmabuf, dumb, lost};
-use crate::capture::WindowIntake as _;
-use crate::profile::motion::ProfileMotionState as _;
-use crate::render::direct::DirectState;
-use crate::render::entry::EntryState as _;
-use crate::render::gpu::compose::GpuCompose;
-use crate::render::gpu::dmabuf::ImportsSample as _;
-use crate::render::gpu::dumb::emulating;
-use crate::render::gpu::dumb::{GpuDumbPeerState, GpuDumbRenderer};
-use crate::render::gpu::frame_plan::GpuFramePlan;
-use crate::render::gpu::lost::GpuLostOwnState as _;
-use crate::render::gpu::lost::GpuLostPeerState;
-use crate::render::gpu::lost::recover_or_fail;
-use crate::render::gpu::offscreen::GpuOffscreenRenderer;
-use crate::render::gpu::staging::GpuStagingFrameState;
-use crate::render::gpu::staging::GpuStagingState as _;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::compose::GpuCompose;
+use crate::direct::DirectState;
+use crate::dmabuf;
+use crate::dmabuf::sample::ImportsSample as _;
+use crate::dumb;
+use crate::dumb::GpuDumbPeerState;
+use crate::dumb::GpuDumbRenderer;
+use crate::dumb::emulating;
+use crate::frame_plan::GpuFramePlan;
+use crate::lost;
+use crate::lost::GpuLostOwnState as _;
+use crate::lost::GpuLostPeerState;
+use crate::lost::recover_or_fail;
+use crate::offscreen::GpuOffscreenRenderer;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::fake::ComposedFakeState;
 use crate::scanout::refusal::ScanoutRefusalState as _;
-use crate::state::State;
-use crate::state::contracts::SessionLockPresentedState as _;
-use crate::trace::Event;
-use crate::trace::TraceState as _;
+use crate::staging::GpuStagingFrameState;
+use crate::staging::GpuStagingState as _;
+use crate::start::watch_or_restore;
 use std::io::Error;
 use std::io::Result;
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
+use wm_capture_ops::window::intake::WindowIntake as _;
 use wm_compose::gpu_audit::GpuAuditState;
 use wm_compose::gpu_targets::GpuTargetState;
 use wm_gpu::COMPLETE;
 use wm_gpu_model::sim;
+use wm_gpu_paint::callbacks;
 use wm_gpu_paint::display;
+use wm_gpu_scene::cursor;
+use wm_links::contracts::SessionLockPresentedState as _;
+use wm_ops_base::profile::motion::ProfileMotionState as _;
+use wm_ops_base::trace::TraceState as _;
+use wm_render::entry::EntryState as _;
 use wm_render::gpu_capture::CaptureStateOps as _;
+use wm_render::views::frame::ViewsFrameState as _;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
+use wm_trace_model::Event;
 
 /// Behaviour of [`State`] for this module.
 pub trait GpuModState: Sized {
@@ -118,7 +123,7 @@ impl GpuModState for State {
                 // After the reap, so a frame's own removals never read as retained.
                 let (cached, retired) = gpu.core.canvas.texture_counts();
                 let text = format!("vk-textures cached={cached} retired={retired}");
-                self.trace.push(crate::trace::Event::Text(text.into()));
+                self.trace.push(wm_trace_model::Event::Text(text.into()));
             }
 
             dmabuf::land_reads(self, State::capture_commit);
@@ -126,9 +131,9 @@ impl GpuModState for State {
             self.present_emulated()?;
 
             if !self.clock.fake_kms {
-                crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
-                let ready =
-                    callbacks::complete(self, Some(refresh), crate::output::outputs::output_id);
+                wm_commit_dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
+                let output_id = self.arranger.output_id;
+                let ready = callbacks::complete(self, Some(refresh), output_id);
                 self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
 
@@ -274,7 +279,7 @@ impl GpuModState for State {
 
         if !self.clock.fake_kms && gpu.core.pending.is_none() && self.sync.release.pending() {
             self.sync.release.submit();
-            crate::commit::dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
+            wm_commit_dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
         }
 
         self.render.gpu = Some(gpu);

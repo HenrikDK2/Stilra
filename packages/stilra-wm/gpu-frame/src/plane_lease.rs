@@ -5,16 +5,17 @@
 //! overlay hides. Leaving the plane copies the lease back into surface pixels: on the
 //! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
 //! through the asynchronous Vulkan copier.
-use super::direct::{DirectPresent, PresentPath};
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::commit::dmabuf::lease::trace_import;
-use crate::render::direct::DirectSurface;
-use crate::render::hdr_surface::shown::HdrShownState;
-use crate::state::State;
-use crate::trace::Event;
+use crate::direct::DirectSurface;
+use wm_commit_model::direct::DirectPresent;
+use wm_commit_pixels::dmabuf::lease::DmabufLeaseStateOps as _;
+use wm_commit_pixels::dmabuf::lease::trace_import;
+use wm_render::hdr_shown::HdrShownState;
+use wm_state::State;
+use wm_trace_model::Event;
+use wm_trace_model::PresentPath;
 
 /// Plane lease behaviour of the compositor.
-pub(crate) trait PlaneLeaseState {
+pub trait PlaneLeaseState {
     fn restore_refused_scanout_leases(&mut self, client: bool);
     /// Ends direct present for surface `index`. A readable lease is copied into surface
     /// pixels now (true when that copied a dma-buf); a GPU lease starts an asynchronous
@@ -58,7 +59,7 @@ impl PlaneLeaseState for State {
         };
 
         // The Vulkan renderer samples the buffer in place: no import, no stale frame.
-        if crate::gpu::dmabuf::adopt(self, index, lease.buffer()) {
+        if wm_commit_intake::sampled::adopt(self, index, lease.buffer()) {
             if let Some(rect) = self.surfaces[index].rect {
                 self.dirty.add(rect);
             }
@@ -73,7 +74,7 @@ impl PlaneLeaseState for State {
 }
 
 /// Plane lease behaviour of the compositor.
-pub(super) trait PlaneLeasePeerState {
+pub trait PlaneLeasePeerState {
     fn restore_composing_leases(&mut self, direct_index: Option<usize>);
 }
 
@@ -93,9 +94,9 @@ impl PlaneLeasePeerState for State {
                 // Restore the full current image without consuming damage already
                 // received for the next wl_surface.commit.
                 let surface = &mut self.surfaces[index];
-                let full = super::Damage::full(surface.image.w, surface.image.h);
+                let full = wm_core_api::damage::Damage::full(surface.image.w, surface.image.h);
                 let pending = std::mem::replace(&mut surface.damage, full);
-                super::hdr_surface::import(self, index);
+                wm_commit_pixels::hdr_import::import(self, index);
                 self.surfaces[index].damage = pending;
             }
         }

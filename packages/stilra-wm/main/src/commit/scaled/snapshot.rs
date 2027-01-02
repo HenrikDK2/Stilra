@@ -1,5 +1,6 @@
 //! Snapshots of downscaled buffers live in `wm_commit_intake::snapshot`.
-pub(crate) use wm_commit_intake::snapshot::{ScaledSnapshotStateOps, ScaledSnapshotSurfaceOps};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_intake::snapshot::ScaledSnapshotSurfaceOps;
 
 #[cfg(feature = "unit-tests")]
 mod tests {

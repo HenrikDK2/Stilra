@@ -1,11 +1,11 @@
 //! Trims staging and idle imports on the renderer's timer.
-use crate::render::gpu::dmabuf::ImportsRetention as _;
-use crate::render::gpu::lost::GpuLostPeerState;
-use crate::state::State;
+use crate::dmabuf::retention::ImportsRetention as _;
+use crate::lost::GpuLostPeerState;
 use stilra_sys::event::Poll;
+use wm_state::State;
 
 /// Gpu staging behaviour of the compositor.
-pub(crate) trait GpuStagingState {
+pub trait GpuStagingState {
     /// Returns `true` if staging expiry triggered device-loss recovery.
     fn gpu_staging_idle(&mut self, poll: &Poll) -> bool;
 }
@@ -19,7 +19,7 @@ impl GpuStagingState for State {
         let result = gpu.core.staging.expire(&mut gpu.core.canvas, || {
             let now = stilra_sys::time::monotonic_ns();
             let dmabuf_wait = gpu.imports.purge_idle(self, now);
-            let shm_wait = super::shm_holds::purge_idle(&mut gpu.shm_holds, self, now);
+            let shm_wait = crate::shm_holds::purge_idle(&mut gpu.shm_holds, self, now);
 
             match (dmabuf_wait, shm_wait) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -41,7 +41,7 @@ impl GpuStagingState for State {
 }
 
 /// Gpu staging behaviour of a completed frame.
-pub(super) trait GpuStagingFrameState {
+pub trait GpuStagingFrameState {
     /// Arms or updates the idle trim timer once a frame completes with no follow-up damage.
     fn complete_gpu_staging(&mut self, poll: &Poll, follows: bool);
 }
@@ -71,7 +71,7 @@ impl GpuStagingFrameState for State {
 }
 
 /// Gpu staging behaviour of the renderer.
-pub(crate) trait GpuStagingRenderer {
+pub trait GpuStagingRenderer {
     /// Earliest monotonic deadline when an unheld DMA-BUF or idle SHM import can evict.
     fn idle_import_deadline(&self, state: &State, now: u64) -> Option<u64>;
 }
@@ -79,7 +79,7 @@ pub(crate) trait GpuStagingRenderer {
 impl GpuStagingRenderer for wm_state::GpuRenderer {
     fn idle_import_deadline(&self, state: &State, now: u64) -> Option<u64> {
         let dmabuf = self.imports.next_idle_deadline(state, now);
-        let shm = super::shm_holds::next_idle_deadline(&self.shm_holds, state);
+        let shm = crate::shm_holds::next_idle_deadline(&self.shm_holds, state);
 
         match (dmabuf, shm) {
             (Some(a), Some(b)) => Some(a.min(b)),

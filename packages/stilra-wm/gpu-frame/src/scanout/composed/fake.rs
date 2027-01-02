@@ -1,13 +1,13 @@
 //! GPU frames of a headless `--kms-fake` run: the fake device commits and flips at once.
 use crate::scanout::composed::ScanoutComposedState;
-use crate::scanout::fake_cursor::fake_cursor;
-use crate::state::State;
 use std::os::fd::BorrowedFd;
-use stilra_sys_vulkan::vk::Canvas;
+use stilra_sys_vulkan_canvas::Canvas;
 use wm_compose::gpu_targets::GpuTargetState;
+use wm_gpu_paint::fake_cursor::fake_cursor;
+use wm_state::State;
 
 /// Composed fake behaviour of the compositor.
-pub(crate) trait ComposedFakeState {
+pub trait ComposedFakeState {
     /// Before recording the frame.
     fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool;
     /// After its submit: commit and flip at once.

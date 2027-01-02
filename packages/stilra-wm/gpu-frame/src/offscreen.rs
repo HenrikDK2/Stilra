@@ -1,12 +1,12 @@
-use super::scene;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::state::State;
 use std::io::Result;
 use wm_compose::gpu_targets::GpuTargetState;
+use wm_gpu_scene::scene;
+use wm_render::views::frame::ViewsFrameState as _;
 use wm_state::GpuRenderer as Renderer;
+use wm_state::State;
 
 /// Gpu offscreen behaviour of the renderer.
-pub(super) trait GpuOffscreenRenderer {
+pub trait GpuOffscreenRenderer {
     /// Gives the images the size of the monitor this frame is for. Client buffers stay.
     fn fit(&mut self, state: &mut State) -> Result<()>;
 }

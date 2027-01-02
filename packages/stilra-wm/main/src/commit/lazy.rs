@@ -1,5 +1,6 @@
 //! Lives in `wm_commit_pixels`, tests included.
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::lazy::LazyStateOps;
-pub(crate) use wm_commit_pixels::lazy::LazySurfaceOps;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::lazy::renderer;

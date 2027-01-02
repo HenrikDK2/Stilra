@@ -1,20 +1,20 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
-use super::lost;
-use crate::render::gpu::compose::GpuCompose;
-use crate::render::gpu::dmabuf::ImportsSample as _;
-use crate::render::gpu::frame_plan::GpuFramePlan;
-use crate::render::gpu::lost::GpuLostPeerState;
-use crate::render::gpu::offscreen::GpuOffscreenRenderer;
-use crate::render::gpu::options::GpuOptionsState;
-use crate::render::views::frame::ViewsFrameState as _;
+use crate::compose::GpuCompose;
+use crate::dmabuf::sample::ImportsSample as _;
+use crate::frame_plan::GpuFramePlan;
+use crate::lost;
+use crate::lost::GpuLostPeerState;
+use crate::offscreen::GpuOffscreenRenderer;
+use crate::options::GpuOptionsState;
 use crate::scanout::KmsScanoutState;
 use crate::scanout::composed::ScanoutComposedState;
 use crate::scanout::refusal::ScanoutRefusalState as _;
-use crate::state::State;
 use std::os::fd::AsFd;
 use wm_compose::gpu_targets::GpuTargetState;
-use wm_kms::scanout::device::Device;
-use wm_kms::scanout::request::CursorImage;
+use wm_kms_scanout::scanout::device::Device;
+use wm_kms_scanout::scanout::request::CursorImage;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 /// Gpu kms behaviour of the compositor.
 trait GpuKmsOwnState {
@@ -52,14 +52,14 @@ impl GpuKmsOwnState for State {
 }
 
 /// Gpu kms behaviour of the compositor.
-pub(crate) trait GpuKmsState {
+pub trait GpuKmsState {
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
     fn kms_compose(
         &mut self,
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
         software_cursor: bool,
-        clips_damage: &mut Vec<wm_core::layout::Rect>,
+        clips_damage: &mut Vec<wm_core_api::layout::Rect>,
     ) -> (bool, bool);
     fn recover_hold_error(
         &mut self,
@@ -74,7 +74,7 @@ impl GpuKmsState for State {
         device: &mut (impl Device + ?Sized),
         cursor: Option<CursorImage>,
         software_cursor: bool,
-        clips_damage: &mut Vec<wm_core::layout::Rect>,
+        clips_damage: &mut Vec<wm_core_api::layout::Rect>,
     ) -> (bool, bool) {
         let Some(mut gpu) = self.render.gpu.take() else {
             return (self.scan_out_with_lease_repair(device, cursor), false);
@@ -115,7 +115,7 @@ impl GpuKmsState for State {
             }
 
             let drawn = in_pass || self.scanout_cursor_refused();
-            super::cursor::sync(&mut gpu.cursor, self, drawn);
+            wm_gpu_scene::cursor::sync(&mut gpu.cursor, self, drawn);
             wm_gpu_paint::display::damage(self);
             gpu.prepare_frame(self);
 

@@ -1,11 +1,11 @@
 //! The first frame, and keeping the renderer when watching it fails.
 
-use super::frame_loop::GpuModState as _;
-use crate::state::State;
+use crate::frame_loop::GpuModState as _;
 use std::io::Result;
 use stilra_sys::event::Poll;
+use wm_state::State;
 
-pub(crate) fn watch_or_restore<T>(
+pub fn watch_or_restore<T>(
     slot: &mut Option<T>,
     gpu: T,
     watch: impl FnOnce() -> Result<()>,
@@ -23,6 +23,6 @@ pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     state
         .render
         .copier
-        .prepare(crate::commit::dmabuf::sampled::device(&state.render.gpu));
+        .prepare(wm_commit_intake::sampled::device(&state.render.gpu));
     state.headless_compose(poll)
 }

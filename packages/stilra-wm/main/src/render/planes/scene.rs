@@ -1,5 +1,6 @@
 //! Lives in `wm_compose`; its tests need the whole compositor.
 
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_compose::plane_scene::PlanesSceneState;
 
 #[cfg(feature = "unit-tests")]
