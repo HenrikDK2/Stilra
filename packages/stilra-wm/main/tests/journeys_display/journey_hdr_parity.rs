@@ -43,6 +43,10 @@ const HDR_PARITY: Meta = Meta {
         "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/dispatch-base/src",
+        "packages/stilra-wm/main/tests/unit/render",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \
                desktop background stands in for the solid wallpaper client",

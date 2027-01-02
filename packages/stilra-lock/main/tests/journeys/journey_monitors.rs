@@ -16,6 +16,11 @@ const LOCK_MONITORS: Meta = Meta {
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/color-ops/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/dispatch-base/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

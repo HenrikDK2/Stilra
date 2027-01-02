@@ -43,6 +43,9 @@ const HDR_CONTENT: Meta = Meta {
         "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/main/tests/unit/render",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "python journey hdr_content.py (case hdr-content) and the pq_unstated_peak and \
                white_above_peak steps of python journey hdr_identity.py (case hdr-identity); \

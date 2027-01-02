@@ -72,6 +72,8 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/main/tests/unit/render/gpu",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey shell_cases.py lock (step 'show a masked character after \
                Vulkan device loss'; WM_TEST_DEVICE_LOST by the fixture's device-loss hook)",
@@ -95,6 +97,8 @@ const LOCK_KEYBIND: Meta = Meta {
         "packages/stilra-wm/window/src/spawn.rs",
         "packages/stilra-wm/input-base/src",
         "packages/stilra-wm/window-ops/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey shell_cases.py lock (step 'lock with Super+L', spawn part; \
                the started lock's own connection needs a listening socket: tier 2)",

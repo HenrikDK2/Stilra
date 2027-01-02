@@ -26,6 +26,7 @@ const XWAYLAND_CURSOR: Meta = Meta {
         "packages/stilra-wm/input-ops/src/pointer_gestures.rs",
         "packages/stilra-wm/proto-base/src",
         "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/lifecycle/src",
     ],
     replaces: "python journey xwayland_cursor.py (case xwayland-cursor; the grim cursor \
                capture replaced by the compositor's pointer image)",

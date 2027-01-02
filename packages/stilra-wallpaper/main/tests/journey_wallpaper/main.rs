@@ -97,6 +97,12 @@ const WALLPAPER_DEFAULT: Meta = Meta {
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/window-ops/src",
         "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/dnd/src",
+        "packages/stilra-wm/input-ops/src",
+        "packages/stilra-wm/lifecycle/src",
+        "packages/stilra-wm/main/tests/unit",
+        "packages/stilra-wm/profile-report/api/src",
     ],
     replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
                tier 2)",

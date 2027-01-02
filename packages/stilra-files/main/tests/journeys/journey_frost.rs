@@ -14,6 +14,7 @@ const FILES_FROST: Meta = Meta {
         "packages/stilra-wm/main/src/render/effects",
         "packages/stilra-wm/gpu-scene/src/scene.rs",
         "packages/stilra-wm/scene/src",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

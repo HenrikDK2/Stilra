@@ -10,7 +10,7 @@ const SEEK_MONITORS: Meta = Meta {
     doc: "docs/usage/monitors.md#unplug-and-return",
     paths: &[
         "packages/stilra-launcher/main",
-        "packages/stilra-wm/main/src/window_management/layers.rs",
+        "packages/stilra-wm/input-base/src/window_management/layers.rs",
         "packages/stilra-wm/input-base/src/window_management/layers.rs",
     ],
     replaces: "",

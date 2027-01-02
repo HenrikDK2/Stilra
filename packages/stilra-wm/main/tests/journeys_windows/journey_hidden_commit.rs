@@ -32,6 +32,8 @@ const HIDDEN_COMMIT: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/main/tests/unit/render/gpu",
     ],
     replaces: "python journey hidden_commit.py (case hidden-commit; wm-bench surface step \
                replaced by the in-process stilra_journey::compositor::Painter)",

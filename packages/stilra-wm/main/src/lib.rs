@@ -30,14 +30,8 @@ mod window_management;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
-#[cfg(feature = "unit-tests")]
-use input::cursor_theme;
 use input::input_devices;
 use output::scale;
-#[cfg(feature = "unit-tests")]
-use render::animation;
-#[cfg(feature = "unit-tests")]
-use render::effects;
 use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;

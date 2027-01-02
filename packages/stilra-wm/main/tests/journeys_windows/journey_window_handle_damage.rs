@@ -48,6 +48,10 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
         "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/main/tests/unit/render",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "python journey window_handle_damage.py handle style and glass resize (case \
                window-handle-damage; foot and alacritty replaced by in-process test clients)",
@@ -91,6 +95,10 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
         "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
+        "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/core/api/src",
+        "packages/stilra-wm/main/tests/unit/render",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "python journey window_handle_damage.py outline style (case \
                window-handle-damage; foot replaced by in-process test clients)",

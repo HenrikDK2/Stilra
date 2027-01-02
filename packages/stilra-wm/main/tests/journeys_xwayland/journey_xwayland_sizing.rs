@@ -148,6 +148,7 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
         "packages/stilra-wm/xwayland-ops/src",
+        "packages/stilra-wm/backend-loop/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

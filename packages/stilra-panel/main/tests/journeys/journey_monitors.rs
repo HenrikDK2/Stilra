@@ -20,6 +20,9 @@ const PANEL_MONITORS: Meta = Meta {
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",
         "packages/stilra-wm/proto-base/src",
+        "packages/stilra-wm/lifecycle/src",
+        "packages/stilra-wm/shell-proto/src",
+        "packages/stilra-wm/window-ops/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

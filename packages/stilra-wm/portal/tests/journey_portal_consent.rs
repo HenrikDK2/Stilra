@@ -17,7 +17,7 @@ const CONSENT: Meta = Meta {
     paths: &[
         "packages/stilra-wm/portal-picker/src/consent.rs",
         "packages/stilra-wm/portal-core/src/compositor",
-        "packages/stilra-wm/main/src/handlers/capture",
+        "packages/stilra-wm/main/tests/unit/handlers/capture",
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/capture/src",
         "packages/stilra-wm/capture-model/src",
@@ -29,6 +29,9 @@ const CONSENT: Meta = Meta {
         "packages/stilra-wm/scene/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/capture-proto/src",
+        "packages/stilra-wm/commit-pixels/src",
+        "packages/stilra-wm/main/tests/unit/capture",
+        "packages/stilra-wm/state/src",
     ],
     replaces: "python journey portal_cases.py direct_consent (case portal, step 'deny direct \
                capture after exercising consent buttons and remember choices')",
