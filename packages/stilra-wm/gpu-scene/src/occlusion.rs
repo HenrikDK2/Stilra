@@ -209,3 +209,6 @@ pub fn paint_area(state: &State, painted: u64, damaged: u64) {
         [state.clock.seq.wrapping_add(1), painted, damaged, 0]
     );
 }
+
+#[cfg(test)]
+mod tests;

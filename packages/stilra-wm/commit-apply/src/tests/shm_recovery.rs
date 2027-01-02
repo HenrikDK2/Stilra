@@ -1,13 +1,16 @@
-use super::*;
-use crate::commit::lazy::renderer::GpuLazyRenderer;
-use crate::{
-    commit::shm::{ShmStateOps as _, ShmSurfaceOps as _},
-    render::direct::DirectPresent,
-};
 use std::{os::unix::fs::FileExt, rc::Rc};
 use stilra_sys::memory::Mapping;
+use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_buffer::shm::Buffer;
 use wm_buffer::shm::{packed, rows};
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::lazy::renderer::GpuLazyRenderer;
+use wm_commit_pixels::shm::{ShmStateOps as _, ShmSurfaceOps as _};
+use wm_commit_pixels::shm_copy::pixel_copy::ShmCopyPixelCopyStateOps as _;
+use wm_core_api::layout::Rect;
+use wm_gpu_frame::direct::DirectPresent;
+use wm_state::State;
 
 mod viewport;
 
@@ -59,9 +62,9 @@ fn assert_poisoned(map: &Mapping) {
     }));
 }
 
-#[stilra_unit::test]
+#[test]
 fn failed_full_image_worker_recovers_through_inline_buffer_import() {
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let buffer = pool(&state);
     let client = state.surfaces[1].obj.client().unwrap();
     let resource = client
@@ -107,7 +110,7 @@ fn failed_full_image_worker_recovers_through_inline_buffer_import() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 #[ignore = "requires native Vulkan external_semaphore_fd and texture readback"]
 fn later_diff_commit_recovers_after_regrowth() {
     use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
@@ -115,7 +118,7 @@ fn later_diff_commit_recovers_after_regrowth() {
     let device = Device::open(0).expect("native Vulkan recovery validation is required");
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, 1, 1).unwrap();
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let buffer = pool(&state);
     let bounds = Rect::new(0, 0, WIDTH, HEIGHT);
     let id = state.surfaces[1].id;
@@ -141,7 +144,7 @@ fn later_diff_commit_recovers_after_regrowth() {
         .unwrap();
     drop(uploads.paint().unwrap().submit().unwrap());
     canvas.reap_completed().unwrap();
-    state.render.gpu = Some(crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas)));
+    state.render.gpu = Some(wm_state::GpuRenderer::new(wm_gpu::Renderer::new(canvas)));
     let surface = &mut state.surfaces[1];
     surface.set_shm_image(bounds, &buffer);
     surface.mapped = true;

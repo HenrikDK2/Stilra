@@ -1,7 +1,12 @@
 use super::*;
-use crate::effects::Backdrop;
+use crate::scene;
+use crate::scene::area;
 use std::rc::Rc;
 use stilra_sys_vulkan::vk::{Blurred, Canvas, Device, QuadPipelines};
+use wm_core_api::layout::Rect;
+use wm_gpu_model::blur::BACKDROP_LIMIT;
+use wm_state::State;
+use wm_surface_model::look::Backdrop;
 
 fn empty_cache(area: Rect) -> BlurCaches {
     let key = Key {
@@ -19,7 +24,7 @@ fn empty_cache(area: Rect) -> BlurCaches {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn stale_containment_and_off_cache_damage_do_not_create_extra_passes() {
     let area = Rect::new(10, 20, 80, 60);
     let broad = Rect::new(20, 30, 40, 30);
@@ -36,7 +41,7 @@ fn stale_containment_and_off_cache_damage_do_not_create_extra_passes() {
     assert_eq!(caches.entries[&1].stale, [area]);
 }
 
-#[stilra_unit::test]
+#[test]
 fn stale_pruning_preserves_exact_sparse_coverage() {
     let bounds = Rect::new(0, 0, 96, 48);
     let rects = [
@@ -65,7 +70,7 @@ fn stale_pruning_preserves_exact_sparse_coverage() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn backdrop_scratch_releases_peak_capacity_and_invalidated_frames() {
     let mut caches = BlurCaches::default();
     caches.live.push(1);
@@ -151,14 +156,14 @@ fn render(
     (canvas.dump().unwrap(), refiltered)
 }
 
-#[stilra_unit::test]
+#[test]
 fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
     let Ok(device) = Device::open(0) else {
         eprintln!("skipped: no Vulkan device");
         return;
     };
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     for surface in &mut state.surfaces {
         surface.rect = Some(Rect::new(0, 0, 96, 48));
         surface.image.w = 96;
@@ -177,7 +182,7 @@ fn pruned_backdrop_updates_keep_pixels_and_sampling_borders() {
     for (radius, limited) in [(1, false), (12, false), (28, false), (28, true)] {
         let top = &mut state.surfaces[1];
         top.material.effects.blur = radius;
-        let mut region = crate::effects::Region::default();
+        let mut region = wm_scene::effects::Region::default();
         region.add(Rect::new(7, 5, 80, 36));
         top.material
             .blur

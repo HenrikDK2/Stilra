@@ -51,4 +51,5 @@ doctest = false
 
 [dev-dependencies]
 wm-view-model.workspace = true
+stilra-sys-vulkan = { workspace = true }
 wm-testbed.workspace = true

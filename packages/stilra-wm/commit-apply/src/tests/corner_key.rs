@@ -1,7 +1,9 @@
 //! Corner detection from the probe blocks alone, as `buffer_corners` copies them.
-use super::{Corners, Rect, corner_probe_area};
-use crate::render::corner_key::{detect_corners, has_pixel_corners};
 use std::cell::Cell;
+use wm_commit_pixels::corner_key::{detect_corners, has_pixel_corners};
+use wm_core_api::layout::Rect;
+use wm_surface_model::look::Corners;
+use wm_window::outline::corner_probe_area;
 
 /// Alpha of a window at `geometry` whose corners are rounded by `radius`, inside an
 /// image with a transparent margin.
@@ -34,7 +36,7 @@ fn rounded(geometry: Rect, radius: i32) -> impl Fn(i32, i32) -> u8 {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn detection_reads_only_the_probe_blocks() {
     let geometry = Rect::new(24, 16, 900, 600);
 
@@ -79,10 +81,12 @@ fn detection_reads_only_the_probe_blocks() {
 
 /// A probe block sampled from its `buffer_region` alone matches sampling the whole
 /// buffer through a fractional-scale placement.
-#[stilra_unit::test]
+#[test]
 fn placed_region_samples_like_the_whole_buffer() {
-    use super::{Placement, Source, buffer_region};
-    use crate::output::scale::surface::Transform;
+    use wm_commit_pixels::corner_key::buffer_region;
+    use wm_output::scale::resample::Source;
+    use wm_output::scale::surface::Placement;
+    use wm_output::scale::surface::Transform;
 
     let (buffer_w, buffer_h) = (800, 520);
     let bounds = Rect::new(0, 0, buffer_w, buffer_h);
@@ -149,11 +153,11 @@ fn placed_region_samples_like_the_whole_buffer() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn sealed_probe_reads_only_the_requested_alpha_bytes() {
-    use super::Probe;
     use std::os::unix::fs::FileExt;
     use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
+    use wm_commit_pixels::corner_key::hash::Probe;
 
     let file = anonymous_file().unwrap();
     let mut pixels = [0xff; 64];
@@ -175,7 +179,7 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
             width,
             rows,
         };
-        super::hash_block(19, &map, probe, &mut scratch)
+        wm_commit_pixels::corner_key::hash::hash_block(19, &map, probe, &mut scratch)
     };
     assert_eq!(probe(4, (8, 3)), Some(expected));
     assert_eq!(probe(4, (0, 3)), Some(19));
@@ -187,7 +191,7 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     assert_ne!(probe(4, (8, 3)).unwrap(), expected);
     assert_eq!(scratch.capacity(), 0);
     assert_eq!(
-        super::hash_block(
+        wm_commit_pixels::corner_key::hash::hash_block(
             19,
             &map,
             Probe {
@@ -202,10 +206,10 @@ fn sealed_probe_reads_only_the_requested_alpha_bytes() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn truncated_unsealed_probe_is_rejected() {
-    use super::Probe;
     use stilra_sys::memory::{Mapping, anonymous_file};
+    use wm_commit_pixels::corner_key::hash::Probe;
     let file = anonymous_file().unwrap();
     file.set_len(8192).unwrap();
     let map = Mapping::new(&file, 8192).unwrap();
@@ -213,7 +217,7 @@ fn truncated_unsealed_probe_is_rejected() {
     file.set_len(4096).unwrap();
     let mut scratch = Vec::new();
     assert_eq!(
-        super::hash_block(
+        wm_commit_pixels::corner_key::hash::hash_block(
             19,
             &map,
             Probe {
@@ -228,9 +232,9 @@ fn truncated_unsealed_probe_is_rejected() {
     );
 }
 
-#[stilra_unit::test]
+#[test]
 fn too_small_for_a_corner_probe_does_not_create_a_readback_key() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let small = &mut state.surfaces[1];
     small.x.window = Some(7);
     small.image.alpha = true;

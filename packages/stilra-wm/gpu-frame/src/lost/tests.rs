@@ -1,8 +1,8 @@
 use super::recover_or_fail;
-use crate::render::gpu::start::watch_or_restore;
+use crate::start::watch_or_restore;
 use std::io::{Error, ErrorKind};
 
-#[stilra_unit::test]
+#[test]
 fn persistent_fallback_failure_bounds_recovery_to_one_retry() {
     fn compose(counts: &mut (usize, usize), retry: bool) -> std::io::Result<()> {
         counts.0 += 1;
@@ -23,7 +23,7 @@ fn persistent_fallback_failure_bounds_recovery_to_one_retry() {
     assert_eq!(counts.1, 2);
 }
 
-#[stilra_unit::test]
+#[test]
 fn poll_watch_error_restores_renderer_instead_of_dropping_it() {
     let mut slot = None;
     let err = watch_or_restore(&mut slot, 42_u32, || Err(Error::other("epoll full"))).unwrap_err();

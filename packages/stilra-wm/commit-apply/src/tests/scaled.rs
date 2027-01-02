@@ -1,12 +1,18 @@
-use super::*;
-use crate::commit::scaled::rescale::ScaledRescaleStateOps as _;
+use wm_commit::viewport::Swapped;
+use wm_commit_pixels::scaled::ScaledStateOps as _;
+use wm_commit_pixels::scaled::crop::ScaledCropSurfaceOps as _;
+use wm_commit_pixels::scaled::gpu::ScaledGpuSurfaceOps as _;
+use wm_commit_pixels::scaled::rescale::ScaledRescaleStateOps as _;
+use wm_core::pixels::PixelStorage;
+use wm_core_api::layout::Rect;
+use wm_output::scale::resample::{Source, resample};
 
-#[stilra_unit::test]
+#[test]
 fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.drag.role = true;
-    surface.scale = crate::scale::Scale::ONE;
+    surface.scale = wm_output::scale::Scale::ONE;
     surface.image.w = 64;
     surface.image.h = 64;
     surface.image.pixels = PixelStorage::new(64 * 64 * 4);
@@ -45,7 +51,7 @@ fn viewport_changes_repaint_every_pixel_of_a_reused_image() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn only_unchanged_scaled_targets_preserve_damage() {
     let (mut image, full) = Swapped::target(None, 128, 64);
     assert!(full);
@@ -67,12 +73,12 @@ fn only_unchanged_scaled_targets_preserve_damage() {
     assert_ne!(image.pixels.as_ptr() as usize, pin.address());
 }
 
-#[stilra_unit::test]
+#[test]
 fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.drag.role = true;
-    surface.scale = crate::scale::Scale::ONE;
+    surface.scale = wm_output::scale::Scale::ONE;
     surface.image.w = 16;
     surface.image.h = 32;
     surface.image.pixels = PixelStorage::new(64 * 32);
@@ -144,14 +150,14 @@ fn row_crop_reuses_full_buffer_and_reveals_hidden_rows() {
     assert_eq!(&state.surfaces[1].image.pixels[..], &original);
 }
 
-#[stilra_unit::test]
+#[test]
 fn native_color_images_keep_the_buffer_image_for_importers() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let surface = &mut state.surfaces[1];
     surface.drag.role = true;
     surface.mapped = true;
     surface.image.ten_bit = true;
-    surface.scale = crate::scale::Scale::ONE;
+    surface.scale = wm_output::scale::Scale::ONE;
     surface.image.w = 64;
     surface.image.h = 64;
     surface.image.pixels = PixelStorage::new(64 * 64 * 4);
@@ -161,7 +167,7 @@ fn native_color_images_keep_the_buffer_image_for_importers() {
     let original = surface.image.pixels.to_vec();
     surface.scaling.current.destination = Some((32, 32));
     state.show_buffer_image(1);
-    crate::render::hdr_surface::import(&mut state, 1);
+    wm_commit_pixels::hdr_import::import(&mut state, 1);
 
     for (width, height, left) in [(32, 32, 8), (16, 32, 0), (40, 24, 16)] {
         let surface = &mut state.surfaces[1];
@@ -169,13 +175,13 @@ fn native_color_images_keep_the_buffer_image_for_importers() {
         surface.scaling.pending.source = Some([f64::from(left), 0., 48., 64.]);
         surface.damage.clear();
         assert!(state.begin_scaled_import(1));
-        crate::render::hdr_surface::begin(&mut state.surfaces[1]);
+        wm_commit_pixels::hdr_import::begin(&mut state.surfaces[1]);
         let surface = &state.surfaces[1];
         assert_eq!((surface.image.w, surface.image.h), (64, 64));
         assert_eq!(&surface.image.pixels[..], &original);
 
         state.finish_scaled_import(1);
-        crate::render::hdr_surface::import(&mut state, 1);
+        wm_commit_pixels::hdr_import::import(&mut state, 1);
         let surface = &state.surfaces[1];
         let mut expected = vec![0; (width * height * 4) as usize];
         resample(

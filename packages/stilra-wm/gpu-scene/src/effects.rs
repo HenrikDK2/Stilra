@@ -68,7 +68,7 @@ pub fn prepare_for_frame(
 
 /// Brings the caches of filtered surfaces under this frame's damage up to
 /// date. Returns their backdrops and how many stale rects were filtered.
-#[cfg(feature = "unit-tests")]
+#[cfg(any(test, feature = "unit-tests"))]
 pub fn prepare(
     state: &State,
     uploads: &mut Uploads<'_>,
@@ -289,3 +289,6 @@ impl Frame<'_, '_, '_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

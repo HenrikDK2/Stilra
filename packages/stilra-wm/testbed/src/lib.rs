@@ -5,5 +5,6 @@
 mod scene;
 mod surface;
 
+pub mod vulkan;
 pub use scene::{Scene, cursor_state};
 pub use surface::SurfaceData;

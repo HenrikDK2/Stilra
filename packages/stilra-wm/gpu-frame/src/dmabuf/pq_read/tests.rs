@@ -14,6 +14,7 @@ fn half(value: f32) -> u16 {
     if value == 0. {
         return 0;
     }
+
     let bits = value.to_bits();
     let exponent = ((bits >> 23) & 0xff) as i32 - 127 + 15;
     ((exponent as u32) << 10 | (bits >> 13) & 0x3ff) as u16
@@ -30,7 +31,7 @@ fn bars() -> Vec<u8> {
         .collect()
 }
 
-#[stilra_unit::test]
+#[test]
 fn scrgb_buffers_read_back_as_pq_light() {
     let device = match Device::open(0) {
         Ok(device) => device,
@@ -51,6 +52,7 @@ fn scrgb_buffers_read_back_as_pq_light() {
     {
         return eprintln!("skipped: no FP16 texture");
     }
+
     uploads.write(1, area, &bars(), &[]).unwrap();
     let white = pq_copy().luminance.reference_white;
     let color = read_color(&ColorDescription::scrgb(), false, white);
@@ -77,7 +79,7 @@ fn scrgb_buffers_read_back_as_pq_light() {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn scrgb_read_color_anchors_to_output_reference_white() {
     let scrgb = ColorDescription::scrgb();
     let at_203 = read_color(&scrgb, false, 203.);
@@ -86,7 +88,7 @@ fn scrgb_read_color_anchors_to_output_reference_white() {
     assert_eq!(at_604.src[0], 604.);
 }
 
-#[stilra_unit::test]
+#[test]
 fn pq_and_hlg_read_color_are_invariant_to_reference_white() {
     use stilra_color::{Primaries, Transfer};
 

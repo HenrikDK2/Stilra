@@ -1,10 +1,12 @@
-use super::*;
-use crate::{
-    commit::{apply::ApplyStateOps as _, shm::ShmStateOps as _},
-    user_data::Data,
-};
+use crate::tests::ApplyStateOps as _;
+use std::sync::Arc;
+use stilra_sys::memory::Mapping;
 use stilra_sys::memory::anonymous_file;
+use wm_commit_model::warm::{MIN_DISCARD_BYTES, WarmPools};
+use wm_commit_pixels::shm::ShmStateOps as _;
+use wm_commit_shm::shm_warm::{PERIOD_NS, ShmWarmStateLocal as _, ShmWarmStateOps as _};
 use wm_state::State;
+use wm_testbed::SurfaceData;
 
 fn resident_kib(map_len: usize) -> usize {
     let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
@@ -21,7 +23,7 @@ fn resident_kib(map_len: usize) -> usize {
     panic!("mapping of {map_len} bytes not found");
 }
 
-#[stilra_unit::test]
+#[test]
 fn quiet_pools_are_unmapped_one_sweep_after_their_last_read() {
     // An unusual size identifies this mapping in smaps.
     const LEN: usize = 773 * 4096;
@@ -62,19 +64,19 @@ fn quiet_pools_are_unmapped_one_sweep_after_their_last_read() {
     assert!(warm.pools.is_empty(), "dead pools leave the list");
 }
 
-#[stilra_unit::test]
+#[test]
 fn idle_row_scratch_is_released_after_quiet_sweep_and_kept_while_active() {
     use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
     use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
     use wm_buffer::{shm::Buffer, staged::Update};
-    use wm_core::layout::Rect;
+    use wm_core_api::layout::Rect;
 
-    let (display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (display, mut state, _client) = wm_testbed::cursor_state();
     let handle = display.handle();
     let surface = &mut state.surfaces[1];
     let client = surface.obj.client().unwrap();
     let layer = client
-        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(surface.obj.clone()))
+        .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, SurfaceData)
         .unwrap();
     surface.layer_shell.role = Some(layer);
 
@@ -123,9 +125,9 @@ fn idle_row_scratch_is_released_after_quiet_sweep_and_kept_while_active() {
     assert!(state.row_scratch_bytes() > 0);
 }
 
-#[stilra_unit::test]
+#[test]
 fn arm_pool_release_failure_clears_row_scratch_trigger() {
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     stilra_sys::memory::isolate_pool_reads();
     state.shm.row_scratch_used = true;
 
@@ -140,10 +142,10 @@ fn arm_pool_release_failure_clears_row_scratch_trigger() {
     assert!(!state.shm.warm.armed);
 }
 
-#[stilra_unit::test]
+#[test]
 fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
     use wm_buffer::shm::rows;
-    use wm_core::layout::Rect;
+    use wm_core_api::layout::Rect;
 
     // Distinct page-aligned size (> MIN_DISCARD_BYTES) to locate this mapping in /proc/self/smaps.
     const W: i32 = 512;
@@ -158,7 +160,7 @@ fn shm_rows_read_arms_warm_pools_and_evicts_within_tightened_period() {
         assert!(LEN >= MIN_DISCARD_BYTES && LEN.is_multiple_of(4096));
     }
 
-    let (_display, mut state, _client) = crate::backend::kms::cursor_state();
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
     let file = anonymous_file().unwrap();
     file.set_len(LEN as u64).unwrap();
     std::fs::write(

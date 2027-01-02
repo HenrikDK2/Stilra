@@ -1,15 +1,21 @@
-use super::*;
-use crate::commit::shm::ShmSurfaceOps as _;
 use std::{
     os::unix::fs::FileExt,
     rc::Rc,
     sync::{Mutex, OnceLock},
 };
 use stilra_sys_vulkan::vk::{Area, Canvas, Device, QuadPipelines};
+use wayland_server::Resource;
+use wm_buffer::shm::Buffer;
+use wm_buffer::shm::copies::{THRESHOLD, Waiting, Way};
 use wm_buffer::shm::{
     copies::{Done, Job, run},
     rows,
 };
+use wm_commit_pixels::lazy::LazyStateOps as _;
+use wm_commit_pixels::shm::ShmSurfaceOps as _;
+use wm_commit_pixels::shm_copy::ShmCopyStateLocal as _;
+use wm_core_api::layout::Rect;
+use wm_state::State;
 
 const BURST_W: i32 = 512;
 const BURST_H: i32 = 512;
@@ -39,7 +45,7 @@ fn setup_proven_gpu_surface(
 
     let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
     let mut canvas = Canvas::new(graphics, BURST_W as u32, BURST_H as u32).unwrap();
-    let (display, mut state, test_client) = crate::backend::kms::cursor_state();
+    let (display, mut state, test_client) = wm_testbed::cursor_state();
     let id = state.surfaces[1].id;
     let client = state.surfaces[1].obj.client().unwrap();
     let buffer = Buffer::test_shm(&client, BURST_W, BURST_H);
@@ -65,7 +71,7 @@ fn setup_proven_gpu_surface(
         .unwrap();
     drop(uploads.paint().unwrap().submit().unwrap());
     canvas.reap_completed().unwrap();
-    state.render.gpu = Some(crate::gpu::Renderer::new(wm_gpu::Renderer::new(canvas)));
+    state.render.gpu = Some(wm_state::GpuRenderer::new(wm_gpu::Renderer::new(canvas)));
     state.shm.copies.work_with("burst-test", blocked);
 
     let surface = &mut state.surfaces[1];
@@ -87,7 +93,7 @@ fn drain_in_flight(state: &mut State, id: u32) {
     }
 }
 
-#[stilra_unit::test]
+#[test]
 fn proven_burst_commits_coalesce_without_staging_or_discarding_row_hashes() {
     let Ok(device) = Device::open(0) else {
         eprintln!("skipped: no Vulkan device");
