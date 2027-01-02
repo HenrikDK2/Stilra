@@ -1,5 +1,5 @@
 //! HDR output stage of the Vulkan renderer: native HDR surface images and the
-//! conversion of each frame into output PQ, matching render/output_color.rs
+//! conversion of each frame into output PQ, matching `wm_color_ops::output_color`
 //! and render/hdr_surface.
 //!
 //! The SDR scene composes into the canvas as it does without HDR, with

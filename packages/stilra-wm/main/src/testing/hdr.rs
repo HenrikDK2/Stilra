@@ -49,8 +49,15 @@ impl Hooks {
     /// The product loop's `hdr.step` after every wakeup: runs the auto machines and
     /// arms the timer for the next hold end. No KMS devices on headless.
     pub(super) fn step(&mut self, state: &mut State, poll: &Poll) {
-        self.wake
-            .step((&None, &mut None, poll, &None), (&mut self.options, state));
+        self.wake.step(
+            (
+                &None,
+                &mut None::<crate::backend::kms::Session<'_>>,
+                poll,
+                &None,
+            ),
+            (&mut self.options, state),
+        );
     }
 }
 

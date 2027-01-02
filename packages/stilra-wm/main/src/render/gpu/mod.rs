@@ -39,7 +39,7 @@ mod scene;
 pub(crate) use wm_gpu_frame::shm_holds;
 pub(crate) use wm_gpu_frame::staging;
 #[cfg(feature = "unit-tests")]
-pub(crate) mod test_vulkan;
+pub(crate) use wm_testbed::vulkan as test_vulkan;
 pub(crate) mod view;
 pub(crate) use retention::snapshot::HIDDEN_SNAPSHOT;
 pub(crate) use wm_gpu::staging::STAGING_IDLE;
@@ -47,4 +47,5 @@ pub(crate) use wm_gpu::staging::STAGING_IDLE;
 pub use wm_gpu::COMPLETE;
 pub use wm_gpu::options::Selection;
 
+#[cfg(feature = "unit-tests")]
 pub use wm_state::GpuRenderer as Renderer;

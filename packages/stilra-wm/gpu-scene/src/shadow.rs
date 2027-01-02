@@ -122,3 +122,6 @@ pub fn draw(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -11,7 +11,6 @@
 //! composed for them, and their wake repaints the locked scene first.
 
 use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1 as lock;
-use wm_links::contracts::confirm_lock;
 use wm_ops_base::idle::blank::IdleBlankState as _;
 use wm_seat_model::session_lock::Presentation;
 use wm_state::State;
@@ -50,15 +49,5 @@ pub fn lock_outputs_changed(state: &mut State) {
     if !presentation.shown {
         presentation.frames.clear();
         presentation.seen.clear();
-    }
-}
-
-/// The last monitor is gone and its CRTC off. The output stays for programs, but shows
-/// nothing until [`Self::display_returned`].
-pub fn display_unlit(state: &mut State) {
-    state.displays.unlit = true;
-
-    if state.session.lock.locked() && !state.session.lock.presentation.shown {
-        confirm_lock(state, state.clock.seq);
     }
 }

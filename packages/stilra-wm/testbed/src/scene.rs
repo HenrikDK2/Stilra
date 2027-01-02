@@ -4,9 +4,10 @@ use crate::surface::{self, SurfaceData};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::Duration;
+use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wayland_server::{Client, Display};
+use wayland_server::{Client, Display, Resource};
 use wm_core_api::keymap::Mods;
 use wm_input::cursor::Source;
 use wm_state::{ArrangeHooks, State};
@@ -83,6 +84,15 @@ impl Scene {
         surface::push(&mut self.state, obj);
 
         self.state.surfaces.len() - 1
+    }
+
+    /// Destroys a server resource as if its client had.
+    pub fn destroy(&self, buffer: &WlBuffer) {
+        self.display
+            .handle()
+            .backend_handle()
+            .destroy_object::<State>(&buffer.id())
+            .expect("destroy");
     }
 }
 

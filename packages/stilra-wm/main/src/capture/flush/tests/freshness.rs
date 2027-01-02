@@ -4,11 +4,11 @@ use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::underlay::UnderlayState as _;
 use crate::capture::{CaptureLifecycle as _, Content};
 use crate::output::outputs::add_outputs;
-use crate::render::output_color::{
-    Settings, {self},
-};
 use crate::render::views::{ViewsState as _, monitor_composed};
 use crate::testing::scene::Scene;
+use wm_color_ops::output_color::{
+    Settings, {self},
+};
 
 #[stilra_unit::test]
 fn monitor_composed_allows_fresh_gpu_capture_while_next_frame_is_dirty() {

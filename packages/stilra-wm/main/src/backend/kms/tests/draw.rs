@@ -7,10 +7,11 @@ use crate::render::{
     animation::login::AnimationLoginState as _, fill::FillState as _,
     frame_callbacks::overdue::FrameCallbacksOverdueState as _,
 };
+use wm_core::pixels::Pixels;
 mod log;
 mod rig;
 
-use crate::backend::kms::{pacing::Pace, target::Pixels};
+use crate::backend::kms::pacing::Pace;
 use crate::{
     handlers::session::session_lock::presented::display_unlit,
     output::hotplug::{Connected, monitors_connected},

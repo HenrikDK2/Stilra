@@ -12,7 +12,8 @@ const LOGIN_NO_BLACK: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/animation/login.rs",
         "packages/stilra-wm/main/src/render/animation/session.rs",
-        "packages/stilra-wm/main/src/backend/kms/handoff",
+        "packages/stilra-wm/backend-display/src/handoff.rs",
+        "packages/stilra-wm/backend-display/src/handoff",
         "packages/stilra-wm/kms/src/keeper.rs",
         "packages/stilra-wm/render/src/animation/login.rs",
         "packages/stilra-wm/render/src/animation/session.rs",

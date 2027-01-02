@@ -159,3 +159,6 @@ impl GpuLostOwnState for State {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -30,7 +30,9 @@ mod window_management;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
-use input::{cursor_theme, input_devices};
+#[cfg(feature = "unit-tests")]
+use input::cursor_theme;
+use input::input_devices;
 use output::scale;
 #[cfg(feature = "unit-tests")]
 use render::animation;

@@ -1,3 +1,5 @@
+pub(crate) use wm_color_ops::output_color;
+pub(crate) use wm_kms::planes;
 pub(crate) mod animation;
 #[cfg(feature = "unit-tests")]
 use wm_view_model::hdr_white;
@@ -11,8 +13,6 @@ pub(crate) mod visibility;
 #[cfg(feature = "unit-tests")]
 use crate::state::State;
 #[cfg(feature = "unit-tests")]
-use wm_core::layout::Rect;
-#[cfg(feature = "unit-tests")]
 pub(super) use wm_render::uses_rounded_outline;
 pub(crate) mod animated;
 pub(crate) mod brightness_white;
@@ -22,16 +22,13 @@ pub(crate) mod direct;
 pub(crate) mod direct_source;
 pub(crate) mod frame_callbacks;
 pub(crate) mod night_light;
-pub(crate) mod output_color;
 pub(crate) mod output_icc;
 mod output_kernel;
-pub(crate) mod planes;
 pub(crate) mod presentation;
 pub(crate) mod sdr_hardware;
 pub(crate) mod sdr_output;
 pub(crate) mod sprite;
 pub(crate) mod views;
-pub(crate) mod white_ease;
 pub use damage::Damage;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::fill;

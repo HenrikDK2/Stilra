@@ -37,3 +37,15 @@ unit-tests = ["wm-commit-pixels/unit-tests", "wm-state/unit-tests"]
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-sys.workspace = true
+stilra-sys-vulkan = { workspace = true }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }
+wm-buffer = { workspace = true, features = ["testing"] }
+wm-commit-model = { workspace = true, features = ["unit-tests"] }
+wm-commit-shm.workspace = true
+wm-core.workspace = true
+wm-gpu.workspace = true
+wm-output.workspace = true
+wm-testbed.workspace = true

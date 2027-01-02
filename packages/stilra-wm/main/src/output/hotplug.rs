@@ -4,13 +4,16 @@ use crate::state::State;
 use wayland_server::DisplayHandle;
 use wm_core::config::Config;
 use wm_dispatch_base::output_cycle::hotplug;
-pub(crate) use wm_dispatch_base::output_cycle::hotplug::{Connected, HotplugState};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_dispatch_base::output_cycle::hotplug::Connected;
+pub(crate) use wm_dispatch_base::output_cycle::hotplug::HotplugState;
 #[cfg(feature = "unit-tests")]
 use {
     crate::output::outputs::add_outputs, crate::window_management::arrange::ArrangeState as _,
     wm_core::config::NamedOutput,
 };
 
+#[cfg(feature = "unit-tests")]
 pub(crate) fn monitors_connected(wm: &mut State, monitors: &[Connected]) {
     hotplug::monitors_connected::<Effects>(wm, monitors);
 }

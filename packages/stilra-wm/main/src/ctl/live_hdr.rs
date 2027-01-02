@@ -46,6 +46,9 @@ impl Live<'_, '_> {
                 .ok_or_else(|| "display not active".to_owned())
                 .and_then(|(output, content)| {
                     switch_preserving_white(self.state, output, |state| {
+                        wm_profile_report::frames::gauges::request(
+                            wm_profile_report::frames::gauges::MODE_CHANGE,
+                        );
                         hdr_switch::set_mode(
                             &mut parts,
                             output,
@@ -53,6 +56,7 @@ impl Live<'_, '_> {
                             mode,
                             content,
                         )
+                        .map_err(|error| error.to_string())
                     })
                 });
             self.kms = Some(parts);
@@ -63,7 +67,12 @@ impl Live<'_, '_> {
             self.state.hdr.overrides.push((name.to_owned(), mode));
 
             if mode == HdrMode::Auto {
-                hdr_auto::step(None, self.options, self.state, hdr_auto::now());
+                hdr_auto::step(
+                    None::<hdr_switch::Parts<'_, '_>>,
+                    self.options,
+                    self.state,
+                    hdr_auto::now(),
+                );
             }
 
             reapply_hdr(self.state, &settings);

@@ -19,3 +19,6 @@ pub trait CommitHooks {
     /// A layer surface was mapped under the pointer.
     fn layer_pointer_mapped(state: &mut State, exclusive: bool);
 }
+
+#[cfg(test)]
+mod tests;
