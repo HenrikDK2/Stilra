@@ -32,7 +32,7 @@ use crate::{LISTENER, Launch, READY, TRANSFER, WIRE, XwmHost, acceleration, mana
 struct Remove(PathBuf);
 impl Drop for Remove {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        fs::remove_file(&self.0).ok();
     }
 }
 
@@ -58,8 +58,8 @@ struct Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.child.kill().ok();
+        self.child.wait().ok();
     }
 }
 
@@ -164,7 +164,7 @@ impl Server {
             let previous = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
                 for path in &paths {
-                    let _ = fs::remove_file(path);
+                    fs::remove_file(path).ok();
                 }
 
                 previous(info);

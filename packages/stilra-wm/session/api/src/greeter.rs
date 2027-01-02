@@ -127,7 +127,7 @@ impl Greeter {
 
 impl Drop for Greeter {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.child.kill().ok();
+        self.child.wait().ok();
     }
 }

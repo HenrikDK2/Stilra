@@ -35,7 +35,7 @@ pub trait PointerFollowState {
 impl PointerFollowState for State {
     fn hover_focus_timer_fired(&mut self) {
         if let Some(timer) = &mut self.pointer.motion.hover_focus.timer {
-            let _ = timer.consume();
+            timer.consume().ok();
         }
         self.pointer.motion.hover_focus.armed = false;
 

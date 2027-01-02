@@ -59,8 +59,8 @@ requests!(
                 i.primaries_named(p);
             }
 
-            let tf = TRANSFERS.iter().find(|(_, t)| *t == c.transfer).unwrap().0;
-            i.tf_named(tf);
+            let named = TRANSFERS.iter().find(|(_, t)| *t == c.transfer);
+            i.tf_named(named.expect("every transfer is in TRANSFERS").0);
             let l = c.luminance;
             let scaled = |min: f32| (min * 10000.).round() as u32;
             i.luminances(

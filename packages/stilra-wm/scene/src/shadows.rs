@@ -123,14 +123,13 @@ pub fn prepare_shadows_with(
         }
 
         if !unified_hdr
-            && w.image
-                .hdr
-                .as_ref()
-                .is_some_and(|h| h.path.get() == Some(Path::Over) && !h.shadow.get())
+            && let Some(h) = w.image.hdr.as_mut()
+            && h.path.get() == Some(Path::Over)
+            && !h.shadow.get()
         {
             // The SDR pass paints only the backdrop of a linear-light overlay.
             w.image.solid_rows.fill(Some([0; 4]));
-            w.image.hdr.as_mut().unwrap().stale = true;
+            h.stale = true;
         }
 
         if let Some(h) = &w.image.hdr

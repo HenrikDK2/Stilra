@@ -165,13 +165,15 @@ impl Live<'_, '_> {
             wm_profile_glue::control::TOKEN => self
                 .profile
                 .as_mut()
-                .unwrap()
+                .ok_or("no profile control for its token")?
                 .dispatch(self.state, self.config_path)?,
             wm_ctl::TOKEN if self.control.is_some() => self.serve_control()?,
             wm_backend_display::hdr_auto::TOKEN => self.hdr.fired()?,
-            wm_profile_glue::control::BISECT_TIMER => {
-                self.profile.as_mut().unwrap().expire_bisect(self.state)?
-            }
+            wm_profile_glue::control::BISECT_TIMER => self
+                .profile
+                .as_mut()
+                .ok_or("no profile control for its token")?
+                .expire_bisect(self.state)?,
             token if wake::owned(token) => {
                 if wake::serve(self.state, token, self.poll, self.refresh)?
                     && matches!(prior, Source::Any | Source::Maintenance)
@@ -189,7 +191,10 @@ impl Live<'_, '_> {
             9 => return Ok(Next::Stop),
             8 => {
                 let binding = self.state.seat.binding();
-                self.reload.as_mut().unwrap().saved(binding)?;
+                self.reload
+                    .as_mut()
+                    .ok_or("no config watcher for its token")?
+                    .saved(binding)?;
             }
             wm_boot::config_source::RELOAD_TOKEN => self.apply_config()?,
             wm_dispatch_base::security_context::BASE..wm_xwayland::LISTENER => {
@@ -202,7 +207,7 @@ impl Live<'_, '_> {
                 }
             }
             wm_xwayland::LISTENER => session::xwayland_listener(
-                self.xserver.as_mut().unwrap(),
+                self.xserver.as_mut().ok_or("no X server for its token")?,
                 self.poll,
                 self.state,
                 self.handle,
@@ -210,7 +215,7 @@ impl Live<'_, '_> {
             wm_xwayland::READY => self
                 .xserver
                 .as_mut()
-                .unwrap()
+                .ok_or("no X server for its token")?
                 .ready(&mut XwmState(self.state), self.poll)?,
             _ => return self.dispatch_events(token, prior, pass),
         }
@@ -223,7 +228,7 @@ impl Live<'_, '_> {
         match token {
             5 => self.headless.tick(self.state, self.refresh)?,
             1 => wm_ops_base::session::socket::accept_clients(
-                self.socket.unwrap(),
+                self.socket.ok_or("no Wayland socket for its token")?,
                 self.state,
                 self.handle,
             )?,
@@ -252,11 +257,15 @@ impl Live<'_, '_> {
             }
             wm_backend_kms::devices::TOKEN if self.devices.is_some() => {
                 wm_backend_loop::console::dispatch(
-                    self.devices.as_ref().unwrap(),
+                    self.devices
+                        .as_ref()
+                        .ok_or("no session devices for their token")?,
                     self.kms,
                     self.kms_options,
                     self.poll,
-                    self.watchdog.as_ref().unwrap(),
+                    self.watchdog
+                        .as_ref()
+                        .ok_or("no watchdog beside the session devices")?,
                     self.state,
                 )?;
             }
@@ -270,7 +279,11 @@ impl Live<'_, '_> {
                     pass.source = Source::Evdev;
                 }
 
-                wm_backend_loop::dispatch::on_token(self.kms.as_mut().unwrap(), token, self.state)?;
+                wm_backend_loop::dispatch::on_token(
+                    self.kms.as_mut().ok_or("no KMS session for its token")?,
+                    token,
+                    self.state,
+                )?;
             }
             _ if self.devices.is_some() => {}
             token => self.headless.fake_event(token, self.poll, self.state)?,
@@ -280,16 +293,20 @@ impl Live<'_, '_> {
     }
 
     fn serve_control(&mut self) -> Result {
-        self.control.as_ref().unwrap().serve(|line| {
-            let kms = Parts::new(
-                self.devices.as_ref(),
-                self.kms,
-                self.poll,
-                self.watchdog.as_ref(),
-            );
-            let mut target = ctl::Live::new(self.state, self.kms_options, kms, self.config_path);
-            wm_ctl::run(&mut target, line).map_err(|refusal| refusal.0)
-        })?;
+        self.control
+            .as_ref()
+            .ok_or("no control socket for its token")?
+            .serve(|line| {
+                let kms = Parts::new(
+                    self.devices.as_ref(),
+                    self.kms,
+                    self.poll,
+                    self.watchdog.as_ref(),
+                );
+                let mut target =
+                    ctl::Live::new(self.state, self.kms_options, kms, self.config_path);
+                wm_ctl::run(&mut target, line).map_err(|refusal| refusal.0)
+            })?;
 
         Ok(())
     }
@@ -310,7 +327,9 @@ impl Live<'_, '_> {
         let options = &mut *self.kms_options;
 
         config::apply_saved(
-            self.reload.as_mut().unwrap(),
+            self.reload
+                .as_mut()
+                .ok_or("no config watcher for its token")?,
             self.state,
             &commands,
             self.starts,

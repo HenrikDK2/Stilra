@@ -78,7 +78,7 @@ pub fn register(display: &DisplayHandle) {
     };
 
     // Unlink first: the path then leads nowhere for any later process of the session.
-    let _ = std::fs::remove_file(&path);
+    std::fs::remove_file(&path).ok();
 
     if secret.len() < MIN_SECRET {
         stilra_log::warn!(

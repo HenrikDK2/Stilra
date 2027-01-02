@@ -186,8 +186,9 @@ impl Target for Live<'_, '_> {
 
         // The crash reporter runs after the compositor is gone: keep the last report.
         if let Some(dir) = stilra_log::directory() {
-            let _ = std::fs::create_dir_all(&dir)
-                .and_then(|()| std::fs::write(dir.join("hdr-report.txt"), &text));
+            std::fs::create_dir_all(&dir)
+                .and_then(|()| std::fs::write(dir.join("hdr-report.txt"), &text))
+                .ok();
         }
 
         text
