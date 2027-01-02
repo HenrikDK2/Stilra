@@ -13,10 +13,13 @@ pub fn take_damage(
     bounds: Rect,
     waiting: usize,
     prepared: Option<&mut Prepared<stilra_sys_vulkan_canvas::Canvas>>,
+    mut spare: Vec<Rect>,
 ) -> (Vec<Rect>, bool) {
     let clipped = || clipped_rects(current.iter(), bounds);
     let Some(Prepared::Copied { damage, .. } | Prepared::Hashed { damage, .. }) = prepared else {
-        return (clipped().collect(), false);
+        spare.clear();
+        spare.extend(clipped());
+        return (spare, false);
     };
 
     let mut damage = std::mem::take(damage);
@@ -34,10 +37,10 @@ pub fn copy_inline_damage<'a>(
     gpu: &mut wm_state::GpuRenderer,
     id: u32,
     buffer: &Buffer,
-    damages: Vec<Rect>,
+    damages: &[Rect],
     mut read: impl FnMut() -> Option<&'a stilra_sys::memory::Mapping>,
 ) -> bool {
-    for damage in damages {
+    for &damage in damages {
         let Ok(rows) = gpu.commit_rows(id, damage) else {
             return false;
         };

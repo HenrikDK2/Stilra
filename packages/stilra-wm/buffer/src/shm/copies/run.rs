@@ -40,6 +40,7 @@ pub fn run<C: CopyPool>(mut job: Job<C>) -> Done {
     if ok && let Some(request) = &job.diff {
         let (rect, table) = (request.rect, &request.previous);
         found = rows::diff_with_abort(rows::DiffParams {
+            spare: &mut Default::default(),
             map: &job.map,
             source: request.source,
             stride: job.stride,

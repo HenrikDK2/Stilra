@@ -145,6 +145,10 @@ wm-testkit = { workspace = true, features = ["unit-tests"] }
 name = "unit"
 harness = false
 
+[[test]]
+name = "frame_alloc"
+required-features = ["testing"]
+
 [[bench]]
 name = "motion"
 harness = false

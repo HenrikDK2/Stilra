@@ -147,6 +147,7 @@ fn unchanged_diff_reuses_baseline_arc_without_reallocating() {
 
         // Unchanged diff returns the exact same Arc without allocating a new hash Vec.
         let found = super::super::diff_with_abort(super::super::DiffParams {
+            spare: &mut Default::default(),
             map: &buffer.map,
             source: request.source,
             stride: buffer.stride,

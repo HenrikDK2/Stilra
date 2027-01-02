@@ -245,7 +245,8 @@ impl ShmStateLocal for State {
         surface.image.upload.rows.retry();
 
         // Damage rects that diffed to fewer changed rows replace the client's claim.
-        let mut narrowed: Option<Vec<Rect>> = None;
+        let mut narrowed = std::mem::take(&mut self.shm.row_bands);
+        narrowed.clear();
         let mut diffed = false;
         let mut diffed_area = 0_i64;
         let source = std::cell::OnceCell::new();
@@ -277,24 +278,24 @@ impl ShmStateLocal for State {
             if diff {
                 diffed = true;
                 diffed_area += i64::from(damage.w) * i64::from(damage.h);
-                let Some(bands) = buffer.copy_changed(
-                    map,
-                    damage,
-                    (bounds.w as usize, &mut surface.image.pixels),
-                    &mut surface.image.solid_rows,
-                    &mut self.shm.row_scratch,
-                ) else {
+                let first = narrowed.len();
+                let image = Image {
+                    width: bounds.w as usize,
+                    pixels: &mut surface.image.pixels,
+                    solid_rows: &mut surface.image.solid_rows,
+                };
+                let scratch = &mut self.shm.row_scratch;
+                if !buffer.copy_changed(map, damage, image, scratch, &mut narrowed) {
                     surface.obj.post_error(0u32, "unreadable shm buffer");
                     return false;
-                };
+                }
 
-                copied_px += bands.iter().map(area_px).sum::<u64>();
-                narrowed.get_or_insert_with(Vec::new).extend(bands);
+                copied_px += narrowed[first..].iter().map(area_px).sum::<u64>();
                 continue;
             }
 
             copied_px += area_px(&damage);
-            narrowed.get_or_insert_with(Vec::new).push(damage);
+            narrowed.push(damage);
 
             let readable = buffer.copy_damage(
                 map,
@@ -316,12 +317,12 @@ impl ShmStateLocal for State {
 
         set_copied(&mut copy, copied_px);
 
-        if diffed && let Some(rects) = narrowed {
+        if diffed {
             let area = |r: &Rect| i64::from(r.w) * i64::from(r.h);
-            let kept: i64 = rects.iter().map(area).sum();
+            let kept: i64 = narrowed.iter().map(area).sum();
             surface.damage.clear();
 
-            for rect in rects {
+            for &rect in &narrowed {
                 surface.damage.add(rect);
             }
 
@@ -332,6 +333,7 @@ impl ShmStateLocal for State {
                 .compared_pixels(kept * 2 <= diffed_area);
         }
 
+        self.shm.row_bands = narrowed;
         true
     }
 }

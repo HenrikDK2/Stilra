@@ -28,3 +28,7 @@ doctest = false
 
 [dev-dependencies]
 stilra-sys-vulkan = { workspace = true }
+
+[[test]]
+name = "hot_path_alloc"
+required-features = ["testing"]

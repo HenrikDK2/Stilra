@@ -57,7 +57,7 @@ impl ShmRestoreSurfaceOps for Surface {
             } else {
                 Attachment::Live(buffer.downgrade())
             },
-            rows: Arc::default(),
+            rows: None,
         });
     }
 
@@ -65,7 +65,7 @@ impl ShmRestoreSurfaceOps for Surface {
         if let Some(source) = &mut self.image.upload.source
             && !self.image.upload.rows.hashes().is_empty()
         {
-            source.rows = self.image.upload.rows.shared_hashes();
+            source.rows = Some(self.image.upload.rows.shared_hashes());
         }
     }
 }
@@ -142,7 +142,7 @@ impl ShmRestoreStateOps for State {
             Attachment::Kept(buffer) => (Some(buffer.clone()), true),
         };
         let known = match surface.image.upload.rows.hashes() {
-            [] => &source.rows,
+            [] => source.rows.as_ref().map_or(&[][..], |rows| rows),
             rows => rows,
         };
         let Some(buffer) = resource.as_ref().and_then(Resource::data::<Buffer>) else {

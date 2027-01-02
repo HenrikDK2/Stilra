@@ -6,6 +6,7 @@ use super::{Rect, Request, RowDiff, UNKNOWN};
 use crate::shm::{Buffer, copies::THRESHOLD};
 use std::sync::Arc;
 use stilra_sys::memory::Mapping;
+use wm_core_api::spare::Spare;
 
 const DIFF_OFF: i8 = -3;
 const DIFF_RETRY: i8 = -64;
@@ -26,6 +27,7 @@ pub struct RowHistory {
     hashes: Arc<Vec<u64>>,
     epoch: u32,
     score: i8,
+    spare: Spare,
 }
 
 impl RowHistory {
@@ -99,7 +101,10 @@ impl RowHistory {
 
     /// Forget every row: the texture no longer shows them.
     pub fn discard(&mut self) {
-        self.hashes = Arc::default();
+        match Arc::get_mut(&mut self.hashes) {
+            Some(hashes) => hashes.clear(),
+            None => self.hashes = Arc::default(),
+        }
         self.advance();
     }
 
@@ -117,7 +122,9 @@ impl RowHistory {
     /// A staged copy replaces the damage in full, with or without a baseline.
     pub fn copied(&mut self, result: Option<RowDiff>) {
         if let Some(diff) = result.filter(|diff| diff.epoch == self.epoch) {
-            self.install(diff);
+            if let Some(bands) = self.install(diff) {
+                self.recycle(bands);
+            }
         } else {
             self.discard();
         }
@@ -152,7 +159,10 @@ impl RowHistory {
                 return Ok(None);
             }
         };
+
+        let allow_abort = self.allow_abort();
         let found = super::diff_with_abort(super::DiffParams {
+            spare: &mut self.spare,
             map: read().ok_or(Unreadable)?,
             source: buffer.offset,
             stride: buffer.stride,
@@ -160,7 +170,7 @@ impl RowHistory {
             previous,
             previous_arc,
             epoch: self.epoch,
-            allow_abort: self.allow_abort(),
+            allow_abort,
         });
         Ok(self.install(found.ok_or(Unreadable)?))
     }
@@ -176,9 +186,15 @@ impl RowHistory {
                 self.compared_pixels(diff.bands.is_some());
             }
         }
-        self.hashes = diff.hashes;
+        self.spare
+            .keep_table(std::mem::replace(&mut self.hashes, diff.hashes));
         self.advance();
         diff.bands
+    }
+
+    /// Takes back a band list from `bands`, for the next diff to fill.
+    pub fn recycle(&mut self, bands: Vec<Rect>) {
+        self.spare.keep_bands(bands);
     }
 
     #[cfg(any(test, feature = "testing"))]

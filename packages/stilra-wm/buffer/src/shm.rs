@@ -156,20 +156,23 @@ pub const DIFF_MIN_ROWS: i32 = 32;
 const DIFF_GAP: usize = 4;
 
 impl Buffer {
-    /// Copies the rows of `rect` that differ from `pixels` and returns the changed row
+    /// Copies the rows of `rect` that differ from `pixels` and appends the changed row
     /// bands. Clients often damage a whole surface for a few changed rows; the bands
     /// carry the damage that actually changed. `pixels` must hold the previous image in
     /// full (`!new_image`, no solid rows in range). `map` is this import's selected
-    /// view. None when unreadable; a fault never opens another view in this copy.
+    /// view. False when unreadable; a fault never opens another view in this copy.
     pub fn copy_changed(
         &self,
         map: &Mapping,
         rect: Rect,
-        (image_width, pixels): (usize, &mut [u8]),
-        solid_rows: &mut [Option<[u8; 4]>],
+        Image {
+            width: image_width,
+            pixels,
+            solid_rows,
+        }: Image<'_>,
         scratch: &mut [u8],
-    ) -> Option<Vec<Rect>> {
-        let mut bands = Vec::new();
+        bands: &mut Vec<Rect>,
+    ) -> bool {
         let (x, y) = (rect.x as usize * 4, rect.y as usize);
         let width = rect.w as usize * 4;
         let stride = image_width * 4;
@@ -214,7 +217,7 @@ impl Buffer {
             })
         {
             if !success {
-                return None;
+                return false;
             }
         } else {
             for first in (0..rows).step_by(batch.max(1)) {
@@ -229,7 +232,7 @@ impl Buffer {
                     width,
                     count,
                 ) {
-                    return None;
+                    return false;
                 }
 
                 for (i, row) in block.chunks_exact(width).enumerate() {
@@ -242,7 +245,7 @@ impl Buffer {
         if let Some(sample) = &mut sample {
             sample.changed(changed);
         }
-        Some(bands)
+        true
     }
 }
 
