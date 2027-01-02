@@ -107,6 +107,7 @@ wm-commit-pixels.workspace = true
 wm-commit-apply.workspace = true
 wm-window-ops.workspace = true
 wm-shell-proto.workspace = true
+wm-xwayland-ops.workspace = true
 wm-render.workspace = true
 wm-profile-glue.workspace = true
 stilra-display = { workspace = true }

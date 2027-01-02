@@ -1,0 +1,20 @@
+[package]
+name = "wm-xwayland-ops"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-x11 = { workspace = true }
+wm-input-base.workspace = true
+wm-seat-model = { workspace = true }
+wm-shell-proto.workspace = true
+wm-state.workspace = true
+wm-window-ops.workspace = true
+wm-xwayland = { workspace = true }
+
+[lib]
+doctest = false

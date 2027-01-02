@@ -282,6 +282,7 @@ wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
 wm-commit-apply = { path = "packages/stilra-wm/commit-apply" }
 wm-window-ops = { path = "packages/stilra-wm/window-ops" }
 wm-shell-proto = { path = "packages/stilra-wm/shell-proto" }
+wm-xwayland-ops = { path = "packages/stilra-wm/xwayland-ops" }
 wm-profile-glue = { path = "packages/stilra-wm/profile-glue" }
 profile-report-cli = { path = "packages/stilra-wm/profile-report-cli" }
 profile-trace = { path = "packages/stilra-wm/profile-trace" }
@@ -397,6 +398,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-shell-proto]
+opt-level = 1
+
+[profile.dev.package.wm-xwayland-ops]
 opt-level = 1
 
 [profile.dev.package.wm-commit-apply]
