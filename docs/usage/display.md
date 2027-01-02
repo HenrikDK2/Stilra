@@ -62,5 +62,5 @@ Restart GTK after portal updates for grayscale smoothing.
 ## Updates and app buffers
 
 Hidden windows refresh for captures/previews only, evicting idle DMA-BUF imports and SHM pins (re-importing on reveal). Scaled uploads free CPU pixels. Resizing repeats cropped/video edges.
-KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows on overruns, decays. SHM buffers import when supported, else copy. Warm commits and frames allocate nothing either way.
+KMS callbacks follow queuing. Repaint lead starts at 1 ms, grows on overruns, decays. SHM buffers import when supported, else copy.
 Gauges: [trace format](../reference/trace.md).

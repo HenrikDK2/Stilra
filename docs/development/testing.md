@@ -7,7 +7,7 @@
 
 ## Journeys
 
-Use `tests/<group>/main.rs`. Bound focus, mapping and replies by absolute deadlines. Catalog compiled `module::case` paths (`tests/all.rs`) or populated `journey_<case>` families. Isolate allocation probes (`count_thread_allocations`). `cargo nextest run -p stilra-wm --test pointer_gap --no-capture` measures blocked motion. `--test frame_alloc` asserts allocation-free warm SHM commits and frames, GPU-held where `/dev/udmabuf` imports.
+Use `tests/<group>/main.rs`. Bound focus, mapping and replies by absolute deadlines. Catalog compiled `module::case` paths (`tests/all.rs`) or populated `journey_<case>` families. Isolate allocation probes (`count_thread_allocations`). `cargo nextest run -p stilra-wm --test pointer_gap --no-capture` measures blocked motion.
 
 - Merge only matching apps, boots, fixtures and failures. Preserve assertions, risks, docs and paths.
 - Journeys and `just session` use default [config](../../tools/fixtures/standard-config) and wallpaper. Only override functional settings.
