@@ -15,7 +15,7 @@ pub trait HiddenWindowCapture {
     /// and once per armed frame that found nothing new, so an idle client is not starved.
     fn pace_hidden(&mut self, index: usize, root: usize, armed: FrameObject, delivered: bool);
 
-    fn hidden_callbacks_ready(&self, root: usize) -> bool;
+    fn hidden_callbacks_ready(&mut self, root: usize) -> bool;
 
     /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
     ///
@@ -46,8 +46,8 @@ impl HiddenWindowCapture for State {
         self.present_hidden(root);
     }
 
-    fn hidden_callbacks_ready(&self, root: usize) -> bool {
-        let mut parents = None;
+    fn hidden_callbacks_ready(&mut self, root: usize) -> bool {
+        let mut parents = tree::Parents::new(&mut self.scratch.capture_parents);
         (0..self.surfaces.len()).any(|index| {
             let surface = &self.surfaces[index];
             surface.rect.is_none()
@@ -63,7 +63,7 @@ impl HiddenWindowCapture for State {
         let frame = presentation::Frame::offscreen(self.clock.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 
-        let mut parents = None;
+        let mut parents = tree::Parents::new(&mut self.scratch.capture_parents);
 
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];

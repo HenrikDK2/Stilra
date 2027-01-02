@@ -47,11 +47,14 @@ pub fn paint_dumb(
     buffers[next].ensure(plan).map_err(NoBuffer)?;
 
     if state.direct.presented.is_none() {
-        let Some(damage) = state.gpu_compose_dumb(software_cursor) else {
+        let Some(mut damage) = state.gpu_compose_dumb(software_cursor) else {
             return Err("no renderer to compose the dumb buffer".into());
         };
 
-        let damage: Vec<_> = damage.iter().map(|rect| state.on_monitor(*rect)).collect();
+        for rect in &mut damage {
+            *rect = state.on_monitor(*rect);
+        }
+
         clips.record(
             wm_scanout_model::damage_clips::ClipSource::Dumb,
             damage.iter().copied(),
@@ -63,7 +66,8 @@ pub fn paint_dumb(
             }
         }
 
-        let gpu = state.render.gpu.as_ref().expect("composed on Vulkan");
+        let gpu = state.render.gpu.as_mut().expect("composed on Vulkan");
+        gpu.core.mirror.recycle(damage);
         let overlays = software_cursor || !state.capture.indicator.strips.is_empty();
         let copied = buffers[next].paint_mirror(gpu, overlays)?;
         state.trace.push(Event::Number("dumb-copy-px", copied));

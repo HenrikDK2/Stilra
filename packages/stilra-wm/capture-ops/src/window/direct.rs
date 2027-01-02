@@ -184,7 +184,7 @@ impl DirectWindowCapture for State {
         let session = &mut self.capture.sessions[index];
         let window = session.window.as_deref_mut().ok_or(Failed)?;
         let bounds = window.bounds;
-        let members = window.members(&self.surfaces, root);
+        let members = window.members(&self.surfaces, root, &mut self.scratch.capture_parents);
 
         if members.changed {
             session.damage(bounds);

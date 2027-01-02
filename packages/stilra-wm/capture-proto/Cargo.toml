@@ -26,6 +26,10 @@ wm-state.workspace = true
 wm-trace-model = { workspace = true }
 wm-window.workspace = true
 
+[dev-dependencies]
+stilra-sys.workspace = true
+wm-testbed.workspace = true
+
 [features]
 unit-tests = ["wm-capture-model/unit-tests", "wm-gpu/testing", "wm-capture-ops/unit-tests", "wm-capture-window/unit-tests", "wm-dispatch-base/unit-tests", "wm-links/unit-tests", "wm-render/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
 

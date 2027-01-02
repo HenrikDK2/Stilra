@@ -21,7 +21,9 @@ pub trait WindowIntake {
 impl WindowIntake for State {
     #[inline]
     fn mark_captured(&mut self) {
-        let mut parents = None;
+        // Taken for the loop, which needs the whole state for the shadow paths.
+        let mut held = std::mem::take(&mut self.scratch.capture_parents);
+        let mut parents = tree::Parents::new(&mut held);
 
         for index in 0..self.surfaces.len() {
             let captured = tree::root_in(&self.surfaces, index, &mut parents)
@@ -39,6 +41,8 @@ impl WindowIntake for State {
                 wm_hdr::paths::release_shadow(self, index);
             }
         }
+
+        self.scratch.capture_parents = held;
     }
 
     fn capture_commit(&mut self, index: usize) {

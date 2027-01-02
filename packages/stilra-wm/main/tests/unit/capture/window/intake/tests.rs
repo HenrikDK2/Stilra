@@ -48,7 +48,7 @@ fn last_window_capture_releases_the_native_scaled_reader_copy() {
     }
     state.mark_captured();
     let window = state.capture.sessions[0].window.as_deref_mut().unwrap();
-    let tree = window.members(&state.surfaces, 1);
+    let tree = window.members(&state.surfaces, 1, &mut Default::default());
     let image = window.prepare(&state.surfaces, &tree, 1, false);
     let pixels = image.pixels(&state.surfaces[1], window.staging()).pixels;
     let original = pixels.to_vec();

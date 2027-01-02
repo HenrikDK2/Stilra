@@ -30,7 +30,7 @@ use super::window;
 use crate::{ApplyExclusions as _, ComposeWindow as _, ResolveSource as _};
 use wm_capture_model::Failed;
 
-use wm_state::{State, Surface};
+use wm_state::{State, Surface, SurfaceIndex};
 use wm_trace_model::Event;
 
 pub(crate) use copy::finish;
@@ -112,7 +112,9 @@ impl StreamPacing for State {
 
             let cursor = (self.pointer.hover.position, &self.pointer.cursor);
             let exclude = &self.capture.exclude;
-            let Some(window) = window_frame(stream, &self.surfaces, exclude, cursor) else {
+            let parents = &mut self.scratch.capture_parents;
+            let Some(window) = window_frame(stream, &self.surfaces, exclude, cursor, parents)
+            else {
                 continue;
             };
             let pointer = if stream.window.is_some() {
@@ -273,6 +275,7 @@ fn window_frame(
     surfaces: &[Surface],
     exclude: &Exclusions,
     (position, cursor): ((f64, f64), &Cursor),
+    parents: &mut SurfaceIndex,
 ) -> Option<WindowFrame> {
     let armed = stream.window_armed();
     let mut frame = WindowFrame::default();
@@ -292,7 +295,8 @@ fn window_frame(
     let Some(window) = stream.window.as_mut().filter(|_| armed) else {
         return Some(frame);
     };
-    let members = window.members(surfaces, root);
+
+    let members = window.members(surfaces, root, parents);
 
     if let Some(ring) = &mut stream.ring
         && (members.changed
