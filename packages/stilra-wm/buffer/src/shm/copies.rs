@@ -39,7 +39,7 @@ mod start;
 #[cfg(any(test, feature = "testing"))]
 mod testing;
 
-pub use damage::{clipped, clipped_rects, large_damage};
+pub use damage::{clipped_rects, large_damage};
 #[cfg(not(any(test, feature = "testing")))]
 use run::run;
 #[cfg(any(test, feature = "testing"))]

@@ -72,7 +72,14 @@ pub struct Holds {
 }
 
 impl Holds {
-    pub fn hold(&mut self, id: u32, held: Held, damage: Vec<Rect>, bounds: Rect, now: u64) {
+    pub fn hold(
+        &mut self,
+        id: u32,
+        held: Held,
+        damage: impl IntoIterator<Item = Rect>,
+        bounds: Rect,
+        now: u64,
+    ) {
         self.imports
             .touch_surface(&held.attachment.buffer().id(), id, now);
         let pending = self.pending.entry(id).or_default();

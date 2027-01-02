@@ -152,17 +152,15 @@ impl ShmGpuStateOps for State {
         } else {
             self.gpu_copy_eligible(has_damage)
         };
-        let damage = if eligible.is_ok() {
-            wm_buffer::shm::copies::clipped(self.surfaces[index].damage.iter(), bounds)
-        } else {
-            Vec::new()
-        };
         let Some(gpu) = &mut self.render.gpu else {
             return Ok(false);
         };
 
+        // Iterated where used: a held commit allocates no damage list of its own.
+        let damage =
+            || wm_buffer::shm::copies::clipped_rects(self.surfaces[index].damage.iter(), bounds);
         let held = eligible.and_then(|()| {
-            if gpu.hold_shm(id, attachment, damage.clone(), bounds, &self.sync.poll) {
+            if gpu.hold_shm(id, attachment, damage(), bounds, &self.sync.poll) {
                 Ok(())
             } else {
                 Err(gpu.shm_miss().unwrap_or(Miss::Refused))
@@ -180,6 +178,11 @@ impl ShmGpuStateOps for State {
         }
 
         let surface = &mut self.surfaces[index];
+        // The rows reach the texture unread.
+        for rect in wm_buffer::shm::copies::clipped_rects(surface.damage.iter(), bounds) {
+            surface.image.upload.rows.uploaded(&[rect]);
+        }
+
         // Path 3: nothing is copied at commit.
         let mut span = surface.commit_copy_span(bounds, 3);
         super::shm::set_copied(&mut span, 0);
@@ -188,9 +191,6 @@ impl ShmGpuStateOps for State {
 
         // As on the copy path, a surface whose diff failed tries it again later.
         surface.image.upload.rows.retry();
-
-        // The rows reach the texture unread.
-        surface.image.upload.rows.uploaded(&damage);
 
         Ok(true)
     }

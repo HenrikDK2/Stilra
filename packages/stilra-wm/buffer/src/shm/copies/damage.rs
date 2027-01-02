@@ -4,10 +4,6 @@ use super::THRESHOLD;
 use wm_core_api::layout::Rect;
 
 /// Damage of `damage` inside `bounds`, as an inline copy takes it.
-pub fn clipped(damage: impl Iterator<Item = Rect>, bounds: Rect) -> Vec<Rect> {
-    clipped_rects(damage, bounds).collect()
-}
-
 pub fn clipped_rects(
     damage: impl Iterator<Item = Rect>,
     bounds: Rect,

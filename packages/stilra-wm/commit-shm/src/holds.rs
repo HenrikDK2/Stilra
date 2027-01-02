@@ -19,7 +19,7 @@ pub trait GpuShmHoldsRenderer {
         &mut self,
         id: u32,
         attachment: &DirectPresent,
-        damage: Vec<Rect>,
+        damage: impl IntoIterator<Item = Rect>,
         bounds: Rect,
         poll: &Poll,
     ) -> bool;
@@ -45,7 +45,7 @@ impl GpuShmHoldsRenderer for wm_state::GpuRenderer {
         &mut self,
         id: u32,
         attachment: &DirectPresent,
-        damage: Vec<Rect>,
+        damage: impl IntoIterator<Item = Rect>,
         bounds: Rect,
         poll: &Poll,
     ) -> bool {
