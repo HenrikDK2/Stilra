@@ -7,7 +7,7 @@
 //! callbacks is the baseline.
 
 use std::io::{Read, Write};
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use stilra_sys_display::drm::FlipEvent;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wm_backend_display::events::{complete_kms_staging, complete_vblank_callback};
@@ -56,9 +56,9 @@ fn cost(scene: &mut Scene, mut turn: impl FnMut(&mut State)) -> (u64, u64) {
 
     for number in 0..WARM + COUNTED {
         let before = allocation_totals();
-        count_allocations(true);
+        count_thread_allocations(true);
         turn(&mut scene.state);
-        count_allocations(false);
+        count_thread_allocations(false);
         let after = allocation_totals();
 
         if number >= WARM {

@@ -1,6 +1,6 @@
 //! Isolated process proving a window capture of a surface tree allocates nothing once warm.
 
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_server::protocol::wl_subsurface::WlSubsurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 use wm_capture_model::window::Window;
@@ -80,9 +80,9 @@ fn warm_window_composite_does_not_allocate() {
     frame();
 
     let before = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     (0..100).for_each(|_| frame());
-    count_allocations(false);
+    count_thread_allocations(false);
     let after = allocation_totals();
     assert_eq!(after, before, "allocations and bytes of 100 frames");
 }

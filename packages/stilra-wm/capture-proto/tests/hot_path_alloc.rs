@@ -3,7 +3,7 @@
 //! buffer on every dispatch, requests or not.
 
 use std::io::Write;
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1;
 use wayland_server::Resource;
 use wm_capture::{content::Content, frame::Frame, frame::FrameData, frame::FrameObject};
@@ -51,9 +51,9 @@ fn warm_damage_requests_add_no_allocation() {
 
     let mut counted = |requests: usize| {
         let before = allocation_totals();
-        count_allocations(true);
+        count_thread_allocations(true);
         (0..100).for_each(|_| dispatch(requests));
-        count_allocations(false);
+        count_thread_allocations(false);
         let after = allocation_totals();
 
         (after.0 - before.0, after.1 - before.1)

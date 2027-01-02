@@ -1,7 +1,7 @@
 //! Allocation counts of the per-frame callback and presentation feedback path.
 
 use std::io::Read;
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::{
     self, WpPresentationFeedback,
 };
@@ -36,9 +36,9 @@ impl Dispatch<WpPresentationFeedback, FeedbackData> for State {
 
 fn count_allocs(mut work: impl FnMut()) -> u64 {
     let (before, _) = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     work();
-    count_allocations(false);
+    count_thread_allocations(false);
     let (after, _) = allocation_totals();
 
     after - before
@@ -107,7 +107,8 @@ fn frames(scene: &mut Scene, feedback: bool) -> u64 {
     total
 }
 
-/// One test: the counter is process wide, so parallel tests would count each other.
+/// One test: the counting thread is a process-wide choice, so parallel tests would take it
+/// from each other.
 #[test]
 fn a_frame_of_callbacks_and_feedback_reports_its_allocations() {
     let mut scene = Scene::new(1);
@@ -187,8 +188,8 @@ fn warm_callback_checks_do_not_allocate() {
     frame();
 
     let before = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     (0..100).for_each(|_| frame());
-    count_allocations(false);
+    count_thread_allocations(false);
     assert_eq!(allocation_totals(), before);
 }

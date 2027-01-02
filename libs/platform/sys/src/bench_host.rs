@@ -4,22 +4,24 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
 use stilra_sys_runtime::syscall::{
     MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, mmap, munmap, thread_id,
 };
 
-static COUNTING: AtomicBool = AtomicBool::new(false);
+/// Which threads count: [`OFF`], [`EVERY`], [`NOT_MAIN`] or else the id of the one thread.
+/// One value, so that another thread's allocation cannot see a half switched counter.
+static MODE: AtomicU64 = AtomicU64::new(OFF);
+const OFF: u64 = 0;
+const EVERY: u64 = u64::MAX;
+/// A test thread counts: the process's main thread is then libtest's harness, which allocates
+/// on its own while the test runs.
+const NOT_MAIN: u64 = u64::MAX - 1;
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
 static BYTES: AtomicU64 = AtomicU64::new(0);
 /// Live bytes since [`reset_peak`]; signed because earlier allocations may be freed afterwards.
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static PEAK: AtomicI64 = AtomicI64::new(0);
-/// Set while a test thread counts: the process's main thread is then libtest's harness, which
-/// allocates on its own while the test runs.
-static SKIP_MAIN: AtomicBool = AtomicBool::new(false);
-/// The one thread that counts, or 0 for all of them.
-static ONLY: AtomicU64 = AtomicU64::new(0);
 
 fn on_main_thread() -> bool {
     thread_id() == u64::from(std::process::id())
@@ -27,12 +29,12 @@ fn on_main_thread() -> bool {
 
 /// Whether this thread's allocations count now.
 fn counted() -> bool {
-    if !COUNTING.load(Relaxed) || (SKIP_MAIN.load(Relaxed) && on_main_thread()) {
-        return false;
+    match MODE.load(Relaxed) {
+        OFF => false,
+        EVERY => true,
+        NOT_MAIN => !on_main_thread(),
+        only => only == thread_id(),
     }
-
-    let only = ONLY.load(Relaxed);
-    only == 0 || only == thread_id()
 }
 
 /// The system allocator that also counts allocations while [`count_allocations`] is on; install
@@ -91,20 +93,18 @@ unsafe impl GlobalAlloc for CountingAlloc {
 /// Switch counting on or off for every thread. Switched on from another thread than the main one,
 /// as in a libtest test, every thread counts but the main one.
 pub fn count_allocations(on: bool) {
-    SKIP_MAIN.store(on && !on_main_thread(), Relaxed);
-    COUNTING.store(on, Relaxed);
+    let mode = match (on, on_main_thread()) {
+        (false, _) => OFF,
+        (true, true) => EVERY,
+        (true, false) => NOT_MAIN,
+    };
+    MODE.store(mode, Relaxed);
 }
 
 /// [`count_allocations`] for the calling thread alone, for work that stays on it: threads the
 /// fixture started cannot then add to its count.
 pub fn count_thread_allocations(on: bool) {
-    if on {
-        ONLY.store(thread_id(), Relaxed);
-        count_allocations(true);
-    } else {
-        count_allocations(false);
-        ONLY.store(0, Relaxed);
-    }
+    MODE.store(if on { thread_id() } else { OFF }, Relaxed);
 }
 
 /// Allocations and requested bytes counted so far (they only grow).
