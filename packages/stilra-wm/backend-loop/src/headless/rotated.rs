@@ -1,9 +1,9 @@
 //! Write the native output rows from the upright Vulkan canvas.
 
 use super::{io, write_codes};
-use crate::State;
-use crate::render::gpu::dump::GpuDumpState;
 use std::io::Write;
+use wm_gpu_frame::dump::GpuDumpState;
+use wm_state::State;
 
 pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
     let pixels = state.dump_gpu()?.ok_or_else(super::no_frame)?;

@@ -68,7 +68,7 @@ pub(super) const CASES: &[Case] = &[
         "commit-storm",
         cases::commit_storm,
         Some("commit-storm"),
-        Some("commit/subsurfaces.rs::commit"),
+        Some("commit-apply/src/subsurfaces.rs::commit"),
         Some(12),
     ),
     case(

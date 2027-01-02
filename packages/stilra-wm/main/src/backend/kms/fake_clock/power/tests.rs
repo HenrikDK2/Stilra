@@ -227,7 +227,7 @@ fn programs_go_on_while_another_session_has_the_display() {
     surface.frames.submitted = surface.frames.committed;
     assert_eq!(surface.frames.committed, 1);
 
-    super::super::pause::note_pause(&mut state);
+    super::super::note_pause(&mut state);
     let surface = &mut state.surfaces[0];
     assert!(!surface.frames.timing.submitted, "its refresh never comes");
     surface.frames.timing.ready = true;

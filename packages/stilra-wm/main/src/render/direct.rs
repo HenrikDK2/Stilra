@@ -10,6 +10,7 @@ use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm_buffer::shm::Buffer;
 #[cfg(feature = "unit-tests")]
 use wm_compose::plane_scene::PlanesSceneState as _;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::direct::*;
 
 #[cfg(feature = "unit-tests")]

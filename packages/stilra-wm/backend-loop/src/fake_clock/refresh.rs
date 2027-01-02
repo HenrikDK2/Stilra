@@ -1,10 +1,10 @@
 use super::{Clock, Wake, controls, note_pause, timing};
-use crate::render::frame_callbacks::FrameCallbacksState as _;
-use crate::state::State;
 use std::io;
 use stilra_sys::event::Timer;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm::FlipEvent;
+use wm_render::frame_callbacks::FrameCallbacksState as _;
+use wm_state::State;
 
 impl Clock {
     pub(super) fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
@@ -37,7 +37,7 @@ impl Clock {
         self.callback_at.is_some()
             && (state.dirty.is_empty()
                 || enabled != self.enabled
-                || super::super::pacing::may_tear(
+                || wm_backend_kms::pacing::may_tear(
                     state,
                     enabled,
                     wm_scanout_model::flip_mode::FlipMode::Vsync,
@@ -76,7 +76,7 @@ impl Clock {
         Ok(())
     }
 
-    pub(in crate::backend) fn callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
+    pub fn callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
         let Some(at) = self.callback_at else {
             return Ok(());
         };

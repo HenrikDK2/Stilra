@@ -1,6 +1,6 @@
-pub(crate) mod console;
 pub(crate) use wm_backend_kms::devices;
-pub(crate) mod dispatch;
+pub(crate) use wm_backend_loop::console;
+pub(crate) use wm_backend_loop::dispatch;
 mod dry_run;
 pub(crate) mod fake_clock;
 pub(crate) mod hdr_auto;
@@ -11,7 +11,8 @@ pub(crate) mod resume;
 pub(crate) use wm_backend_kms::frame_trace;
 #[cfg(feature = "unit-tests")]
 use wm_backend_kms::vblank;
-use wm_backend_kms::{cursor, pacing, power, timing};
+#[cfg(feature = "unit-tests")]
+use wm_backend_kms::{pacing, timing};
 #[cfg(feature = "unit-tests")]
 mod tests {
     mod dispatch_drm;

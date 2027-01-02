@@ -1,8 +1,6 @@
-use crate::backend::kms::{
-    devices::{self, Change, Devices},
-    startup,
-};
-use crate::input::keys::KeyEntryState;
+use wm_backend_display::startup;
+use wm_backend_kms::devices::{self, Change, Devices};
+use wm_input_ops::keys::KeyEntryState;
 
 use std::{
     cell::RefCell,
@@ -28,7 +26,7 @@ impl Fixture {
 
         std::env::var("DBUS_SYSTEM_BUS_ADDRESS")
             .map_err(|_| io::Error::other("missing fixture bus"))?;
-        let deadline = startup::deadline(crate::state::time_scale::for_backend("headless"))?;
+        let deadline = startup::deadline(crate::time_scale::for_backend("headless"))?;
         let mut devices = Devices::new()?;
         let output = devices.take_fixture()?;
         poll.watch(devices.seat.as_fd(), devices::TOKEN)?;
@@ -55,7 +53,7 @@ impl Fixture {
     pub fn dispatch(
         &mut self,
         clock: &mut super::Clock,
-        state: &mut crate::State,
+        state: &mut wm_state::State,
         timer: &Timer,
     ) -> io::Result<()> {
         devices::changes(&self.devices, |change| {

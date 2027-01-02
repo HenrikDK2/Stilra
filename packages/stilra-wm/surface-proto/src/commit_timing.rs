@@ -1,4 +1,4 @@
-//! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit/timing.rs`).
+//! `wp_fifo_v1` and `wp_commit_timing_v1`: their requests stage a constraint (`commit-apply/src/timing.rs`).
 use crate::user_data::Data;
 use wayland_protocols::wp::{
     commit_timing::v1::server::{

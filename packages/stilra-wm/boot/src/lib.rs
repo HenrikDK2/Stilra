@@ -4,5 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod args;
+pub mod config_load;
+pub mod config_source;
 pub mod privilege;
 pub mod startup;

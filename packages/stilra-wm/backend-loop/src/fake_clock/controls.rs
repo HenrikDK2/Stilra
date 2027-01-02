@@ -1,9 +1,6 @@
 //! Private udev and evdev fixtures for the fake KMS clock.
 
-use super::super::hotplug::{Node, watch_nodes};
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
-use crate::{input_devices::Spec, state::State, trace::Event};
+use crate::hotplug::{Node, watch_nodes};
 use std::{
     fs::{File, OpenOptions},
     io::{self, Read},
@@ -13,11 +10,16 @@ use std::{
     },
     path::{Path, PathBuf},
 };
+use wm_input::devices::Spec;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
+use wm_input_ops::input_devices::lifecycle::DeviceLifecycleState as _;
+use wm_state::State;
+use wm_trace_model::Event;
 
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 
-pub(crate) const NODES: u64 = (1 << 55) + 1;
-pub(crate) const POINTER: u64 = super::super::hotplug::INPUT_TOKEN_BASE;
+pub const NODES: u64 = (1 << 55) + 1;
+pub const POINTER: u64 = crate::hotplug::INPUT_TOKEN_BASE;
 const O_NONBLOCK: i32 = 0o4000;
 const RECORD_BYTES: usize = 24;
 
@@ -27,13 +29,22 @@ struct Pointer {
     id: usize,
 }
 
-pub(super) struct Controls {
+pub struct Controls {
     pub directory: PathBuf,
     pub watch: DirectoryWatch,
     pointer: Option<Pointer>,
 }
 
 impl Controls {
+    #[cfg(feature = "unit-tests")]
+    pub fn with_pointer(file: File, node: Node, id: usize) -> Self {
+        Self {
+            directory: PathBuf::new(),
+            watch: DirectoryWatch::new(&[]).expect("empty watch"),
+            pointer: Some(Pointer { file, node, id }),
+        }
+    }
+
     pub fn hold_flip(&self) -> bool {
         self.directory.join("hold-flip").exists()
     }
@@ -108,7 +119,7 @@ impl Controls {
                 .iter_mut()
                 .zip(bytes.as_chunks::<RECORD_BYTES>().0)
             {
-                *record = crate::input_devices::source::decode(chunk);
+                *record = wm_input::source::decode(chunk);
             }
 
             state.device_records(pointer.id, &records[..count]);
@@ -134,6 +145,3 @@ fn open_fifo(path: &Path) -> io::Result<Option<(File, Node)>> {
         .is_fifo()
         .then(|| (file, metadata.into())))
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

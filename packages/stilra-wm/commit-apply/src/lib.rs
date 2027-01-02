@@ -1,8 +1,12 @@
 //! Running one commit: staged state and the buffer attach, and the window
-//! placement a first buffer needs. The crate above supplies [`CommitHooks`].
+//! placement a first buffer needs, the queue of deferred commits and subsurface trees.
+//! The crate above supplies [`CommitHooks`].
 #![forbid(unsafe_code)]
 
 pub mod apply;
+pub mod drain;
+pub mod subsurfaces;
+pub mod timing;
 pub mod toplevel;
 pub mod window;
 

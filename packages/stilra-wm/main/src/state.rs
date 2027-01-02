@@ -16,6 +16,7 @@ pub(crate) use wm_state::Configure;
 pub(crate) use wm_state::InputRegionUpdate;
 #[cfg(feature = "testing")]
 pub use wm_state::Surface;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::output_bit;
 pub(crate) use wm_window::init;
 #[cfg(feature = "unit-tests")]

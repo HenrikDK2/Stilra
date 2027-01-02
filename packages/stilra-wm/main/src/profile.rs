@@ -14,7 +14,6 @@ static ALLOCATOR: SamplingAllocator = SamplingAllocator;
 
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_ops_base::profile::storage;
-pub(crate) use wm_ops_base::profile::surfaces;
 pub(crate) use wm_profile_glue::control::BISECT_TIMER;
 pub(crate) use wm_profile_glue::control::TOKEN;
 

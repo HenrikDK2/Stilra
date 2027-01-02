@@ -3,6 +3,7 @@
 #[cfg(feature = "unit-tests")]
 use wm_buffer::dmabuf::Image;
 
+#[cfg(feature = "testing")]
 pub(crate) use wm_commit_dmabuf::commit;
 pub(crate) mod copier;
 pub(crate) mod fence;

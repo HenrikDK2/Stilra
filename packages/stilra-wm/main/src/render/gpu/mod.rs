@@ -13,6 +13,7 @@ pub(crate) use wm_render::gpu_capture::CAPTURE;
 pub(crate) mod dmabuf;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_frame::dumb;
+#[cfg(feature = "testing")]
 pub(crate) use wm_gpu_frame::dump;
 mod effects;
 #[cfg(feature = "testing")]

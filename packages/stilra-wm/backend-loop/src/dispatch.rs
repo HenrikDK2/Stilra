@@ -1,9 +1,14 @@
-use super::session::Session;
-use crate::{render::views::ViewsState as _, state::State};
+use crate::{SeatHost, session::Session};
 use wm_backend_display::events as drm;
-use wm_kms::plan::Result;
+use wm_kms_plan::plan::Result;
+use wm_render::views::ViewsState as _;
+use wm_state::State;
 
-pub fn on_token(session: &mut Session<'_>, token: u64, state: &mut State) -> Result<()> {
+pub fn on_token<H: SeatHost>(
+    session: &mut Session<'_, H>,
+    token: u64,
+    state: &mut State,
+) -> Result<()> {
     if token == 6 {
         return drm::drm_events(session, state);
     }
@@ -12,11 +17,11 @@ pub fn on_token(session: &mut Session<'_>, token: u64, state: &mut State) -> Res
         return state.in_view(head.output, |state| head.repaint_wake(state));
     }
 
-    if token == super::hotplug::TOKEN {
+    if token == crate::hotplug::TOKEN {
         return session.input_nodes_changed(state);
     }
 
-    if token == wm_kms::connectors::TOKEN {
+    if token == H::CONNECTORS_TOKEN {
         return Ok(session.power_uevent()?);
     }
 
@@ -24,12 +29,12 @@ pub fn on_token(session: &mut Session<'_>, token: u64, state: &mut State) -> Res
         return Ok(());
     }
 
-    if token == super::resume::TOKEN {
+    if token == crate::resume::TOKEN {
         return Ok(session.retry_fired()?);
     }
 
     let Some(slot) = token
-        .checked_sub(super::hotplug::INPUT_TOKEN_BASE)
+        .checked_sub(crate::hotplug::INPUT_TOKEN_BASE)
         .map(|slot| slot as usize)
     else {
         return Ok(());

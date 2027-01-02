@@ -23,10 +23,9 @@ use wm_core::config::Config;
 use wm_idle::evaluate::IdleEvaluateState as _;
 pub(crate) use wm_view_model::overlay;
 
-mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
+pub(crate) use wm_boot::config_source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
 /// Re-plans the KMS output properties for a reloaded config.
 pub type KmsReload<'a> = &'a mut dyn FnMut(&mut State, &Config);

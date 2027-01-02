@@ -2,15 +2,14 @@
 //! While off no flip or callback vblank is armed; a wake composes a full frame.
 
 use super::Clock;
-use crate::{
-    commit::dmabuf::release::DmabufReleaseStateOps as _,
-    render::views::frame::ViewsFrameState as _, session::idle::blank::IdleBlankState as _,
-};
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
 use wm_kms_api::phase::Phase;
+use wm_ops_base::idle::blank::IdleBlankState as _;
+use wm_render::views::frame::ViewsFrameState as _;
 
-#[cfg(feature = "unit-tests")]
-mod tests;
-use crate::{backend::kms::power::Step, state::State, trace::Event};
+use wm_backend_kms::power::Step;
+use wm_state::State;
+use wm_trace_model::Event;
 
 impl Clock {
     /// Whether no frame can come; the draw stops here.
@@ -26,7 +25,7 @@ impl Clock {
     }
 
     /// Applies the power step before a draw; returns whether the draw stops here.
-    pub(super) fn power_gate(&mut self, state: &mut State) -> bool {
+    pub fn power_gate(&mut self, state: &mut State) -> bool {
         let dark = state.output_may_sleep(state.drawn_output().id);
         let settled = self.wake.is_none() && self.callback_at.is_none();
         let now = stilra_sys::time::monotonic_ns();
@@ -51,7 +50,7 @@ impl Clock {
     }
 
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn powered_off(&self) -> bool {
+    pub fn powered_off(&self) -> bool {
         self.power.off()
     }
 }

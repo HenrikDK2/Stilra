@@ -6,7 +6,7 @@ use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wm_commit_apply::CommitHooks;
 
-struct Hooks;
+pub(crate) struct Hooks;
 
 impl CommitHooks for Hooks {
     #[inline]
@@ -30,12 +30,14 @@ impl CommitHooks for Hooks {
     }
 }
 
+#[cfg(feature = "unit-tests")]
 /// `State` operations of this module.
 pub(crate) trait ApplyStateOps {
     /// Applies a commit with the planes and colours of the monitor that shows the surface.
     fn apply_commit(&mut self, index: usize);
 }
 
+#[cfg(feature = "unit-tests")]
 impl ApplyStateOps for State {
     #[inline]
     fn apply_commit(&mut self, index: usize) {

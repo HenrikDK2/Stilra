@@ -1,7 +1,8 @@
 //! Lives in `wm_render::frame_callbacks`; its tests need the whole compositor.
 
 pub(crate) mod overdue;
-pub(crate) use wm_render::frame_callbacks::{FrameCallbacksState, verify_fast_path};
+#[cfg(feature = "testing")]
+pub(crate) use wm_render::frame_callbacks::FrameCallbacksState;
 
 #[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;

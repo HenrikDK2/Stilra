@@ -68,7 +68,7 @@ packages/<component>/<crate>/
     xwayland-ops/    wm-xwayland-ops: the window-manager host, client reconciliation and X11 requests on compositor windows
     backend-kms/     wm-backend-kms: the KMS layer below the display session
     backend-display/ wm-backend-display: monitors, DRM events, startup planes, HDR switch and handoff
-    backend-loop/    wm-backend-loop: seat input devices and the KMS session: pause, resume, hotplug
+    backend-loop/    wm-backend-loop: KMS session, seat input, pause, resume, hotplug, headless and fake clock
     hdr/             wm-hdr: HDR shadow planning and paths, GPU shadows
     profile-glue/    wm-profile-glue: control socket, memory gauge walk, session and client metadata, issue-report facts
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State

@@ -1,9 +1,7 @@
-//! Commits that wait for a frame (`wp_fifo_v1`) or a time (`wp_commit_timing_v1`).
+//! Lives in `wm_commit_apply::timing`; this supplies the window manager's hooks.
 
-use super::State;
-use crate::commit::dmabuf::commit::{DmabufCommitStateOps as _, TimedQueue};
-use crate::commit::drain::DrainStateOps as _;
-use stilra_sys::time::monotonic_ns;
+use crate::commit::apply::Hooks;
+use crate::state::State;
 
 pub(crate) use wm_commit_model::timing::TOKEN;
 
@@ -15,42 +13,13 @@ pub(crate) trait TimingStateOps {
 }
 
 impl TimingStateOps for State {
+    #[inline]
     fn timing_wake(&mut self) -> std::io::Result<()> {
-        if !self.sync.scheduler.expired()? {
-            return Ok(());
-        }
-
-        Ok(())
+        wm_commit_apply::timing::TimingStateOps::timing_wake(self)
     }
 
+    #[inline]
     fn schedule_commits(&mut self) -> std::io::Result<()> {
-        let _schedule = stilra_trace::profile::span!("commit-schedule");
-
-        if !self.sync.scheduler.queued {
-            return Ok(());
-        }
-
-        let TimedQueue {
-            mut queued,
-            mut deadline,
-            mut ready,
-        } = self.timed_queue_state();
-
-        if ready {
-            self.ready_dma();
-            TimedQueue {
-                queued,
-                deadline,
-                ready,
-            } = self.timed_queue_state();
-
-            if ready {
-                deadline = Some(monotonic_ns());
-            }
-        }
-
-        self.sync.scheduler.queued = queued;
-
-        self.sync.scheduler.arm(&self.sync.poll, deadline)
+        wm_commit_apply::timing::TimingStateOps::schedule_commits::<Hooks>(self)
     }
 }
