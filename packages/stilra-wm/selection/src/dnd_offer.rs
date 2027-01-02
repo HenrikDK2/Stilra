@@ -60,7 +60,7 @@ impl DragOffer {
             .data::<Data<Mutex<DragOffer>>>()
             .expect("invariant")
             .lock()
-            .expect("invariant");
+            .expect("lock poisoned");
 
         if offer.accepted {
             offer.action
@@ -72,7 +72,7 @@ impl DragOffer {
     fn actions(&self) -> DndAction {
         crate::clipboard::source(&self.source)
             .lock()
-            .expect("invariant")
+            .expect("lock poisoned")
             .actions
             .unwrap_or(DndAction::Copy)
     }
@@ -80,7 +80,7 @@ impl DragOffer {
     fn offers(&self, mime: &str) -> bool {
         crate::clipboard::source(&self.source)
             .lock()
-            .expect("invariant")
+            .expect("lock poisoned")
             .mimes
             .iter()
             .any(|entry| entry == mime)
@@ -132,7 +132,7 @@ impl DragOffer {
             .data::<Data<Mutex<DragOffer>>>()
             .expect("invariant")
             .lock()
-            .expect("invariant");
+            .expect("lock poisoned");
 
         if (object.version() >= 3 && !offer.accepted) || offer.action.is_empty() {
             return false;
@@ -148,7 +148,7 @@ impl DragOffer {
             .data::<Data<Mutex<DragOffer>>>()
             .expect("invariant")
             .lock()
-            .expect("invariant");
+            .expect("lock poisoned");
 
         if offer.phase == Phase::Hover {
             offer.phase = Phase::Left;
@@ -213,7 +213,7 @@ impl DragOffer {
                 .data::<Data<Mutex<DragOffer>>>()
                 .expect("invariant")
                 .lock()
-                .expect("invariant");
+                .expect("lock poisoned");
 
             if offer.phase == Phase::Hover && offer.source.is_alive() && object.version() >= 3 {
                 offer.negotiate(object, modifiers);

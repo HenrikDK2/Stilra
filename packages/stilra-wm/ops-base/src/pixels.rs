@@ -27,7 +27,11 @@ impl PhysicalPixels for Surface {
                     ten_bit: false,
                 };
 
-                let placement = self.scaling.placement.as_ref().expect("invariant");
+                let placement = self
+                    .scaling
+                    .placement
+                    .as_ref()
+                    .expect("textured-only pixels have a placement");
                 let _scale = scaling(self, *placement, 4, (native.width, native.height));
                 let (width, height) = placement.physical;
                 let mut pixels = PixelStorage::new(width as usize * height as usize * 4);

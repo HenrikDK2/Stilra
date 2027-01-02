@@ -32,7 +32,7 @@ requests!(
                 height,
             } => data
                 .lock()
-                .expect("invariant")
+                .expect("lock poisoned")
                 .subtract(Rect::new(x, y, width, height)),
             _ => {}
         }

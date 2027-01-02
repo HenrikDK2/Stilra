@@ -119,7 +119,13 @@ impl DragState for State {
 
         self.dirty.add(old);
         self.arrange();
-        let geometry = Grab::new((x, y), old, self.model.rect(id).expect("invariant"));
+        let geometry = Grab::new(
+            (x, y),
+            old,
+            self.model
+                .rect(id)
+                .expect("the dragged window was arranged"),
+        );
         let placement = wm_seat_model::drag::Placement::new(self.tile_key_held());
         self.set_drag(Drag {
             id,
@@ -232,8 +238,8 @@ impl DragState for State {
         } else {
             self.panel.dirty = true;
             self.x.windows_changed |= surface.x.window.is_some();
-            let old = surface.rect.expect("invariant");
-            let rect = new.expect("invariant");
+            let old = surface.rect.expect("a dragged surface is shown");
+            let rect = new.expect("a carried window is placed");
 
             self.dirty
                 .moved(surface, old, rect, self.render.effects_enabled);
