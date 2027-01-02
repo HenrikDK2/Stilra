@@ -1,5 +1,5 @@
 use super::*;
-use crate::input::focus::FocusStateApi as _;
+use crate::input::keys::KeyEntryState as _;
 use wm_core::config::Config;
 
 const SUPER: u32 = 125;

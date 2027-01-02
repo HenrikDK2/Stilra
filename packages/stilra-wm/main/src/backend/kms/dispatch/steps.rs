@@ -1,7 +1,7 @@
 //! Named steps of the KMS event dispatch: DRM events, the repaint wake and input devices.
 
-use crate::input::focus::FocusState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
+use crate::input::keys::KeyEntryState;
 use crate::input::ownership::OwnershipState as _;
 use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;

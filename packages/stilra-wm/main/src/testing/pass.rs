@@ -5,6 +5,7 @@ use crate::config::startup::StartupState as _;
 use crate::handlers::pass::PassState as _;
 #[cfg(feature = "unit-tests")]
 use crate::input::focus::FocusStateApi as _;
+use crate::input::keys::KeyEntryState as _;
 #[cfg(feature = "unit-tests")]
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;

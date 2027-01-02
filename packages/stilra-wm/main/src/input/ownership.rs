@@ -1,6 +1,6 @@
 //! One source ledger for hardware, decoded devices and authorized virtual input.
 use super::*;
-use crate::input::focus::FocusStateLocal as _;
+use crate::drag::tile::DragTileState;
 use crate::input::key_event::KeyDispatch;
 use crate::input::key_event::KeyEventStateParent as _;
 use crate::input::keymap::KeymapStateParent as _;
@@ -163,5 +163,26 @@ impl OwnershipState for State {
             self.source_button((time, button, ButtonState::Released), source, None);
         }
         self.session.idle.input_seen = seen;
+    }
+}
+
+trait ModifierState {
+    /// Recomputes the depressed modifier mask when `key` is a modifier key.
+    fn update_modifiers(&mut self, key: u32);
+}
+
+impl ModifierState for State {
+    fn update_modifiers(&mut self, key: u32) {
+        if let Some(mods) = self.seat.held_modifiers(key) {
+            self.commit_modifiers(mods);
+        }
+
+        if self.seat.keys.tile_drag_key == Some(key) {
+            self.update_tile_preview_key();
+        }
+
+        if let Some(mods) = self.seat.caps_toggled(key) {
+            self.commit_modifiers(mods);
+        }
     }
 }

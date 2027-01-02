@@ -1,7 +1,6 @@
 use super::{Routed, Seat, Session, plan, seat::KeyboardPointer};
 use crate::input::caps::SeatCapsState as _;
-use crate::input::focus::FocusState as _;
-use crate::input::focus::FocusStateApi as _;
+use crate::input::keys::KeyEntryState;
 use crate::{state::State, trace::Event};
 use std::{
     io,

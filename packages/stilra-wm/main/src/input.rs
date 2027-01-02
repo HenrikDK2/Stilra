@@ -7,6 +7,7 @@ pub(crate) mod input_devices;
 pub(crate) mod key_delivery;
 mod key_event;
 pub(crate) mod keymap;
+pub(crate) mod keys;
 #[cfg(feature = "unit-tests")]
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;

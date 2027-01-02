@@ -3,7 +3,7 @@ use super::plan::Result;
 use super::{Head, Phase, Seat, Session};
 use crate::backend::kms::scanout::retirement::clear_scanout;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::input::focus::FocusStateApi as _;
+use crate::input::keys::KeyEntryState;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use crate::render::views::ViewsState as _;
 use crate::state::State;

@@ -99,7 +99,7 @@ impl TestSeat {
 
 mod virtual_input {
     use super::*;
-    use crate::input::focus::FocusStateApi as _;
+    use crate::input::keys::KeyEntryState as _;
     use wayland_protocols::ext::session_lock::v1::client::{
         ext_session_lock_manager_v1::ExtSessionLockManagerV1 as LockManager,
         ext_session_lock_v1::ExtSessionLockV1 as Lock,
