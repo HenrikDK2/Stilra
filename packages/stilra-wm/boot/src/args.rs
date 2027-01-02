@@ -1,10 +1,11 @@
-use crate::{backend, xwayland};
+//! The command line of `stilra-wm`.
+
 use std::path::PathBuf;
 
 pub struct Options {
     pub trace_events: usize,
-    pub xkeys: xwayland::Keys,
-    pub xmode: xwayland::Mode,
+    pub xkeys: wm_xwayland::Keys,
+    pub xmode: wm_xwayland::Mode,
     pub refresh: u32,
     pub name: Option<String>,
     pub config: Option<PathBuf>,
@@ -17,13 +18,13 @@ pub struct Options {
     pub backend: String,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
-    pub modifier: wm_core::keymap::Mods,
-    pub kms_options: backend::kms::Options,
+    pub modifier: wm_core_api::keymap::Mods,
+    pub kms_options: wm_kms_plan::plan::Options,
     pub renderer: wm_gpu::options::Selection,
-    pub gpu_retry: crate::gpu::lost::Retry,
+    pub gpu_retry: wm_gpu::lost::Retry,
     pub render_threads: usize,
     /// Fake plane caps for the headless plane planner (`--planes`).
-    pub planes: Option<crate::render::planes::PlaneModel>,
+    pub planes: Option<wm_kms_scanout::planes::PlaneModel>,
 }
 
 pub fn pixel_pool(count: usize) -> std::io::Result<Option<stilra_sys_dmabuf::pool::Pool>> {
@@ -60,8 +61,8 @@ impl Options {
 
         Self {
             trace_events: 1 << 18,
-            xkeys: xwayland::Keys::default(),
-            xmode: xwayland::Mode::default(),
+            xkeys: wm_xwayland::Keys::default(),
+            xmode: wm_xwayland::Mode::default(),
             refresh: 120,
             name: None,
             config: None,
@@ -73,10 +74,10 @@ impl Options {
             backend: "headless".to_string(),
             terminal: std::env::var("WM_TERMINAL").ok(),
             launcher: std::env::var("WM_LAUNCHER").ok(),
-            modifier: wm_core::keymap::Mods::SUPER,
-            kms_options: backend::kms::Options::default(),
+            modifier: wm_core_api::keymap::Mods::SUPER,
+            kms_options: wm_kms_plan::plan::Options::default(),
             renderer: wm_gpu::options::Selection::default(),
-            gpu_retry: crate::gpu::lost::Retry::default(),
+            gpu_retry: wm_gpu::lost::Retry::default(),
             render_threads: (cores / 2).clamp(1, 8),
             planes: None,
         }
@@ -158,8 +159,8 @@ impl Options {
             "--launcher" => self.launcher = Some(value),
             "--mod" => {
                 self.modifier = match value.as_str() {
-                    "alt" => wm_core::keymap::Mods::ALT,
-                    "super" => wm_core::keymap::Mods::SUPER,
+                    "alt" => wm_core_api::keymap::Mods::ALT,
+                    "super" => wm_core_api::keymap::Mods::SUPER,
                     _ => return Err("unknown modifier".into()),
                 }
             }
@@ -196,7 +197,7 @@ impl Options {
         }
 
         if self.greeter.is_some() {
-            self.xmode = xwayland::Mode::Off;
+            self.xmode = wm_xwayland::Mode::Off;
             self.terminal = Some(String::new());
             self.launcher = Some(String::new());
         }
@@ -225,7 +226,7 @@ pub fn parse() -> ParseResult<Option<Options>> {
 }
 
 /// Output refresh in mHz: the KMS mode, headless `--refresh`, else 60 Hz.
-pub fn refresh_mhz(plan: Option<&backend::kms::Plan>, backend: &str, refresh: u32) -> i32 {
+pub fn refresh_mhz(plan: Option<&wm_kms_plan::plan::Plan>, backend: &str, refresh: u32) -> i32 {
     match plan {
         Some(plan) => plan.refresh_mhz(),
         None if backend == "headless" => (refresh * 1000) as i32,

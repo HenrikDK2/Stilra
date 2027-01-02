@@ -38,6 +38,8 @@ const WALLPAPER_DEFAULT: Meta = Meta {
     paths: &[
         "packages/stilra-wallpaper/main",
         "packages/stilra-wm/main/src",
+        "packages/stilra-wm/boot/src",
+        "packages/stilra-wm/surface-proto/src",
     ],
     replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
                tier 2)",

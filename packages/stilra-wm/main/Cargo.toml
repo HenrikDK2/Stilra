@@ -74,6 +74,7 @@ wm-commit-model = { workspace = true }
 wm-gpu-model = { workspace = true }
 wm-seat-model = { workspace = true }
 wm-surface-proto.workspace = true
+wm-boot.workspace = true
 wm-scanout-model = { workspace = true }
 wm-diagnostics-model = { workspace = true }
 wm-shell-model.workspace = true

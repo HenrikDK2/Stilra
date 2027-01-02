@@ -4,7 +4,7 @@
 //! which passes the capability on in the ambient set. [`startup`] keeps it in permitted
 //! only, for the session compositor with `vk-global-priority`, and only when no variable
 //! can steer what the Vulkan loader, Mesa or the linker load
-//! ([`privileged_env_blocker`](stilra_sys_vulkan::vk::privileged_env_blocker)) and the
+//! ([`privileged_env_blocker`](stilra_sys_vulkan_canvas::privileged_env_blocker)) and the
 //! process is single-threaded; otherwise it drops it at once and later logs
 //! `dropped: environment` or `dropped: threads`. [`open_and_drop`] opens the device with it, then drops it from
 //! every thread before config, companions, clients, D-Bus or rtkit. Until then the
@@ -17,21 +17,21 @@
 //! compositor becomes dumpable again for profilers and core capture; the greeter stays
 //! non-dumpable (`dumps`).
 
-use crate::dumps;
 use std::io;
 use std::sync::OnceLock;
 use stilra_sys::privilege::{self, NICE_BIT, Nice, TaskCaps};
+use wm_ops_base::dumps;
 
 /// This thread's sets as exec left them, before [`startup`] changed anything.
 static START: OnceLock<Option<TaskCaps>> = OnceLock::new();
 
 /// Restricts the capabilities while single-threaded; `allowed` is false for helper modes.
-pub(crate) fn startup(allowed: bool) -> io::Result<()> {
+pub fn startup(allowed: bool) -> io::Result<()> {
     START.get_or_init(own_caps);
     let wanted = allowed && !dumps::is_greeter();
     // Checked before anything loads: the loader reads these when the device opens.
     let blocker = wanted
-        .then(|| stilra_sys_vulkan::vk::privileged_env_blocker(std::env::vars_os()))
+        .then(|| stilra_sys_vulkan_canvas::privileged_env_blocker(std::env::vars_os()))
         .flatten();
     let nice = privilege::startup(wanted && blocker.is_none())?;
 
@@ -63,7 +63,7 @@ static EARLY: OnceLock<Option<Early>> = OnceLock::new();
 
 /// Opens the renderer's device while `CAP_SYS_NICE` is held, then drops it everywhere.
 /// A failed drop is an error: the compositor must not run on with it.
-pub(crate) fn open_and_drop(renderer: wm_gpu::options::Selection, backend: &str) -> io::Result<()> {
+pub fn open_and_drop(renderer: wm_gpu::options::Selection, backend: &str) -> io::Result<()> {
     let start = START.get().copied().flatten();
     let no_new_privs = privilege::no_new_privs()?;
     stilra_log::info!(
@@ -90,7 +90,7 @@ pub(crate) fn open_and_drop(renderer: wm_gpu::options::Selection, backend: &str)
         Nice::Held => {
             // Mesa must not read `~/.drirc` or the user's shader cache while held.
             let hidden = privilege::user_paths::hide();
-            let early = renderer.open_early::<stilra_sys_vulkan::vk::Canvas>(backend);
+            let early = renderer.open_early::<stilra_sys_vulkan_canvas::Canvas>(backend);
             let dropped = privilege::drop_nice();
             hidden.restore();
             let dropped = dropped?;

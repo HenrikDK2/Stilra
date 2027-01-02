@@ -8,6 +8,7 @@ const RETILE: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/commit",
+        "packages/stilra-wm/surface-proto/src",
     ],
     replaces: "python layout_flow.py retile, with both a delayed and an unacknowledged smaller buffer",
     ..Meta::DEFAULT

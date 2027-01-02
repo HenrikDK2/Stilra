@@ -249,6 +249,7 @@ wm-capture-window = { path = "packages/stilra-wm/capture-window" }
 wm-commit-model = { path = "packages/stilra-wm/commit-model" }
 wm-gpu-model = { path = "packages/stilra-wm/gpu-model" }
 wm-seat-model = { path = "packages/stilra-wm/seat-model" }
+wm-boot = { path = "packages/stilra-wm/boot" }
 wm-surface-proto = { path = "packages/stilra-wm/surface-proto" }
 wm-shell-model = { path = "packages/stilra-wm/shell-model" }
 wm-state = { path = "packages/stilra-wm/state" }
@@ -457,6 +458,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.dev.package.wm-capture-proto]
+opt-level = 1
+
+[profile.dev.package.wm-boot]
 opt-level = 1
 
 [profile.dev.package.wm-color-ops]
