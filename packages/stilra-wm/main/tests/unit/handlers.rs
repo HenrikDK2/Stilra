@@ -1,0 +1,13 @@
+pub(crate) mod capture;
+pub(crate) mod cleanup;
+pub(crate) mod desktop;
+pub(crate) mod output;
+pub(crate) mod pass;
+pub(crate) mod pending;
+pub(crate) mod permission_tests;
+pub(crate) mod seat;
+pub(crate) mod selection;
+pub(crate) mod session;
+pub(crate) mod shell;
+pub(crate) mod surface;
+pub(crate) mod test_control;

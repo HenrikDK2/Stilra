@@ -21,7 +21,7 @@ use wm_focus::layout::SubsurfacesLayoutStateOps as _;
 use wm_focus::place::PlaceState as _;
 
 /// `State` operations of this module.
-pub(crate) trait DrainStateOps {
+pub trait DrainStateOps {
     fn ready_dma(&mut self);
 }
 
@@ -86,7 +86,7 @@ impl DrainStateOps for State {
     }
 }
 
-trait DrainStateLocal {
+pub trait DrainStateLocal {
     fn drain_commits(&mut self, index: usize) -> bool;
 
     fn apply_ready_tree(&mut self, tree: &std::rc::Rc<wm_commit_model::queue::Tree>) -> bool;
@@ -328,8 +328,3 @@ impl DrainStateLocal for State {
         }
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;
-#[cfg(feature = "unit-tests")]
-mod udmabuf_tests;

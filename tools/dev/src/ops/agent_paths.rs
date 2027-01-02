@@ -147,7 +147,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/handlers/seat", INPUT),
     ("packages/stilra-wm/main/src/handlers/surface", RENDERING),
     ("packages/stilra-wm/main/src/handlers/output", RENDERING),
-    ("packages/stilra-wm/main/src/handlers/capture", &[CAPTURE]),
+    (
+        "packages/stilra-wm/main/tests/unit/handlers/capture",
+        &[CAPTURE],
+    ),
     ("packages/stilra-wm/main/src/handlers/desktop", &[WINDOWING]),
     ("packages/stilra-wm/main/src/handlers/shell", &[WINDOWING]),
     ("packages/stilra-wm/main/src/handlers/session", SESSION),

@@ -8,26 +8,7 @@
 pub(crate) mod blank;
 pub(crate) use wm_ops_base::idle::logind;
 pub(crate) mod screensaver;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_ops_base::idle::veil;
 
-#[cfg(feature = "unit-tests")]
-mod evaluate_tests;
-#[cfg(feature = "unit-tests")]
-mod inhibit_tests;
-#[cfg(feature = "unit-tests")]
-mod lifecycle_tests;
-#[cfg(feature = "unit-tests")]
-mod lock_stage_tests;
-#[cfg(feature = "unit-tests")]
-mod notification_tests;
-#[cfg(feature = "unit-tests")]
-mod test_client;
-
-#[cfg(feature = "unit-tests")]
-use wm_seat_model::idle::NANOS_PER_MILLISECOND;
 pub(crate) use wm_seat_model::idle::{SUPPLY_TOKEN, TOKEN};
-#[cfg(feature = "unit-tests")]
-use wm_session::idle::stage;
 
 pub(crate) use logind::SUSPEND_TOKEN;

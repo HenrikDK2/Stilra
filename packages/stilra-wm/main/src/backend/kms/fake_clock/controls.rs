@@ -21,16 +21,16 @@ pub(crate) const POINTER: u64 = super::super::hotplug::INPUT_TOKEN_BASE;
 const O_NONBLOCK: i32 = 0o4000;
 const RECORD_BYTES: usize = 24;
 
-struct Pointer {
-    file: File,
-    node: Node,
-    id: usize,
+pub struct Pointer {
+    pub file: File,
+    pub node: Node,
+    pub id: usize,
 }
 
-pub(super) struct Controls {
+pub struct Controls {
     pub directory: PathBuf,
     pub watch: DirectoryWatch,
-    pointer: Option<Pointer>,
+    pub pointer: Option<Pointer>,
 }
 
 impl Controls {
@@ -134,6 +134,3 @@ fn open_fifo(path: &Path) -> io::Result<Option<(File, Node)>> {
         .is_fifo()
         .then(|| (file, metadata.into())))
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

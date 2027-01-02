@@ -26,7 +26,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
-mod capture;
+pub(crate) mod capture;
 use capture::{capture, capture_after};
 mod windows;
 
@@ -199,7 +199,7 @@ impl HandlersTestControlState for State {
 }
 
 /// Constant-time comparison: the time taken leaks no prefix length.
-fn matches(secret: &[u8], offered: &[u8]) -> bool {
+pub fn matches(secret: &[u8], offered: &[u8]) -> bool {
     secret.len() == offered.len()
         && secret
             .iter()
@@ -324,20 +324,5 @@ fn advance_clock(object: &StilraTestControlV1, ns_hi: u32, ns_lo: u32) {
             }
         }
         Err(error) => object.unsupported("advance_clock".into(), error.to_string()),
-    }
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::matches;
-
-    // Risk: a prefix or empty secret unlocking the control global.
-    #[stilra_unit::test]
-    fn secret_must_match_exactly() {
-        let secret = b"0123456789abcdef0123456789abcdef";
-        assert!(matches(secret, secret));
-        assert!(!matches(secret, b"0123456789abcdef"));
-        assert!(!matches(secret, b""));
-        assert!(!matches(secret, b"0123456789abcdef0123456789abcdeX"));
     }
 }
