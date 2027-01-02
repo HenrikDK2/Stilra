@@ -21,7 +21,10 @@ requests!(
                 y,
                 width,
                 height,
-            } => data.lock().unwrap().add(Rect::new(x, y, width, height)),
+            } => data
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .add(Rect::new(x, y, width, height)),
             wl_region::Request::Subtract {
                 x,
                 y,
@@ -29,7 +32,7 @@ requests!(
                 height,
             } => data
                 .lock()
-                .unwrap()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .subtract(Rect::new(x, y, width, height)),
             _ => {}
         }
@@ -44,7 +47,9 @@ pub fn create(init: &mut DataInit<'_, State>, id: New<wl_region::WlRegion>) {
 /// The rectangles added to `region` so far.
 #[inline]
 pub fn of(region: &wl_region::WlRegion) -> Option<Region> {
-    region
-        .data::<Data<RegionData>>()
-        .map(|data| data.lock().unwrap().clone())
+    region.data::<Data<RegionData>>().map(|data| {
+        data.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    })
 }

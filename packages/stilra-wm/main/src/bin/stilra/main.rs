@@ -12,6 +12,7 @@
 //! stilra shortcuts [manage [APP]]      list apps' global shortcuts; open the trigger editor
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 use std::{
     env,

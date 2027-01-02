@@ -175,11 +175,15 @@ impl EffectsState for State {
                 surface.material.backdrop = backdrop;
                 // The app ID can change without a new buffer or blur region.
                 surface.material.blur.serial = surface.material.blur.serial.wrapping_add(1);
-                self.dirty.add(surface.rect.unwrap());
+                if let Some(rect) = surface.rect {
+                    self.dirty.add(rect);
+                }
             }
 
-            if surface.material.effects != effects || surface.material.force_opaque != fullscreen {
-                self.dirty.add(surface.rect.unwrap());
+            if (surface.material.effects != effects || surface.material.force_opaque != fullscreen)
+                && let Some(rect) = surface.rect
+            {
+                self.dirty.add(rect);
             }
 
             surface.material.effects = effects;
