@@ -1,11 +1,8 @@
 //! Client dma-bufs: which formats are offered, and commits waiting for their buffer's fence.
 
 #[cfg(feature = "testing")]
-pub(crate) use wm_commit_dmabuf::commit;
+use wm_commit_dmabuf::commit;
 pub(crate) mod fence;
-pub(crate) mod lease;
-pub(crate) use wm_commit_dmabuf::release;
-pub(crate) use wm_commit_intake::sampled;
 
 /// Queues a commit on `surface` that attaches `buffer`, so the surface holds it.
 #[cfg(feature = "testing")]

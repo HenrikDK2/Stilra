@@ -10,7 +10,6 @@ const CAPTURE_EXCLUDE: Meta = Meta {
            the captured buffer, or restores the wrong pixels under it",
     doc: "docs/usage/capture.md#capture-settings",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/capture/src",
         "libs/platform/sys-vulkan/src/vk",

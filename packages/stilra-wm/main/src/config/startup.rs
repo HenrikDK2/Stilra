@@ -5,12 +5,10 @@ use crate::config::ConfigState as _;
 use crate::config::companions::ConfigCompanionsState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::layouts::LayoutState as _;
-use crate::{
-    capture::indicator::colors::ShareIndicator as _,
-    handlers::session::system_bell::configure_bell_flash, input::layouts::PreparedLayouts,
-};
+use crate::{capture::indicator::colors::ShareIndicator as _, input::layouts::PreparedLayouts};
 use std::path::Path;
 pub(crate) use wm_boot::config_load::{Startup, load};
+use wm_proto_base::handlers::session::system_bell::configure_bell_flash;
 
 pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,

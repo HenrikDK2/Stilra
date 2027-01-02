@@ -1,7 +1,0 @@
-//! `wp_security_context_v1` lives in `wm_dispatch_base`; its tests need the compositor.
-
-pub(crate) use wm_dispatch_base::security_context::BASE;
-pub(crate) use wm_dispatch_base::security_context::register;
-pub(crate) use wm_dispatch_base::security_context::security_ready;
-#[cfg(feature = "testing")]
-pub(crate) use wm_dispatch_base::security_context::unrestricted;

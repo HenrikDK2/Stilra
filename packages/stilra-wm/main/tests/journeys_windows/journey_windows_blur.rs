@@ -9,10 +9,7 @@ const WINDOWS_BLUR_MOVING: Meta = Meta {
            part of it that lies outside that place, and its blur only returns on arrival",
     doc: "docs/usage/display.md#appearance",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/main/src/render/effects",
-        "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/anim/src",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/commit-dmabuf/src",

@@ -4,8 +4,10 @@ use super::live::Live;
 use crate::{
     backend::kms::{hdr_auto, hdr_switch},
     output::output_scale::reapply_hdr,
-    render::{color_control::keeping_colors, hdr_surface::content_on, views::ViewsState as _},
 };
+use wm_color_ops::color_control::keeping_colors;
+use wm_hdr::visibility::content_on;
+use wm_render::views::ViewsState as _;
 
 use wm_core::config::HdrMode;
 
@@ -115,16 +117,11 @@ impl Live<'_, '_> {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::switch_preserving_white;
-    use crate::{
-        State,
-        output::outputs::add_outputs,
-        render::{
-            color_control::{keeping_colors, set_reference_white},
-            output_color::{Settings, start_with_target},
-            views::ViewsState as _,
-        },
-    };
+    use crate::{State, output::outputs::add_outputs};
+    use wm_color_ops::color_control::{keeping_colors, set_reference_white};
+    use wm_color_ops::output_color::{Settings, start_with_target};
     use wm_core::pixels::Pixels;
+    use wm_render::views::ViewsState as _;
     use wm_testbed::Scene;
 
     fn start_hdr(state: &mut State, configured: u16, brightness: u8) {

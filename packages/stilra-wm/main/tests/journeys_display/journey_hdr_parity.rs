@@ -12,7 +12,6 @@ const HDR_PARITY: Meta = Meta {
            HDR mode than in SDR mode",
     doc: "docs/usage/display.md#color-management",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/gpu/src",

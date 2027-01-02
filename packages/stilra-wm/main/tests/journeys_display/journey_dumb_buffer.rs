@@ -17,7 +17,6 @@ const DUMB_BUFFER: Meta = Meta {
            change, or loses the pointer sprite no plane takes",
     doc: "docs/usage/display.md",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/backend-display/src",
         "packages/stilra-wm/backend-loop/src",

@@ -41,7 +41,9 @@ wm-boot.workspace = true
 wm-buffer = { workspace = true }
 wm-capture.workspace = true
 wm-capture-ops.workspace = true
+wm-commit-dmabuf.workspace = true
 wm-commit-model = { workspace = true }
+wm-commit-pixels.workspace = true
 wm-commit-shm.workspace = true
 wm-core = { workspace = true }
 wm-ctl.workspace = true

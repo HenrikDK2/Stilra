@@ -15,7 +15,6 @@ const NOTIFICATION_MONITORS: Meta = Meta {
     doc: "docs/usage/monitors.md#unplug-and-return",
     paths: &[
         "packages/stilra-notifications",
-        "packages/stilra-wm/main/src/handlers/desktop/panel",
         "packages/stilra-wm/color-ops/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",

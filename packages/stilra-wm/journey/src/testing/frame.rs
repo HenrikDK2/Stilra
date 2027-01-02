@@ -1,8 +1,8 @@
 //! The presented frame as 8-bit pixels, copied from memory (no file, no encode).
 
 use super::Frame;
-use wm::internals::commit::dmabuf::lease::DmabufLeaseStateOps as _;
 use wm_commit_model::direct::Pixel;
+use wm_commit_pixels::dmabuf::lease::DmabufLeaseStateOps as _;
 use wm_gpu_frame::dump::GpuDumpState;
 use wm_state::State;
 

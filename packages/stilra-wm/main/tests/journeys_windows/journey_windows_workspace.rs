@@ -10,7 +10,6 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
            or size on any frame, or does not switch",
     doc: "docs/usage/display.md#animations",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

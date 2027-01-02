@@ -9,10 +9,7 @@ const HIDDEN_PROGRESS: Meta = Meta {
     risk: "a program that waits for its next frame stops doing anything else while its window \
            is hidden or the screen is off, so work left running overnight stands still",
     doc: "docs/usage/session.md#idle-and-power",
-    paths: &[
-        "packages/stilra-wm/main/src/render/frame_callbacks",
-        "packages/stilra-wm/render/src",
-    ],
+    paths: &["packages/stilra-wm/render/src"],
     ..Meta::DEFAULT
 };
 

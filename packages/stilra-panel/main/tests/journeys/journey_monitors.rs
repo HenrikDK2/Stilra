@@ -15,7 +15,6 @@ const PANEL_MONITORS: Meta = Meta {
     doc: "docs/usage/panel.md#monitors",
     paths: &[
         "packages/stilra-panel/main",
-        "packages/stilra-wm/main/src/handlers/desktop",
         "packages/stilra-wm/color-ops/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",

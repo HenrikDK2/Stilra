@@ -38,7 +38,6 @@ const HDR_BRIGHTNESS: Meta = Meta {
     paths: &[
         "packages/stilra-wm/color-ops/src/brightness_white.rs",
         "packages/stilra-wm/color-ops/src/white_ease.rs",
-        "packages/stilra-wm/main/src/render/color_control.rs",
         "packages/stilra-wm/view-model/src/color_control.rs",
         "packages/stilra-wm/view-model/src/white_ease.rs",
         "packages/stilra-wm/view-model/src/hdr_white.rs",

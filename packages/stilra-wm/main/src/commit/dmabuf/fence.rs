@@ -1,11 +1,9 @@
 //! Lives in `wm_surface_proto::dmabuf_fence`; its tests need the whole compositor.
 
-pub(crate) mod acquire;
-
-#[cfg(feature = "unit-tests")]
-use crate::render::direct::DirectState as _;
 #[cfg(feature = "unit-tests")]
 use crate::state::State;
+#[cfg(feature = "unit-tests")]
+use wm_gpu_frame::direct::DirectState as _;
 #[cfg(feature = "unit-tests")]
 use wm_surface_proto::dmabuf_fence::DmabufFenceStateOps as _;
 

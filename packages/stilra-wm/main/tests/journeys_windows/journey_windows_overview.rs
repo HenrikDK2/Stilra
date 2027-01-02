@@ -12,7 +12,6 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
            releasing Super during the opening leaves a blurred or dimmed desktop behind",
     doc: "docs/usage/shortcuts.md#keybindings",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

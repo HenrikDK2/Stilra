@@ -12,7 +12,6 @@ const HDR_VEIL: Meta = Meta {
            buffer or leaves it off the display",
     doc: "docs/usage/display.md#hdr",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/session/idle",
         "packages/stilra-wm/idle/src",
         "packages/stilra-wm/session/src/idle",

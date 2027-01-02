@@ -2,7 +2,7 @@
 use crate::testing::scene::Scene;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wm::internals::commit::dmabuf::queue_held;
-use wm::internals::commit::dmabuf::release::DmabufReleaseStateOps as _;
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
 
 /// `surfaces` surfaces with `held` queued commits each; every pass retires the first buffer
 /// of each surface, which stays held, so the pass pays the full holds scan and releases nothing.

@@ -17,7 +17,6 @@ mod input;
 pub mod internals;
 pub(crate) mod output;
 pub(crate) mod profile;
-pub(crate) mod render;
 mod run;
 pub(crate) mod session;
 pub(crate) mod state;
@@ -28,7 +27,6 @@ mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
 use input::input_devices;
-use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;
 

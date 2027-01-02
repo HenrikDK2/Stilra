@@ -4,15 +4,12 @@ use wm_lifecycle::input_method::method::InputMethodMethodState as _;
 pub(crate) mod companions;
 use crate::capture::indicator::colors::ShareIndicator as _;
 use crate::capture::share::ShareConfig as _;
-use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
-use crate::handlers::session::system_bell::configure_bell_flash;
 use crate::input::KeyRoute;
 use crate::input::input_devices::apply::DeviceApplyState as _;
 use crate::input::layouts::LayoutState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::output::output_scale::set_named_hdr;
 use crate::output::settings::reload_outputs;
-use crate::render::views::ViewsState as _;
 use crate::state::State;
 use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::window::WindowSurface as _;
@@ -20,7 +17,10 @@ use companions::default_launcher;
 use std::io;
 use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
+use wm_dnd::data_device::upkeep::DataDeviceState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_proto_base::handlers::session::system_bell::configure_bell_flash;
+use wm_render::views::ViewsState as _;
 pub(crate) use wm_view_model::overlay;
 
 pub(crate) mod startup;
@@ -209,7 +209,7 @@ impl ConfigState for State {
         if inactive_changed
             || self.style.theme.desktop_background != config.theme.desktop_background
         {
-            self.dirty = crate::render::Damage::full(self.w, self.h);
+            self.dirty = wm_core::damage::Damage::full(self.w, self.h);
         }
 
         self.style.theme = config.theme;
@@ -237,8 +237,7 @@ impl ConfigState for State {
                 && (surface.decoration.border_color != shown || inactive_changed || active_changed)
                 && let Some(r) = surface.rect
             {
-                crate::render::outline::Outline::for_surface(surface, r)
-                    .damage_color(&mut self.dirty);
+                wm_state::Outline::for_surface(surface, r).damage_color(&mut self.dirty);
             }
         }
 
