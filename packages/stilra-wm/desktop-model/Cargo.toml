@@ -12,3 +12,6 @@ wm-settings.workspace = true
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+stilra-sys = { workspace = true }

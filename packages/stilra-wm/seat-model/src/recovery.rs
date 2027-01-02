@@ -54,7 +54,7 @@ impl Recovery {
 
 impl Drop for Recovery {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.child.kill().ok();
+        self.child.wait().ok();
     }
 }

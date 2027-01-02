@@ -47,7 +47,7 @@ pub(super) fn start(
     }
 
     // Best effort: a failure only keeps the inherited soft limit.
-    let _ = stilra_sys::file_limit::raise_to_hard();
+    stilra_sys::file_limit::raise_to_hard().ok();
 
     let scale = wm_backend_loop::time_scale::for_backend(&options.backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
