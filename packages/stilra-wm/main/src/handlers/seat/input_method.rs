@@ -5,7 +5,6 @@ use crate::handlers::*;
 
 use wayland_protocols::wp::text_input::zv3::server::zwp_text_input_manager_v3 as ti_manager;
 use wayland_protocols_misc::zwp_input_method_v2::server::zwp_input_method_manager_v2 as method_manager;
-pub(crate) use wm_proto_base::handlers::seat::input_method::*;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ti_manager::ZwpTextInputManagerV3, _>(

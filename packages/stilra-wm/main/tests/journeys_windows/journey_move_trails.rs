@@ -62,6 +62,7 @@ const MOVE_TRAILS: Meta = Meta {
         "packages/stilra-wm/dispatch-base/src",
         "packages/stilra-wm/backend-display/src",
         "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/lifecycle/src",
         "packages/stilra-wm/backend-kms/src",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/input-base/src",

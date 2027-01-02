@@ -1,8 +1,11 @@
 //! Lives in `wm_commit_apply::subsurfaces`; this supplies the window manager's hooks.
 
+#[cfg(feature = "unit-tests")]
 use super::{State, WlSurface};
+#[cfg(feature = "unit-tests")]
 use crate::commit::apply::Hooks;
 
+#[cfg(feature = "unit-tests")]
 /// `State` operations of this module.
 pub trait SubsurfacesStateOps {
     /// wl_surface.commit: a commit carrying only frame callbacks skips the apply path
@@ -12,6 +15,7 @@ pub trait SubsurfacesStateOps {
     fn commit_tree(&mut self, root: &WlSurface, cached: bool);
 }
 
+#[cfg(feature = "unit-tests")]
 impl SubsurfacesStateOps for State {
     #[inline]
     fn commit(&mut self, obj: &WlSurface) {
@@ -23,5 +27,3 @@ impl SubsurfacesStateOps for State {
         wm_commit_apply::subsurfaces::SubsurfacesStateOps::commit_tree::<Hooks>(self, root, cached);
     }
 }
-
-pub use wm_commit_model::subsurface::Subsurface;

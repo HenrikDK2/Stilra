@@ -1,14 +1,17 @@
-use crate::commit::cursor_surface::CursorSurfaceSurfaceOps as _;
-use crate::commit::subsurfaces::{Subsurface, SubsurfacesStateOps as _};
-use crate::handlers::role::RoleState as _;
-use crate::handlers::*;
-use crate::render::Damage;
-use crate::state::{NestingError, check_nesting};
-use crate::user_data::Data;
+use crate::Data;
+use crate::hooks::WindowManager;
+use crate::role::RoleState as _;
+use wayland_server::Resource;
+use wayland_server::protocol::{wl_subcompositor, wl_subsurface, wl_surface};
 use wl_surface::WlSurface;
+use wm_commit_apply::subsurfaces::SubsurfacesStateOps as _;
+use wm_commit_intake::cursor_surface::CursorSurfaceSurfaceOps as _;
+use wm_commit_model::subsurface::Subsurface;
 use wm_commit_shm::settled::SettledState;
+use wm_core_api::damage::Damage;
+use wm_state::{NestingError, check_nesting};
+use wm_surface_proto::subcompositor_place as place;
 
-pub(crate) mod place;
 global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
@@ -119,7 +122,7 @@ tracked_requests!(
                 }
 
                 if !s.synchronized(surface) {
-                    s.commit_tree(surface, true);
+                    s.commit_tree::<WindowManager>(surface, true);
                 }
             }
             wl_subsurface::Request::PlaceAbove { sibling } => {

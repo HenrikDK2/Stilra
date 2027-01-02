@@ -8,7 +8,6 @@ use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::wp_linux_drm_syncobj_timeline_v1::WpLinuxDrmSyncobjTimelineV1;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::{Dispatch, Resource};
-use wm::testing::internals::user_data::Data;
 use wm::testing::scene::Scene;
 use wm_buffer::dmabuf::Image;
 use wm_buffer::staged::Update;
@@ -50,7 +49,7 @@ impl BoundsRig {
                 .create_resource::<wayland_server::protocol::wl_subsurface::WlSubsurface, _, State>(
                     &scene.display.handle(),
                     1,
-                    Data(surface_obj.clone()),
+                    wm_lifecycle::Data(surface_obj.clone()),
                 )
                 .unwrap();
             scene.state.surfaces[surface_idx].sub =

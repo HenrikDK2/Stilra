@@ -1,4 +1,3 @@
-use wm::testing::internals::user_data::Data;
 use wm_anim::peek::AnimationPeekState;
 use wm_core::layout::Rect;
 use wm_state::State;
@@ -52,10 +51,10 @@ fn peek_lift_and_fade_follow_the_whole_subsurface_tree() {
         let surfaces = &scene.state.surfaces;
         let role = scene.clients[0]
             .0
-            .create_resource::<WlSubsurface, Data<WlSurface>, State>(
+            .create_resource::<WlSubsurface, wm_lifecycle::Data<WlSurface>, State>(
                 &scene.display.handle(),
                 6,
-                Data(surfaces[child].obj.clone()),
+                wm_lifecycle::Data(surfaces[child].obj.clone()),
             )
             .unwrap();
         let cached = scene.test_buffer(0);
