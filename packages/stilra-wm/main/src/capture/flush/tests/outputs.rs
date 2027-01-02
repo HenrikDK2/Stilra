@@ -6,7 +6,6 @@ use crate::{
         FlushCaptures as _,
         source::{Resolved, ShareSource},
     },
-    handlers::capture::share::ShareSessions as _,
     output::{
         hotplug::apply_output_states, output_scale::set_output_scales, output_size::frame_bytes,
         outputs::add_outputs,
@@ -14,6 +13,7 @@ use crate::{
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
     state::State,
 };
+use wm_capture_proto::share::ShareSessions as _;
 use wm_core::config::NamedOutput;
 
 /// Two outputs of one size, and a captured frame waiting on the second.

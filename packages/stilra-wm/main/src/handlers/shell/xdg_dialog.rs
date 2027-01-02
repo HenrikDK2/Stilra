@@ -4,7 +4,7 @@
 //! the parent like any child window, and while it is mapped its parent window
 //! is blocked: keyboard focus moves to the dialog and the pointer passes over
 //! the parent's surfaces (no enter, motion or button reaches them).
-use super::toplevel::Toplevel;
+use super::toplevel::{OfToplevel, Toplevel};
 use crate::handlers::*;
 use crate::state::check_nesting;
 use crate::user_data::Data;
@@ -33,7 +33,7 @@ requests!(
             return;
         };
 
-        init.init(id, Data(toplevel.clone()));
+        init.init(id, Data(OfToplevel(toplevel.clone())));
 
         let already = toplevel
             .data::<Toplevel>()
@@ -57,7 +57,7 @@ requests!(
 
 requests!(
     dialog::XdgDialogV1,
-    Data<xdg_toplevel::XdgToplevel>,
+    Data<OfToplevel>,
     |state, _object, req, toplevel, _init| {
         let dialog = match req {
             dialog::Request::SetModal => Dialog::Modal,

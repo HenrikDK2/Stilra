@@ -22,6 +22,7 @@ wm-focus.workspace = true
 wm-input.workspace = true
 wm-ops-base.workspace = true
 wm-seat-model.workspace = true
+wm-shell-model.workspace = true
 wm-state.workspace = true
 wm-trace-model.workspace = true
 wm-xwayland.workspace = true

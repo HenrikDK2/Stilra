@@ -1,8 +1,8 @@
 //! The presentation times a client receives for successive frames.
 use super::*;
-use crate::user_data::Data;
 use std::io::Read;
 use stilra_sys::time::monotonic_ns;
+use wm_capture_proto::Data;
 
 /// `ext_image_copy_capture_frame_v1.presentation_time`: its event number and message size.
 const TIME: (u32, u32) = (2, 20);

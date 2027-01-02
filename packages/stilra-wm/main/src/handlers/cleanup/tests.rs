@@ -18,14 +18,14 @@ fn output_bindings_can_outlive_all_surfaces() {
         .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(
             &handle,
             1,
-            Data(1),
+            wm_dispatch_base::output_globals::OutputGlobal(1),
         )
         .unwrap();
     let removed_output = client
         .create_resource::<wayland_server::protocol::wl_output::WlOutput, _, State>(
             &handle,
             1,
-            Data(1),
+            wm_dispatch_base::output_globals::OutputGlobal(1),
         )
         .unwrap();
     state

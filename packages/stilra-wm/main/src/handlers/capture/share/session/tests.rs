@@ -1,14 +1,25 @@
-use super::*;
 use crate::capture::FlushCaptures as _;
 use crate::capture::indicator::IndicatorState as _;
 use crate::capture::jobs::CaptureJobsDone as _;
 use crate::capture::{Content, Purpose, Session};
 use crate::state::PixelStorage;
+use crate::state::State;
+use wayland_server::{DisplayHandle, Resource};
+use wm_capture_model::source::{Resolved, ShareSource};
+use wm_capture_model::stream::Stream;
+use wm_capture_ops::pace::StreamPacing as _;
+use wm_capture_ops::window::intake::WindowIntake as _;
+use wm_capture_proto::Data;
+use wm_capture_proto::share::ShareSessions as _;
+use wm_capture_proto::share::protocol::wm_share_session_v1::WmShareSessionV1;
+use wm_capture_proto::share::protocol::wm_share_source_v1::WmShareSourceV1;
+use wm_capture_proto::share::session::retarget::SessionRetarget as _;
+use wm_capture_proto::share::session::{PoolData, SessionData};
 use wm_core::layout::Rect;
 
-use super::super::protocol::wm_share_pool_v1::WmSharePoolV1;
 use crate::capture::{jobs::Owner, ring::Ring};
 use std::{sync::mpsc, time::Duration};
+use wm_capture_proto::share::protocol::wm_share_pool_v1::WmSharePoolV1;
 
 fn window_stream(display: &DisplayHandle, state: &mut State) -> WmShareSessionV1 {
     let surface = &mut state.surfaces[1];

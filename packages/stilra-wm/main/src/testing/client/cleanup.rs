@@ -4,7 +4,6 @@ use crate::State;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::testing::PassHarness;
-use crate::user_data::Data;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use wayland_server::protocol::wl_output::WlOutput;
@@ -92,7 +91,11 @@ fn server_destroy_is_visible_even_without_a_pending_request() {
             .obj
             .client()
             .unwrap()
-            .create_resource::<WlOutput, _, State>(&handle, 1, Data(1))
+            .create_resource::<WlOutput, _, State>(
+                &handle,
+                1,
+                wm_dispatch_base::output_globals::OutputGlobal(1),
+            )
             .unwrap();
         state.displays.wl.push(output.clone());
         handle

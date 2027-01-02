@@ -6,18 +6,18 @@
 //! overlap on one manager use separate sessions. `overlay_cursor` is accepted
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
-use crate::{
-    capture::{
-        CaptureLifecycle as _, Formats, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME,
-        Refused, Source, StopReason, XRGB8888,
-        consent::{ConsentRequests as _, Held, Permission, Subject},
-        policy::{CapturePolicy as _, Verdict},
-    },
-    handlers::desktop::panel::capture::PanelCaptureState as _,
-    user_data::Data,
-};
+use crate::Data;
+use wm_capture::frame::{Frame, FrameData, FrameObject};
+use wm_capture::target::{Refused, XRGB8888};
+use wm_capture_model::session::Formats;
+use wm_capture_model::trace::{OUTPUT_NAME, StopReason};
+use wm_capture_model::{MAX_SESSIONS, Source};
+use wm_capture_ops::consent::{ConsentRequests as _, Held, Permission, Subject};
+use wm_capture_ops::lifecycle::CaptureLifecycle as _;
+use wm_capture_ops::policy::{CapturePolicy as _, Verdict};
+use wm_links::panel_batch::PanelCaptureState as _;
 
-use crate::handlers::*;
+use crate::prelude::*;
 
 use super::share::protocol::wm_share_v1::SourceKind;
 
@@ -33,14 +33,14 @@ use wayland_protocols_wlr::screencopy::v1::server::{
     },
 };
 
-use wm_core::layout::Rect;
+use wm_core_api::layout::Rect;
 
 /// Highest frame version a request that needs `copy_with_damage` or dma-buf events can use.
 const VERSION: u32 = 3;
 
 /// Sessions of one manager object.
 #[derive(Default)]
-pub(crate) struct Sessions(Mutex<Vec<u32>>);
+pub struct Sessions(Mutex<Vec<u32>>);
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ZwlrScreencopyManagerV1, _>(VERSION, Data(()));
@@ -48,7 +48,7 @@ pub fn register(display: &DisplayHandle) {
 
 impl GlobalDispatch<ZwlrScreencopyManagerV1, Data<()>> for State {
     fn can_view(client: Client, _: &Data<()>) -> bool {
-        crate::handlers::session::security_context::unrestricted(&client)
+        wm_dispatch_base::security_context::unrestricted(&client)
     }
 
     fn bind(
@@ -87,11 +87,11 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
             _ => return,
         };
 
-        let output_id = crate::output::outputs::output_id(&output);
+        let output_id = wm_dispatch_base::output_globals::output_id(&output);
         let output = state.outputs.iter().find(|output| output.id == output_id);
         let crop = output.map_or_else(Rect::default, |output| {
             region.map_or(output.canvas, |rect| {
-                crate::capture::source::output_crop(output, rect)
+                wm_capture_window::source::output_crop(output, rect)
             })
         });
         let selected = output.map(|output| (output.id, output.canvas));
@@ -212,7 +212,7 @@ impl Screencopy for State {
         self.start_capture(
             id,
             None,
-            crate::capture::Content::Output { cursor: false },
+            wm_capture::content::Content::Output { cursor: false },
             Some(output),
         );
         ids.push(id);

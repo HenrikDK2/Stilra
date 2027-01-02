@@ -4,9 +4,17 @@
 //! `tests/unit/user_data.rs`.
 
 use super::*;
-use crate::handlers::shell::{positioner::Positioner, toplevel::Toplevel};
+use crate::handlers::shell::{
+    positioner::Positioner,
+    toplevel::{OfToplevel, Toplevel},
+};
+use crate::state::State;
+use crate::user_data::Data;
 use std::{os::unix::net::UnixStream, sync::Arc};
+use wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
+use wayland_server::Resource;
 use wayland_server::protocol::wl_callback::WlCallback;
+use wayland_server::protocol::wl_surface::{self, WlSurface};
 
 #[stilra_unit::test]
 fn wl_surface_requests_mark_except_frame_and_commit() {
@@ -62,7 +70,7 @@ fn every_surface_bearing_type_is_recognised() {
     let role = Toplevel::new(surface);
     assert_eq!(target(&toplevel, &role, 0), bound, "Toplevel data");
     assert_eq!(
-        target(&other, &Data(toplevel), 0),
+        target(&other, &Data(OfToplevel(toplevel)), 0),
         bound,
         "XdgToplevel data"
     );

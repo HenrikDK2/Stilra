@@ -1,0 +1,32 @@
+[package]
+name = "wm-dispatch-base"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-protocols = { version = "0.32", features = ["server", "unstable", "staging"] }
+stilra-log.workspace = true
+stilra-scale.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-sys-net = { workspace = true }
+wayland-server = "0.31"
+wm-buffer = { workspace = true }
+wm-capture-ops.workspace = true
+wm-commit-model = { workspace = true }
+wm-links.workspace = true
+wm-output = { workspace = true }
+wm-seat-model = { workspace = true }
+wm-shell-model.workspace = true
+wm-state.workspace = true
+wm-trace-model = { workspace = true }
+wm-window.workspace = true
+
+[features]
+unit-tests = ["wm-capture-ops/unit-tests", "wm-commit-model/unit-tests", "wm-links/unit-tests", "wm-seat-model/unit-tests", "wm-state/unit-tests", "wm-window/unit-tests"]
+
+[lib]
+doctest = false

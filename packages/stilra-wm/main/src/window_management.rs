@@ -17,7 +17,6 @@ pub(crate) mod layers;
 pub(crate) mod lifecycle;
 pub(crate) mod overview;
 pub(crate) use wm_links::panel_capture;
-pub(crate) use wm_links::panel_capture_hold;
 pub(crate) mod surface_scale;
 pub(crate) mod toplevel;
 pub(crate) mod window;
