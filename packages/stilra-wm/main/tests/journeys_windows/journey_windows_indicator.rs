@@ -44,7 +44,7 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/input-base/src",
-        "packages/stilra-wm/main/src/window_management/overview.rs",
+        "packages/stilra-wm/window-ops/src/overview.rs",
     ],
     replaces: "python journey window_indicator.py focus_indicator and workspace_switch \
                keyboard and pointer steps (case windows; foot replaced by in-process test \
@@ -83,7 +83,7 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/main/src/window_management/overview.rs",
+        "packages/stilra-wm/window-ops/src/overview.rs",
     ],
     replaces: "python journey window_indicator.py step 'show nothing when the focus \
                indicator is disabled' (case windows)",
@@ -124,7 +124,7 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
         "packages/stilra-wm/surface-model/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/main/src/window_management/overview.rs",
+        "packages/stilra-wm/window-ops/src/overview.rs",
     ],
     replaces: "python journey window_indicator.py step 'keep the active outline on the \
                focused window after a switch in always mode' (case windows)",

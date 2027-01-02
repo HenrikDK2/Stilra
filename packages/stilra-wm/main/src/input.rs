@@ -18,7 +18,6 @@ pub(crate) mod pointer_gestures;
 pub(crate) mod virtual_input;
 
 use wm_core::config::Combo;
-pub use wm_input::keyboard::release_window;
 pub use wm_input::{KeyRoute, Keyboard};
 
 /// Pass routing, implemented in `pass`.

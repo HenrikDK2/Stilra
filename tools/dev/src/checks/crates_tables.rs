@@ -144,6 +144,7 @@ pub(super) const COMPONENT_TIERS: &[(&str, &[&str])] = &[
             "wm-gpu-frame",
             "wm-backend-kms",
             "wm-commit-apply",
+            "wm-window-ops",
             "wm-profile-glue",
             "profile-base",
             "profile-symbols",
