@@ -49,6 +49,6 @@ Nix 2.31.2 ABBA: 17.0→6.4s CPU, 159→250MiB RSS, 87 guarded; 5,938 batched: 6
 
 Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux`: latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
-KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`; wm runtime crates deny `unwrap` and have hot-path allocation tests; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
+KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`/WM-crates(`unwrap`-deny,alloc-tests); WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
 Perf R1–4: 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.
