@@ -52,7 +52,6 @@ pub(crate) use timing::tests::present;
 use wm_scanout_model::damage_clips;
 
 pub(crate) use target::Pixels;
-pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 
 // Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
 const INPUT_TOKEN_BASE: u64 = 1 << 54;

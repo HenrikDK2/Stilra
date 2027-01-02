@@ -3,6 +3,7 @@
 
 pub mod diagnostics {
     pub mod frames;
+    pub mod log;
     pub mod mapping;
 }
 pub mod idle {
@@ -20,5 +21,6 @@ pub mod session {
     pub mod notice;
     pub mod socket;
 }
+pub mod dumps;
 pub mod pixels;
 pub mod trace;

@@ -1,10 +1,17 @@
 //! `dump` and `rolling` commands: the loop thread copies, a worker renders and replies.
-use super::{evidence, frames, memory, offload, remember_live_app_ids, session};
+use super::{evidence, memory};
 use crate::State;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+use wm_profile_glue::{
+    control::remember_live_app_ids,
+    evidence::{client_types, identities},
+    session,
+};
+use wm_profile_report::{frames, offload};
+use wm_profile_report_api::private;
 
 use stilra_trace::profile;
 
@@ -81,9 +88,9 @@ fn dump(
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
     let outputs = output_names(state);
-    let client_types = evidence::client_types(state);
+    let client_types = client_types(state);
     let app_ids = wm_profile_probe::app_ids::snapshot();
-    super::private::create_private_dir(&directory)?;
+    private::create_private_dir(&directory)?;
 
     // Small renders that need `State` stay on the loop thread, with blocking yields so a
     // realtime budget is never exhausted; everything proportional to the ring runs on the worker.
@@ -91,7 +98,7 @@ fn dump(
         session::metadata(out, state, &pending)
     })?;
     writer.rendered(directory.join("surfaces.identity.json"), |out| {
-        evidence::identities(out, state)
+        identities(out, state)
     })?;
 
     // The handler's own span would land in the next capture; put this block in this one.

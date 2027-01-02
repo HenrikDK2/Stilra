@@ -15,6 +15,7 @@ const ISSUE_REPORT: Meta = Meta {
     paths: &[
         "packages/stilra-wm/session/src/report",
         "packages/stilra-wm/main/src/profile/issue.rs",
+        "packages/stilra-wm/profile-glue/src/issue.rs",
         "packages/stilra-wm/main/src/ctl",
         "packages/stilra-wm/profile-probe/src",
     ],

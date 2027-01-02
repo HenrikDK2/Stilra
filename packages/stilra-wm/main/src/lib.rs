@@ -9,7 +9,7 @@ mod config;
 mod ctl;
 pub(crate) mod diagnostics;
 pub(crate) mod drag;
-mod dumps;
+use wm_ops_base::dumps;
 pub(crate) mod handlers;
 mod input;
 pub(crate) mod output;
