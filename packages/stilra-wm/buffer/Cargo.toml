@@ -32,3 +32,7 @@ stilra-sys-vulkan = { workspace = true }
 [[test]]
 name = "hot_path_alloc"
 required-features = ["testing"]
+
+[[test]]
+name = "copy_changed"
+required-features = ["testing"]

@@ -271,6 +271,18 @@ impl<C: CopyPool> Record<C> {
     }
 }
 
+pub(super) fn give_back<C: CopyPool>(
+    canvas: &mut Option<&mut C>,
+    surface: u32,
+    regions: Vec<(Rect, C::Rows)>,
+) {
+    if let Some(canvas) = canvas {
+        for (_, rows) in regions {
+            canvas.commit_return(surface, rows);
+        }
+    }
+}
+
 pub(super) fn should_coalesce_proven(
     in_flight: usize,
     proven: bool,

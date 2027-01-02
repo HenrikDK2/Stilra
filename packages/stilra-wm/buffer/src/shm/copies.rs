@@ -44,6 +44,7 @@ pub use damage::{clipped, clipped_rects, large_damage};
 use run::run;
 #[cfg(any(test, feature = "testing"))]
 pub use run::run;
+use start::give_back;
 pub use start::{RowCopy, Waiting, Wake, Way};
 
 /// Commits whose damage copies at least this many bytes copy off the event loop.
@@ -289,6 +290,10 @@ impl<C: CopyPool> ShmCopies<C> {
             .collect::<Vec<_>>();
 
         for record in orphans {
+            self.handles.put(Handles {
+                state: record.state,
+                ready: record.ready,
+            });
             give_back(&mut canvas, record.surface, record.regions);
         }
     }
@@ -305,6 +310,10 @@ impl<C: CopyPool> ShmCopies<C> {
         }
 
         let record = self.records.remove(index);
+        self.handles.put(Handles {
+            state: record.state,
+            ready: record.ready,
+        });
 
         match record.result {
             _ if record.superseded => Prepared::Superseded,
@@ -374,18 +383,6 @@ fn cancel(state: &AtomicU8) -> bool {
     state
         .compare_exchange(QUEUED, CANCELLED, Ordering::AcqRel, Ordering::Acquire)
         .is_ok()
-}
-
-fn give_back<C: CopyPool>(
-    canvas: &mut Option<&mut C>,
-    surface: u32,
-    regions: Vec<(Rect, C::Rows)>,
-) {
-    if let Some(canvas) = canvas {
-        for (_, rows) in regions {
-            canvas.commit_return(surface, rows);
-        }
-    }
 }
 
 #[cfg(test)]
