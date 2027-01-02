@@ -14,6 +14,8 @@ use stilra_sys_display::evdev;
 pub(super) use wm_input::nodes::{Changes, Node, watch_nodes};
 
 pub(super) const TOKEN: u64 = 1 << 55;
+// Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
+pub(super) const INPUT_TOKEN_BASE: u64 = 1 << 54;
 const DIRECTORY: &str = "/dev/input";
 
 pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {

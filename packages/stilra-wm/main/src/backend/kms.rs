@@ -36,6 +36,7 @@ mod vblank;
 use crate::state::State;
 use buffer::Buffer;
 use head::Head;
+use hotplug::INPUT_TOKEN_BASE;
 use phase::Phase;
 use plan::Result;
 pub use plan::{Options, Plan};
@@ -54,9 +55,6 @@ use wm_scanout_model::flip_mode::FlipMode;
 
 pub(crate) use target::Pixels;
 pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
-
-// Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
-const INPUT_TOKEN_BASE: u64 = 1 << 54;
 
 /// Whether `token` belongs to a KMS evdev input device slot (excluding `1 << 55`
 /// KMS control, hotplug, connector, resume, and secondary-head repaint tokens).
