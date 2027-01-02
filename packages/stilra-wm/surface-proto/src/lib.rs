@@ -1,7 +1,6 @@
 //! Surface protocols (viewport, colour, dma-buf, sync, presentation and their kin) and the
 //! deferred dma-buf commits they produce.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
-
 #![forbid(unsafe_code)]
 
 #[macro_use]

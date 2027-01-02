@@ -51,10 +51,9 @@ pub(crate) fn flush(state: &mut State) {
     };
 
     let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
-    state.session.programs.run_session(&[
-        "stilra-profile",
-        "_rolling",
-        trigger,
-        &cutoff.to_string(),
-    ]).ok();
+    state
+        .session
+        .programs
+        .run_session(&["stilra-profile", "_rolling", trigger, &cutoff.to_string()])
+        .ok();
 }

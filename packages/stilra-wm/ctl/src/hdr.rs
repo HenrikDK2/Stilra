@@ -87,7 +87,8 @@ fn line(status: &OutputStatus) -> String {
                 text,
                 " hdr-mode=auto: {} ({reason})",
                 if status.hdr { "hdr" } else { "sdr" }
-            ).expect("write to string");
+            )
+            .expect("write to string");
         }
         (Some(mode), _) => {
             write!(text, " hdr-mode={}", mode.name()).expect("write to string");

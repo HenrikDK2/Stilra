@@ -93,7 +93,9 @@ impl DndState for State {
         }
 
         if let Some(object) = &offered {
-            let mut source = source(object).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut source = source(object)
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             if source.used {
                 device.post_error(
@@ -273,7 +275,11 @@ impl DndState for State {
         }
 
         if let Some(object) = drag.source.filter(Resource::is_alive) {
-            source(&object).lock().unwrap_or_else(std::sync::PoisonError::into_inner).extension.ended = true;
+            source(&object)
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extension
+                .ended = true;
             let detached = drop && drag.moving.is_some() && !dropped;
 
             if object.version() >= 3 && (dropped || detached) {
@@ -295,10 +301,14 @@ trait DndStateLocal {
 
 impl DndStateLocal for State {
     fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, (x, y): (f64, f64)) {
-        let attached = drag
-            .source
-            .as_ref()
-            .and_then(|object| source(object).lock().unwrap_or_else(std::sync::PoisonError::into_inner).extension.attached.clone());
+        let attached = drag.source.as_ref().and_then(|object| {
+            source(object)
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extension
+                .attached
+                .clone()
+        });
         let Some(attached) = attached else { return };
         let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
             if drag.moving.take().is_some() {

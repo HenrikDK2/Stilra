@@ -5,7 +5,6 @@
 //! objects, the overlays with their banner and bell flash, slow-frame counts, small
 //! render values and the login's log lines. No `State`.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
-
 #![forbid(unsafe_code)]
 
 pub mod animation_path;

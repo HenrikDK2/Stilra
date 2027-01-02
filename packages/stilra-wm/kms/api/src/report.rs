@@ -3,6 +3,11 @@
 
 use std::fmt::Write;
 
+mod edid;
+#[cfg(test)]
+use edid::hdr_block;
+use edid::{cta, monitor};
+
 /// Everything a report shows that is not derived from the EDID.
 #[derive(Default)]
 pub struct Facts {
@@ -39,136 +44,8 @@ pub fn hex(bytes: &[u8]) -> String {
         })
 }
 
-/// Raw bytes of the CTA-861.3 HDR static metadata block: extended tag 6 and its payload.
-fn hdr_block(edid: &[u8]) -> Option<&[u8]> {
-    for block in edid.as_chunks::<128>().0.iter().skip(1) {
-        let end = usize::from(block[2]).clamp(4, 127);
-
-        if block[0] != 0x02 {
-            continue;
-        }
-
-        let mut at = 4;
-
-        while at < end {
-            let (tag, len) = (block[at] >> 5, usize::from(block[at] & 31));
-            let payload = block.get(at + 1..at + 1 + len)?;
-
-            if tag == 7 && payload.first() == Some(&6) {
-                return Some(payload);
-            }
-
-            at += 1 + len;
-        }
-    }
-
-    None
-}
-
 fn xy([x, y]: [f64; 2]) -> String {
     format!("({x:.4},{y:.4})")
-}
-
-fn monitor(text: &mut String, caps: &stilra_display::Capabilities) {
-    let value = |text: Option<String>| text.unwrap_or_else(|| "-".into());
-
-    writeln!(
-        text,
-        "pnp-id: {}",
-        value(caps.manufacturer.as_ref().map(|f| f.value.clone()))
-    ).expect("write to string");
-    writeln!(
-        text,
-        "product-code: {}",
-        value(
-            caps.product
-                .as_ref()
-                .map(|f| format!("0x{0:04x} ({0})", f.value))
-        )
-    ).expect("write to string");
-    writeln!(
-        text,
-        "serial: {}",
-        value(caps.serial.as_ref().map(|f| f.value.to_string()))
-    ).expect("write to string");
-    writeln!(
-        text,
-        "serial-text: {}",
-        value(caps.serial_text.as_ref().map(|f| f.value.clone()))
-    ).expect("write to string");
-    writeln!(
-        text,
-        "name: {}",
-        value(caps.name.as_ref().map(|f| f.value.clone()))
-    ).expect("write to string");
-}
-
-fn cta(text: &mut String, edid: &[u8], caps: &stilra_display::Capabilities) {
-    match hdr_block(edid) {
-        Some(block) => {
-            writeln!(text, "hdr-block-raw: {}", hex(block)).expect("write to string");
-            let byte = |at: usize| block.get(at).map_or("-".to_owned(), |b| b.to_string());
-            writeln!(
-                text,
-                "eotf-bits: 0x{}",
-                block.get(1).map_or("-".into(), |b| format!("{b:02x}"))
-            ).expect("write to string");
-            writeln!(
-                text,
-                "static-descriptor-bits: 0x{}",
-                block.get(2).map_or("-".into(), |b| format!("{b:02x}"))
-            ).expect("write to string");
-            let nits = |field: &Option<stilra_display::Field<f64>>| {
-                field
-                    .as_ref()
-                    .map_or("-".to_owned(), |f| format!("{:.2}", f.value))
-            };
-
-            writeln!(
-                text,
-                "max-luminance-raw: {} ({} nits)",
-                byte(3),
-                nits(&caps.hdr.peak_nits)
-            ).expect("write to string");
-            writeln!(
-                text,
-                "frame-average-raw: {} ({} nits)",
-                byte(4),
-                nits(&caps.hdr.frame_average_nits)
-            ).expect("write to string");
-            writeln!(
-                text,
-                "min-luminance-raw: {} ({} nits)",
-                byte(5),
-                nits(&caps.hdr.min_nits)
-            ).expect("write to string");
-        }
-        None => text.push_str("hdr-block-raw: none\n"),
-    }
-
-    match &caps.colorimetry {
-        Some(field) => {
-            let names: Vec<_> = field.value.names().collect();
-            writeln!(
-                text,
-                "colorimetry-bits: 0x{:04x} [{}]",
-                field.value.0,
-                names.join(" ")
-            ).expect("write to string");
-        }
-        None => text.push_str("colorimetry-bits: none\n"),
-    }
-
-    match caps.displayid_luminance.as_ref().map(|field| &field.value) {
-        Some(lum) => {
-            writeln!(
-                text,
-                "displayid-luminance: full={:?} peak={:?} min={:?} nits",
-                lum.full_nits, lum.peak_nits, lum.min_nits
-            ).expect("write to string");
-        }
-        None => text.push_str("displayid-luminance: none\n"),
-    }
 }
 
 fn infoframe(text: &mut String, blob: &[u8]) {
@@ -197,7 +74,8 @@ fn infoframe(text: &mut String, blob: &[u8]) {
         word(24) / 10_000.,
         word(26),
         word(28),
-    ).expect("write to string");
+    )
+    .expect("write to string");
 }
 
 pub fn render(facts: &Facts) -> String {
@@ -222,7 +100,8 @@ pub fn render(facts: &Facts) -> String {
                 "edid-bytes: {}\nedid-hex: {}",
                 bytes.len(),
                 hex(bytes)
-            ).expect("write to string");
+            )
+            .expect("write to string");
         }
         None => text.push_str("edid-hex: none\n"),
     }
@@ -246,7 +125,8 @@ pub fn render(facts: &Facts) -> String {
                 xy(green),
                 xy(blue),
                 xy(white)
-            ).expect("write to string");
+            )
+            .expect("write to string");
 
             match stilra_display::native_gamut(&field.value) {
                 Ok(_) => writeln!(text, "gamut-validation: ok"),
@@ -289,7 +169,8 @@ pub fn render(facts: &Facts) -> String {
             .map_or("-".into(), |(nits, source)| format!(
                 "{nits} nits (source {source})"
             ))
-    ).expect("write to string");
+    )
+    .expect("write to string");
     writeln!(text, "gamut: {}", show(&facts.gamut)).expect("write to string");
     writeln!(text, "metadata-mode: {}", show(&facts.metadata)).expect("write to string");
 

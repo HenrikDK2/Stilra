@@ -15,6 +15,7 @@ pub fn facts(state: &State) -> String {
     } else {
         "software"
     };
+
     writeln!(out, "renderer: {renderer}").expect("write to string");
     let shm = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
@@ -30,7 +31,8 @@ pub fn facts(state: &State) -> String {
             output.name,
             f64::from(output.refresh_mhz) / 1000.0,
             output.scale.factor()
-        ).expect("write to string");
+        )
+        .expect("write to string");
     }
 
     if let Some(color) = &state.render.output_color {
@@ -39,7 +41,8 @@ pub fn facts(state: &State) -> String {
             "hdr: reference white {} nits ({})",
             color.description.luminance.reference_white,
             color.white_source.as_str()
-        ).expect("write to string");
+        )
+        .expect("write to string");
     }
 
     out

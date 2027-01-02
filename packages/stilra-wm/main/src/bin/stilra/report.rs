@@ -39,7 +39,8 @@ fn notify(message: &str) {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status().ok();
+        .status()
+        .ok();
 }
 
 /// Writes with the shared writer; `facts` are the compositor's, or the last it saved.

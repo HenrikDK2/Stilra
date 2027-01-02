@@ -1,7 +1,6 @@
 //! Compositor trace payloads: the types bound to the `wm-core-api` event vocabulary and
 //! their text and profiler rendering.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
-
 #![forbid(unsafe_code)]
 
 mod payload;

@@ -41,7 +41,9 @@ requests!(
             return;
         }
 
-        let mut source = wm_selection::clipboard::source(data_source).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut source = wm_selection::clipboard::source(data_source)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let extension = &mut source.extension;
 
         match message {

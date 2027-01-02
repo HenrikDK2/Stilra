@@ -267,7 +267,11 @@ impl Buffer {
         let pool = budget::BUDGET.pool(&client.id(), 1).expect("test fixture");
 
         Self {
-            lease: pool.map(size).expect("test fixture").buffer().expect("test fixture"),
+            lease: pool
+                .map(size)
+                .expect("test fixture")
+                .buffer()
+                .expect("test fixture"),
             map: Arc::new(Mapping::new(&file, size).expect("test fixture")),
             file,
             offset: 0,

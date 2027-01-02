@@ -217,14 +217,26 @@ mod tests {
     // Retuning from the stored base would reset this active tuning to zero.
     fn mark_tuning(state: &mut State, id: u32) {
         state.in_view(id, |state| {
-            state.render.output_color.as_mut().expect("test fixture").tuning.vividness = 17;
+            state
+                .render
+                .output_color
+                .as_mut()
+                .expect("test fixture")
+                .tuning
+                .vividness = 17;
         });
     }
 
     fn assert_untouched(state: &mut State, id: u32) {
         state.in_view(id, |state| {
             assert_eq!(
-                state.render.output_color.as_ref().expect("test fixture").tuning.vividness,
+                state
+                    .render
+                    .output_color
+                    .as_ref()
+                    .expect("test fixture")
+                    .tuning
+                    .vividness,
                 17
             );
         });

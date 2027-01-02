@@ -58,7 +58,10 @@ impl DragOffer {
     /// The offer record; `None` for a data offer that carries no drag.
     fn state(object: &WlDataOffer) -> Option<std::sync::MutexGuard<'_, Self>> {
         let data = object.data::<Data<Mutex<DragOffer>>>()?;
-        Some(data.lock().unwrap_or_else(std::sync::PoisonError::into_inner))
+        Some(
+            data.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     fn action(object: &WlDataOffer) -> DndAction {
@@ -106,7 +109,9 @@ impl DragOffer {
             )
             .ok()?;
         device.data_offer(&offer);
-        let source = crate::clipboard::source(source).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let source = crate::clipboard::source(source)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         for mime in &source.mimes {
             offer.offer(mime.clone());
@@ -253,7 +258,9 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
         _: &mut DataInit<'_, Self>,
     ) {
         wm_dispatch_base::pending::note(state, object, data, message.opcode());
-        let mut offer = data.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut offer = data
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         if !offer.source.is_alive() {
             return;
@@ -311,6 +318,8 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
     ) {
         // An inert resource has no reliable version. Only an explicit legacy
         // Destroy request can stand in for successful completion.
-        data.lock().unwrap_or_else(std::sync::PoisonError::into_inner).complete(false);
+        data.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .complete(false);
     }
 }

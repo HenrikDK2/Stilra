@@ -95,6 +95,7 @@ impl SyncobjSurfaceOps for Surface {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
+
             // `conflict` refused a buffer without a release point above.
             if let Some(release) = sync.cached.release.clone() {
                 releases.add(buffer, release);
@@ -103,6 +104,7 @@ impl SyncobjSurfaceOps for Surface {
             if let Some(release) = points.release.clone() {
                 releases.add(buffer, release);
             }
+
             sync.pending = points;
         }
 

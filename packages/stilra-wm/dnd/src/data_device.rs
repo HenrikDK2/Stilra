@@ -71,7 +71,9 @@ tracked_requests!(
             }
 
             if let Some(object) = &selected {
-                let mut data = source(object).lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut data = source(object)
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
 
                 if data.extension.requested || data.actions.is_some() {
                     object.post_error(

@@ -144,6 +144,7 @@ pub fn fence_timeout(poll: &Poll, shared: &mut Option<(Weak<Timer>, u64)>) -> Op
                 if sync_file_ready(entry.timer.as_fd()).unwrap_or(false) {
                     entry.timer.consume_shared().ok();
                 }
+
                 entry.timer.set(FENCE_TIMEOUT_NS).ok()?;
                 entry.armed = true;
                 Some(Rc::clone(&entry.timer))

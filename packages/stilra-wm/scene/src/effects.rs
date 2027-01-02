@@ -180,8 +180,7 @@ impl EffectsState for State {
                 }
             }
 
-            if (surface.material.effects != effects
-                || surface.material.force_opaque != fullscreen)
+            if (surface.material.effects != effects || surface.material.force_opaque != fullscreen)
                 && let Some(rect) = surface.rect
             {
                 self.dirty.add(rect);

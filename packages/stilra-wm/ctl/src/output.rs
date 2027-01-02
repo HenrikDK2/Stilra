@@ -201,7 +201,8 @@ fn line(monitor: &MonitorStatus) -> String {
         shown.workspace,
         hertz(shown.refresh_mhz),
         shown.scale,
-    ).expect("write to string");
+    )
+    .expect("write to string");
 
     if shown.primary {
         text.push_str(" primary");
