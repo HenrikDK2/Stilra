@@ -246,7 +246,7 @@ impl Live<'_, '_> {
                 }
             }
             backend::kms::devices::TOKEN if self.devices.is_some() => {
-                backend::kms::devices::dispatch(
+                backend::kms::console::dispatch(
                     self.devices.as_ref().unwrap(),
                     self.kms,
                     self.kms_options,

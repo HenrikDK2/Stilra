@@ -12,6 +12,7 @@ pub mod cursor;
 pub mod damage_clips;
 pub mod direct;
 pub mod dumb_gauge;
+pub mod flip_mode;
 pub mod imports;
 pub mod retirement;
 pub mod scanout;
