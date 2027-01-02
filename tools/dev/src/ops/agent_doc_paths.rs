@@ -1,0 +1,40 @@
+//! Ownership routes of the guide pages themselves.
+
+use super::agent_routes::{
+    CONFIG, CONTEXT, DIAGNOSTICS, GENERAL, HIDDEN_WORKSPACE, INPUT, MEMORY, NIX, PERFORMANCE,
+    PROFILER_RULES, RENDERING, SESSION, SETUP, SOURCE_MAP, TESTING, TOOLING, TRACE, UI, UI_CAPTURE,
+    UI_FILES, UI_PANEL, UI_SURFACES, WINDOWING,
+};
+
+pub(super) const DOC_ROUTES: &[(&str, &[&str])] = &[
+    ("docs/README.md", GENERAL),
+    ("docs/development", TOOLING),
+    ("docs/development/README.md", SETUP),
+    ("docs/development/context.md", CONTEXT),
+    ("docs/development/testing.md", TESTING),
+    ("docs/usage/install.md", NIX),
+    ("docs/usage/nix.md", NIX),
+    ("docs/development/design.md", UI),
+    ("docs/development/performance.md", PERFORMANCE),
+    ("docs/development/profiling.md", PERFORMANCE),
+    ("docs/development/profiling.md", MEMORY),
+    ("docs/development/hidden-workspaces.md", PERFORMANCE),
+    ("docs/development/hidden-workspaces.md", HIDDEN_WORKSPACE),
+    ("docs/reference/source-map.md", &[SOURCE_MAP]),
+    ("docs/reference/profiler-rules.md", &[PROFILER_RULES]),
+    ("docs/reference/trace.md", TRACE),
+    ("docs/usage/files.md", UI_FILES),
+    ("docs/contracts/files.md", UI_FILES),
+    ("docs/contracts/files.md", &["docs/contracts/files.md"]),
+    ("docs/usage/panel.md", UI_PANEL),
+    ("docs/usage/apps.md", UI_SURFACES),
+    ("docs/usage/capture.md", UI_CAPTURE),
+    ("docs/usage/session.md", SESSION),
+    ("docs/usage/shortcuts.md", INPUT),
+    ("docs/usage/desktop.md", &[WINDOWING]),
+    ("docs/usage/configuration.md", CONFIG),
+    ("docs/usage/display.md", RENDERING),
+    ("docs/usage/display-handoff.md", RENDERING),
+    ("docs/usage/display-handoff.md", SESSION),
+    ("docs/usage/troubleshooting.md", &[DIAGNOSTICS]),
+];

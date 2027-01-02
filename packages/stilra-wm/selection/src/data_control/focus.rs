@@ -1,18 +1,18 @@
 //! Offers the clipboard to the focused client's data devices, after either side changed it.
 use super::OwnerData as _;
-use crate::state::State;
 use wayland_server::Resource;
 use wayland_server::protocol::{wl_data_device::WlDataDevice, wl_data_offer};
 use wm_shell_model::selection::{Clipboard, Owner};
+use wm_state::State;
 
 /// The data of a `wl_data_offer`.
-pub(crate) struct Offer {
-    pub(crate) owner: Option<Owner>,
-    pub(crate) generation: u64,
+pub struct Offer {
+    pub owner: Option<Owner>,
+    pub generation: u64,
 }
 
 /// The clipboard behaviour that creates protocol objects or reads their user data.
-pub(crate) trait ClipboardData {
+pub trait ClipboardData {
     /// Native text that X clients can request, excluding text imported from X itself.
     fn native_text(&self) -> Option<(Owner, String)>;
     fn offer(&self, dev: &WlDataDevice);
@@ -61,7 +61,7 @@ impl ClipboardData for Clipboard {
     }
 }
 
-pub(crate) trait ClipboardFocusState {
+pub trait ClipboardFocusState {
     /// Offers the current selection to the focused client's devices.
     fn clipboard_focus(&mut self);
 }

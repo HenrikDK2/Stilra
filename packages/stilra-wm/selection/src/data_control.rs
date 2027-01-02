@@ -3,22 +3,23 @@
 //! Both protocols are the same requests on different interfaces, so one macro implements them
 //! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
 //! they see every selection and primary selection change and may set either at any time.
-pub(crate) mod focus;
+pub mod focus;
 mod types;
 
 use focus::ClipboardFocusState as _;
 
-pub(crate) use types::OwnerData;
-pub(super) use types::{ControlOffer, SourceMimes, accept_control_device};
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_shell_model::selection::MAX_PENDING_WRITES;
-pub(crate) use wm_shell_model::selection::{ControlDevice, ControlSource, Owner};
+pub use types::ControlOffer;
+pub use types::OwnerData;
+pub(crate) use types::{SourceMimes, accept_control_device};
+pub use wm_shell_model::selection::MAX_PENDING_WRITES;
+pub use wm_shell_model::selection::{ControlDevice, ControlSource, Owner};
 
-use crate::handlers::*;
 use std::sync::Arc;
+use wayland_server::Resource;
+use wm_state::State;
 
 /// Tells every data-control device the selection changed.
-pub(crate) fn announce_controls(state: &mut State) {
+pub fn announce_controls(state: &mut State) {
     state
         .selection
         .clipboard
@@ -36,7 +37,7 @@ pub(crate) fn announce_controls(state: &mut State) {
 }
 
 /// A data-control client set (or, with `None`, cleared) the selection.
-pub(crate) fn control_select(state: &mut State, source: Option<Arc<dyn ControlSource>>) {
+pub fn control_select(state: &mut State, source: Option<Arc<dyn ControlSource>>) {
     let current = state.selection.clipboard.control().map(|c| c.id());
 
     if source.is_some() && source.as_ref().map(|c| c.id()) == current {
@@ -69,8 +70,8 @@ macro_rules! control_protocol {
     ($manager:ident::$Manager:ident, $device:ident::$Device:ident,
      $source:ident::$Source:ident, $offer:ident::$Offer:ident,
      primary since $primary_since:expr) => {
-        use crate::capture::policy::access;
-        use $crate::handlers::selection::data_control::{OwnerData, control_select};
+        use wm_capture::policy::access;
+        use $crate::data_control::{OwnerData, control_select};
         global_impl!(
             $manager::$Manager,
             |_state, _object| {},
@@ -285,4 +286,4 @@ macro_rules! control_protocol {
     };
 }
 
-pub(super) use control_protocol;
+pub(crate) use control_protocol;

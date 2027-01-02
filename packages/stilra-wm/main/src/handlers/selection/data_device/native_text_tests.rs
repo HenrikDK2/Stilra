@@ -70,7 +70,7 @@ impl ClipboardCase {
             .create_resource::<WlDataSource, _, State>(
                 &handle,
                 3,
-                Data(Mutex::new(Source::default())),
+                wm_selection::Data(Mutex::new(Source::default())),
             )
             .unwrap();
         let owner = Arc::new(ControlText {
@@ -191,7 +191,7 @@ fn ordinary_wayland_text_remains_available_to_x() {
 
 #[stilra_unit::test]
 fn x_text_pending_writes_are_capped() {
-    use super::super::data_control::MAX_PENDING_WRITES;
+    use super::super::data_control::{MAX_PENDING_WRITES, OwnerData as _};
     use std::os::fd::OwnedFd;
 
     let owner = Owner::XText(Arc::from(TEXT));

@@ -1,11 +1,11 @@
 //! Keeps the clipboard's owner current outside client requests: X11 text and dead owners.
-use crate::handlers::selection::data_control::announce_controls;
-use crate::handlers::selection::data_control::focus::ClipboardFocusState as _;
-use crate::handlers::selection::primary_selection::PrimaryControlState as _;
-use crate::state::State;
+use crate::data_control::announce_controls;
+use crate::data_control::focus::ClipboardFocusState as _;
+use crate::primary_selection::PrimaryControlState as _;
 use wayland_server::Resource;
+use wm_state::State;
 
-pub(crate) trait DataDeviceState {
+pub trait DataDeviceState {
     fn set_x_text(&mut self, text: Option<std::sync::Arc<[u8]>>);
 
     fn clipboard_cleanup(&mut self, policy_changed: bool);

@@ -1,5 +1,6 @@
 //! Source ownership routes. Directory selectors include the routes nested beneath them.
 
+use super::agent_doc_paths::DOC_ROUTES;
 use super::agent_routes::{
     APP_API, CAPTURE, CONFIG, CONTEXT, DEPENDENCIES, DESIGN, DIAGNOSTICS, FILES, GENERAL,
     HIDDEN_WORKSPACE, INPUT, MEMORY, NIX, PERFORMANCE, PROFILER_RULES, RENDERING, SESSION, SETUP,
@@ -58,6 +59,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/shell-model", &[WINDOWING]),
     ("packages/stilra-wm/surface-proto", RENDERING),
     ("packages/stilra-wm/boot", &[WINDOWING]),
+    ("packages/stilra-wm/selection", &[WINDOWING]),
     ("packages/stilra-wm/xwayland", &[WINDOWING]),
     ("packages/stilra-wm/session", SESSION),
     ("packages/stilra-wm/output", RENDERING),
@@ -225,6 +227,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("libs/support/wm-control", TESTING),
     ("tools", TOOLING),
     ("tools/dev/src/ops/agent_paths.rs", CONTEXT),
+    ("tools/dev/src/ops/agent_doc_paths.rs", CONTEXT),
     ("tools/dev/src/ops/agent_routes.rs", CONTEXT),
     ("tools/dev/src/ops/docs.rs", &[SOURCE_MAP]),
     ("tools/dev/src/ops/layout_tests.rs", &[SOURCE_MAP]),
@@ -254,36 +257,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("flake.nix", NIX),
     ("flake.nix", SETUP),
     ("flake.lock", NIX),
-    ("docs/README.md", GENERAL),
-    ("docs/development", TOOLING),
-    ("docs/development/README.md", SETUP),
-    ("docs/development/context.md", CONTEXT),
-    ("docs/development/testing.md", TESTING),
-    ("docs/usage/install.md", NIX),
-    ("docs/usage/nix.md", NIX),
-    ("docs/development/design.md", UI),
-    ("docs/development/performance.md", PERFORMANCE),
-    ("docs/development/profiling.md", PERFORMANCE),
-    ("docs/development/profiling.md", MEMORY),
-    ("docs/development/hidden-workspaces.md", PERFORMANCE),
-    ("docs/development/hidden-workspaces.md", HIDDEN_WORKSPACE),
-    ("docs/reference/source-map.md", &[SOURCE_MAP]),
-    ("docs/reference/profiler-rules.md", &[PROFILER_RULES]),
-    ("docs/reference/trace.md", TRACE),
-    ("docs/usage/files.md", UI_FILES),
-    ("docs/contracts/files.md", UI_FILES),
-    ("docs/contracts/files.md", &["docs/contracts/files.md"]),
-    ("docs/usage/panel.md", UI_PANEL),
-    ("docs/usage/apps.md", UI_SURFACES),
-    ("docs/usage/capture.md", UI_CAPTURE),
-    ("docs/usage/session.md", SESSION),
-    ("docs/usage/shortcuts.md", INPUT),
-    ("docs/usage/desktop.md", &[WINDOWING]),
-    ("docs/usage/configuration.md", CONFIG),
-    ("docs/usage/display.md", RENDERING),
-    ("docs/usage/display-handoff.md", RENDERING),
-    ("docs/usage/display-handoff.md", SESSION),
-    ("docs/usage/troubleshooting.md", &[DIAGNOSTICS]),
 ];
 
 fn beneath(path: &str, directory: &str) -> bool {
@@ -294,6 +267,7 @@ fn beneath(path: &str, directory: &str) -> bool {
 pub fn select(path: &str) -> Vec<&'static str> {
     ROUTES
         .iter()
+        .chain(DOC_ROUTES)
         .filter(|(prefix, _)| path == *prefix || beneath(path, prefix) || beneath(prefix, path))
         .flat_map(|(_, docs)| docs.iter().copied())
         .collect()

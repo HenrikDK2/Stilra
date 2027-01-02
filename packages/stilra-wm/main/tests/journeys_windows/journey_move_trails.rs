@@ -13,6 +13,7 @@ const MOVE_TRAILS: Meta = Meta {
         "packages/stilra-wm/main/src",
         "packages/stilra-wm/boot/src",
         "packages/stilra-wm/surface-proto/src",
+        "packages/stilra-wm/selection/src",
         "packages/stilra-wm/core/src",
         "packages/stilra-wm/desktop-model/src",
         "packages/stilra-wm/core/api/src",

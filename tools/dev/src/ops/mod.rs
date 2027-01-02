@@ -1,6 +1,7 @@
 //! Repository code lookup, verification and review commands.
 
 mod affected;
+mod agent_doc_paths;
 mod agent_paths;
 pub(crate) mod agent_routes;
 mod cache_files;
