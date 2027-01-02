@@ -9,7 +9,7 @@
 //! disconnects the client.
 
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::input::FocusStateApi as _;
+use crate::input::focus::FocusStateApi as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::input::pointer::motion::PointerMotionState as _;
 use crate::input::pointer::space::PointerSpaceState as _;

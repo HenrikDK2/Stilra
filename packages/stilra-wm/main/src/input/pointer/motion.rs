@@ -81,18 +81,17 @@ impl PointerMotionState for State {
     }
 
     fn layer_pointer_mapped(&mut self, exclusive: bool) {
-        if exclusive && let Some(drag) = self.drag {
+        if !exclusive {
+            self.reroute_idle_pointer();
+            return;
+        }
+
+        if let Some(drag) = self.drag {
             self.cancel_window_drag(drag.id);
         }
 
-        let idle = self.seat.pointer_focus.buttons_held == 0
-            && self.drag.is_none()
-            && self.selection.drag_drop.is_none();
-
-        if idle || exclusive && self.selection.drag_drop.is_none() {
-            if exclusive {
-                self.seat.pointer_focus.grab.cancel();
-            }
+        if self.selection.drag_drop.is_none() {
+            self.seat.pointer_focus.grab.cancel();
             self.route_pointer(0, false, None);
         }
     }

@@ -246,7 +246,7 @@ impl LifecycleCleanupState for State {
                     }
 
                     changed = true;
-                    crate::input::release_window(
+                    wm_input::keyboard::release_window(
                         &mut self.seat.keyboards,
                         s.id,
                         &mut self.serial,

@@ -113,8 +113,8 @@ impl DeviceApplyState for State {
 
                     if let Event::Tablet(frame) = event {
                         self.tablet_frame(id, time, index, frame);
-                    } else {
-                        self.touch_event(id, time, index, event);
+                    } else if let Some((x, y)) = self.touch_event(id, time, index, event) {
+                        self.motion(time, x, y);
                     }
                 }
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {

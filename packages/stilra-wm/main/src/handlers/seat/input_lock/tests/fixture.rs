@@ -3,7 +3,7 @@ use super::protocol::{Peer, confined, locked, manager, relative_manager};
 use crate::State;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
-use crate::input::FocusStateApi as _;
+use crate::input::focus::FocusStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::motion::PointerMotionState as _;
 use crate::state::Surface;

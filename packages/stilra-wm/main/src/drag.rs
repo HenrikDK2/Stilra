@@ -1,7 +1,7 @@
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
-use crate::input::pointer::motion::PointerMotionState as _;
 use crate::output::outputs::output_at;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
@@ -202,11 +202,11 @@ impl DragState for State {
 
                 if d.consumed {
                     self.set_cursor_shape(Shape::Default as u32);
-                    self.repoint(
-                        0,
-                        self.pointer.hover.position.0,
-                        self.pointer.hover.position.1,
-                    );
+                    // A repoint without the window drag that just ended.
+                    let (x, y) = self.pointer.hover.position;
+                    if !self.update_pointer_dnd(0) && !self.drag_motion(x as i32, y as i32) {
+                        self.route_pointer(0, true, None);
+                    }
                 }
 
                 return d.consumed;

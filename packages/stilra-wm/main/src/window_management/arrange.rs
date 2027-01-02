@@ -1,9 +1,8 @@
 use super::*;
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::input::FocusStateApi as _;
+use crate::input::focus::FocusStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
-use crate::input::pointer::motion::PointerMotionState as _;
 use crate::render::animation::hooks::AnimationHooks;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::render::animation::peek::AnimationPeekState as _;
@@ -31,6 +30,7 @@ pub trait ArrangeState {
     fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32>;
     /// `mapped_layer` is `Some(exclusive_keyboard)` when a layer surface just
     /// mapped. An exclusive one ends popup grabs so the first press reaches it.
+    /// The caller then hands the pointer over with `layer_pointer_mapped`.
     fn arrange_after_commit(&mut self, mapped_layer: Option<bool>);
     fn arrange(&mut self);
     /// Size and role changes are not activation requests. A focused X11
@@ -70,10 +70,6 @@ impl ArrangeState for State {
         }
 
         self.arrange();
-
-        if let Some(exclusive) = mapped_layer {
-            self.layer_pointer_mapped(exclusive);
-        }
     }
 
     #[inline]

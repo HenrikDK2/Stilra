@@ -20,6 +20,9 @@ pub(crate) trait PointerGrabState {
     /// The slot remains valid until a surface is removed or stacking changes.
     fn cleanup_pointer_grab(&mut self) -> Option<usize>;
 
+    /// Gives the pointer to what is under it now, unless a button or a drag holds it.
+    fn reroute_idle_pointer(&mut self);
+
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool, source: Option<u64>) -> Option<u32>;
@@ -112,6 +115,15 @@ impl PointerGrabState for State {
         }
 
         window
+    }
+
+    fn reroute_idle_pointer(&mut self) {
+        if self.seat.pointer_focus.buttons_held == 0
+            && self.drag.is_none()
+            && self.selection.drag_drop.is_none()
+        {
+            self.route_pointer(0, false, None);
+        }
     }
 }
 

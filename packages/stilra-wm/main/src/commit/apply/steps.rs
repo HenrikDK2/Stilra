@@ -4,6 +4,7 @@ use crate::commit::color::ColorSurfaceOps as _;
 use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
 use crate::commit::fast::FastStateOps as _;
 use crate::commit::representation::RepresentationSurfaceOps as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::render::animation::hooks::AnimationHooksState as _;
 use crate::render::animation::session::AnimationSessionState as _;
 use crate::render::corner_key::CornerOutlineState as _;
@@ -316,6 +317,9 @@ impl ApplyStepsStateOps for State {
             self.arrange_after_hint();
         } else if pass.map_change {
             self.arrange_after_commit(pass.mapped_layer);
+            if let Some(exclusive) = pass.mapped_layer {
+                self.layer_pointer_mapped(exclusive);
+            }
         } else if self.surfaces[index].popups.input_method.is_some() {
             self.position_input_popups();
         }
