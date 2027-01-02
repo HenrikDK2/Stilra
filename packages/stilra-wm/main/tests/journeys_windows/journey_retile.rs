@@ -9,6 +9,7 @@ const RETILE: Meta = Meta {
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/commit",
         "packages/stilra-wm/commit-apply/src",
+        "packages/stilra-wm/lifecycle/src/hooks.rs",
         "packages/stilra-wm/anim/src",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/color-ops/src",
