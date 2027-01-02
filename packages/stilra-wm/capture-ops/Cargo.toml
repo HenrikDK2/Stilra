@@ -44,3 +44,7 @@ unit-tests = ["wm-capture-model/unit-tests", "wm-capture-window/unit-tests", "wm
 
 [lib]
 doctest = false
+
+[dev-dependencies]
+wm-commit-model.workspace = true
+wm-testbed.workspace = true

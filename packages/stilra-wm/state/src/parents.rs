@@ -110,6 +110,8 @@ pub struct Scratch {
     /// Child surfaces a tree commit has yet to visit.
     pub children: Vec<(WlSurface, bool)>,
     pub arrange: ArrangeScratch,
+    /// The parent index window captures walk their surface trees with.
+    pub capture_parents: SurfaceIndex,
 }
 
 /// Reusable per-frame scratch buffers for `arrange`, `drag_motion`, and `commit_tree`.

@@ -7,7 +7,7 @@ use crate::{
 use wm_capture::damage::FrameDamage;
 use wm_capture_model::window::Window;
 use wm_core_api::pixels::PixelStorage;
-use wm_state::Surface;
+use wm_state::{Surface, SurfaceIndex};
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -28,13 +28,13 @@ impl Tree {
 
 /// Compositing a window capture from its surface tree.
 pub trait ComposeWindow {
-    fn members(&mut self, surfaces: &[Surface], root: usize) -> Tree;
+    fn members(&mut self, surfaces: &[Surface], root: usize, parents: &mut SurfaceIndex) -> Tree;
     fn prepare(&mut self, surfaces: &[Surface], tree: &Tree, root: usize, masked: bool) -> Image;
 }
 
 impl ComposeWindow for Window {
-    fn members(&mut self, surfaces: &[Surface], root: usize) -> Tree {
-        let members = Members::list(surfaces, root);
+    fn members(&mut self, surfaces: &[Surface], root: usize, parents: &mut SurfaceIndex) -> Tree {
+        let members = Members::list(surfaces, root, parents);
         let layout = members.layout(surfaces);
         let changed = layout != self.layout;
 

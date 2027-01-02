@@ -25,15 +25,41 @@ pub struct Members {
     len: usize,
 }
 
+/// A kept parent index, rebuilt on the first child surface a walk meets.
+pub struct Parents<'a> {
+    index: &'a mut SurfaceIndex,
+    built: bool,
+}
+
+impl<'a> Parents<'a> {
+    #[inline]
+    pub fn new(index: &'a mut SurfaceIndex) -> Self {
+        Self {
+            index,
+            built: false,
+        }
+    }
+
+    #[inline]
+    fn built(&mut self, surfaces: &[Surface]) -> &SurfaceIndex {
+        if !self.built {
+            self.index.rebuild(surfaces);
+            self.built = true;
+        }
+
+        self.index
+    }
+}
+
 impl Members {
     /// Every placed surface of the tree rooted at `root`, in `State.surfaces` order.
-    pub fn list(surfaces: &[Surface], root: usize) -> Self {
+    pub fn list(surfaces: &[Surface], root: usize, index: &mut SurfaceIndex) -> Self {
         let mut members = Self {
             entries: [Member::default(); MAX_MEMBERS],
             len: 0,
         };
 
-        let mut parents = None;
+        let mut parents = Parents::new(index);
 
         for index in 0..surfaces.len() {
             if members.len == MAX_MEMBERS {
@@ -82,20 +108,14 @@ impl Members {
 
 /// `root_of` for loops over many surfaces: `parents` is built on the first child surface met,
 /// so a loop over toplevels alone builds nothing.
-pub fn root_in(
-    surfaces: &[Surface],
-    index: usize,
-    parents: &mut Option<SurfaceIndex>,
-) -> Option<usize> {
+pub fn root_in(surfaces: &[Surface], index: usize, parents: &mut Parents<'_>) -> Option<usize> {
     let surface = &surfaces[index];
 
     if surface.sub.is_none() && surface.popups.xdg.is_none() {
         return Some(index);
     }
 
-    parents
-        .get_or_insert_with(|| SurfaceIndex::build(surfaces))
-        .tracked_root(surfaces, index)
+    parents.built(surfaces).tracked_root(surfaces, index)
 }
 
 /// Origin of surface `index`'s image in window coordinates; `None` when it shows nowhere.
@@ -103,7 +123,9 @@ pub fn root_in(
 /// Call only for surfaces whose `root_of` is `root`, so the parent walk terminates.
 // perf-ok: one surface, a chain only for a hidden window; `Members::list` uses `position_in`.
 pub fn position(surfaces: &[Surface], index: usize, root: usize) -> Option<(i32, i32)> {
-    position_in(surfaces, index, root, &mut None)
+    let mut held = SurfaceIndex::default();
+
+    position_in(surfaces, index, root, &mut Parents::new(&mut held))
 }
 
 /// `position` for loops over many surfaces: the hidden-window parent walk shares `parents`,
@@ -112,7 +134,7 @@ fn position_in(
     surfaces: &[Surface],
     index: usize,
     root: usize,
-    parents: &mut Option<SurfaceIndex>,
+    parents: &mut Parents<'_>,
 ) -> Option<(i32, i32)> {
     let surface = &surfaces[index];
 
@@ -136,9 +158,7 @@ fn position_in(
 
     // Hidden window: subsurfaces keep their offsets; popups need an on-screen parent.
     let sub = surface.sub.as_ref()?;
-    let parent = parents
-        .get_or_insert_with(|| SurfaceIndex::build(surfaces))
-        .parent(surface)?;
+    let parent = parents.built(surfaces).parent(surface)?;
     let (x, y) = position_in(surfaces, parent, root, parents)?;
     let (dx, dy) = sub.offset();
 

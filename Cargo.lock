@@ -3381,6 +3381,7 @@ dependencies = [
  "wm-capture-window",
  "wm-commit-dmabuf",
  "wm-commit-intake",
+ "wm-commit-model",
  "wm-commit-pixels",
  "wm-core-api",
  "wm-gpu",
@@ -3394,6 +3395,7 @@ dependencies = [
  "wm-scene",
  "wm-settings",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
  "wm-view-model",
  "wm-window",
@@ -3405,6 +3407,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-log",
  "stilra-protocols",
+ "stilra-sys",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
@@ -3419,6 +3422,7 @@ dependencies = [
  "wm-render",
  "wm-settings",
  "wm-state",
+ "wm-testbed",
  "wm-trace-model",
  "wm-window",
 ]
