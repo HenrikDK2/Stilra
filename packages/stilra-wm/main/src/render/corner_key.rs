@@ -7,6 +7,7 @@ use super::{
 };
 #[cfg(feature = "unit-tests")]
 use crate::{output::scale::surface::Placement, scale::resample::Source};
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::corner_key::CornerOutlineState;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::corner_key::detect_corners;

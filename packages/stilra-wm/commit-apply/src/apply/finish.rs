@@ -1,11 +1,10 @@
-use super::State;
-use crate::commit::dmabuf::renderer_damage::GpuDamageRenderer;
-use crate::{
-    capture::WindowIntake as _,
-    commit::damage::DamageStateOps as _,
-    render::{pad::PadState as _, presentation::PresentationSurface as _},
-    xwayland::XSurface,
-};
+use wm_capture_ops::window::intake::WindowIntake as _;
+use wm_commit::pad::PadState as _;
+use wm_commit_dmabuf::renderer_damage::GpuDamageRenderer;
+use wm_render::commit_damage::DamageStateOps as _;
+use wm_render::presentation::PresentationSurface as _;
+use wm_state::State;
+use wm_xwayland::XSurface;
 
 /// An X11 dialog can need launch feedback even when the desktop model
 /// does not place it. Override-redirect windows bypass that feedback.
@@ -44,17 +43,17 @@ impl ApplyFinishStateOps for State {
             gpu.damage(s);
         }
 
-        crate::profile::storage::backing(s, crate::profile::storage::Change::Commit);
+        wm_ops_base::profile::storage::backing(s, wm_ops_base::profile::storage::Change::Commit);
         s.frames.committed = s.frames.callbacks.len();
         s.damage.clear();
     }
 }
 
-#[cfg(feature = "unit-tests")]
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    #[stilra_unit::test]
+    #[test]
     fn first_map_distinguishes_placement_from_launch_feedback() {
         for (window, floating, override_redirect, place, announce) in [
             (None, false, false, false, false),

@@ -1,0 +1,39 @@
+[package]
+name = "wm-commit-apply"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color.workspace = true
+wayland-backend = "0.3"
+wayland-server = "0.31"
+wm-buffer.workspace = true
+wm-capture-ops.workspace = true
+wm-commit.workspace = true
+wm-commit-dmabuf.workspace = true
+wm-commit-intake.workspace = true
+wm-commit-model.workspace = true
+wm-commit-pixels.workspace = true
+wm-core-api.workspace = true
+wm-desktop-model.workspace = true
+wm-focus.workspace = true
+wm-gpu-frame.workspace = true
+wm-links.workspace = true
+wm-ops-base.workspace = true
+wm-render.workspace = true
+wm-scene.workspace = true
+wm-settings.workspace = true
+wm-state.workspace = true
+wm-surface-model.workspace = true
+wm-trace-model.workspace = true
+wm-window.workspace = true
+wm-xwayland.workspace = true
+
+[features]
+unit-tests = ["wm-commit-pixels/unit-tests", "wm-state/unit-tests"]
+
+[lib]
+doctest = false

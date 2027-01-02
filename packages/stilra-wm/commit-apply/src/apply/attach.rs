@@ -1,19 +1,23 @@
+use super::finish::FirstMap;
 use super::steps::Pass;
-use super::*;
-use crate::commit::dmabuf::import::DmabufImportStateOps as _;
-use crate::commit::shm::ShmStateOps as _;
-use crate::diagnostics::mapping::MappingSurface as _;
-use crate::state::Configure;
-use crate::window_management::lifecycle::LifecycleState as _;
-use crate::window_management::window::WindowSurface as _;
-use finish::FirstMap;
+use crate::CommitHooks;
+use crate::window::WindowSurface as _;
+use wayland_server::Resource as _;
 use wm_buffer::SolidPixel;
 use wm_commit_model::direct::DirectPresent;
+use wm_commit_pixels::dmabuf::import::DmabufImportStateOps as _;
+use wm_commit_pixels::scaled::ScaledStateOps as _;
+use wm_commit_pixels::shm::ShmStateOps as _;
+use wm_core_api::layout::Rect;
+use wm_ops_base::diagnostics::mapping::MappingSurface as _;
+use wm_state::Configure;
+use wm_state::State;
+use wm_trace_model::Event;
 
 /// `State` operations of this module.
-pub(crate) trait ApplyAttachStateOps {
+pub trait ApplyAttachStateOps {
     /// Attaches the pending buffer (import, unmap or first map); `false` when the commit is abandoned.
-    fn attach_buffer(
+    fn attach_buffer<H: CommitHooks>(
         &mut self,
         index: usize,
         pass: &mut Pass,
@@ -23,7 +27,7 @@ pub(crate) trait ApplyAttachStateOps {
 }
 
 impl ApplyAttachStateOps for State {
-    fn attach_buffer(
+    fn attach_buffer<H: CommitHooks>(
         &mut self,
         index: usize,
         pass: &mut Pass,
@@ -32,7 +36,7 @@ impl ApplyAttachStateOps for State {
     ) -> bool {
         let s = &mut self.surfaces[index];
 
-        crate::profile::surfaces::attachment(s);
+        wm_ops_base::profile::surfaces::attachment(s);
 
         if !s.staged.buffer.is_preserved() {
             s.dma.cancel_recovery();
@@ -88,7 +92,7 @@ impl ApplyAttachStateOps for State {
                     }
                 }
                 None => {
-                    pass.map_change |= self.unmap_surface(index);
+                    pass.map_change |= H::unmap_surface(self, index);
                 }
             }
         }
@@ -193,35 +197,4 @@ impl ApplyAttachStateLocal for State {
             pass.opened = Some(s.id);
         }
     }
-}
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
-fn roleless_dmabuf_commit_retires_buffer() {
-    use wayland_server::Resource;
-    use wayland_server::protocol::wl_buffer::WlBuffer;
-    use wm_buffer::dmabuf::Image;
-
-    let mut scene = crate::testing::scene::Scene::new(1);
-    let idx = scene.surface(0, 4);
-    assert!(!scene.state.surfaces[idx].has_role());
-
-    let client = scene.state.surfaces[idx].obj.client().unwrap();
-    let dmabuf = client
-        .create_resource::<WlBuffer, _, State>(
-            &scene.display.handle(),
-            1,
-            Image::unmapped_for_test(),
-        )
-        .unwrap();
-    scene.state.surfaces[idx].staged.buffer = wm_buffer::staged::Update::Set(dmabuf);
-
-    let mut pass = Pass::default();
-    let bounds = scene.state.bounds();
-    assert!(
-        scene
-            .state
-            .attach_buffer(idx, &mut pass, (None, false), bounds)
-    );
-    assert!(scene.state.sync.release.pending());
 }

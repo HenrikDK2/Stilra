@@ -8,7 +8,6 @@ use crate::state::State;
 use std::io;
 #[cfg(feature = "unit-tests")]
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
-pub(crate) use wm_commit_pixels::dmabuf::import::DmabufImportStateOps;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::dmabuf::import::DmabufImportSurfaceOps;
 #[cfg(feature = "unit-tests")]
@@ -51,5 +50,7 @@ fn an_unavailable_host_copy_is_a_recoverable_placeholder() {
     }
 }
 
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_pixels::dmabuf::import::DmabufImportStateOps;
 #[cfg(feature = "unit-tests")]
 use wm_commit_pixels::dmabuf::import::DmabufImportSurfaceLocal as _;

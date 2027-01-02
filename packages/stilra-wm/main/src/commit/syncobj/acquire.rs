@@ -1,8 +1,6 @@
 //! What a commit's acquire point still waits for lives in `wm_window::syncobj::acquire`;
 //! its test needs the whole compositor.
 
-pub(crate) use wm_window::syncobj::acquire::SyncobjAcquireStateOps;
-
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::{super::release::bounds_tests::BoundsRig, *};
@@ -55,3 +53,5 @@ mod tests {
         assert!(matches!(acquire, Ok(Acquire::Unsubmitted(_))));
     }
 }
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_window::syncobj::acquire::SyncobjAcquireStateOps;

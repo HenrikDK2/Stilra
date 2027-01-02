@@ -1,23 +1,25 @@
-use super::*;
-use crate::commit::apply::finish::ApplyFinishStateOps as _;
-use crate::commit::color::ColorSurfaceOps as _;
-use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::commit::fast::FastStateOps as _;
-use crate::commit::representation::RepresentationSurfaceOps as _;
-use crate::input::pointer::motion::PointerMotionState as _;
-use crate::render::animation::hooks::AnimationHooksState as _;
-use crate::render::animation::session::AnimationSessionState as _;
-use crate::render::corner_key::CornerOutlineState as _;
-use crate::render::effects::{EffectsState as _, EffectsSurface as _};
-use crate::state::contracts::InputMethodPopupState as _;
-use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::surface_scale::SurfaceScaleSurface as _;
-use crate::window_management::toplevel::ToplevelSurface as _;
-use crate::window_management::window::WindowSurface as _;
+use crate::CommitHooks;
+use crate::apply::finish::ApplyFinishStateOps as _;
+use crate::toplevel::ToplevelSurface as _;
+use crate::window::WindowSurface as _;
+use wm_commit::color::ColorSurfaceOps as _;
+use wm_commit::representation::RepresentationSurfaceOps as _;
+use wm_commit_intake::cursor_surface::CursorSurfaceStateOps as _;
+use wm_commit_intake::surface_scale::SurfaceScaleSurface as _;
+use wm_commit_pixels::corner_key::CornerOutlineState as _;
+use wm_commit_pixels::fast::FastStateOps as _;
+use wm_commit_pixels::scaled::ScaledStateOps as _;
+use wm_core_api::layout::Rect;
 use wm_focus::drag_icon::DragIconState as _;
+use wm_links::contracts::InputMethodPopupState as _;
+use wm_render::animation::hooks::AnimationHooksState as _;
+use wm_render::animation::session::AnimationSessionState as _;
+use wm_scene::effects::{EffectsState as _, EffectsSurface as _};
+use wm_state::State;
+use wm_trace_model::Event;
 
-use crate::state::Configure;
 use wm_commit_model::direct::DirectPresent;
+use wm_state::Configure;
 
 /// What the commit's staged state changed, for the later steps.
 pub(crate) struct Staged {
@@ -28,7 +30,7 @@ pub(crate) struct Staged {
 
 /// What the pending surface state and the buffer attach decided about the layout.
 #[derive(Default)]
-pub(crate) struct Pass {
+pub struct Pass {
     pub(super) map_change: bool,
     pub(super) mapped_layer: Option<bool>,
     pub(super) opened: Option<u32>,
@@ -58,7 +60,7 @@ pub(crate) trait ApplyStepsStateOps {
     );
 
     /// Applies size hints and effect changes, then arranges the windows.
-    fn apply_hints(&mut self, index: usize, staged: &Staged, pass: Pass);
+    fn apply_hints<H: CommitHooks>(&mut self, index: usize, staged: &Staged, pass: Pass);
 }
 
 impl ApplyStepsStateOps for State {
@@ -82,8 +84,7 @@ impl ApplyStepsStateOps for State {
         }
 
         let pending_input = std::mem::take(&mut s.regions.pending_input);
-        let input_region_changed =
-            !matches!(pending_input, crate::state::InputRegionUpdate::Preserve);
+        let input_region_changed = !matches!(pending_input, wm_state::InputRegionUpdate::Preserve);
         pending_input.apply(&mut s.regions.input);
         if input_region_changed {
             self.pointer.motion.invalidate_hit_cache();
@@ -112,7 +113,7 @@ impl ApplyStepsStateOps for State {
         {
             let surface = s.id;
             self.trace.push(Event::Protocol(
-                crate::trace::protocol::ProtocolEvent::ContentType { surface, kind },
+                wm_trace_model::protocol::ProtocolEvent::ContentType { surface, kind },
             ));
         }
 
@@ -125,7 +126,7 @@ impl ApplyStepsStateOps for State {
 
     fn apply_pending(&mut self, index: usize) -> Pass {
         let s = &mut self.surfaces[index];
-        crate::profile::surfaces::applied(s);
+        wm_ops_base::profile::surfaces::applied(s);
 
         if let Some(serial) = s.xwayland.pending_serial.take() {
             s.x.serial = Some(serial);
@@ -246,23 +247,23 @@ impl ApplyStepsStateOps for State {
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {
-                crate::commit::dmabuf::recolor::refresh_color(self, index);
+                wm_commit_pixels::dmabuf::recolor::refresh_color(self, index);
             }
 
             let read_white = if preserve_read_white {
-                crate::render::hdr_surface::ReadWhite::Preserve
+                wm_commit_model::hdr_image::ReadWhite::Preserve
             } else {
-                crate::render::hdr_surface::ReadWhite::Clear
+                wm_commit_model::hdr_image::ReadWhite::Clear
             };
 
-            crate::render::hdr_surface::import_with(self, index, read_white);
+            wm_commit_pixels::hdr_import::import_with(self, index, read_white);
         }
 
         self.update_outline_corners(index, lease.map(|lease| lease.shm()));
         self.finish_commit_damage(index);
     }
 
-    fn apply_hints(&mut self, index: usize, staged: &Staged, mut pass: Pass) {
+    fn apply_hints<H: CommitHooks>(&mut self, index: usize, staged: &Staged, mut pass: Pass) {
         let s = &mut self.surfaces[index];
         let effect_change = staged.effects_changed || s.effect_format_changed(pass.old_format);
         let id = s.id;
@@ -314,11 +315,11 @@ impl ApplyStepsStateOps for State {
         }
 
         if pass.map_change && geometry_only {
-            self.arrange_after_hint();
+            H::arrange_after_hint(self);
         } else if pass.map_change {
-            self.arrange_after_commit(pass.mapped_layer);
+            H::arrange_after_commit(self, pass.mapped_layer);
             if let Some(exclusive) = pass.mapped_layer {
-                self.layer_pointer_mapped(exclusive);
+                H::layer_pointer_mapped(self, exclusive);
             }
         } else if self.surfaces[index].popups.input_method.is_some() {
             self.position_input_popups();

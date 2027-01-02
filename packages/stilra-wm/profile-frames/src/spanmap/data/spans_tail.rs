@@ -46,10 +46,7 @@ pub(super) const TAIL: &[Span] = &[
         "syncobj-wait",
         "wait",
         "client-commit",
-        &[(
-            "packages/stilra-wm/main/src/commit/dmabuf/fence.rs",
-            "defer_dma",
-        )],
+        &[("packages/stilra-wm/commit-apply/src/fence.rs", "defer_dma")],
     ),
     (
         "repaint-wait",

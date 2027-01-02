@@ -2825,6 +2825,7 @@ dependencies = [
  "wm-capture-window",
  "wm-color-ops",
  "wm-commit",
+ "wm-commit-apply",
  "wm-commit-dmabuf",
  "wm-commit-intake",
  "wm-commit-model",
@@ -3301,6 +3302,36 @@ dependencies = [
  "wm-output",
  "wm-state",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-commit-apply"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "wayland-backend",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-ops",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-focus",
+ "wm-gpu-frame",
+ "wm-links",
+ "wm-ops-base",
+ "wm-render",
+ "wm-scene",
+ "wm-settings",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-window",
+ "wm-xwayland",
 ]
 
 [[package]]

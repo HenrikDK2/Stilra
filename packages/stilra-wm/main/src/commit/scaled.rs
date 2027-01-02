@@ -18,7 +18,7 @@ use crate::commit::viewport::Swapped;
 use crate::scale::resample::{Source, resample};
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::sampling;
-pub(crate) use wm_commit_pixels::scaled::ScaledStateOps;
-pub(crate) use wm_commit_pixels::scaled::kept_size;
 #[cfg(feature = "unit-tests")]
 mod tests;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_pixels::scaled::ScaledStateOps;

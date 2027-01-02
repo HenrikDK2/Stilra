@@ -3,6 +3,7 @@
 use wm_core::layout::Rect;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::Backdrop;
+pub(crate) use wm_scene::effects::EffectsState;
 #[cfg(feature = "unit-tests")]
 pub use wm_scene::effects::Grid;
 pub use wm_scene::effects::Region;
@@ -10,7 +11,6 @@ pub use wm_scene::effects::Region;
 pub use wm_scene::effects::Scene;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_scene::effects::animated;
-pub(crate) use wm_scene::effects::{EffectsState, EffectsSurface};
 
 #[cfg(feature = "unit-tests")]
 #[stilra_unit::test]
@@ -55,3 +55,5 @@ fn complete_application_windows_fade_the_live_backdrop_as_a_group() {
         Backdrop::Scene
     );
 }
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_scene::effects::EffectsSurface;

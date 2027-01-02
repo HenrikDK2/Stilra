@@ -22,7 +22,6 @@ use stilra_color::ColorDescription;
 pub(crate) use wm_commit_pixels::hdr_import::import;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::hdr_import::sampled_with as mark_gpu_sampled;
-pub(crate) use wm_commit_pixels::hdr_import::{begin, import_with};
 use wm_core::layout::Rect;
 pub(crate) use wm_hdr::gpu::invalidate_shadows;
 #[cfg(feature = "unit-tests")]
@@ -36,7 +35,6 @@ pub(crate) use wm_hdr::paths::plan_unified;
 pub(crate) use wm_commit_model::hdr_image::Image;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::hdr_image::Path;
-pub(crate) use wm_commit_model::hdr_image::ReadWhite;
 
 /// Whether a visible surface whose image description is HDR content (`hdr_content`:
 /// PQ, HLG, wider gamut or extended range, set through the colour-management
@@ -75,3 +73,5 @@ impl HdrState for State {
         });
     }
 }
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_commit_pixels::hdr_import::begin;

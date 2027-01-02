@@ -1,17 +1,34 @@
-use crate::commit::apply::attach::ApplyAttachStateOps as _;
-use crate::commit::apply::steps::ApplyStepsStateOps as _;
-use crate::commit::dmabuf::yuv::DmabufYuvStateOps as _;
-use crate::commit::lazy_leave::LazyLeaveStateOps as _;
-use crate::commit::scaled::ScaledStateOps as _;
-use crate::render::direct::DirectState;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::window_management::surface_scale::SurfaceScaleState as _;
-use wm_focus::place::PlaceState as _;
-pub(crate) mod finish;
-use super::*;
+//! The pipeline lives in `wm_commit_apply`; this names the window manager behaviour it calls back.
 
-pub(crate) mod attach;
-pub(crate) mod steps;
+use crate::input::pointer::motion::PointerMotionState as _;
+use crate::state::State;
+use crate::window_management::arrange::ArrangeState as _;
+use crate::window_management::lifecycle::LifecycleState as _;
+use wm_commit_apply::CommitHooks;
+
+struct Hooks;
+
+impl CommitHooks for Hooks {
+    #[inline]
+    fn unmap_surface(state: &mut State, index: usize) -> bool {
+        state.unmap_surface(index)
+    }
+
+    #[inline]
+    fn arrange_after_hint(state: &mut State) {
+        state.arrange_after_hint();
+    }
+
+    #[inline]
+    fn arrange_after_commit(state: &mut State, mapped_layer: Option<bool>) {
+        state.arrange_after_commit(mapped_layer);
+    }
+
+    #[inline]
+    fn layer_pointer_mapped(state: &mut State, exclusive: bool) {
+        state.layer_pointer_mapped(exclusive);
+    }
+}
 
 /// `State` operations of this module.
 pub(crate) trait ApplyStateOps {
@@ -22,63 +39,38 @@ pub(crate) trait ApplyStateOps {
 impl ApplyStateOps for State {
     #[inline]
     fn apply_commit(&mut self, index: usize) {
-        self.in_view_of(index, |state| state.apply_commit_here(index));
+        wm_commit_apply::apply::apply_commit::<Hooks>(self, index);
     }
 }
 
-trait ApplyStateLocal {
-    fn apply_commit_here(&mut self, index: usize);
-}
+#[cfg(feature = "unit-tests")]
+#[stilra_unit::test]
+fn roleless_dmabuf_commit_retires_buffer() {
+    use wayland_server::Resource;
+    use wayland_server::protocol::wl_buffer::WlBuffer;
+    use wm_buffer::dmabuf::Image;
+    use wm_commit_apply::apply::{ApplyAttachStateOps as _, Pass};
 
-impl ApplyStateLocal for State {
-    fn apply_commit_here(&mut self, index: usize) {
-        self.callbacks.occlusion.commits = self.callbacks.occlusion.commits.wrapping_add(1);
+    let mut scene = crate::testing::scene::Scene::new(1);
+    let idx = scene.surface(0, 4);
+    assert!(!scene.state.surfaces[idx].has_role());
 
-        self.sync_surface_scale(index);
+    let client = scene.state.surfaces[idx].obj.client().unwrap();
+    let dmabuf = client
+        .create_resource::<WlBuffer, _, State>(
+            &scene.display.handle(),
+            1,
+            Image::unmapped_for_test(),
+        )
+        .unwrap();
+    scene.state.surfaces[idx].staged.buffer = wm_buffer::staged::Update::Set(dmabuf);
 
-        let bounds = self.bounds();
-        let s = &self.surfaces[index];
-        let popup_rect = s.popups.xdg.as_ref().and_then(|_| self.popup_rect(s.id));
-        let staged = self.apply_staged(index);
-
-        let s = &self.surfaces[index];
-        let lease = s
-            .staged
-            .buffer
-            .as_set()
-            .and_then(wm_commit_model::direct::DirectPresent::from_resource);
-        self.leave_lazy_for_other_buffer(index, lease.is_some());
-
-        if !self.begin_scaled_import(index) {
-            return;
-        }
-
-        // A placed buffer cannot use the unscaled plane or write-through paths.
-        let resample = self.surfaces[index].scaling.resample;
-        let retain = !resample && self.retain_candidate(index);
-        self.prepare_import(index, retain);
-        crate::render::hdr_surface::begin(&mut self.surfaces[index]);
-
-        // P010 reconversion writes native words after the SDR mirror is swapped out.
-        if staged.reconvert {
-            self.reconvert_yuv(index);
-        }
-
-        let mut pass = self.apply_pending(index);
-        self.first_configure(index, popup_rect, bounds);
-
-        let preserve_read_white =
-            self.surfaces[index].staged.buffer.is_preserved() && !staged.reconvert;
-        if !self.attach_buffer(index, &mut pass, (lease.as_ref(), retain), bounds) {
-            return;
-        }
-
-        self.settle_import(
-            index,
-            staged.color_changed,
-            preserve_read_white,
-            lease.as_ref(),
-        );
-        self.apply_hints(index, &staged, pass);
-    }
+    let mut pass = Pass::default();
+    let bounds = scene.state.bounds();
+    assert!(
+        scene
+            .state
+            .attach_buffer::<Hooks>(idx, &mut pass, (None, false), bounds)
+    );
+    assert!(scene.state.sync.release.pending());
 }

@@ -4,7 +4,7 @@
 // The modules below were `state` modules and share its vocabulary.
 use crate::render::Damage;
 use crate::state::*;
-use crate::trace::{Event, Trace};
+use crate::trace::Event;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::focus::Desktop;

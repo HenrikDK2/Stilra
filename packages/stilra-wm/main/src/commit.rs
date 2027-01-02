@@ -9,7 +9,6 @@
 pub(crate) mod apply;
 pub(crate) use wm_commit::color;
 pub(crate) use wm_commit_intake::cursor_surface;
-pub(crate) use wm_render::commit_damage as damage;
 pub(crate) mod dmabuf;
 pub(crate) mod drain;
 pub(crate) mod fast;
@@ -32,6 +31,9 @@ pub(crate) use wm_commit::viewport;
 
 #[cfg(feature = "unit-tests")]
 use crate::state::PixelStorage;
-use crate::{state::State, trace::Event};
+use crate::state::State;
 use wayland_server::{Resource, protocol::wl_surface::WlSurface};
+#[cfg(feature = "unit-tests")]
 use wm_core::layout::Rect;
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_render::commit_damage as damage;
