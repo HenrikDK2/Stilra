@@ -138,7 +138,7 @@ pub(super) const CASES: &[Case] = &[
         "no-change-frames",
         cases::no_change_frames,
         Some("no-change-frames"),
-        Some("backend/kms/pacing.rs"),
+        Some("backend-kms/src/pacing.rs"),
         None,
     ),
     case("fence-wait", cases::fence_wait_only, None, None, None),

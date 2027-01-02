@@ -2817,6 +2817,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-anim",
+ "wm-backend-kms",
  "wm-boot",
  "wm-buffer",
  "wm-capture",
@@ -3118,6 +3119,45 @@ dependencies = [
  "wm-state",
  "wm-trace-model",
  "wm-view-model",
+]
+
+[[package]]
+name = "wm-backend-kms"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-input",
+ "stilra-log",
+ "stilra-login",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-trace",
+ "wayland-server",
+ "wm-buffer",
+ "wm-color-ops",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-compose",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-gpu-frame",
+ "wm-gpu-paint",
+ "wm-input",
+ "wm-input-base",
+ "wm-kms-api",
+ "wm-kms-heads",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-kms-timing",
+ "wm-links",
+ "wm-ops-base",
+ "wm-render",
+ "wm-scanout-model",
+ "wm-settings",
+ "wm-state",
+ "wm-testbed",
+ "wm-trace-model",
 ]
 
 [[package]]

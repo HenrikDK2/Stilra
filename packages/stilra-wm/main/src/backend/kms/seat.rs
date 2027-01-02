@@ -1,17 +1,26 @@
 //! The input devices of the session, opened through the login service.
 pub(crate) mod read;
 mod release;
-use super::{devices, hotplug, routed::Routed};
+pub(super) mod route;
+use std::path::Path;
 use std::{cell::RefCell, io};
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 use stilra_sys_display::evdev;
+use wm_backend_kms::{devices, routed::Routed};
 use wm_input::key_state;
+
+pub(super) const TOKEN: u64 = 1 << 55;
+pub(super) const DIRECTORY: &str = "/dev/input";
+
+pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
+    wm_input::nodes::watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
+}
 
 pub(super) struct KeyboardPointer {
     pub is_keyboard: bool,
     pub typing_keyboard: bool,
     pub path: std::path::PathBuf,
-    pub node: hotplug::Node,
+    pub node: wm_input::nodes::Node,
     pub device: evdev::Device,
     pub keys: key_state::KeyState,
     pub incomplete_frame: bool,
@@ -36,7 +45,7 @@ impl<'a> Seat<'a> {
             devices,
             poll,
             inputs: vec![],
-            hotplug: hotplug::watch(poll)?,
+            hotplug: watch(poll)?,
             held: [0; evdev::KEY_COUNT],
             vt_keys: 0,
             short: false,

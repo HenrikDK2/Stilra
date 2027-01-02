@@ -20,7 +20,6 @@ pub(crate) mod color_control;
 pub(crate) mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
-pub(crate) mod entry;
 pub(crate) mod frame_callbacks;
 pub(crate) mod night_light;
 pub(crate) mod output_color;

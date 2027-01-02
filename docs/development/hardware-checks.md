@@ -2,7 +2,7 @@
 
 Run before a release PR merges. Record GPU, display, driver, commit and `stilra report` ZIP. Setup: [hardware](testing.md#hardware).
 
-- [ ] **HDR fullscreen video**: `stilra hdr on`; play HDR content fullscreen in mpv with `--scanout auto`. Expect: `frame-direct` trace events ([frame_trace.rs](../../packages/stilra-wm/main/src/backend/kms/frame_trace.rs)) and `direct_scanout` true in report frames; `AB30` or `XB30` in the `scanout` lines ([caps.rs](../../packages/stilra-wm/kms-scanout/src/scanout/caps.rs)); no stutter or input lag; SDR fallback and VT colors restored after.
+- [ ] **HDR fullscreen video**: `stilra hdr on`; play HDR content fullscreen in mpv with `--scanout auto`. Expect: `frame-direct` trace events ([frame_trace.rs](../../packages/stilra-wm/backend-kms/src/frame_trace.rs)) and `direct_scanout` true in report frames; `AB30` or `XB30` in the `scanout` lines ([caps.rs](../../packages/stilra-wm/kms-scanout/src/scanout/caps.rs)); no stutter or input lag; SDR fallback and VT colors restored after.
 - [ ] **Screen share during HDR**: share the screen while HDR content plays. Expect: shared view matches the display, no black frames, HDR stays.
 - [ ] **Fullscreen hides panel**: Mod+F on a window. Expect: panel hidden on that output only; Mod+F again restores it.
 - [ ] **DPMS**: Mod+L, wait for `screen-off` ([session](../usage/session.md)), then press a key. Expect: `kms-power` trace `0` then `1`; lock screen first, no desktop before unlock.

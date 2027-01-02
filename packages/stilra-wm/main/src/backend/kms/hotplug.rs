@@ -1,4 +1,4 @@
-use super::{routed::Routed, seat::KeyboardPointer, seat::Seat, session::Session};
+use super::{seat::KeyboardPointer, seat::Seat, session::Session};
 use crate::input::caps::SeatCapsState as _;
 use crate::input::keys::KeyEntryState;
 use crate::{state::State, trace::Event};
@@ -7,21 +7,18 @@ use std::{
     os::{fd::AsFd, unix::fs::MetadataExt},
     path::Path,
 };
+use wm_backend_kms::routed::Routed;
 use wm_kms::plan;
 
-use stilra_sys::{event::Poll, file_limit::exhausted, inotify::DirectoryWatch};
+use stilra_sys::file_limit::exhausted;
 use stilra_sys_display::evdev;
 
 pub(super) use wm_input::nodes::{Changes, Node, watch_nodes};
 
-pub(super) const TOKEN: u64 = 1 << 55;
+use super::seat::DIRECTORY;
+pub(super) use super::seat::TOKEN;
 // Keep evdev slots below KMS control tokens and above fixed event-loop tokens.
 pub(super) const INPUT_TOKEN_BASE: u64 = 1 << 54;
-const DIRECTORY: &str = "/dev/input";
-
-pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
-    watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
-}
 
 impl Session<'_> {
     /// The connectors changed: a wake or a resume that waits tries again in this pass.
@@ -272,7 +269,7 @@ impl Seat<'_> {
         }
 
         if let Some(device) = &mut routed {
-            device.register(state);
+            crate::backend::kms::seat::route::register(device, state);
         }
 
         state

@@ -1,6 +1,5 @@
 //! Lives in `wm_commit_dmabuf`; its tests need the whole compositor.
 
-pub(crate) use wm_commit_dmabuf::syncobj_release::SyncobjReleaseStateOps;
 #[cfg(feature = "unit-tests")]
 use {
     super::Point,
