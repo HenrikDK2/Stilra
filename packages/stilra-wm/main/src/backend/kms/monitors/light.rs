@@ -8,12 +8,12 @@ use crate::backend::kms::{head::Head, session::Session, start::Start as _};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::session::session_lock::presented::display_unlit;
 use crate::render::views::ViewsState as _;
-use crate::scanout::Retirement;
 use crate::state::State;
 use std::cell::RefCell;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
+use wm_backend_kms::monitors::gone::{Gone, LETTING_GO_NS};
 use wm_kms::heads::{ladder, off};
 use wm_kms::plan::Result;
 use wm_kms::plan::Wanted;
@@ -21,9 +21,6 @@ use wm_kms::plan::hdr::Request;
 use wm_kms::{plan::Options, plan::Plan};
 use wm_kms_api::phase::Phase;
 use wm_ops_base::session::notice::SessionNoticeState as _;
-
-/// This long after its CRTC went off the driver has let go of the last picture of a monitor.
-pub(super) const LETTING_GO_NS: u64 = 1_000_000_000;
 
 /// A monitor whose configuration the driver accepted.
 pub(super) struct Ready {
@@ -34,32 +31,6 @@ pub(super) struct Ready {
 impl Ready {
     pub(super) fn plan(&self) -> &Plan {
         &self.prepared.plan
-    }
-}
-
-/// What the driver may still read of a monitor that is turned off.
-pub(super) struct Gone<'a> {
-    /// Owns the framebuffers in memory of the CPU.
-    head: Head<'a>,
-    /// Those of client buffers and of the renderer.
-    framebuffers: Vec<u32>,
-    /// Those a change of its mode or colours replaced.
-    replaced: Retirement,
-}
-
-impl Gone<'_> {
-    pub(super) fn crtc(&self) -> u32 {
-        self.head.plan.crtc
-    }
-}
-
-impl Drop for Gone<'_> {
-    fn drop(&mut self) {
-        for fb in self.framebuffers.drain(..) {
-            let _ = self.head.plan.card.remove_fb(fb);
-        }
-
-        self.replaced.free();
     }
 }
 

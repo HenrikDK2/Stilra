@@ -171,7 +171,7 @@ impl Seat<'_> {
                     .as_mut()
                     .and_then(|device| device.routed.as_mut())
                 {
-                    route.register(state);
+                    super::route::register(route, state);
                 }
                 return Ok(false);
             }
@@ -246,7 +246,7 @@ impl Seat<'_> {
             state
                 .seat
                 .devices
-                .typing(super::super::routed::event_time_us(event));
+                .typing(wm_backend_kms::routed::event_time_us(event));
         }
         if (272..=279).contains(&code) {
             state.pointer_button_from_device(

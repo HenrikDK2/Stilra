@@ -1,3 +1,5 @@
+//! The devices logind lends the session: the card and the input devices.
+
 use std::{
     collections::HashMap,
     fs, io,
@@ -7,31 +9,27 @@ use std::{
     },
     path::Path,
 };
-use wm_kms::{
-    plan::Options,
-    plan::Plan,
-    plan::{Found, Result, Wanted},
-};
+use wm_kms_plan::plan::{Found, Options, Plan, Result, Wanted};
 
 use stilra_login::{DeviceEvent, DeviceId, Seat};
 use stilra_sys_display::{drm::Card, evdev::Device};
 
-pub(crate) const TOKEN: u64 = (1 << 55) + 3;
+pub const TOKEN: u64 = (1 << 55) + 3;
 
-pub(crate) struct Devices {
+pub struct Devices {
     pub seat: Seat,
     _console: stilra_sys_display::device::vt::ManagedConsole,
     card: Option<DeviceId>,
     /// What the session that left the display keeps.
-    pub(super) last: Option<super::resume::Left>,
+    pub last: Option<crate::left::Left>,
     /// Every monitor seen so far, by the id of its output.
-    monitors: wm_kms::heads::known::Monitors,
+    monitors: wm_kms_heads::heads::known::Monitors,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
 
 /// Longest the compositor loop waits for one logind reply after startup (well under the
 /// 200 ms-RT/10 s-watchdog budget of a stalled loop); a timeout fails that one call.
-pub(super) const LOGIND_LOOP_TIMEOUT_NS: u64 = 1_000_000_000;
+pub const LOGIND_LOOP_TIMEOUT_NS: u64 = 1_000_000_000;
 const _: () = assert!(LOGIND_LOOP_TIMEOUT_NS <= 1_000_000_000);
 
 fn id(path: &Path) -> io::Result<DeviceId> {
@@ -101,7 +99,7 @@ impl Devices {
     }
 
     /// The `wanted` monitors of the card in use.
-    pub(super) fn find(
+    pub fn find(
         &self,
         options: &Options,
         card: &Card,
@@ -132,7 +130,7 @@ impl Devices {
     }
 
     /// The output ids of the monitors that are connected now.
-    pub(super) fn numbers(&mut self, connected: &[&Plan]) -> Vec<u32> {
+    pub fn numbers(&mut self, connected: &[&Plan]) -> Vec<u32> {
         let seen: Vec<_> = connected.iter().map(|plan| plan.seen()).collect();
         self.monitors.numbers(&seen)
     }
@@ -152,7 +150,7 @@ impl Devices {
         Device::from_file(fd.as_fd().try_clone_to_owned()?.into())
     }
 
-    pub(super) fn take_fixture(&mut self) -> io::Result<OwnedFd> {
+    pub fn take_fixture(&mut self) -> io::Result<OwnedFd> {
         let device = DeviceId(0, 0);
         let fd = self.seat.take(device)?;
         self.card = Some(device);
@@ -179,14 +177,14 @@ impl Devices {
     }
 }
 
-pub(super) enum Change {
+pub enum Change {
     Pause { cooperative: bool },
     Resume(OwnedFd),
     RemoveInput(DeviceId),
     RefreshInputs,
 }
 
-pub(super) fn changes(
+pub fn changes(
     devices: &std::cell::RefCell<Devices>,
     mut apply: impl FnMut(Change) -> Result<()>,
 ) -> Result<()> {

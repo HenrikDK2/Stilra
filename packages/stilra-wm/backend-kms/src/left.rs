@@ -1,16 +1,16 @@
 //! The time between two display sessions.
 
-use super::Wait;
 use std::{io, os::fd::OwnedFd};
 use stilra_sys::event::{Poll, Timer};
-use wm_kms::plan::{Plan, Result};
+use wm_kms_plan::plan::{Plan, Result};
+use wm_kms_timing::wait::Wait;
 
 /// Wakeup of the next attempt at the display.
-pub(crate) const TOKEN: u64 = (1 << 55) + 7;
+pub const TOKEN: u64 = (1 << 55) + 7;
 
 /// What the session that left the display keeps for the next one.
-pub(crate) struct Left {
-    pub(super) plan: Plan,
+pub struct Left {
+    pub plan: Plan,
     /// The card logind gave back, while no session could be opened on it.
     card: Option<OwnedFd>,
     wait: Wait,
@@ -19,7 +19,7 @@ pub(crate) struct Left {
 }
 
 impl Left {
-    pub(super) fn new(plan: Plan, poll: &Poll) -> Self {
+    pub fn new(plan: Plan, poll: &Poll) -> Self {
         let retry = Timer::registered(poll, TOKEN)
             .inspect_err(|error| stilra_log::warn!("kms", "no timer for the next resume: {error}"))
             .ok();
@@ -40,11 +40,7 @@ impl Left {
     }
 
     /// Keeps `card` for another attempt; `error` is why this one failed.
-    pub(super) fn put_off(
-        &mut self,
-        card: OwnedFd,
-        error: Box<dyn std::error::Error>,
-    ) -> Result<()> {
+    pub fn put_off(&mut self, card: OwnedFd, error: Box<dyn std::error::Error>) -> Result<()> {
         if self.retry.is_none() {
             return Err(error);
         }
@@ -61,13 +57,13 @@ impl Left {
     }
 
     /// The kept card when its next attempt is due.
-    pub(super) fn take_due(&mut self) -> Option<OwnedFd> {
+    pub fn take_due(&mut self) -> Option<OwnedFd> {
         self.card
             .take_if(|_| self.wait.due(stilra_sys::time::monotonic_ns))
     }
 
     /// Another session has the card again.
-    pub(super) fn revoke(&mut self) -> io::Result<()> {
+    pub fn revoke(&mut self) -> io::Result<()> {
         self.card = None;
         self.wait.stop();
         self.rearm()

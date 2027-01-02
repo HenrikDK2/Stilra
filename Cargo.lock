@@ -3124,7 +3124,9 @@ name = "wm-backend-kms"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-input",
  "stilra-log",
+ "stilra-login",
  "stilra-sys",
  "stilra-sys-display",
  "stilra-trace",

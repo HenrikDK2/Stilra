@@ -108,7 +108,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         36028797018963968,
         "input hotplug",
-        "packages/stilra-wm/main/src/backend/kms/hotplug.rs",
+        "packages/stilra-wm/main/src/backend/kms/seat.rs",
         Some("TOKEN"),
     ),
     (
@@ -120,7 +120,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         36028797018963971,
         "KMS devices (logind)",
-        "packages/stilra-wm/main/src/backend/kms/devices.rs",
+        "packages/stilra-wm/backend-kms/src/devices.rs",
         Some("TOKEN"),
     ),
     (

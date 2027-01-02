@@ -1,18 +1,11 @@
 //! Pointing and touch devices: evdev records go to shared decoders.
 
-use super::seat::Seat;
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
-use crate::{
-    input_devices::{PadGeometry, Spec},
-    state::State,
-};
-
 use stilra_input::{
-    Raw, codes,
+    codes,
     tablet::{ABS_PRESSURE, PAD_AXES, PAD_BUTTON_COUNT, PAD_BUTTON_FIRST, PadAxes, TabletAxes},
     touchscreen::Range,
 };
+use wm_input::devices::{PadGeometry, Spec};
 
 use stilra_sys_display::evdev::{self, Kind};
 
@@ -21,10 +14,10 @@ const ABS_MT_POSITION_X: usize = 0x35;
 const ASSUMED_WIDTH_MM: i32 = 100;
 
 /// A device decoded by `input_devices`; registered on its first event.
-pub(super) struct Routed {
-    name: String,
-    spec: Spec,
-    id: Option<usize>,
+pub struct Routed {
+    pub name: String,
+    pub spec: Spec,
+    pub id: Option<usize>,
     pub keyboard: bool,
 }
 
@@ -71,10 +64,6 @@ impl Routed {
             id: None,
             keyboard: kind == Kind::Keyboard,
         }))
-    }
-
-    pub fn register(&mut self, state: &mut State) {
-        self.id = Some(state.add_input_device(&self.name, self.spec));
     }
 
     pub fn pointer(&self) -> bool {
@@ -146,7 +135,7 @@ fn pad_geometry(device: &evdev::Device) -> PadGeometry {
     }
 }
 
-pub(super) fn event_time_us(event: &evdev::InputEvent) -> u64 {
+pub fn event_time_us(event: &evdev::InputEvent) -> u64 {
     event
         .seconds
         .saturating_mul(1_000_000)
@@ -154,58 +143,8 @@ pub(super) fn event_time_us(event: &evdev::InputEvent) -> u64 {
         .max(0) as u64
 }
 
-impl Seat<'_> {
-    /// Decodes a batch of records of a routed device and moves the hardware cursor.
-    pub(super) fn route_records(
-        &mut self,
-        slot: usize,
-        batch: &[evdev::InputEvent],
-        state: &mut State,
-    ) {
-        let mut records = [Raw::default(); 32];
-
-        for (record, event) in records.iter_mut().zip(batch) {
-            *record = Raw {
-                time_us: event_time_us(event),
-                kind: event.kind,
-                code: event.code,
-                value: event.value,
-            };
-        }
-
-        let Some(device) = self.inputs[slot].as_ref() else {
-            return;
-        };
-
-        let Some(id) = device.routed.as_ref().and_then(|route| route.id) else {
-            return;
-        };
-
-        let monotonic = stilra_trace::profile::enabled()
-            && batch
-                .first()
-                .and_then(|event| device.device.event_timestamp_ns(event))
-                .is_some();
-        state.device_records_from(id, &records[..batch.len().min(records.len())], monotonic);
-    }
-
-    /// Releases the buttons a routed device held when it went away.
-    pub(super) fn forget_routed(&mut self, slot: usize, state: &mut State) {
-        let id = self.inputs[slot]
-            .as_mut()
-            .and_then(|d| d.routed.as_mut())
-            .and_then(|routed| routed.id.take());
-
-        let Some(id) = id else {
-            return;
-        };
-
-        state.remove_input_device(id);
-    }
-}
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[cfg(test)]
+#[test]
 fn event_time_us_saturates_extreme_and_negative_timestamps() {
     let huge = stilra_sys_display::evdev::InputEvent {
         seconds: i64::MAX,

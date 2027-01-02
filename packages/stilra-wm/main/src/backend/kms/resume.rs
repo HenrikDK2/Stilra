@@ -29,10 +29,8 @@ use stilra_sys_display::drm::Card;
 use wm_kms::plan::Options;
 use wm_kms::plan::{ModeUnavailable, Result};
 
-mod left;
-
-pub(super) use left::{Left, TOKEN};
-pub(super) use wm_kms_timing::wait::Wait;
+use wm_backend_kms::left::Left;
+pub(super) use wm_backend_kms::left::TOKEN;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

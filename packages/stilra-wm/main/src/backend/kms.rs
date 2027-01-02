@@ -1,5 +1,5 @@
 pub(crate) mod console;
-pub(crate) mod devices;
+pub(crate) use wm_backend_kms::devices;
 pub(crate) mod dispatch;
 pub(crate) mod fake_clock;
 mod handoff;
@@ -23,7 +23,6 @@ mod tests {
     mod vblank;
 }
 pub(crate) use wm_kms::plan;
-mod routed;
 pub(crate) mod seat;
 mod session;
 mod start;

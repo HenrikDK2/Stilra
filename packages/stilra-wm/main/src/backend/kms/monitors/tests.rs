@@ -1,5 +1,6 @@
-use super::{Monitors, Poll};
-use crate::backend::kms::resume::Wait;
+use stilra_sys::event::Poll;
+use wm_backend_kms::monitors::Monitors;
+use wm_kms_timing::wait::Wait;
 
 const MS: u64 = 1_000_000;
 const SECOND: u64 = 1000 * MS;

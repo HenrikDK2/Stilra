@@ -1,10 +1,12 @@
 //! The display of one console session.
 
-use super::{devices, head::Head, monitors, resume, seat::Seat};
+use super::{head::Head, seat::Seat};
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
+use wm_backend_kms::{devices, left, monitors::Monitors};
 use wm_kms::{plan::Plan, plan::Result};
+use wm_kms_timing::wait::Wait;
 use wm_scanout_model::color_restore::ColorRestore;
 
 /// The display: the monitors and the input devices of the console this session has.
@@ -12,10 +14,10 @@ pub struct Session<'a> {
     pub(super) head: Head<'a>,
     /// The monitors beside it, in the order they were added.
     pub(super) others: Vec<Head<'a>>,
-    pub(super) monitors: monitors::Monitors<'a>,
+    pub(super) monitors: Monitors<'a>,
     pub(super) seat: Seat<'a>,
     pub(super) poll: &'a Poll,
-    pub(super) wait: resume::Wait,
+    pub(super) wait: Wait,
     /// Wakes the loop for `wait`. The repaint timer belongs to frames, which move it.
     pub(super) retry: Timer,
     pub(super) connectors: wm_kms::connectors::Connectors,
@@ -32,16 +34,16 @@ impl<'a> Session<'a> {
         let output = devices.borrow_mut().numbers(&[&plan])[0];
         let head = Head::new((plan, output), poll, watchdog)?;
         // Made in advance: it is needed when descriptors run out.
-        let retry = Timer::registered(poll, resume::TOKEN)?;
+        let retry = Timer::registered(poll, left::TOKEN)?;
         poll.watch(head.plan.card.as_fd(), 6)?;
 
         Ok(Self {
             head,
             others: Vec::new(),
-            monitors: monitors::Monitors::new(poll)?,
+            monitors: Monitors::new(poll)?,
             seat,
             poll,
-            wait: resume::Wait::default(),
+            wait: Wait::default(),
             retry,
             connectors: wm_kms::connectors::Connectors::watch(poll),
         })
