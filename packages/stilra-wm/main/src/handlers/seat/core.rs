@@ -1,5 +1,5 @@
 use crate::commit::cursor_surface::CursorSurfaceStateOps as _;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::*;
 use crate::input::keymap::KeymapStateApi as _;
 use crate::user_data::Data;

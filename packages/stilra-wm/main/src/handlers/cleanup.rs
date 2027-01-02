@@ -5,6 +5,7 @@ use crate::commit::dmabuf::fence::DmabufFenceSurfaceOps as _;
 use crate::commit::shm_copy::ShmCopyStateOps as _;
 use crate::diagnostics::mapping::MappingSurface as _;
 use crate::drag::DragState as _;
+use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::selection::data_device::DataDeviceState as _;
 use crate::handlers::selection::dnd::DndState as _;
 use crate::handlers::shell::activation::ActivationState as _;
@@ -29,6 +30,7 @@ use wm_render::subsurface_cache::SubsurfacesCacheSurfaceOps as _;
 use wm_state::BufferImports;
 use wm_surface_model::roles::Dialog;
 
+pub(crate) mod notes;
 pub(crate) mod quiet;
 
 /// Free places the surface list keeps when it shrinks. A place takes 5 KiB.
@@ -36,8 +38,6 @@ const FREE_SURFACES: usize = 16;
 
 /// Lifecycle cleanup behaviour of the compositor.
 pub trait LifecycleCleanupState: Sized {
-    fn note_resource_loss(&mut self);
-    fn note_callback_request(&mut self);
     fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,
@@ -54,16 +54,6 @@ pub trait LifecycleCleanupState: Sized {
 }
 
 impl LifecycleCleanupState for State {
-    #[inline]
-    fn note_resource_loss(&mut self) {
-        self.cleanup.destroyed = true;
-    }
-
-    #[inline]
-    fn note_callback_request(&mut self) {
-        self.cleanup.callback_requests += 1;
-    }
-
     fn dispatch_clients(
         &mut self,
         display: &mut wayland_server::Display<Self>,

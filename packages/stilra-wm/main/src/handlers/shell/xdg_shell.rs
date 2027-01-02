@@ -1,4 +1,4 @@
-use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::role::RoleState as _;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;

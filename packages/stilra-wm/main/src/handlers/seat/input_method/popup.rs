@@ -3,7 +3,7 @@
 //! is room, else above it, and always inside the output.
 
 use super::*;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::role::RoleState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 

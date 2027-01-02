@@ -1,4 +1,4 @@
-use crate::handlers::cleanup::LifecycleCleanupState as _;
+use crate::handlers::cleanup::notes::LifecycleNotes as _;
 use crate::handlers::desktop::panel::outputs::PanelOutputs;
 use crate::handlers::*;
 use crate::output::outputs::output_id;
