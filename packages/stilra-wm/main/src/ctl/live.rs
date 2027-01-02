@@ -42,7 +42,8 @@ impl Live<'_, '_> {
     /// Why the monitor of `output` cannot show HDR, if it cannot.
     fn incapable(&mut self, output: u32) -> Option<String> {
         if let Some(parts) = &self.kms {
-            return hdr_switch::probe(parts, output, self.options, self.state).err();
+            let probed = hdr_switch::probe(parts, output, self.options, self.state);
+            return probed.err().map(|error| error.to_string());
         }
 
         if self.options.backend == "kms" {

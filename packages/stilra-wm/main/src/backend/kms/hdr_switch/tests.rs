@@ -83,7 +83,7 @@ fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness()
         |_| panic!("a rejected preparation cannot disarm the active timer"),
         |_, _, _| panic!("a rejected preparation cannot install anything"),
     );
-    assert_eq!(result, Err(reason.into()));
+    assert_eq!(result.unwrap_err().to_string(), reason);
     let active = owner
         .as_ref()
         .expect("active session survives preparation failure");
@@ -140,7 +140,7 @@ fn failed_final_disarm_keeps_the_session_and_success_installs_without_reopening_
         },
         |_, _, _| panic!("failed disarm cannot install"),
     );
-    assert_eq!(result, Err("timer rejected".into()));
+    assert_eq!(result.unwrap_err().to_string(), "timer rejected");
     assert_eq!(
         owner
             .as_ref()

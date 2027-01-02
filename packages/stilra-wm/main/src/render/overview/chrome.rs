@@ -1,9 +1,6 @@
 //! Lives in `wm_render::overview::chrome`; its tests need the whole compositor.
 
 #[cfg(feature = "unit-tests")]
-pub(crate) use wm_render::overview::chrome::Key;
-
-#[cfg(feature = "unit-tests")]
 use crate::render::overview::input::OverviewInputState as _;
 
 #[cfg(feature = "unit-tests")]
@@ -11,9 +8,7 @@ mod tests {
     use super::*;
     use crate::window_management::overview::OverviewControlState;
     use crate::{commit::damage::DamageStateOps as _, render::overview::Session};
-    use stilra_ui_core::Theme;
-    use wm_core::{focus::WORKSPACES, layout::Rect};
-    use wm_state::anim::overview::{Cards, chrome::Chrome};
+    use wm_core::layout::Rect;
 
     /// Only a mapped window can be on a card: an animated pointer image is on none.
     #[stilra_unit::test]
@@ -54,38 +49,5 @@ mod tests {
 
         state.settle_overview_pointer();
         assert!(!state.render.anim.overview.repoint);
-    }
-
-    #[stilra_unit::test]
-    fn release_drops_chrome_buffers_and_keeps_generation() {
-        let mut chrome = Chrome::default();
-        let output = stilra_ui_core::Rect::new(0, 0, 1280, 720);
-        let cards = Cards {
-            grid: stilra_ui_core::widgets::WorkspaceGrid::new(output, 2, 1.0),
-            workspaces: [0; WORKSPACES],
-            count: 2,
-        };
-        let key = Key {
-            cards,
-            states: [[0; 3]; WORKSPACES],
-            enabled: true,
-            theme: [0; 7],
-        };
-        let theme = Theme::default();
-        chrome.prepare(key, &theme);
-
-        let (rect, bytes, first_gen) = chrome.pixels().expect("prepared chrome");
-        assert!(rect.w > 0 && rect.h > 0);
-        assert_eq!(bytes.len(), chrome.argb.len() * 4);
-        assert_eq!(bytes, stilra_sys::memory::pixel_bytes(&chrome.argb));
-        assert!(chrome.text.is_some());
-        assert!(chrome.argb.capacity() > 0);
-
-        chrome.release();
-        assert!(chrome.pixels().is_none());
-        assert!(chrome.key.is_none());
-        assert!(chrome.text.is_none());
-        assert_eq!(chrome.argb.capacity(), 0);
-        assert_eq!(chrome.generation, first_gen);
     }
 }

@@ -74,3 +74,6 @@ impl ScanoutRefusalState for super::State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -72,3 +72,6 @@ impl OverviewChromeState for State {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

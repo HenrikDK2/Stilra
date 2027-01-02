@@ -11,7 +11,6 @@ unit-tests = ["wm-backend-kms/unit-tests", "wm-state/unit-tests"]
 input-trace = ["wm-backend-kms/input-trace"]
 
 [dependencies]
-wm-profile-report.workspace = true
 wm-hdr.workspace = true
 wm-boot.workspace = true
 wm-desktop-model.workspace = true

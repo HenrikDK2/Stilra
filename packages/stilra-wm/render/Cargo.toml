@@ -47,5 +47,6 @@ doctest = false
 
 [dev-dependencies]
 wm-testbed.workspace = true
+wm-buffer = { workspace = true, features = ["testing"] }
 wm-idle.workspace = true
 wm-effects.workspace = true

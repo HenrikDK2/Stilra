@@ -62,7 +62,7 @@ packages/<component>/<crate>/
     commit-apply/    wm-commit-apply: running one commit and first-buffer window placement
     window-ops/      wm-window-ops: arranging, overview controls, role reset and unmap, window dragging
     backend-kms/     wm-backend-kms: the KMS layer below the display session
-    backend-display/ wm-backend-display: monitors, DRM events, startup planes and handoff
+    backend-display/ wm-backend-display: monitors, DRM events, startup planes, HDR switch and handoff
     hdr/             wm-hdr: HDR shadow planning and paths, GPU shadows
     profile-glue/    wm-profile-glue: control socket, memory gauge walk, session and client metadata, issue-report facts
     diagnostics-model/ wm-diagnostics-model: map deadline timer, profile capture requests and the issue-report worker; no State

@@ -2,7 +2,7 @@
 
 use crate::start::{PreparedPlanes, Start as _};
 use crate::{Display, disarm_for_replacement};
-use std::{cell::RefCell, ops::DerefMut, os::fd::AsFd};
+use std::{cell::RefCell, io, ops::DerefMut, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 use wm_backend_kms::{devices::Devices, head::Head, prepared::Prepared};
 use wm_kms_plan::plan::{Options, Plan, hdr::Request};
@@ -100,11 +100,10 @@ pub fn probe<'k, S: DerefMut<Target = Display<'k>>>(
     output: u32,
     options: &mut Options,
     state: &mut State,
-) -> Result<(), String> {
-    check(
-        &candidate(parts, output, options, state, Some(Request::On))?,
-        true,
-    )
+) -> io::Result<()> {
+    candidate(parts, output, options, state, Some(Request::On))
+        .and_then(|plan| check(&plan, true))
+        .map_err(io::Error::other)
 }
 
 /// Whether the monitor of `output` runs in HDR.
@@ -120,10 +119,12 @@ pub fn stage<A, Ready>(
     prepare: impl FnOnce(&A, &State) -> Result<Ready, String>,
     disarm: impl FnOnce(&A) -> Result<(), String>,
     install: impl FnOnce(&mut A, &mut State, Ready),
-) -> Result<(), String> {
-    let held = active.as_mut().ok_or("display not active")?;
-    let ready = prepare(held, state)?;
-    disarm(held)?;
+) -> io::Result<()> {
+    let held = active
+        .as_mut()
+        .ok_or_else(|| io::Error::other("display not active"))?;
+    let ready = prepare(held, state).map_err(io::Error::other)?;
+    disarm(held).map_err(io::Error::other)?;
     install(held, state, ready);
     Ok(())
 }
@@ -185,9 +186,8 @@ pub fn set_mode<'k, S: DerefMut<Target = Display<'k>>>(
     (options, state): (&mut Options, &mut State),
     mode: HdrMode,
     content: bool,
-) -> Result<(), String> {
+) -> io::Result<()> {
     let engaged = mode == HdrMode::Auto && content;
-    wm_profile_report::frames::gauges::request(wm_profile_report::frames::gauges::MODE_CHANGE);
 
     let request = match mode {
         HdrMode::On => Request::On,
@@ -199,10 +199,11 @@ pub fn set_mode<'k, S: DerefMut<Target = Display<'k>>>(
         options.runtime_hdr.insert(name.to_owned(), mode);
         note_engaged(options, name, engaged);
     })
+    .map_err(io::Error::other)
 }
 
 /// `hdr = auto`: `output` enters (`on`) or leaves HDR signalling for content.
-pub fn engage<'k, S: DerefMut<Target = Display<'k>>>(
+pub(crate) fn engage<'k, S: DerefMut<Target = Display<'k>>>(
     parts: &mut Parts<'_, 'k, S>,
     output: u32,
     options: &mut Options,
@@ -274,9 +275,9 @@ fn same_size(plan: &Plan, running: &Plan) -> Result<(), String> {
     Ok(())
 }
 
-pub fn same_output(active: (u32, u32), output: (u32, u32)) -> Result<(), String> {
+pub fn same_output(active: (u32, u32), output: (u32, u32)) -> io::Result<()> {
     if output != active {
-        return Err("display connector or CRTC changed".into());
+        return Err(io::Error::other("display connector or CRTC changed"));
     }
     Ok(())
 }
@@ -292,7 +293,7 @@ fn swap<'k, S: DerefMut<Target = Display<'k>>>(
     let running = &running(parts, output)?.plan;
     same_size(&plan, running)?;
     let hardware = |plan: &Plan| (plan.connector, plan.crtc);
-    same_output(hardware(running), hardware(&plan))?;
+    same_output(hardware(running), hardware(&plan)).map_err(|error| error.to_string())?;
     let session = parts.session.as_ref().ok_or("display not active")?;
     let taken = session.overlays_beside(output, state);
     let options: &Options = options;
@@ -331,7 +332,8 @@ fn swap<'k, S: DerefMut<Target = Display<'k>>>(
                 state.dirty.add(state.drawn_area());
             });
         },
-    )?;
+    )
+    .map_err(|error| error.to_string())?;
     state.trace.push(wm_trace_model::Event::Number(
         "kms-hdr-switch",
         state.clock.seq,

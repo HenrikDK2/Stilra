@@ -33,3 +33,6 @@ impl DirectSourceState for State {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
