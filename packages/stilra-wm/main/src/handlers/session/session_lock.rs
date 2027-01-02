@@ -35,8 +35,7 @@ pub(crate) mod surface;
 use crate::handlers::*;
 use crate::trace::Event;
 use wayland_protocols::ext::session_lock::v1::server::{
-    ext_session_lock_manager_v1 as manager, ext_session_lock_surface_v1 as lock_surface,
-    ext_session_lock_v1 as lock,
+    ext_session_lock_manager_v1 as manager, ext_session_lock_v1 as lock,
 };
 
 /// Protocol version advertised.
