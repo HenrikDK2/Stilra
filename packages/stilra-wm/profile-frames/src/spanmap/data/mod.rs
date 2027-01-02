@@ -70,7 +70,7 @@ pub const FAMILIES: &[(u64, u64, &str, &str)] = &[
         72057594037927936,
         72057594037927952,
         "fake input device",
-        "packages/stilra-wm/main/src/input/input_devices/source.rs",
+        "packages/stilra-wm/input-ops/src/input_devices/source.rs",
     ),
     (
         2305843009213693952,

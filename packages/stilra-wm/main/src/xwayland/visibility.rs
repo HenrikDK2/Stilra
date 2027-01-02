@@ -4,6 +4,7 @@
 use crate::state::State;
 #[cfg(feature = "unit-tests")]
 use stilra_x11::{Event, wm::Atoms};
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_xwayland_ops::visibility::*;
 
 #[cfg(feature = "unit-tests")]

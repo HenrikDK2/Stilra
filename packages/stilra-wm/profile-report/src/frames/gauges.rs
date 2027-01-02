@@ -21,11 +21,7 @@ pub use spans::{
     WORKSPACE_SWITCH,
 };
 
-/// Records the request that starts a span, for `Gauges` to pair with a presented frame.
-#[inline]
-pub fn request(kind: u64) {
-    stilra_trace::profile::instant!("ux-request", [kind, 0, 0, 0]);
-}
+pub use wm_profile_report_api::ux::request;
 
 /// An input without a dispatch link answers at the next flip only within this window.
 const OTHER_WINDOW_NS: u64 = 250_000_000;

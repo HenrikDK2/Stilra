@@ -2850,6 +2850,7 @@ dependencies = [
  "wm-idle",
  "wm-input",
  "wm-input-base",
+ "wm-input-ops",
  "wm-journey",
  "wm-kms",
  "wm-kms-api",
@@ -3944,6 +3945,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-input-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-capture-ops",
+ "wm-compose",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-dispatch-base",
+ "wm-dnd",
+ "wm-focus",
+ "wm-idle",
+ "wm-input",
+ "wm-input-base",
+ "wm-links",
+ "wm-ops-base",
+ "wm-output",
+ "wm-profile-report-api",
+ "wm-proto-base",
+ "wm-render",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-settings",
+ "wm-shell-proto",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
+ "wm-window-ops",
+ "wm-xwayland",
+]
+
+[[package]]
 name = "wm-journey"
 version = "0.1.0"
 dependencies = [
@@ -4241,6 +4281,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -4735,11 +4776,25 @@ name = "wm-xwayland-ops"
 version = "0.1.0"
 dependencies = [
  "stilra-log",
+ "stilra-sys",
  "stilra-x11",
+ "wayland-server",
+ "wm-commit-apply",
+ "wm-commit-intake",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-input",
  "wm-input-base",
+ "wm-input-ops",
+ "wm-ops-base",
+ "wm-output",
+ "wm-scene",
  "wm-seat-model",
+ "wm-selection",
+ "wm-shell-model",
  "wm-shell-proto",
  "wm-state",
+ "wm-trace-model",
  "wm-window-ops",
  "wm-xwayland",
 ]

@@ -1,4 +1,5 @@
-//! The way up to `window_management`'s arrange for the layers below it.
+//! The ways up into the compositor (`window_management`'s arrange, the issue report) for the
+//! layers below it.
 
 use crate::State;
 use wayland_server::protocol::wl_output::WlOutput;
@@ -14,4 +15,6 @@ pub struct ArrangeHooks {
     pub change_focus: fn(&mut State, Option<u32>),
     /// The id in a `wl_output`'s user data, a type only the compositor declares.
     pub output_id: fn(&WlOutput) -> u32,
+    /// The report key binding: the writer lives in the compositor, which packs the archive.
+    pub issue_report: fn(&mut State),
 }

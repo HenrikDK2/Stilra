@@ -19,6 +19,7 @@ const HOOKS: ArrangeHooks = ArrangeHooks {
     focus: |_, _, _| true,
     change_focus: |_, _| {},
     output_id: |_| 0,
+    issue_report: |_| {},
 };
 
 /// A 1920x1080 output at 120 Hz with nothing registered on the display.

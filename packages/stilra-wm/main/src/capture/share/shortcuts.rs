@@ -4,8 +4,6 @@ pub(crate) use wm_links::shortcuts::PortalShortcuts;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_links::shortcuts::Scope;
 
-pub(crate) use wm_links::shortcuts::ShortcutOwners;
-
 #[cfg(feature = "unit-tests")]
 use crate::state::State;
 #[cfg(feature = "unit-tests")]

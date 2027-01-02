@@ -12,7 +12,6 @@ use stilra_sys_profiling::heap_profile::SamplingAllocator;
 #[global_allocator]
 static ALLOCATOR: SamplingAllocator = SamplingAllocator;
 
-pub(crate) use wm_ops_base::profile::motion;
 pub(crate) use wm_ops_base::profile::storage;
 pub(crate) use wm_ops_base::profile::surfaces;
 pub(crate) use wm_profile_glue::control::{BISECT_TIMER, TOKEN, remember_app_id};

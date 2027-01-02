@@ -3,7 +3,6 @@ pub use pixel_storage::PixelStorage;
 
 pub use crate::output::outputs::Output;
 pub use wm_links::contracts;
-pub(crate) use wm_state::IdLookups;
 pub(crate) use wm_state::NestingError;
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_state::SurfaceIndex;

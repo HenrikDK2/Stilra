@@ -1,4 +1,5 @@
 use super::*;
+use crate::State;
 use crate::input::keys::KeyEntryState as _;
 use wm_core::config::Config;
 

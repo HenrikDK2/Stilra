@@ -177,6 +177,8 @@ fn state_impls_carry_local_user_data() {
     found.extend(sources("../dispatch-base/src"));
     found.extend(sources("../capture-proto/src"));
     found.extend(sources("../shell-proto/src"));
+    found.extend(sources("../input-ops/src"));
+    found.extend(sources("../xwayland-ops/src"));
     found.extend(sources("../dnd/src"));
     found.extend(sources("../surface-proto/src"));
     found.extend(sources("../selection/src"));
@@ -274,6 +276,8 @@ fn handlers() -> Vec<Handler> {
         .chain(sources("../dispatch-base/src"))
         .chain(sources("../capture-proto/src"))
         .chain(sources("../shell-proto/src"))
+        .chain(sources("../input-ops/src"))
+        .chain(sources("../xwayland-ops/src"))
         .chain(sources("../dnd/src"))
         .chain(sources("../surface-proto/src"))
         .chain(sources("../selection/src"))

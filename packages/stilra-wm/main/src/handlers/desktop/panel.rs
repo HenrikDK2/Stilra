@@ -10,5 +10,4 @@ mod peek;
 mod preview_tests;
 pub(crate) mod primary;
 pub(crate) mod requests;
-pub(crate) mod show;
 mod sketch;
