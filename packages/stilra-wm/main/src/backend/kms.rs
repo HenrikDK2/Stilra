@@ -50,6 +50,7 @@ pub(crate) use timing::tests::cursor_state;
 #[cfg(feature = "unit-tests")]
 pub(crate) use timing::tests::present;
 use wm_scanout_model::damage_clips;
+use wm_scanout_model::flip_mode::FlipMode;
 
 pub(crate) use target::Pixels;
 pub(crate) use wm_scanout_model::dumb_gauge::{DUMB_BYTES, DUMB_PAINTED_BYTES};
@@ -119,11 +120,4 @@ impl<'a> Session<'a> {
     pub fn presented(&self) -> bool {
         self.head.first_presented
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FlipMode {
-    Vsync,
-    Async,
-    AsyncRejected,
 }
