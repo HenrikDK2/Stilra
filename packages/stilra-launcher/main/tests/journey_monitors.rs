@@ -11,7 +11,6 @@ const SEEK_MONITORS: Meta = Meta {
     paths: &[
         "packages/stilra-launcher/main",
         "packages/stilra-wm/input-base/src/window_management/layers.rs",
-        "packages/stilra-wm/input-base/src/window_management/layers.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

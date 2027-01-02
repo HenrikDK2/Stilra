@@ -14,7 +14,6 @@ const HDR_PARITY: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
-        "packages/stilra-wm/dispatch-base/src/output_cycle",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -40,12 +39,10 @@ const HDR_PARITY: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/core/api/src",
         "packages/stilra-wm/dispatch-base/src",
-        "packages/stilra-wm/main/tests/unit/render",
         "packages/stilra-wm/window-ops/src",
     ],
     replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \

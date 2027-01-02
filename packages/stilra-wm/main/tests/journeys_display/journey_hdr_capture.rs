@@ -41,12 +41,9 @@ const HDR_CAPTURE: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",
-        "packages/stilra-wm/window-ops/src/overview.rs",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/core/api/src",
-        "packages/stilra-wm/main/tests/unit/capture",
-        "packages/stilra-wm/main/tests/unit/render",
         "packages/stilra-wm/window-ops/src",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES hdr-parity (captures of mixed HDR \

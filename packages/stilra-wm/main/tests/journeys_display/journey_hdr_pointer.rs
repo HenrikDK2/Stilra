@@ -24,7 +24,7 @@ const HDR_POINTER: Meta = Meta {
         "packages/stilra-wm/effects/src",
         "packages/stilra-wm/commit-dmabuf/src",
         "packages/stilra-wm/commit-intake/src",
-        "packages/stilra-wm/commit-pixels/src/lazy.rs",
+        "packages/stilra-wm/commit-pixels/src",
         "packages/stilra-wm/commit-shm/src",
         "packages/stilra-wm/compose/src",
         "packages/stilra-wm/gpu-paint/src",
@@ -32,7 +32,6 @@ const HDR_POINTER: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/commit-pixels/src",
-        "packages/stilra-wm/main/tests/unit/render/gpu",
         "packages/stilra-wm/state/src",
     ],
     replaces: "the removed journey suite.py SOFTWARE_CASES hdr-parity (the pointer in mixed \

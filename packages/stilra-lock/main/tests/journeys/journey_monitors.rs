@@ -12,7 +12,6 @@ const LOCK_MONITORS: Meta = Meta {
         "packages/stilra-lock/main",
         "packages/stilra-wm/lifecycle/src/session_lock.rs",
         "packages/stilra-wm/main/src/output",
-        "packages/stilra-wm/dispatch-base/src/output_cycle",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/window/src",

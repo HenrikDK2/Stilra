@@ -57,7 +57,6 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
            updates (no mask for a typed character) or cannot unlock",
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/lifecycle/src/session_lock.rs",
         "packages/stilra-wm/gpu/src",
@@ -72,7 +71,6 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
         "packages/stilra-wm/gpu-scene/src",
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/testbed/src",
-        "packages/stilra-wm/main/tests/unit/render/gpu",
         "packages/stilra-wm/state/src",
     ],
     replaces: "python journey shell_cases.py lock (step 'show a masked character after \

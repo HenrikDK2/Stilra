@@ -28,7 +28,6 @@ const WINDOWS_BLUR_MOVING: Meta = Meta {
         "packages/stilra-wm/state/src",
         "packages/stilra-wm/view-model/src",
         "packages/stilra-wm/testbed/src",
-        "packages/stilra-wm/main/tests/unit/render/gpu",
         "packages/stilra-wm/window-ops/src",
     ],
     ..Meta::DEFAULT
