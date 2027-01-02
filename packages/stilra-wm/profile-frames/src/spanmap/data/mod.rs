@@ -76,7 +76,7 @@ pub const FAMILIES: &[(u64, u64, &str, &str)] = &[
         2305843009213693952,
         4611686018427387904,
         "security-context listener",
-        "packages/stilra-wm/main/src/handlers/session/security_context.rs",
+        "packages/stilra-wm/dispatch-base/src/security_context.rs",
     ),
     (
         9223372036854775808,

@@ -28,6 +28,7 @@ const CONSENT: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/scene/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/capture-proto/src",
     ],
     replaces: "python journey portal_cases.py direct_consent (case portal, step 'deny direct \
                capture after exercising consent buttons and remember choices')",

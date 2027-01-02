@@ -16,6 +16,7 @@ const FOCUS: Meta = Meta {
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/window/src",
+        "packages/stilra-wm/capture-proto/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

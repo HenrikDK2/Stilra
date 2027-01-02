@@ -32,6 +32,7 @@ const CAPTURE_REQUIREMENTS: Meta = Meta {
         "packages/stilra-wm/scene/src",
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/commit-pixels/src/lazy.rs",
+        "packages/stilra-wm/capture-proto/src",
     ],
     replaces: "none (explicit window-only/output reader inventory and real portal slot pixels)",
     ..Meta::DEFAULT
