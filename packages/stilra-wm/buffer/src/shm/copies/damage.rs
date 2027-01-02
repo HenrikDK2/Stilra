@@ -3,7 +3,7 @@
 use super::THRESHOLD;
 use wm_core_api::layout::Rect;
 
-/// Damage of `damage` inside `bounds`, as an inline copy takes it.
+/// The rects of `damage` inside `bounds` that are not empty, as a copy takes them.
 pub fn clipped_rects(
     damage: impl Iterator<Item = Rect>,
     bounds: Rect,
