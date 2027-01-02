@@ -9,9 +9,6 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
-#[macro_use]
-mod macros;
-
 pub(crate) mod capture;
 pub(crate) mod cleanup;
 pub(crate) mod desktop;

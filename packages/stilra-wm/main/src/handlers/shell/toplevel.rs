@@ -22,7 +22,7 @@ pub(in crate::handlers) struct Toplevel {
     pub(super) dialog: AtomicBool,
 }
 
-impl crate::handlers::pending::BoundSurface for Toplevel {
+impl crate::handlers::pending::BoundSurface<Data<()>> for Toplevel {
     #[inline]
     fn bound_surface(&self) -> Option<wayland_server::protocol::wl_surface::WlSurface> {
         Some(self.surface.clone())
@@ -36,6 +36,24 @@ impl Toplevel {
             decorated: AtomicBool::new(false),
             dialog: AtomicBool::new(false),
         }
+    }
+}
+
+/// The data of objects made for a toplevel, such as its decoration and its dialog.
+pub(in crate::handlers) struct OfToplevel(pub(in crate::handlers) xdg_toplevel::XdgToplevel);
+
+impl std::ops::Deref for OfToplevel {
+    type Target = xdg_toplevel::XdgToplevel;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl crate::handlers::pending::BoundSurface<Data<()>> for OfToplevel {
+    #[inline]
+    fn bound_surface(&self) -> Option<wl_surface::WlSurface> {
+        toplevel_surface(&self.0)
     }
 }
 
