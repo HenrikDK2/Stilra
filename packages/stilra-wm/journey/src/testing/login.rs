@@ -2,9 +2,7 @@
 
 use super::Fixture;
 use std::time::Duration;
-use wm::internals::render::animation::{
-    login::AnimationLoginState as _, session::AnimationSessionState as _,
-};
+use wm_render::animation::{login::AnimationLoginState as _, session::AnimationSessionState as _};
 
 impl Fixture {
     /// Starts the login reveal on every output: over the greeter's own copied

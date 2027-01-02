@@ -14,7 +14,6 @@ const HDR_CONTENT: Meta = Meta {
            re-sent when white changes",
     doc: "docs/usage/display.md#hdr",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/surface-proto/src/color_management.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

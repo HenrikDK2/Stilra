@@ -1,12 +1,12 @@
 //! The product event loop: boot from command-line options, then serve until exit.
 
 use crate::backend::kms::SessionLink as _;
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
-use crate::render::animation::login::AnimationLoginState as _;
 use crate::{State, args, autostart, backend, config, ctl, diagnostics, session};
 use std::process::ExitCode;
 use wayland_server::Display;
+use wm_lifecycle::cleanup::LifecycleCleanupState as _;
+use wm_render::animation::login::AnimationLoginState as _;
 
 mod boot;
 mod live;

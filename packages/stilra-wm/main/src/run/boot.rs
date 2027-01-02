@@ -95,12 +95,7 @@ fn build_booted(
     let config::startup::Startup {
         path: config_path,
         watch,
-        loaded:
-            config::Loaded {
-                mut config,
-                keyboard,
-                ..
-            },
+        mut loaded,
         errors,
     } = startup;
     let args::Options {
@@ -136,7 +131,7 @@ fn build_booted(
     let handle = display.handle();
     handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
 
-    let (term, launch) = config::commands(&config, &terminal, &launcher, None);
+    let (term, launch) = config::commands(&loaded.config, &terminal, &launcher, None);
 
     if let Some(p) = &kms_startup.plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
@@ -144,32 +139,37 @@ fn build_booted(
 
     let refresh_mhz = args::refresh_mhz(kms_startup.plan.as_ref(), &backend, refresh);
     let xserver = session::reserve_x11(xmode, &runtime, backend == "headless")?;
-    let programs = spawn::Programs::new(
-        signals,
-        term.clone(),
-        launch.clone(),
-        name.clone(),
-        xserver
-            .as_ref()
-            .map(|x| (x.display.as_str(), x.authority())),
-        scale,
-        std::sync::Arc::new(spawn::PortalPeer),
-    )?;
     let mut state = State::new(
         size,
-        programs,
+        programs(signals, &term, &launch, &name, xserver.as_ref(), scale)?,
         trace::Trace::new(path.filter(|_| !restricted), trace_events)?,
         modifier.xkb(),
-        std::mem::take(&mut config.layouts),
+        std::mem::take(&mut loaded.config.layouts),
         crate::handlers::pass::HOOKS,
     )?;
     let fake_clock = configure_state(
         (&mut state, &handle),
-        (&backend, restricted, scale, refresh_mhz, refresh, outputs),
-        (term, launch, config_path.as_deref()),
-        (renderer, gpu_retry, render_threads, planes, xkeys),
-        (&mut kms_options, kms_startup.plan.as_ref()),
-        (config, keyboard, &errors),
+        Setup {
+            backend: &backend,
+            restricted,
+            scale,
+            refresh_mhz,
+            refresh,
+            outputs,
+            term,
+            launch,
+            config_path: config_path.as_deref(),
+            renderer,
+            gpu_retry,
+            render_threads,
+            planes,
+            xkeys,
+            kms_options: &mut kms_options,
+            plan: kms_startup.plan.as_ref(),
+            config: loaded.config,
+            keyboard: loaded.keyboard,
+            errors: &errors,
+        },
     )?;
 
     Ok(Booted {
@@ -199,24 +199,74 @@ fn build_booted(
     })
 }
 
+/// The session's programs, told its Wayland socket and X display.
+fn programs(
+    signals: stilra_sys::event::Signals,
+    term: &str,
+    launch: &str,
+    name: &str,
+    xserver: Option<&xwayland::Server>,
+    scale: u32,
+) -> std::io::Result<spawn::Programs> {
+    spawn::Programs::new(
+        signals,
+        term.to_owned(),
+        launch.to_owned(),
+        name.to_owned(),
+        xserver.map(|x| (x.display.as_str(), x.authority())),
+        scale,
+        std::sync::Arc::new(spawn::PortalPeer),
+    )
+}
+
+/// What the command line and the loaded config hand to a fresh `State`.
+struct Setup<'a> {
+    backend: &'a str,
+    restricted: bool,
+    scale: u32,
+    refresh_mhz: i32,
+    refresh: u32,
+    outputs: usize,
+    term: String,
+    launch: String,
+    config_path: Option<&'a std::path::Path>,
+    renderer: wm_gpu::options::Selection,
+    gpu_retry: wm_gpu_frame::lost::Retry,
+    render_threads: usize,
+    planes: Option<wm_kms::planes::PlaneModel>,
+    xkeys: xwayland::Keys,
+    kms_options: &'a mut backend::kms::Options,
+    plan: Option<&'a backend::kms::Plan>,
+    config: wm_core::config::Config,
+    keyboard: Option<crate::input::layouts::PreparedLayouts>,
+    errors: &'a [String],
+}
+
 fn configure_state(
     (state, handle): (&mut State, &DisplayHandle),
-    (backend, restricted, scale, refresh_mhz, refresh, outputs): (&str, bool, u32, i32, u32, usize),
-    (term, launch, config_path): (String, String, Option<&std::path::Path>),
-    (renderer, gpu_retry, render_threads, planes, xkeys): (
-        crate::gpu::Selection,
-        crate::gpu::lost::Retry,
-        usize,
-        Option<crate::render::planes::PlaneModel>,
-        xwayland::Keys,
-    ),
-    (kms_options, plan): (&mut backend::kms::Options, Option<&backend::kms::Plan>),
-    (mut config, keyboard, errors): (
-        wm_core::config::Config,
-        Option<crate::input::layouts::PreparedLayouts>,
-        &[String],
-    ),
+    setup: Setup<'_>,
 ) -> Result<Option<backend::kms::fake_clock::Clock>, Box<dyn std::error::Error>> {
+    let Setup {
+        backend,
+        restricted,
+        scale,
+        refresh_mhz,
+        refresh,
+        outputs,
+        term,
+        launch,
+        config_path,
+        renderer,
+        gpu_retry,
+        render_threads,
+        planes,
+        xkeys,
+        kms_options,
+        plan,
+        mut config,
+        keyboard,
+        errors,
+    } = setup;
     state.session.greeter = restricted;
     state.clock.presentation = backend != "headless";
 
@@ -230,7 +280,7 @@ fn configure_state(
     config::startup::Companions::start(&mut config, state, term, launch, config_path);
     stilra_trace::profile::instant!("wm-startup", [2, 0, 0, 0]);
     let canvas = (state.w, state.h);
-    crate::gpu::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
+    wm_gpu_frame::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
     stilra_trace::profile::instant!("wm-startup", [3, 0, 0, 0]);
     state.shm.pool = args::pixel_pool(render_threads)?;
     let fake_clock = backend::kms::fake_clock::clock(kms_options, refresh);

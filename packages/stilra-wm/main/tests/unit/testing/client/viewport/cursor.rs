@@ -5,7 +5,7 @@ use std::os::fd::AsFd;
 use stilra_journey::testing::PassHarness;
 use stilra_sys::memory::OutputMemory;
 use wayland_client::protocol::wl_surface::WlSurface;
-use wm::internals::commit::cursor_surface::CursorSurfaceStateOps as _;
+use wm_commit_intake::cursor_surface::CursorSurfaceStateOps as _;
 use wm_input::cursor::Source;
 use wm_lifecycle::pass::PassState as _;
 use wm_output::scale::Scale;

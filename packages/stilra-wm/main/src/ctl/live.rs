@@ -1,12 +1,12 @@
 //! The running compositor as a control target.
 
-use crate::render::views::ViewsState as _;
+use wm_color_ops::output_color::{Settings, gamut_text};
 use wm_ctl::hdr::{OutputStatus, Target};
 use wm_kms_api::report;
+use wm_render::views::ViewsState as _;
 
 use crate::{
     backend::kms::{Options, hdr_switch},
-    render::output_color::{Settings, gamut_text},
     state::{Output, State},
 };
 

@@ -11,7 +11,6 @@ const WINDOWS_OPACITY: Meta = Meta {
            blend with the wallpaper behind it",
     doc: "docs/usage/display.md#appearance",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
@@ -53,7 +52,6 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
            close animation, or its ghost stays behind",
     doc: "docs/usage/display.md#animations",
     paths: &[
-        "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -83,8 +81,6 @@ const WINDOWS_CLOSE_FADE_LOSS: Meta = Meta {
            snapshot was a texture of the lost device",
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
-        "packages/stilra-wm/main/src/render/animation",
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/anim/src",
         "packages/stilra-wm/capture-ops/src",

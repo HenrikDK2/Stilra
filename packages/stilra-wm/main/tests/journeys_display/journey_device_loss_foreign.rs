@@ -13,7 +13,6 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
            back from the buffer the client last committed",
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
@@ -51,7 +50,6 @@ const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
            Vulkan device is lost, because only repainted windows kept a way to restore it",
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/capture-ops/src",
@@ -84,7 +82,6 @@ const DEVICE_LOSS_NO_LAVAPIPE: Meta = Meta {
            software driver is not installed",
     doc: "docs/usage/display.md#renderer-selection-and-recovery",
     paths: &[
-        "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

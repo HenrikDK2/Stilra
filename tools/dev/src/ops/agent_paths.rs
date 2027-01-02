@@ -26,14 +26,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-lock", UI_SESSION),
     ("packages/stilra-lock", &[SESSION_LOCK]),
     (
-        "packages/stilra-wm/main/src/handlers/session/session_lock",
-        &[SESSION_LOCK],
-    ),
-    (
-        "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
-        &[SESSION_LOCK],
-    ),
-    (
         "packages/stilra-wm/lifecycle/src/session_lock",
         &[SESSION_LOCK],
     ),
@@ -131,8 +123,6 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/profile/src/evaluate/span_map.rs", TRACE),
     ("packages/stilra-wm/bench", PERFORMANCE),
     ("packages/stilra-wm/main", &[WINDOWING]),
-    ("packages/stilra-wm/main/src/render", RENDERING),
-    ("packages/stilra-wm/main/src/render.rs", RENDERING),
     ("packages/stilra-wm/main/src/backend", RENDERING),
     ("packages/stilra-wm/main/src/output", RENDERING),
     ("packages/stilra-wm/main/src/output.rs", RENDERING),
@@ -146,14 +136,10 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/main/src/input", INPUT),
     ("packages/stilra-wm/main/src/input.rs", INPUT),
     ("packages/stilra-wm/main/src/handlers/seat", INPUT),
-    ("packages/stilra-wm/main/src/handlers/surface", RENDERING),
-    ("packages/stilra-wm/main/src/handlers/output", RENDERING),
     (
         "packages/stilra-wm/main/tests/unit/handlers/capture",
         &[CAPTURE],
     ),
-    ("packages/stilra-wm/main/src/handlers/desktop", &[WINDOWING]),
-    ("packages/stilra-wm/main/src/handlers/shell", &[WINDOWING]),
     ("packages/stilra-wm/main/src/handlers/session", SESSION),
     ("packages/stilra-wm/main/src/session", SESSION),
     ("packages/stilra-wm/main/src/session.rs", SESSION),

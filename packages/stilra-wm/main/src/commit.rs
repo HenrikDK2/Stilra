@@ -7,11 +7,8 @@
 //! physical size.
 
 pub(crate) mod apply;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit_intake::cursor_surface;
 pub(crate) mod dmabuf;
 pub(crate) mod drain;
-pub(crate) mod shm_warm;
 pub(crate) mod subsurfaces;
 pub(crate) mod timing;
 

@@ -17,7 +17,6 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
            handle at its old top edge",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
@@ -62,7 +61,6 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
            leaves stale copies of its focus outline behind",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

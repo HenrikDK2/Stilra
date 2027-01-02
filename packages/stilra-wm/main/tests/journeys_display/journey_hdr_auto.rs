@@ -14,7 +14,6 @@ const HDR_AUTO: Meta = Meta {
     paths: &[
         "packages/stilra-wm/backend-display/src/hdr_auto.rs",
         "packages/stilra-wm/kms-plan/src/plan/hdr",
-        "packages/stilra-wm/main/src/render/hdr_surface.rs",
         "packages/stilra-wm/hdr/src",
         "packages/stilra-wm/main/src/ctl",
         "packages/stilra-wm/gpu/src",

@@ -11,7 +11,6 @@ pub mod input;
 pub mod input_devices;
 pub mod output;
 pub mod profile;
-pub mod render;
 pub mod run;
 pub mod state;
 pub mod user_data;

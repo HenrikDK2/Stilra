@@ -1,18 +1,18 @@
 //! One pass of the product event loop: serve what woke it, then draw.
 
-use crate::handlers::cleanup::LifecycleCleanupState as _;
-use crate::handlers::selection::dnd::DndState as _;
 use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::render::animation::advance::AnimationAdvanceState as _;
+use wm_dnd::dnd::DndState as _;
+use wm_lifecycle::cleanup::LifecycleCleanupState as _;
+use wm_render::animation::advance::AnimationAdvanceState as _;
 mod frame;
 
 use super::wake;
-use crate::handlers::session::security_context::security_ready;
 use crate::xwayland::host::XwmState;
 use crate::{
-    Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
-    socket, spawn, xwayland,
+    Parts, State, autostart, backend, config, ctl, input_devices, profile, session, socket, spawn,
+    xwayland,
 };
+use wm_dispatch_base::security_context::security_ready;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -191,7 +191,7 @@ impl Live<'_, '_> {
                 self.reload.as_mut().unwrap().saved(binding)?;
             }
             config::RELOAD_TOKEN => self.apply_config()?,
-            handlers::session::security_context::BASE..xwayland::LISTENER => {
+            wm_dispatch_base::security_context::BASE..xwayland::LISTENER => {
                 security_ready(self.state, token, self.handle)?;
             }
             xwayland::WIRE | xwayland::TRANSFER.. => {

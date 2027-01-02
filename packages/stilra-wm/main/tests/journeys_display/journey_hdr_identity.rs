@@ -14,7 +14,6 @@ const HDR_IDENTITY: Meta = Meta {
            codes than SDR mode shows, or an unusable native gamut is used anyway",
     doc: "docs/usage/display.md#color-management",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/session/idle",
         "packages/stilra-wm/idle/src",
         "packages/stilra-wm/session/src/idle",

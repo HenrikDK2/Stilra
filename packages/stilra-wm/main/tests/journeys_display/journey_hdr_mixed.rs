@@ -14,7 +14,6 @@ const HDR_MIXED: Meta = Meta {
            surface losing its luminance",
     doc: "docs/usage/display.md#hdr",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
         "packages/stilra-wm/output/src",
         "packages/stilra-wm/gpu/src",

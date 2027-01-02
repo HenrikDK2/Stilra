@@ -11,7 +11,6 @@ const HDR_CAPTURE: Meta = Meta {
            one output or leaking into the captured pixels",
     doc: "docs/usage/display.md#hdr",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/capture",
         "packages/stilra-wm/capture/src",
         "packages/stilra-wm/gpu/src",

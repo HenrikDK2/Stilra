@@ -10,7 +10,6 @@ use std::rc::Rc;
 use std::time::Duration;
 use stilra_sys::event::Poll;
 use wayland_server::Display;
-use wm::internals::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
 use wm::internals::commit::timing::TimingStateOps as _;
 use wm::internals::diagnostics::mapping::MappingState as _;
 use wm::internals::input::input_devices::source::DeviceSourceState as _;
@@ -22,6 +21,7 @@ use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_lifecycle::pass::PassState as _;
 use wm_render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use wm_state::State;
+use wm_window::fence::DmabufFenceAcquireStateOps as _;
 
 /// Wakeups served in one settle before the fixture calls the loop stuck.
 const SETTLE_LIMIT: usize = 10_000;

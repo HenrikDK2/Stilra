@@ -1,11 +1,11 @@
 //! What `wm_dispatch_base::output_cycle` asks of the composition root.
 use crate::drag::DragState as _;
-use crate::handlers::desktop::panel::primary::PanelPrimaryState as _;
-use crate::handlers::output::output_power::forget_output_power;
-use crate::handlers::session::session_lock::presented::lock_outputs_changed;
 use crate::input::pointer::motion::PointerMotionState as _;
 use crate::state::State;
 use wm_dispatch_base::output_cycle::OutputEffects;
+use wm_proto_base::handlers::desktop::panel::primary::PanelPrimaryState as _;
+use wm_proto_base::handlers::output::output_power::forget_output_power;
+use wm_proto_base::handlers::session::lock_presented::lock_outputs_changed;
 
 pub struct Effects;
 
