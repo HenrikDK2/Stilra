@@ -41,14 +41,12 @@ use hotplug::INPUT_TOKEN_BASE;
 use phase::Phase;
 use plan::Result;
 pub use plan::{Options, Plan};
-pub use session::Session;
 use routed::Routed;
 use seat::Seat;
+pub use session::Session;
 pub(crate) use start::{Start, dry_run};
 #[cfg(feature = "unit-tests")]
-pub(crate) use timing::tests::cursor_state;
-#[cfg(feature = "unit-tests")]
-pub(crate) use timing::tests::present;
+pub(crate) use timing::tests::{cursor_state, present};
 use wm_scanout_model::damage_clips;
 use wm_scanout_model::flip_mode::FlipMode;
 
