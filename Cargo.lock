@@ -2817,6 +2817,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-server",
  "wm-anim",
+ "wm-boot",
  "wm-buffer",
  "wm-capture",
  "wm-capture-model",
@@ -2846,6 +2847,7 @@ dependencies = [
  "wm-hdr",
  "wm-idle",
  "wm-input",
+ "wm-input-base",
  "wm-journey",
  "wm-kms",
  "wm-kms-api",
@@ -2859,6 +2861,7 @@ dependencies = [
  "wm-profile-probe",
  "wm-profile-report",
  "wm-profile-report-api",
+ "wm-proto-base",
  "wm-render",
  "wm-scanout-model",
  "wm-scene",
@@ -2868,6 +2871,7 @@ dependencies = [
  "wm-shell-model",
  "wm-state",
  "wm-surface-model",
+ "wm-surface-proto",
  "wm-testkit",
  "wm-trace-model",
  "wm-view-model",
@@ -3129,6 +3133,22 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-boot"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-sys-dmabuf",
+ "stilra-sys-vulkan-canvas",
+ "wm-core-api",
+ "wm-gpu",
+ "wm-kms-plan",
+ "wm-kms-scanout",
+ "wm-ops-base",
+ "wm-xwayland",
 ]
 
 [[package]]
@@ -3825,6 +3845,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-input-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-log",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-anim",
+ "wm-core-api",
+ "wm-desktop-model",
+ "wm-focus",
+ "wm-input",
+ "wm-links",
+ "wm-output",
+ "wm-render",
+ "wm-seat-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-window",
+ "wm-xwayland",
+]
+
+[[package]]
 name = "wm-journey"
 version = "0.1.0"
 dependencies = [
@@ -4117,6 +4162,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-proto-base"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-unit",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture-ops",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-idle",
+ "wm-links",
+ "wm-ops-base",
+ "wm-seat-model",
+ "wm-settings",
+ "wm-shell-model",
+ "wm-state",
+ "wm-surface-model",
+ "wm-trace-model",
+ "wm-view-model",
+ "wm-window",
+]
+
+[[package]]
 name = "wm-render"
 version = "0.1.0"
 dependencies = [
@@ -4342,6 +4417,35 @@ dependencies = [
  "wm-output",
  "wm-settings",
  "wm-trace-model",
+]
+
+[[package]]
+name = "wm-surface-proto"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-log",
+ "stilra-protocols",
+ "stilra-sys",
+ "stilra-sys-display",
+ "wayland-protocols",
+ "wayland-server",
+ "wm-buffer",
+ "wm-capture",
+ "wm-commit",
+ "wm-commit-dmabuf",
+ "wm-commit-intake",
+ "wm-commit-model",
+ "wm-commit-pixels",
+ "wm-core-api",
+ "wm-dispatch-base",
+ "wm-output",
+ "wm-render",
+ "wm-scene",
+ "wm-seat-model",
+ "wm-state",
+ "wm-trace-model",
+ "wm-window",
 ]
 
 [[package]]

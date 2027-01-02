@@ -7,8 +7,6 @@ use crate::state::*;
 use crate::trace::Event;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm_core::focus::Desktop;
-use wm_core::layout::Rect;
 
 pub(crate) mod arrange;
 pub(crate) mod close;

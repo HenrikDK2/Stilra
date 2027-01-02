@@ -13,6 +13,7 @@ use crate::{
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
 use wm_buffer::staged::Update;
+use wm_surface_proto::Data as SurfaceData;
 
 pub(in super::super) struct BoundsRig {
     pub(in super::super) scene: Scene,
@@ -58,7 +59,7 @@ impl BoundsRig {
             .create_resource::<surface::WpLinuxDrmSyncobjSurfaceV1, _, State>(
                 &scene.display.handle(),
                 1,
-                Data(surface_obj),
+                SurfaceData(surface_obj),
             )
             .unwrap();
         scene.state.surfaces[surface_idx].sync = Some(Box::new(SurfaceSync::with_object(sync_obj)));
@@ -235,14 +236,14 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
         .create_resource::<WpLinuxDrmSyncobjTimelineV1, _, State>(
             &rig.scene.display.handle(),
             1,
-            Data(failed_data.clone()),
+            SurfaceData(failed_data.clone()),
         )
         .unwrap();
-    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>>>::destroyed(
+    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, SurfaceData<Option<Arc<Timeline>>>>>::destroyed(
         &mut rig.scene.state,
         client_id.clone(),
         &failed_obj,
-        &Data(failed_data),
+        &SurfaceData(failed_data),
     );
     assert_eq!(
         rig.scene
@@ -261,14 +262,14 @@ fn import_timeline_error_rolls_back_without_double_decrement_and_destroy_release
         .create_resource::<WpLinuxDrmSyncobjTimelineV1, _, State>(
             &rig.scene.display.handle(),
             1,
-            Data(live_data.clone()),
+            SurfaceData(live_data.clone()),
         )
         .unwrap();
-    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, Data<Option<Arc<Timeline>>>>>::destroyed(
+    <State as Dispatch<WpLinuxDrmSyncobjTimelineV1, SurfaceData<Option<Arc<Timeline>>>>>::destroyed(
         &mut rig.scene.state,
         client_id,
         &live_obj,
-        &Data(live_data),
+        &SurfaceData(live_data),
     );
     assert!(rig.scene.state.sync.release.syncobj.timelines.is_empty());
 }

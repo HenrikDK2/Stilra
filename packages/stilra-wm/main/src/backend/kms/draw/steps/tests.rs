@@ -11,8 +11,8 @@ mod log;
 mod rig;
 
 use super::held_by_login;
+use crate::backend::kms::{pacing::Pace, target::Pixels};
 use crate::{
-    backend::kms::{Pixels, pacing::Pace},
     handlers::session::session_lock::presented::display_unlit,
     output::hotplug::{Connected, monitors_connected},
     render::output_color,

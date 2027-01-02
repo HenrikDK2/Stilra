@@ -2,27 +2,26 @@ mod probe;
 use crate::render::color_announce::ColorState as _;
 use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
-use probe::{HdrProbe, Repaint, hdr_test_only, software_cursor};
+use probe::{HdrProbe, hdr_test_only, software_cursor};
 mod cursor;
 mod dumb;
 mod link;
 mod steps;
 
-use super::damage_clips::Clips;
-use dumb::paint_dumb;
+use dumb::{Repaint, paint_dumb};
 use link::reuse_link;
 use steps::{commit_atomic, detach_cursor_plane};
-use wm_core::layout::Rect;
 use wm_kms_scanout::reuse::Link;
+use wm_scanout_model::damage_clips::Clips;
 
 use super::cursor::{CursorPlane, target_of};
 use super::head::Company;
-use super::plan::{Plan, Result};
 use super::power::Power;
-use super::{Buffer, Head, frame_trace};
+use super::{frame_trace, head::Head};
 use crate::render::direct::PresentPath;
 use crate::state::State;
 use stilra_sys_display::drm;
+use wm_kms::plan::{Plan, Result};
 
 /// What came of a frame.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,7 +73,7 @@ impl Head<'_> {
             return self.draw_frame(state, None);
         }
 
-        let sdr = super::Buffer::pair(&self.plan, super::plan::FORMAT)?;
+        let sdr = wm_compose::mirror_paint::Buffer::pair(&self.plan, wm_kms::plan::FORMAT)?;
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
         let drawn = self.draw_frame(state, None)?;
 
@@ -167,8 +166,8 @@ impl Head<'_> {
         };
 
         let result = if self.modeset {
-            if self.flip_mode == super::FlipMode::Async {
-                self.flip_mode = super::FlipMode::Vsync;
+            if self.flip_mode == wm_scanout_model::flip_mode::FlipMode::Async {
+                self.flip_mode = wm_scanout_model::flip_mode::FlipMode::Vsync;
             }
             commit(req, state)
         } else {

@@ -1,9 +1,8 @@
-//! Running one commit: staged state, the buffer attach or the wait for its fence, and the window
+//! Running one commit: staged state and the buffer attach, and the window
 //! placement a first buffer needs. The crate above supplies [`CommitHooks`].
 #![forbid(unsafe_code)]
 
 pub mod apply;
-pub mod fence;
 pub mod toplevel;
 pub mod window;
 

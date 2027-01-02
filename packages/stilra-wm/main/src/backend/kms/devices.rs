@@ -1,7 +1,3 @@
-use super::{
-    Options, Plan,
-    plan::{Found, Result, Wanted},
-};
 use std::{
     collections::HashMap,
     fs, io,
@@ -10,6 +6,11 @@ use std::{
         unix::fs::MetadataExt,
     },
     path::Path,
+};
+use wm_kms::{
+    plan::Options,
+    plan::Plan,
+    plan::{Found, Result, Wanted},
 };
 
 use stilra_login::{DeviceEvent, DeviceId, Seat};

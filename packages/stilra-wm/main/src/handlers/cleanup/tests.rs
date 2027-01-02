@@ -175,7 +175,6 @@ fn quiet_empty_dispatch_keeps_o1_housekeeping_and_clears_row_scratch_on_non_dest
 
 #[stilra_unit::test]
 fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
-    use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
     use wayland_server::Dispatch;
 
     let (mut display, mut state, _client) = crate::backend::kms::cursor_state();
@@ -187,9 +186,8 @@ fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
     let layer = client
         .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, Data(layer_surface.clone()))
         .unwrap();
-    let power = client
-        .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
-        .unwrap();
+    let power =
+        wm_proto_base::handlers::output::output_power::test_power(&client, &handle, 0).unwrap();
     state.surfaces[1].layer_shell.role = Some(layer.clone());
     state.surfaces[1].mapped = true;
     state.session.idle.power_objects.push((power.clone(), 0));
@@ -208,7 +206,9 @@ fn tracked_layer_and_power_destruction_sets_loss_and_cleans_up_on_dispatch() {
     assert!(state.cleanup.destroyed);
 
     backend.destroy_object::<State>(&power.id()).unwrap();
-    <State as Dispatch<ZwlrOutputPowerV1, _>>::destroyed(&mut state, client_id, &power, &Data(0));
+    wm_proto_base::handlers::output::output_power::destroy_test_power(
+        &mut state, client_id, &power,
+    );
 
     state.dispatch_clients(&mut display).unwrap();
     assert!(!state.surfaces[1].mapped);

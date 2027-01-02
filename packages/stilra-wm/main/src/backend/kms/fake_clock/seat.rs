@@ -62,7 +62,7 @@ impl Fixture {
             match change {
                 Change::Pause { .. } => {
                     self.output.take();
-                    clock.phase = super::Phase::Paused;
+                    clock.phase = wm_kms_api::phase::Phase::Paused;
                     clock.wake = None;
                     clock.cancel_callback_vblank(state)?;
                     timer.set_at(0)?;

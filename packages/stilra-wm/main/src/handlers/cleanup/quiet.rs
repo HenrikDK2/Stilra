@@ -8,8 +8,6 @@ mod tests {
     use super::*;
     use crate::handlers::cleanup::LifecycleCleanupState as _;
     use crate::state::State;
-    use crate::user_data::Data;
-    use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_power_v1::ZwlrOutputPowerV1;
     use wayland_server::Resource as _;
     use wm_seat_model::{client::note_disconnect, quiet::QuietScan};
 
@@ -53,9 +51,8 @@ mod tests {
         let (display, mut state, _client) = crate::backend::kms::cursor_state();
         let handle = display.handle();
         let client = state.surfaces[0].obj.client().unwrap();
-        let object = client
-            .create_resource::<ZwlrOutputPowerV1, _, State>(&handle, 1, Data(0))
-            .unwrap();
+        let object =
+            wm_proto_base::handlers::output::output_power::test_power(&client, &handle, 0).unwrap();
         state.session.idle.power_objects.push((object.clone(), 0));
         state.cleanup();
         assert_eq!(

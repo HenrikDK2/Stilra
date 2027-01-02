@@ -17,7 +17,7 @@ pub trait SharePreviews {
     fn preview_window(
         &mut self,
         client: &Client,
-        toplevel: Option<(u32, u64)>,
+        window: Option<(u32, u64)>,
         max: (u32, u32),
         session: New<WmShareSessionV1>,
         init: &mut DataInit<'_, State>,
@@ -28,7 +28,7 @@ impl SharePreviews for State {
     fn preview_window(
         &mut self,
         client: &Client,
-        toplevel: Option<(u32, u64)>,
+        window: Option<(u32, u64)>,
         (max_width, max_height): (u32, u32),
         session: New<WmShareSessionV1>,
         init: &mut DataInit<'_, State>,
@@ -52,7 +52,7 @@ impl SharePreviews for State {
             return;
         }
 
-        let Some((handle, generation)) = toplevel else {
+        let Some((handle, generation)) = window else {
             init.init(session, SessionData(0))
                 .stopped(Reason::SourceGone);
             return;

@@ -10,6 +10,11 @@ const LOCK_TRANSITION: Meta = Meta {
         "packages/stilra-wm/main/src/handlers/session/session_lock.rs",
         "packages/stilra-wm/main/src/render/animation",
         "packages/stilra-wm/gpu-scene/src/scene.rs",
+        "packages/stilra-wm/anim/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/render/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/view-model/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

@@ -6,8 +6,7 @@
 //! left, or stays dark with a notice that says why.
 use super::devices::Devices;
 use super::draw::Drawn;
-use super::plan::Result;
-use super::{Head, Options, Session};
+use super::{head::Head, session::Session};
 use crate::render::gpu::propagation::PropagationStateOps as _;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
@@ -19,6 +18,8 @@ use stilra_sys::time::monotonic_ns;
 use wm_core::config::NamedOutput;
 use wm_kms::heads::probe::Probe;
 use wm_kms::heads::settle::Settle;
+use wm_kms::plan::Options;
+use wm_kms::plan::Result;
 
 mod find;
 mod lid;

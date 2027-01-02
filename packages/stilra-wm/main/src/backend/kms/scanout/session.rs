@@ -5,19 +5,19 @@ use wm_compose::gpu_targets::GpuTargetState;
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-use crate::backend::kms::Head;
-use crate::backend::kms::plan::Result;
+use crate::backend::kms::head::Head;
 use crate::scanout::CardDevice;
 use crate::scanout::fake_cursor::kms_cursor_rect;
 use crate::scanout::request::{Assignment, CursorImage};
 use crate::state::State;
+use wm_kms::plan::Result;
 
 use stilra_sys_display::drm;
 
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
 /// framebuffer replaces the composed one. Skipped on modeset frames, which commit the
 /// initial request and composed buffer directly.
-pub(in crate::backend::kms) fn apply(
+pub(crate) fn apply(
     device: Option<&CardDevice>,
     state: &State,
     modeset: bool,
@@ -59,7 +59,7 @@ fn reset_for_modeset(state: &mut State, scanned_out: &mut bool) {
 
 /// What the last committed frame put on the primary plane.
 #[derive(Default)]
-pub(in crate::backend::kms) struct Shown {
+pub(crate) struct Shown {
     /// A client buffer.
     pub client: bool,
     /// A GPU frame: not software, not a client buffer.
@@ -71,11 +71,7 @@ pub(in crate::backend::kms) struct Shown {
 impl Head<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
-    pub(in crate::backend::kms) fn scan_out(
-        &mut self,
-        state: &mut State,
-        software_cursor: bool,
-    ) -> Result<bool> {
+    pub(crate) fn scan_out(&mut self, state: &mut State, software_cursor: bool) -> Result<bool> {
         // A plane-only request cannot be validated on an inactive CRTC.
         // Use the initial modeset request and its composed buffer first, and
         // drop any previous frame's plane request and closed fence references.
@@ -112,7 +108,7 @@ impl Head<'_> {
         if client {
             // Record direct-scanout damage clips before clearing dirty.
             self.clips.record(
-                super::super::damage_clips::ClipSource::Direct,
+                wm_scanout_model::damage_clips::ClipSource::Direct,
                 state.dirty.iter().map(|rect| state.on_monitor(rect)),
             );
             // The composed buffers are hidden; leaving scanout repaints them in full.
@@ -123,7 +119,7 @@ impl Head<'_> {
             }
         } else if gpu {
             self.clips
-                .commit_scratch(super::super::damage_clips::ClipSource::Gpu);
+                .commit_scratch(wm_scanout_model::damage_clips::ClipSource::Gpu);
         } else if self.shown.client {
             state.dirty.add(state.drawn_area());
 
@@ -139,7 +135,7 @@ impl Head<'_> {
 
     /// DRM accepted nothing. Drop only the rejected request's duplicate
     /// fences. Leave feedback, buffer releases and the back buffer unsubmitted.
-    pub(in crate::backend::kms) fn retry_repaint(&mut self, state: &mut State) -> Result<()> {
+    pub(crate) fn retry_repaint(&mut self, state: &mut State) -> Result<()> {
         if let Some(gpu) = &mut state.render.gpu {
             gpu.core.capture.watch_held(self.poll)?;
         }
@@ -158,7 +154,7 @@ impl Head<'_> {
     }
 
     /// A page flip completed: framebuffers the old frame showed may be freed.
-    pub(in crate::backend::kms) fn scanout_flipped(&mut self, state: &mut State) {
+    pub(crate) fn scanout_flipped(&mut self, state: &mut State) {
         if let (Some(scanout), Some(device)) = (&mut state.direct.scanout, &mut self.scanout_device)
         {
             scanout.flipped(device);

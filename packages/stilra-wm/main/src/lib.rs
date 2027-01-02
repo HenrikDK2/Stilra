@@ -4,7 +4,6 @@
 #[macro_use]
 extern crate wm_dispatch_base;
 
-mod args;
 pub(crate) mod backend;
 mod capture;
 mod commit;
@@ -12,11 +11,11 @@ mod config;
 mod ctl;
 pub(crate) mod diagnostics;
 pub(crate) mod drag;
+use wm_boot::{args, privilege};
 use wm_ops_base::dumps;
 pub(crate) mod handlers;
 mod input;
 pub(crate) mod output;
-mod privilege;
 pub(crate) mod profile;
 pub(crate) mod render;
 mod run;
@@ -35,7 +34,9 @@ use input::{cursor_theme, input_devices};
 use output::scale;
 #[cfg(feature = "unit-tests")]
 use render::animation;
-use render::{effects, gpu};
+#[cfg(feature = "unit-tests")]
+use render::effects;
+use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;
 

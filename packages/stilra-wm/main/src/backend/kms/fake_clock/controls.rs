@@ -17,7 +17,7 @@ use std::{
 use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 
 pub(crate) const NODES: u64 = (1 << 55) + 1;
-pub(crate) const POINTER: u64 = super::super::INPUT_TOKEN_BASE;
+pub(crate) const POINTER: u64 = super::super::hotplug::INPUT_TOKEN_BASE;
 const O_NONBLOCK: i32 = 0o4000;
 const RECORD_BYTES: usize = 24;
 

@@ -1,0 +1,22 @@
+[package]
+name = "wm-boot"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-dmabuf = { workspace = true }
+stilra-sys-vulkan-canvas.workspace = true
+wm-core-api.workspace = true
+wm-gpu = { workspace = true }
+wm-kms-plan.workspace = true
+wm-kms-scanout.workspace = true
+wm-ops-base.workspace = true
+wm-xwayland = { workspace = true }
+
+[lib]
+doctest = false

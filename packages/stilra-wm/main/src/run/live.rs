@@ -263,7 +263,7 @@ impl Live<'_, '_> {
                     pass.source = Source::Evdev;
                 }
 
-                self.kms.as_mut().unwrap().dispatch(token, self.state)?;
+                backend::kms::dispatch::on_token(self.kms.as_mut().unwrap(), token, self.state)?;
             }
             _ if self.devices.is_some() => {}
             token => self.headless.fake_event(token, self.poll, self.state)?,

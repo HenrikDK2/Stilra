@@ -19,6 +19,6 @@ use crate::scale::resample::{Source, resample};
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::sampling;
 #[cfg(feature = "unit-tests")]
-mod tests;
-#[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_pixels::scaled::ScaledStateOps;
+#[cfg(feature = "unit-tests")]
+mod tests;

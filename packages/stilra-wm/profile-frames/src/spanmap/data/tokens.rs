@@ -138,7 +138,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         144115188075855873,
         "system bell",
-        "packages/stilra-wm/main/src/handlers/session/system_bell.rs",
+        "packages/stilra-wm/proto-base/src/handlers/session/system_bell.rs",
         Some("TOKEN"),
     ),
     (

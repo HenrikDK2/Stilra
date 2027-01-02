@@ -23,6 +23,7 @@ const HDR_MONITOR: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/color-ops/src/output_color.rs",
     ],
     replaces: "python journey hdr_monitor.py hdr_monitor (case hdr-monitor; the reload \
                leaves the config file alone is moot: the fixture has no config file)",
@@ -46,6 +47,9 @@ const HDR_BRIGHTNESS: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/color-ops/src/brightness_white.rs",
+        "packages/stilra-wm/color-ops/src/color_control.rs",
+        "packages/stilra-wm/color-ops/src/white_ease.rs",
     ],
     replaces: "python journey hdr_brightness.py hdr_brightness (case hdr-brightness; the \
                preferred image description check stays in Python)",

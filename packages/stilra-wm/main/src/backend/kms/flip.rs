@@ -1,7 +1,8 @@
-use super::{FlipMode, frame_trace};
+use super::frame_trace;
 use crate::render::views::frame::ViewsFrameState as _;
 use std::io;
 use stilra_sys_display::drm;
+use wm_scanout_model::flip_mode::FlipMode;
 
 const FLAGS: u32 = drm::PAGE_FLIP_EVENT | drm::NONBLOCK;
 
@@ -16,8 +17,8 @@ pub(super) struct Retry(bool, u8);
 const RECOVERIES: u8 = 3;
 
 impl Retry {
-    pub(super) fn ready(&self, phase: super::Phase, due: bool) -> bool {
-        phase == super::Phase::Active && (!self.pending() || due)
+    pub(super) fn ready(&self, phase: wm_kms_api::phase::Phase, due: bool) -> bool {
+        phase == wm_kms_api::phase::Phase::Active && (!self.pending() || due)
     }
 
     pub(super) fn cancel(&mut self) {
@@ -119,8 +120,8 @@ mod tests {
 
         assert!(retry.submit(&mut mode, 37, false, &mut commit).is_ok());
         assert!(retry.pending());
-        assert!(!retry.ready(super::super::Phase::Active, false));
-        assert!(retry.ready(super::super::Phase::Active, true));
+        assert!(!retry.ready(wm_kms_api::phase::Phase::Active, false));
+        assert!(retry.ready(wm_kms_api::phase::Phase::Active, true));
         retry.submit(&mut mode, 37, false, &mut commit).unwrap();
         assert!(!retry.pending());
         assert_eq!(attempts, [(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, 37); 2]);
@@ -172,8 +173,8 @@ mod tests {
             .unwrap();
         retry.cancel();
         assert!(!retry.pending());
-        assert!(!retry.ready(super::super::Phase::Paused, true));
-        assert!(retry.ready(super::super::Phase::Active, false));
+        assert!(!retry.ready(wm_kms_api::phase::Phase::Paused, true));
+        assert!(retry.ready(wm_kms_api::phase::Phase::Active, false));
     }
 
     #[stilra_unit::test]

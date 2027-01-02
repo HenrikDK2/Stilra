@@ -167,7 +167,7 @@ New snapshots also carry `schema_version: 1`, `pid`, `process_start_ticks`, the 
 | `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
 | `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu_capture.rs::finish_gpu_capture` |
-| `syncobj-wait` | wait | client-commit | `commit-apply/src/fence.rs::defer_dma` |
+| `syncobj-wait` | wait | client-commit | `surface-proto/src/dmabuf_fence.rs::defer_dma_with` |
 | `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
 | `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |

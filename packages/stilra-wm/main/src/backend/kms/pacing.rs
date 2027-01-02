@@ -1,5 +1,6 @@
-use super::{Head, Phase, frame_trace, timing};
+use super::{frame_trace, head::Head, timing};
 use crate::render::direct::DirectState;
+use crate::trace::Event;
 use crate::{
     commit::hints::{ContentKind, HintsStateOps as _},
     render::{frame_callbacks::FrameCallbacksState as _, views::frame::ViewsFrameState as _},
@@ -7,7 +8,8 @@ use crate::{
 };
 use std::io;
 use stilra_sys::event::Timer;
-use wm_kms::plan::vrr::Want;
+use wm_kms::plan::{Result, vrr::Want};
+use wm_kms_api::phase::Phase;
 
 /// When the display composes its next frame.
 pub(super) struct Pace {
@@ -31,6 +33,34 @@ impl Pace {
 }
 
 impl Head<'_> {
+    /// The repaint timer fired. The wakeup counter counts every fire of the timer fd; the
+    /// `frame-repaint-wake` span exists only when a deadline was still armed. A fire whose
+    /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
+    /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires. A pause
+    /// or output change earlier in the same batch does that, and must not end the session.
+    pub(crate) fn repaint_wake(&mut self, state: &mut State) -> Result<()> {
+        if !self.pace.timer.expired()? {
+            return Ok(());
+        }
+
+        if let Some(deadline) = self.pace.deadline.take() {
+            self.pace.due = true;
+            // This wake starts the frame's composition: the flip event paced it,
+            // the deadline lets later commits and pointer motion into the frame.
+            stilra_sys::event::note_work();
+            self.pace.timing.wake(deadline);
+            self.pace.timing.woke(stilra_sys::time::monotonic_ns());
+            frame_trace::wake(state.clock.seq.wrapping_add(1), deadline, || {
+                self.pace.timing.next_vblank(deadline)
+            });
+            state
+                .trace
+                .push(Event::Number("kms-repaint-deadline", deadline));
+        }
+
+        Ok(())
+    }
+
     pub(super) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
         stilra_trace::profile::span!(
             "repaint-wait",
@@ -125,8 +155,14 @@ impl Head<'_> {
     }
 }
 
-pub(super) fn may_tear(state: &State, vrr_enabled: bool, flip_mode: super::FlipMode) -> bool {
-    !vrr_enabled && flip_mode != super::FlipMode::AsyncRejected && state.may_async_flip()
+pub(super) fn may_tear(
+    state: &State,
+    vrr_enabled: bool,
+    flip_mode: wm_scanout_model::flip_mode::FlipMode,
+) -> bool {
+    !vrr_enabled
+        && flip_mode != wm_scanout_model::flip_mode::FlipMode::AsyncRejected
+        && state.may_async_flip()
 }
 
 /// What the VRR policy asks of the fullscreen window of the monitor at hand

@@ -2,6 +2,8 @@
 //! whole compositor.
 
 #[cfg(feature = "unit-tests")]
+pub(crate) use wm_window::fence::fence_timeout;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_window::fence::set_export_supported;
 pub(crate) use wm_window::fence::{DmabufFenceAcquireStateOps, gate_passed};
 
@@ -39,5 +41,3 @@ mod tests {
         assert!(state.sync.fence_timer.is_none());
     }
 }
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_window::fence::fence_timeout;

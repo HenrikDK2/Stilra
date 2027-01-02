@@ -10,14 +10,16 @@ mod tests;
 
 pub(super) use wm_scanout_model::buffer::Image;
 
-use super::buffer::OwnedFramebuffer;
-use super::plan::{FORMAT, Result};
-use super::{Buffer, Head, Phase, Session, prepared};
+use super::{head::Head, prepared, session::Session};
 use crate::state::State;
 use neutral::Device;
 use std::io;
 use stilra_login::greeter::Ending;
 use stilra_sys_display::drm::XR30;
+use wm_compose::mirror_paint::Buffer;
+use wm_compose::mirror_paint::OwnedFramebuffer;
+use wm_kms::plan::{FORMAT, Result};
+use wm_kms_api::phase::Phase;
 
 /// The timeout exit's last frame is unknown: it may still show the login form.
 fn copies(ending: Ending) -> bool {
@@ -155,90 +157,88 @@ impl Session<'_> {
     pub(crate) fn handoff(&mut self, ending: Ending, state: &mut State) {
         state.login_session_ends(stilra_sys::time::monotonic_ns());
 
-        if !self.head.handoff(ending, true, state) {
+        if !handoff(&mut self.head, ending, true, state) {
             return;
         }
 
         for head in &mut self.others {
             if head.plan.color.hdr.is_none() {
-                state.in_view(head.output, |state| head.handoff(ending, false, state));
+                state.in_view(head.output, |state| handoff(head, ending, false, state));
             }
         }
     }
 }
 
-impl Head<'_> {
-    /// Leaves a neutral frame that outlives this session; `false` when the display is
-    /// restored instead. One monitor's is announced to the `keeper`.
-    fn handoff(&mut self, ending: Ending, keeper: bool, state: &mut State) -> bool {
-        if !eligible(self.phase, self.first_presented, self.modeset) {
-            return false;
-        }
+/// Leaves a neutral frame that outlives this session; `false` when the display is
+/// restored instead. One monitor's is announced to the `keeper`.
+fn handoff(head: &mut Head<'_>, ending: Ending, keeper: bool, state: &mut State) -> bool {
+    if !eligible(head.phase, head.first_presented, head.modeset) {
+        return false;
+    }
 
-        // Only the greeter's presented final frame may carry over; its timeout
-        // exit, a client direct scanout, or a released/unreadable frame hand off black.
-        let copy = copies(ending);
-        let Self {
-            plan,
-            buffers,
-            fb,
-            vrr,
-            shown,
-            ..
-        } = self;
-        let gpu_source;
-        let source = if copy {
-            let dumb = buffers.iter_mut().find_map(Buffer::shown);
-            if dumb.is_some() {
-                dumb
-            } else if gpu_eligible(
-                shown.gpu,
-                shown.client,
-                state.veil_active(),
-                !state.capture.indicator.strips.is_empty(),
-            ) {
-                gpu_source = state
-                    .render
-                    .gpu
-                    .as_mut()
-                    .and_then(|gpu| read_gpu_frame(plan, gpu));
-                gpu_source.as_ref().map(GpuFrame::image)
-            } else {
-                None
-            }
+    // Only the greeter's presented final frame may carry over; its timeout
+    // exit, a client direct scanout, or a released/unreadable frame hand off black.
+    let copy = copies(ending);
+    let Head {
+        plan,
+        buffers,
+        fb,
+        vrr,
+        shown,
+        ..
+    } = head;
+    let gpu_source;
+    let source = if copy {
+        let dumb = buffers.iter_mut().find_map(Buffer::shown);
+        if dumb.is_some() {
+            dumb
+        } else if gpu_eligible(
+            shown.gpu,
+            shown.client,
+            state.veil_active(),
+            !state.capture.indicator.strips.is_empty(),
+        ) {
+            gpu_source = state
+                .render
+                .gpu
+                .as_mut()
+                .and_then(|gpu| read_gpu_frame(plan, gpu));
+            gpu_source.as_ref().map(GpuFrame::image)
         } else {
             None
-        };
-        let result = transfer(
-            || keeper.then(|| wm_kms::keeper::prepare(plan)).transpose(),
-            || {
-                let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
-                commit(plan, fb, vrr.property.as_ref(), &frame)?;
-                Ok((frame, content))
-            },
-            OwnedFramebuffer::close,
-            |held, id, content| held.map_or(Ok(()), |held| held.confirm(id, content)),
-        );
-        match result {
-            Ok(content) => {
-                // VRR was disabled in the same commit. The keeper has
-                // published the saved connector values for this scanout.
-                self.vrr.enabled = false;
-                self.restore_color = Default::default();
-                stilra_log::info!(
-                    "kms",
-                    content = content,
-                    "greeter neutral scanout handed off"
-                );
-                if content {
-                    state.login_handoff(self.output, wm_session_api::greeter::disconnected_at());
-                }
-                true
+        }
+    } else {
+        None
+    };
+    let result = transfer(
+        || keeper.then(|| wm_kms::keeper::prepare(plan)).transpose(),
+        || {
+            let (frame, content) = neutral::frame(&mut Plane(plan), source, monotonic)?;
+            commit(plan, fb, vrr.property.as_ref(), &frame)?;
+            Ok((frame, content))
+        },
+        OwnedFramebuffer::close,
+        |held, id, content| held.map_or(Ok(()), |held| held.confirm(id, content)),
+    );
+    match result {
+        Ok(content) => {
+            // VRR was disabled in the same commit. The keeper has
+            // published the saved connector values for this scanout.
+            head.vrr.enabled = false;
+            head.restore_color = Default::default();
+            stilra_log::info!(
+                "kms",
+                content = content,
+                "greeter neutral scanout handed off"
+            );
+            if content {
+                state.login_handoff(head.output, wm_session_api::greeter::disconnected_at());
             }
-            Err(error) => {
-                stilra_log::warn!("kms", "restoring greeter display after handoff: {error}");
-                false
-            }
+            true
+        }
+        Err(error) => {
+            stilra_log::warn!("kms", "restoring greeter display after handoff: {error}");
+            false
         }
     }
 }

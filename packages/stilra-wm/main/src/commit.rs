@@ -15,7 +15,6 @@ pub(crate) mod fast;
 pub(crate) use wm_commit::hints;
 pub(crate) mod lazy;
 pub(crate) mod lazy_leave;
-pub(crate) use wm_commit::representation;
 pub(crate) mod scaled;
 pub(crate) mod shm;
 pub(crate) mod shm_copy;

@@ -9,10 +9,9 @@
 
 use super::devices::Devices;
 use super::draw::Drawn;
-use super::plan::{ModeUnavailable, Result};
 use super::prepared::Prepared;
 use super::start::PreparedPlanes;
-use super::{Options, Session, Start as _};
+use super::{session::Session, start::Start as _};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::output::output_size::display_replaced;
 use crate::render::color_announce::ColorState as _;
@@ -27,6 +26,8 @@ use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use stilra_sys::event::{Poll, StallWatchdog};
 use stilra_sys_display::drm::Card;
+use wm_kms::plan::Options;
+use wm_kms::plan::{ModeUnavailable, Result};
 
 mod left;
 

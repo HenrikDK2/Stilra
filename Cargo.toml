@@ -249,6 +249,8 @@ wm-capture-window = { path = "packages/stilra-wm/capture-window" }
 wm-commit-model = { path = "packages/stilra-wm/commit-model" }
 wm-gpu-model = { path = "packages/stilra-wm/gpu-model" }
 wm-seat-model = { path = "packages/stilra-wm/seat-model" }
+wm-boot = { path = "packages/stilra-wm/boot" }
+wm-surface-proto = { path = "packages/stilra-wm/surface-proto" }
 wm-shell-model = { path = "packages/stilra-wm/shell-model" }
 wm-state = { path = "packages/stilra-wm/state" }
 wm-ops-base = { path = "packages/stilra-wm/ops-base" }
@@ -270,6 +272,8 @@ wm-color-ops = { path = "packages/stilra-wm/color-ops" }
 wm-capture-ops = { path = "packages/stilra-wm/capture-ops" }
 wm-dispatch-base = { path = "packages/stilra-wm/dispatch-base" }
 wm-capture-proto = { path = "packages/stilra-wm/capture-proto" }
+wm-proto-base = { path = "packages/stilra-wm/proto-base" }
+wm-input-base = { path = "packages/stilra-wm/input-base" }
 wm-gpu-scene = { path = "packages/stilra-wm/gpu-scene" }
 wm-gpu-frame = { path = "packages/stilra-wm/gpu-frame" }
 wm-commit-pixels = { path = "packages/stilra-wm/commit-pixels" }
@@ -453,10 +457,20 @@ opt-level = 1
 [profile.dev.package.wm-capture-ops]
 opt-level = 1
 
+[profile.dev.package.wm-input-base]
+opt-level = 1
+
+[profile.dev.package.wm-proto-base]
+opt-level = 1
+
 [profile.dev.package.wm-dispatch-base]
 opt-level = 1
 
 [profile.dev.package.wm-capture-proto]
+opt-level = 1
+
+[profile.dev.package.wm-surface-proto]
+[profile.dev.package.wm-boot]
 opt-level = 1
 
 [profile.dev.package.wm-color-ops]

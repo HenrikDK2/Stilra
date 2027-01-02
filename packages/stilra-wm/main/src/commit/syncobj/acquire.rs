@@ -2,6 +2,9 @@
 //! its test needs the whole compositor.
 
 #[cfg(feature = "unit-tests")]
+pub(crate) use wm_window::syncobj::acquire::SyncobjAcquireStateOps;
+
+#[cfg(feature = "unit-tests")]
 mod tests {
     use super::{super::release::bounds_tests::BoundsRig, *};
     use crate::commit::syncobj::Acquire;
@@ -53,5 +56,3 @@ mod tests {
         assert!(matches!(acquire, Ok(Acquire::Unsubmitted(_))));
     }
 }
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_window::syncobj::acquire::SyncobjAcquireStateOps;

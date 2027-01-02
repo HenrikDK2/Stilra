@@ -37,7 +37,11 @@ impl Clock {
         self.callback_at.is_some()
             && (state.dirty.is_empty()
                 || enabled != self.enabled
-                || super::super::pacing::may_tear(state, enabled, super::super::FlipMode::Vsync))
+                || super::super::pacing::may_tear(
+                    state,
+                    enabled,
+                    wm_scanout_model::flip_mode::FlipMode::Vsync,
+                ))
     }
 
     /// Checks non-flip pending work in one pass, arming a callback vblank directly

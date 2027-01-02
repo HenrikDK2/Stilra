@@ -3,7 +3,7 @@
 //! with TEST_ONLY; accepted values ride in the flip and initial requests, so they land
 //! with the first untuned frame and survive later modesets.
 
-use super::{Head, plan::Plan};
+use super::head::Head;
 use crate::{
     render::{
         sdr_hardware::{self, Caps, Pending},
@@ -13,6 +13,7 @@ use crate::{
 };
 use std::io;
 use stilra_sys_display::drm;
+use wm_kms::plan::Plan;
 
 pub(super) struct CrtcColor {
     caps: Caps,

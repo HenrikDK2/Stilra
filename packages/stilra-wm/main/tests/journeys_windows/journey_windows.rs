@@ -16,6 +16,15 @@ const WINDOWS_SEND: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/core/api/src/keymap.rs",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/surface-model/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey windows.py step 'send the focused foot window through every \
                workspace' (case windows; foot replaced by an in-process test client)",
@@ -32,6 +41,17 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/seat-model/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/surface-model/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "python journey windows.py step 'float, move, resize, tile and fullscreen foot' \
                (case windows; foot replaced by an in-process test client; cursor shapes and \

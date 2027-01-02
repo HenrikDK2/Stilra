@@ -1,7 +1,6 @@
 //! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
 //! output color on `State` from a discovered plan, and runs `--dry-run`.
-use super::plan::Result;
-use super::{Options, Pixels, Plan};
+use super::target::Pixels;
 use crate::output::output_scale::set_named_hdr;
 use crate::render::output_color::{
     Settings, {self},
@@ -9,6 +8,8 @@ use crate::render::output_color::{
 use crate::render::planes::{PlaneModel, Planner};
 use crate::scanout::Scanout;
 use crate::state::State;
+use wm_kms::plan::Result;
+use wm_kms::{plan::Options, plan::Plan};
 
 use stilra_sys_display::drm::Card;
 use wm_kms::scanout::setup::device_planes;
@@ -83,16 +84,9 @@ pub(crate) trait Start {
 
     /// Headless color start: the fixture display and its monitor state.
     fn start_named_color(&self, state: &mut State);
-
-    /// The fake-clock session of `--kms-fake clock`, or `None` without it.
-    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock>;
 }
 
 impl Start for Options {
-    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock> {
-        super::fake_clock::clock(self, refresh)
-    }
-
     fn start_planes(
         &mut self,
         state: &mut State,

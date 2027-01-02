@@ -1,6 +1,6 @@
 //! KMS facts for `stilra hdr report`: live property values and the committed metadata.
 
-use super::Head;
+use super::head::Head;
 use stilra_sys_display::drm::{self, Properties};
 use wm_kms_api::report::{Facts, hex};
 

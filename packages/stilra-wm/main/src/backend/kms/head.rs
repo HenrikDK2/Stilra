@@ -1,13 +1,15 @@
 //! One monitor of the display: its plan, buffers, timing and what its planes show.
 use super::cursor::Pointer;
-use super::plan::Result;
-use super::{
-    Buffer, FlipMode, Phase, Plan, blobs, crtc_color, damage_clips, flip, pacing, power, prepared,
-    restore, scanout, vblank,
-};
+use super::{crtc_color, flip, pacing, power, prepared, scanout, vblank};
 use std::io;
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
 use stilra_sys_display::drm;
+use wm_compose::mirror_paint::Buffer;
+use wm_kms::plan::Plan;
+use wm_kms::plan::Result;
+use wm_kms_api::phase::Phase;
+use wm_kms_scanout::blobs;
+use wm_scanout_model::{color_restore as restore, damage_clips, flip_mode::FlipMode};
 
 /// Wakeup of the repaint timer of the monitor a session starts with.
 pub(super) const REPAINT: u64 = 7;

@@ -2,12 +2,9 @@
 
 use super::super::cursor::CursorPlane;
 use super::super::head::Company;
-use super::super::plan::{Plan, Result};
 use super::super::power::BUSY_NS;
-use super::super::restore::ColorRestore;
-use super::super::{Head, Phase, frame_trace, pacing, timing};
-use super::paint_dumb;
-use crate::backend::kms::buffer::BufferPaint;
+use super::super::{frame_trace, head::Head, pacing, timing};
+use super::{Repaint, paint_dumb};
 use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::pass::PassState as _;
@@ -22,8 +19,12 @@ use crate::state::State;
 use crate::trace::{Event, TraceState as _};
 use stilra_sys::event::StallWatchdog;
 use stilra_sys_display::drm;
+use wm_compose::mirror_paint::BufferPaint;
+use wm_kms::plan::{Plan, Result};
+use wm_kms_api::phase::Phase;
 use wm_kms_scanout::reuse::Link;
 use wm_render::gpu_capture::CaptureStateOps as _;
+use wm_scanout_model::color_restore::ColorRestore;
 
 /// Whether the login keeps the last picture on the plane: the greeter's own
 /// while the greeter ends, or its copy until the wallpaper maps, briefly. `pace`
@@ -206,7 +207,7 @@ impl Head<'_> {
         self.pending = Some(state.clock.seq);
         self.shown.gpu = gpu;
         let dumb = !gpu && !self.shown.client;
-        super::super::buffer::Record::presented(&mut self.buffers, self.next, dumb);
+        wm_compose::mirror_paint::Record::presented(&mut self.buffers, self.next, dumb);
 
         if let Some(scanout) = &mut state.direct.scanout {
             scanout.committed();
@@ -267,11 +268,15 @@ impl Head<'_> {
         let software = software || self.cursor_in_software(state) || state.scanout_cursor_refused();
         let vulkan = gpu
             || paint_dumb(
-                &mut self.buffers,
-                self.next,
-                self.pointer.rect,
+                Repaint {
+                    buffers: &mut self.buffers,
+                    next: self.next,
+                    cursor: self.pointer.rect,
+                    plan: &self.plan,
+                },
                 state,
-                (&self.plan, software, &mut self.clips),
+                software,
+                &mut self.clips,
             )?;
 
         drop(compose);

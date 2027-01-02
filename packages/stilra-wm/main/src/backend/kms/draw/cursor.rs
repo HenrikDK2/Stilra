@@ -1,6 +1,5 @@
 use crate::backend::kms::cursor::{ColorFacts, target_of};
-use crate::backend::kms::plan::Result;
-use crate::backend::kms::{FlipMode, Head, frame_trace, timing};
+use crate::backend::kms::{frame_trace, head::Head, timing};
 use crate::profile::motion::{
     Refusal, {self},
 };
@@ -10,6 +9,8 @@ use crate::state::State;
 use crate::trace::TraceState as _;
 use stilra_sys_display::drm;
 use wm_compose::gpu_targets::gpu_shown_clean;
+use wm_kms::plan::Result;
+use wm_scanout_model::flip_mode::FlipMode;
 
 impl Head<'_> {
     /// The initial request attaches the cursor plane with the built-in arrow: `place`
