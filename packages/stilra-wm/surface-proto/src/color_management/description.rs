@@ -62,7 +62,7 @@ requests!(
             let tf = TRANSFERS
                 .iter()
                 .find(|(_, t)| *t == c.transfer)
-                .expect("invariant")
+                .expect("every transfer is in TRANSFERS")
                 .0;
             i.tf_named(tf);
             let l = c.luminance;

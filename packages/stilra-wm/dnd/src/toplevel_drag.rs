@@ -21,7 +21,7 @@ requests!(
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
             let mut source = wm_selection::clipboard::source(&data_source)
                 .lock()
-                .expect("invariant");
+                .expect("lock poisoned");
 
             if source.extension.requested || source.used {
                 object.post_error(manager::Error::InvalidSource, "data source already used");

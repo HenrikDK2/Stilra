@@ -97,9 +97,21 @@ impl SyncobjSurfaceOps for Surface {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
-            releases.add(buffer, sync.cached.release.clone().expect("invariant"));
+            releases.add(
+                buffer,
+                sync.cached
+                    .release
+                    .clone()
+                    .expect("a set buffer has a release point"),
+            );
         } else {
-            releases.add(buffer, points.release.clone().expect("invariant"));
+            releases.add(
+                buffer,
+                points
+                    .release
+                    .clone()
+                    .expect("a set buffer has a release point"),
+            );
             sync.pending = points;
         }
 
