@@ -1,10 +1,14 @@
 //! `wp_alpha_modifier_v1`: a per-surface opacity multiplier.
 //!
 //! The factor follows the buffer commit and multiplies rule and animation opacity.
-use crate::{commit::hints::OPAQUE, handlers::*, user_data::Data};
+use crate::user_data::Data;
 use wayland_protocols::wp::alpha_modifier::v1::server::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as manager,
 };
+use wayland_server::protocol::wl_surface;
+use wayland_server::{DisplayHandle, Resource};
+use wm_commit::hints::OPAQUE;
+use wm_state::State;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::WpAlphaModifierV1, _>(1, Data(()));

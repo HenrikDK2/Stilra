@@ -10,4 +10,6 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
 };
 #[cfg(feature = "unit-tests")]
 pub(crate) use wm_commit_model::syncobj::SurfaceSync;
-pub(crate) use wm_window::syncobj::{Acquire, FenceWaiter, Point, ShownAcquire, SyncobjSurfaceOps};
+#[cfg(feature = "unit-tests")]
+pub(crate) use wm_window::syncobj::{Acquire, Point};
+pub(crate) use wm_window::syncobj::{ShownAcquire, SyncobjSurfaceOps};

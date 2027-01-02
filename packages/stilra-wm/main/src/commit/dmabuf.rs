@@ -1,5 +1,6 @@
 //! Client dma-bufs: which formats are offered, and commits waiting for their buffer's fence.
 
+#[cfg(feature = "unit-tests")]
 use wm_buffer::dmabuf::Image;
 
 pub(crate) use wm_commit_dmabuf::commit;
@@ -16,9 +17,6 @@ pub(crate) use wm_commit_intake::sampled;
 pub(crate) mod half_float;
 pub(crate) mod scanout;
 pub(crate) mod yuv;
-
-pub(crate) use release::Release;
-pub(crate) use wm_commit_model::feedback::{Feedback, Shared};
 
 /// Queues a commit on `surface` that attaches `buffer`, so the surface holds it.
 #[cfg(feature = "testing")]

@@ -35,7 +35,9 @@ use input::{cursor_theme, input_devices};
 use output::scale;
 #[cfg(feature = "unit-tests")]
 use render::animation;
-use render::{effects, gpu};
+#[cfg(feature = "unit-tests")]
+use render::effects;
+use render::gpu;
 use session::{autostart, socket, spawn};
 use state::State;
 

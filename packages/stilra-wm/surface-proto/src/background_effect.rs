@@ -1,9 +1,11 @@
 use crate::user_data::Data;
 // Blur region requests become surface state on commit.
-use super::compositor::RegionData;
-use crate::{effects::Region, handlers::*};
-use wayland_server::protocol::wl_region;
-use wm_core::layout::Rect;
+use crate::region::RegionData;
+use wayland_server::protocol::{wl_region, wl_surface};
+use wayland_server::{DisplayHandle, Resource};
+use wm_core_api::layout::Rect;
+use wm_scene::effects::Region;
+use wm_state::State;
 
 use stilra_protocols::server::blur as kde;
 
@@ -94,7 +96,7 @@ requests!(
                 }
             }
             kde_manager::Request::Unset { surface } => {
-                crate::handlers::pending::mark(state, &surface);
+                wm_dispatch_base::pending::mark(state, &surface);
 
                 if let Some(surface) = state.surface_mut(&surface) {
                     surface.material.blur.unset_kde();

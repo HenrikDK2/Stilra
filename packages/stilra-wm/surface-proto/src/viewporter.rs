@@ -1,12 +1,15 @@
 //! `wp_viewporter` and `wp_fractional_scale_manager_v1`: their requests only record state
 //! (`commit/viewport.rs`).
-use crate::{handlers::*, user_data::Data};
+use crate::user_data::Data;
 use wayland_protocols::wp::{
     fractional_scale::v1::server::{
         wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
     },
     viewporter::server::{wp_viewport, wp_viewporter},
 };
+use wayland_server::protocol::wl_surface;
+use wayland_server::{DisplayHandle, Resource};
+use wm_state::State;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, wp_viewporter::WpViewporter, _>(1, Data(()));
@@ -83,7 +86,7 @@ requests!(
                     surface.scaling.pending.destination = None;
                 } else if width <= 0 || height <= 0 {
                     viewport.post_error(wp_viewport::Error::BadValue, "invalid destination");
-                } else if width.max(height) > crate::scale::surface::MAX_DESTINATION {
+                } else if width.max(height) > wm_output::scale::surface::MAX_DESTINATION {
                     viewport.post_error(wp_viewport::Error::BadValue, "destination too large");
                 } else {
                     surface.scaling.pending.destination = Some((width, height));

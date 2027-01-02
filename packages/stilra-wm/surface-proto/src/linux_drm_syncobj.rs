@@ -1,15 +1,17 @@
 //! `wp_linux_drm_syncobj_manager_v1`: stages timeline points on surfaces (`commit/syncobj.rs`).
-use crate::handlers::*;
+use crate::user_data::Data;
 use std::os::fd::AsFd;
 use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
     wp_linux_drm_syncobj_manager_v1 as manager, wp_linux_drm_syncobj_surface_v1 as surface,
     wp_linux_drm_syncobj_timeline_v1 as timeline,
 };
+use wayland_server::{Client, DataInit, DisplayHandle, GlobalDispatch, New, Resource};
+use wm_state::State;
 
 mod surface_requests;
 
-pub(in crate::handlers) fn register(display: &DisplayHandle) {
+pub fn register(display: &DisplayHandle) {
     // Advertised only when a render node can import timeline syncobjs.
     if let Some(device) = SyncDevice::open() {
         display.create_global::<State, manager::WpLinuxDrmSyncobjManagerV1, _>(1, Data(device));

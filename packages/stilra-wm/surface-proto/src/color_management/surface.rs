@@ -1,4 +1,5 @@
 use super::*;
+use wayland_server::WEnum;
 use wm_buffer::staged::Update;
 
 requests!(
