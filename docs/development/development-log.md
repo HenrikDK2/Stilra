@@ -24,7 +24,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 [Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON.
 
-Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-{seat-model,surface-proto,boot+startup,commit-apply,window-ops,shell-proto,xwayland-ops,selection}`/`wm-capture-{model,window,proto}`/`panel_capture`/KMS/evdev splits, `journey-wm`/animation-bench/cycle-cuts/handlers.
+Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-{seat-model,surface-proto,boot+startup,commit-apply,window-ops,dnd,shell-proto,xwayland-ops,selection}`/`wm-capture-{model,window,proto}`/`panel_capture`/KMS/evdev splits, `journey-wm`/animation-bench/cycle-cuts/handlers.
 
 [Promote staging](../../.github/workflows/promote-staging.yml) merges green staging→main. Files fixtures set palette/motion/viewer; resolve shortcuts, split network ops, reject stale metadata, cap history/heap.
 

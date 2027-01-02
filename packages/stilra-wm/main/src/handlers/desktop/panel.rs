@@ -5,7 +5,6 @@ pub(crate) mod flush;
 pub(crate) mod hold;
 pub(crate) mod icons;
 pub(crate) mod keyboard;
-pub(crate) mod launch;
 mod peek;
 #[cfg(feature = "unit-tests")]
 mod preview_tests;

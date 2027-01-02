@@ -2838,6 +2838,7 @@ dependencies = [
  "wm-ctl",
  "wm-diagnostics-model",
  "wm-dispatch-base",
+ "wm-dnd",
  "wm-effects",
  "wm-focus",
  "wm-gpu",
@@ -3652,6 +3653,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "wm-dnd"
+version = "0.1.0"
+dependencies = [
+ "wayland-protocols",
+ "wayland-server",
+ "wm-commit-intake",
+ "wm-dispatch-base",
+ "wm-focus",
+ "wm-input",
+ "wm-input-base",
+ "wm-links",
+ "wm-ops-base",
+ "wm-seat-model",
+ "wm-selection",
+ "wm-shell-model",
+ "wm-state",
+ "wm-window-ops",
+]
+
+[[package]]
 name = "wm-effects"
 version = "0.1.0"
 dependencies = [
@@ -4439,6 +4460,7 @@ name = "wm-shell-proto"
 version = "0.1.0"
 dependencies = [
  "stilra-log",
+ "stilra-protocols",
  "wayland-protocols",
  "wayland-protocols-wlr",
  "wayland-server",
@@ -4449,7 +4471,9 @@ dependencies = [
  "wm-commit-apply",
  "wm-core-api",
  "wm-dispatch-base",
+ "wm-dnd",
  "wm-focus",
+ "wm-input-base",
  "wm-links",
  "wm-proto-base",
  "wm-scene",

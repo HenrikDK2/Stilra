@@ -106,6 +106,7 @@ wm-gpu-frame.workspace = true
 wm-commit-pixels.workspace = true
 wm-commit-apply.workspace = true
 wm-window-ops.workspace = true
+wm-dnd.workspace = true
 wm-shell-proto.workspace = true
 wm-xwayland-ops.workspace = true
 wm-render.workspace = true
