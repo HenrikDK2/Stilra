@@ -10,7 +10,6 @@ pub(crate) mod cleanup;
 pub(crate) mod desktop;
 pub(crate) mod output;
 pub(crate) mod pass;
-pub(crate) mod role;
 pub(crate) mod seat;
 pub(crate) mod selection;
 pub(crate) mod session;
