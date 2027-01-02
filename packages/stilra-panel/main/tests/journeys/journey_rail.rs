@@ -15,7 +15,6 @@ const PANEL_RAIL: Meta = Meta {
     doc: "docs/usage/panel.md#dock",
     paths: &[
         "packages/stilra-panel/main",
-        "packages/stilra-wm/main/src/handlers/desktop/panel",
         "packages/stilra-wm/color-ops/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/shell-model/src",

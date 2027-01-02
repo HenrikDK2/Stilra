@@ -15,7 +15,6 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
            while Super is held, or never fades",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
         "packages/stilra-wm/gpu/src",
@@ -62,7 +61,6 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
            Super held",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
@@ -103,7 +101,6 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
            workspace switched away from instead of the focused one",
     doc: "docs/usage/desktop.md#focus-indicator",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",

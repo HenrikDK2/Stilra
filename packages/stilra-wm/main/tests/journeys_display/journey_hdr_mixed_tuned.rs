@@ -12,7 +12,6 @@ const HDR_MIXED_TUNED: Meta = Meta {
            changing the display, or the veil missing from it",
     doc: "docs/usage/display.md#hdr",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/output",
         "libs/platform/sys-vulkan/src/vk",
         "libs/platform/sys-vulkan-canvas/src",

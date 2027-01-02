@@ -9,7 +9,7 @@ Search tracked files for a symbol, narrow to declarations, then inspect the rele
 ```sh
 git grep -n -w damage_decoration -- packages/stilra-wm
 git grep -n 'fn damage_decoration' -- '*.rs'
-sed -n '6,10p' packages/stilra-wm/main/src/render/damage.rs
+sed -n '6,10p' packages/stilra-wm/core/api/src/damage.rs
 git grep -n '^## Build profile' -- docs/development
 ```
 

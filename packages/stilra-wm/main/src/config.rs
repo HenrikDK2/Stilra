@@ -1,7 +1,4 @@
-use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
-use crate::handlers::session::system_bell::configure_bell_flash;
 use crate::output::settings::reload_outputs;
-use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::io;
 use stilra_desktop::ExecutableSearch;
@@ -11,12 +8,15 @@ use wm_capture_ops::share::ShareConfig as _;
 use wm_color_ops::hdr_switch::set_named_hdr;
 use wm_commit_apply::window::WindowSurface as _;
 use wm_core::config::Config;
+use wm_dnd::data_device::upkeep::DataDeviceState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_input::KeyRoute;
 use wm_input_ops::input_devices::apply::DeviceApplyState as _;
 use wm_input_ops::layouts::LayoutState as _;
 use wm_input_ops::virtual_input::VirtualInputState as _;
 use wm_lifecycle::input_method::method::InputMethodMethodState as _;
+use wm_proto_base::handlers::session::system_bell::configure_bell_flash;
+use wm_render::views::ViewsState as _;
 use wm_window::companions::ConfigCompanionsState as _;
 use wm_window::companions::default_launcher;
 use wm_window_ops::arrange::ArrangeState as _;
@@ -206,7 +206,7 @@ impl ConfigState for State {
         if inactive_changed
             || self.style.theme.desktop_background != config.theme.desktop_background
         {
-            self.dirty = crate::render::Damage::full(self.w, self.h);
+            self.dirty = wm_core::damage::Damage::full(self.w, self.h);
         }
 
         self.style.theme = config.theme;
@@ -234,8 +234,7 @@ impl ConfigState for State {
                 && (surface.decoration.border_color != shown || inactive_changed || active_changed)
                 && let Some(r) = surface.rect
             {
-                crate::render::outline::Outline::for_surface(surface, r)
-                    .damage_color(&mut self.dirty);
+                wm_state::Outline::for_surface(surface, r).damage_color(&mut self.dirty);
             }
         }
 

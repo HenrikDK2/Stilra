@@ -4,28 +4,25 @@
 use crate::State;
 use crate::commit;
 use crate::commit::drain::DrainStateOps as _;
-use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::commit::timing::TimingStateOps as _;
-use crate::gpu;
-use crate::handlers;
-use crate::handlers::session::system_bell::expire_overlay;
-use crate::render;
-use crate::render::frame_callbacks::overdue;
-use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::render::gpu::frame_loop::GpuLostState;
-use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
-use crate::render::gpu::shm_holds::GpuShmHoldsState;
-use crate::render::gpu::staging::GpuStagingState;
-use crate::render::night_light::night_fired;
 use stilra_sys::event::Poll;
 use wm_capture_ops::flush::FlushCaptures as _;
 use wm_capture_ops::handoff::idle_pages::IdlePagesReady as _;
+use wm_color_ops::night_light::night_fired;
+use wm_commit_shm::shm_warm::ShmWarmStateOps as _;
 use wm_compose::pointer_follow::PointerFollowState as _;
+use wm_gpu_frame::frame_loop::GpuLostState;
+use wm_gpu_frame::shm_holds::GpuShmHoldsState;
+use wm_gpu_frame::staging::GpuStagingState;
+use wm_gpu_scene::retention::snapshot::RetentionSnapshotStateOps as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_idle::supply::IdleSupplyState as _;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;
 use wm_ops_base::diagnostics::mapping::MappingState as _;
 use wm_ops_base::idle::logind::IdleLogindState as _;
+use wm_proto_base::handlers::session::system_bell::expire_overlay;
+use wm_render::frame_callbacks::overdue;
+use wm_render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use wm_window_ops::indicator::IndicatorArrangeState as _;
 
 /// Whether [`serve`] handles `token`.
@@ -37,15 +34,15 @@ pub fn owned(token: u64) -> bool {
             | wm_ops_base::diagnostics::mapping::MAP_TIMEOUT
             | wm_profile_glue::issue::TOKEN
             | wm_capture::jobs::TOKEN
-            | wm_capture_model::IDLE_PAGES..=commit::shm_warm::TOKEN
-            | gpu::COMPLETE..=gpu::STAGING_IDLE
-            | render::animation::indicator::TOKEN
+            | wm_capture_model::IDLE_PAGES..=wm_commit_shm::shm_warm::TOKEN
+            | wm_gpu::COMPLETE..=wm_gpu::staging::STAGING_IDLE
+            | wm_anim::indicator::TOKEN
             | wm_gpu_model::holds::TOKEN
-            | gpu::HIDDEN_SNAPSHOT
+            | wm_gpu_scene::retention::snapshot::HIDDEN_SNAPSHOT
             | overdue::TOKEN
             | 10
-            | handlers::session::system_bell::TOKEN
-            | render::night_light::TOKEN
+            | wm_proto_base::handlers::session::system_bell::TOKEN
+            | wm_color_ops::night_light::TOKEN
             | wm_seat_model::idle::TOKEN
             | wm_seat_model::idle::SUPPLY_TOKEN
             | wm_ops_base::idle::logind::SUSPEND_TOKEN
@@ -74,24 +71,28 @@ pub fn serve(
             state.capture_idle_pages_ready()?;
             maintenance_quiet = false;
         }
-        commit::shm_warm::TOKEN => {
+        wm_commit_shm::shm_warm::TOKEN => {
             state.release_quiet_pools();
             maintenance_quiet = true;
         }
-        gpu::STAGING_IDLE => {
+        wm_gpu::staging::STAGING_IDLE => {
             maintenance_quiet = !state.gpu_staging_idle(poll);
         }
-        token @ gpu::COMPLETE..=gpu::CAPTURE => state.gpu_wake(token, poll, refresh)?,
-        render::animation::indicator::TOKEN => state.expire_indicator(),
+        token @ wm_gpu::COMPLETE..=wm_render::gpu_capture::CAPTURE => {
+            state.gpu_wake(token, poll, refresh)?
+        }
+        wm_anim::indicator::TOKEN => state.expire_indicator(),
         wm_gpu_model::holds::TOKEN => {
             maintenance_quiet = !state.expire_shm_holds();
         }
-        gpu::HIDDEN_SNAPSHOT => state.collect_hidden_snapshot(),
+        wm_gpu_scene::retention::snapshot::HIDDEN_SNAPSHOT => state.collect_hidden_snapshot(),
         overdue::TOKEN => {
             maintenance_quiet = !state.overdue_timer_fired()?;
         }
-        token @ (10 | handlers::session::system_bell::TOKEN) => expire_overlay(state, token)?,
-        render::night_light::TOKEN => night_fired(state)?,
+        token @ (10 | wm_proto_base::handlers::session::system_bell::TOKEN) => {
+            expire_overlay(state, token)?
+        }
+        wm_color_ops::night_light::TOKEN => night_fired(state)?,
         wm_seat_model::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
         wm_seat_model::idle::TOKEN => state.idle_timer_fired()?,
         wm_ops_base::idle::logind::SUSPEND_TOKEN => state.suspend_ready(),

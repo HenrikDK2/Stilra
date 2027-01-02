@@ -4,13 +4,13 @@ use crate::config::ConfigState as _;
 use crate::config::startup::StartupState as _;
 use crate::{output::hotplug::start_outputs, state::time_scale::TimeScaleState as _};
 use std::{ffi::OsString, path::PathBuf};
+use wm_backend_display::start::Start as _;
 use wm_window::init::InitState as _;
 
 use stilra_config::WatchedConfig;
 use wayland_server::{Display, DisplayHandle, ListeningSocket};
 
 use crate::{State, args, backend, config, handlers, profile, session};
-use wm_backend_display::start::Start as _;
 
 pub(super) struct Booted {
     pub state: State,
@@ -91,12 +91,7 @@ fn build_booted(
     let wm_boot::config_load::Startup {
         path: config_path,
         watch,
-        loaded:
-            wm_boot::config_source::Loaded {
-                mut config,
-                keyboard,
-                ..
-            },
+        mut loaded,
         errors,
     } = startup;
     let args::Options {
@@ -125,9 +120,14 @@ fn build_booted(
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
     let restricted = greeter_binary.is_some();
     let (socket, name) = wm_ops_base::session::socket::open(name, &runtime, restricted)?;
-    let (display, handle) = open_display(&name, &backend, restricted, kms_options.fake.is_some())?;
+    profile::Control::startup(restricted);
+    stilra_trace::profile::instant!("wm-startup", [1, 0, 0, 0]);
+    wm_ops_base::diagnostics::log::session(&name, &backend);
+    let display = Display::new()?;
+    let handle = display.handle();
+    handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
 
-    let (term, launch) = config::commands(&config, &terminal, &launcher, None);
+    let (term, launch) = config::commands(&loaded.config, &terminal, &launcher, None);
 
     if let Some(p) = &kms_startup.plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
@@ -135,37 +135,38 @@ fn build_booted(
 
     let refresh_mhz = args::refresh_mhz(kms_startup.plan.as_ref(), &backend, refresh);
     let xserver = session::reserve_x11(xmode, &runtime, backend == "headless")?;
-    let programs = session_programs(signals, &term, &launch, &name, xserver.as_ref(), scale)?;
     let mut state = State::new(
         size,
-        programs,
+        programs(signals, &term, &launch, &name, xserver.as_ref(), scale)?,
         wm_trace_model::Trace::new(path.filter(|_| !restricted), trace_events)?,
         modifier.xkb(),
-        std::mem::take(&mut config.layouts),
+        std::mem::take(&mut loaded.config.layouts),
         crate::handlers::pass::HOOKS,
     )?;
-    let settings = Settings {
-        backend: &backend,
-        restricted,
-        scale,
-        refresh_mhz,
-        refresh,
-        outputs,
-        term,
-        launch,
-        config_path: config_path.as_deref(),
-        renderer,
-        gpu_retry,
-        render_threads,
-        planes,
-        xkeys,
-        kms_options: &mut kms_options,
-        plan: kms_startup.plan.as_ref(),
-        config,
-        keyboard,
-        errors: &errors,
-    };
-    let fake_clock = configure_state(&mut state, &handle, settings)?;
+    let fake_clock = configure_state(
+        (&mut state, &handle),
+        Setup {
+            backend: &backend,
+            restricted,
+            scale,
+            refresh_mhz,
+            refresh,
+            outputs,
+            term,
+            launch,
+            config_path: config_path.as_deref(),
+            renderer,
+            gpu_retry,
+            render_threads,
+            planes,
+            xkeys,
+            kms_options: &mut kms_options,
+            plan: kms_startup.plan.as_ref(),
+            config: loaded.config,
+            keyboard: loaded.keyboard,
+            errors: &errors,
+        },
+    )?;
 
     Ok(Booted {
         state,
@@ -194,22 +195,8 @@ fn build_booted(
     })
 }
 
-fn open_display(
-    name: &str,
-    backend: &str,
-    restricted: bool,
-    fake_kms: bool,
-) -> Result<(Display<State>, DisplayHandle), Box<dyn std::error::Error>> {
-    profile::Control::startup(restricted);
-    stilra_trace::profile::instant!("wm-startup", [1, 0, 0, 0]);
-    wm_ops_base::diagnostics::log::session(name, backend);
-    let display = Display::new()?;
-    let handle = display.handle();
-    handlers::register(&handle, backend == "headless", fake_kms)?;
-    Ok((display, handle))
-}
-
-fn session_programs(
+/// The session's programs, told its Wayland socket and X display.
+fn programs(
     signals: stilra_sys::event::Signals,
     term: &str,
     launch: &str,
@@ -228,8 +215,8 @@ fn session_programs(
     )
 }
 
-/// What [`configure_state`] applies to the new state.
-struct Settings<'a> {
+/// What the command line and the loaded config hand to a fresh `State`.
+struct Setup<'a> {
     backend: &'a str,
     restricted: bool,
     scale: u32,
@@ -239,10 +226,10 @@ struct Settings<'a> {
     term: String,
     launch: String,
     config_path: Option<&'a std::path::Path>,
-    renderer: crate::gpu::Selection,
-    gpu_retry: crate::gpu::lost::Retry,
+    renderer: wm_gpu::options::Selection,
+    gpu_retry: wm_gpu_frame::lost::Retry,
     render_threads: usize,
-    planes: Option<crate::render::planes::PlaneModel>,
+    planes: Option<wm_kms::planes::PlaneModel>,
     xkeys: wm_xwayland::Keys,
     kms_options: &'a mut wm_kms::plan::Options,
     plan: Option<&'a wm_kms::plan::Plan>,
@@ -252,11 +239,10 @@ struct Settings<'a> {
 }
 
 fn configure_state(
-    state: &mut State,
-    handle: &DisplayHandle,
-    settings: Settings<'_>,
+    (state, handle): (&mut State, &DisplayHandle),
+    setup: Setup<'_>,
 ) -> Result<Option<wm_backend_loop::fake_clock::Clock>, Box<dyn std::error::Error>> {
-    let Settings {
+    let Setup {
         backend,
         restricted,
         scale,
@@ -276,7 +262,7 @@ fn configure_state(
         mut config,
         keyboard,
         errors,
-    } = settings;
+    } = setup;
     state.session.greeter = restricted;
     state.clock.presentation = backend != "headless";
 
@@ -290,7 +276,7 @@ fn configure_state(
     config::startup::Companions::start(&mut config, state, term, launch, config_path);
     stilra_trace::profile::instant!("wm-startup", [2, 0, 0, 0]);
     let canvas = (state.w, state.h);
-    crate::gpu::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
+    wm_gpu_frame::lost::open_into(renderer, state, gpu_retry, backend, canvas, scale)?;
     stilra_trace::profile::instant!("wm-startup", [3, 0, 0, 0]);
     state.shm.pool = args::pixel_pool(render_threads)?;
     let fake_clock = wm_backend_loop::fake_clock::clock(kms_options, refresh);

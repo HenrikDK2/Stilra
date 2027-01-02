@@ -6,7 +6,6 @@ const RETILE: Meta = Meta {
     risk: "a client that owes a larger buffer exposes the desktop in its growing tile",
     doc: "docs/usage/desktop.md#workspaces",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/main/src/commit",
         "packages/stilra-wm/commit-apply/src",
         "packages/stilra-wm/lifecycle/src/hooks.rs",

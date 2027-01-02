@@ -8,8 +8,6 @@
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
 
-use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
-use crate::render::gpu::dump::GpuDumpState;
 use crate::state::State;
 use crate::user_data::Data;
 use ::wayland_server;
@@ -18,10 +16,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_server::protocol::wl_pointer::ButtonState;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use wm_gpu_frame::dump::GpuDumpState;
 use wm_input_base::input::pointer::space::PointerSpaceState as _;
 use wm_input_ops::keys::KeyEntryState as _;
 use wm_input_ops::ownership::OwnershipStateApi as _;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
+use wm_shell_proto::foreign_toplevel::requests::ForeignRequestState as _;
 
 use stilra_protocols::server::test_control::*;
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
@@ -221,7 +221,7 @@ impl GlobalDispatch<StilraTestControlV1, Data<()>> for State {
     }
 
     fn can_view(client: Client, _: &Data<()>) -> bool {
-        crate::handlers::session::security_context::unrestricted(&client)
+        wm_dispatch_base::security_context::unrestricted(&client)
     }
 }
 

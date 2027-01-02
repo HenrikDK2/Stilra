@@ -13,7 +13,6 @@ const HDR_SDR_MATCH: Meta = Meta {
            misstates an EDID, white, gamut or decision field",
     doc: "docs/usage/display.md#color-management",
     paths: &[
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/kms/api/src/report.rs",
         "libs/platform/display",
         "packages/stilra-wm/gpu/src",

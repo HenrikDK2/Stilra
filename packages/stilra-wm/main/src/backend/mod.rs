@@ -1,8 +1,6 @@
-use crate::{
-    commit::dmabuf::release::DmabufReleaseStateOps as _,
-    render::animation::session::AnimationSessionState as _,
-};
 use wm_backend_loop::headless;
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
+use wm_render::animation::session::AnimationSessionState as _;
 pub mod kms;
 
 use crate::State;
@@ -25,10 +23,10 @@ pub fn initial_frame(
         state
             .render
             .copier
-            .prepare(crate::gpu::device(&state.render.gpu));
+            .prepare(wm_commit_intake::sampled::device(&state.render.gpu));
         headless.draw(state, poll, None)?;
     } else {
-        crate::render::gpu::start::initial_frame(state, poll)?;
+        wm_gpu_frame::start::initial_frame(state, poll)?;
     }
 
     #[cfg(feature = "testing")]

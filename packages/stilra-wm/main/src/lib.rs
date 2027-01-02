@@ -1,5 +1,5 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
-//! `testing` feature opens it to the in-process fixture (`wm-harness`) (absent from product builds).
+//! `testing` feature opens it to the in-process fixture (`wm-journey`) (absent from product builds).
 
 pub(crate) mod backend;
 mod capture;
@@ -10,18 +10,16 @@ use wm_boot::{args, privilege};
 use wm_ops_base::dumps;
 pub(crate) mod handlers;
 mod input;
-/// Items of this crate that `wm-harness` and the unit tests use.
+/// Items of this crate that `wm-journey` and the unit tests use.
 #[cfg(feature = "testing")]
 pub mod internals;
 pub(crate) mod output;
 pub(crate) mod profile;
-pub(crate) mod render;
 mod run;
 pub(crate) mod session;
 pub(crate) mod state;
 mod user_data;
 use backend::kms::session::Parts;
-use render::gpu;
 use state::State;
 
 /// Links this library into the `unit` test binary, whose tests register themselves.

@@ -38,7 +38,7 @@ impl Bisection for Bisect {
         {
             state.diagnostics.capture.force_software_cursor(false);
             state.reload(original);
-            state.dirty = crate::render::Damage::full(state.w, state.h);
+            state.dirty = wm_core::damage::Damage::full(state.w, state.h);
         }
 
         Ok(())
@@ -92,7 +92,7 @@ impl Bisection for Bisect {
             .capture
             .force_software_cursor(case == "cursor-plane");
         state.reload(variant);
-        state.dirty = crate::render::Damage::full(state.w, state.h);
+        state.dirty = wm_core::damage::Damage::full(state.w, state.h);
         Ok("ok")
     }
 }

@@ -10,8 +10,6 @@ const LOGIN_NO_BLACK: Meta = Meta {
            fades in from black over the greeter's copied picture",
     doc: "docs/usage/display-handoff.md#greeter-display-handoff",
     paths: &[
-        "packages/stilra-wm/main/src/render/animation/login.rs",
-        "packages/stilra-wm/main/src/render/animation/session.rs",
         "packages/stilra-wm/backend-display/src/handoff.rs",
         "packages/stilra-wm/backend-display/src/handoff",
         "packages/stilra-wm/kms/src/keeper.rs",

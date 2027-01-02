@@ -1,4 +1,4 @@
-//! Items of this crate that `wm-harness` and the unit tests use.
+//! Items of this crate that `wm-journey` and the unit tests use.
 pub mod backend;
 pub mod capture;
 pub mod commit;
@@ -7,7 +7,6 @@ pub mod ctl;
 pub mod handlers;
 pub mod output;
 pub mod profile;
-pub mod render;
 pub mod run;
 pub mod state;
 pub mod user_data;

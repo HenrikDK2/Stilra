@@ -1,10 +1,9 @@
-use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_input_ops::input_devices::source::DeviceSourceState as _;
+use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_window::spawn::SessionSpawnState as _;
 pub(crate) mod idle;
-use wm_ops_base::session::socket;
 use wm_session_api::{greeter, latency};
 
 use std::io::{
@@ -174,7 +173,7 @@ pub(crate) fn watch(
     let screensaver = (!state.session.greeter)
         .then(|| ScreenSaver::open(poll).ok())
         .flatten();
-    socket::watch(poll, socket, display, state)?;
+    wm_ops_base::session::socket::watch(poll, socket, display, state)?;
 
     Ok(screensaver)
 }
@@ -204,7 +203,7 @@ pub(crate) fn serve_early(
     socket: Option<&ListeningSocket>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(socket) = socket {
-        socket::accept_clients(socket, state, handle)?;
+        wm_ops_base::session::socket::accept_clients(socket, state, handle)?;
     }
 
     state.dispatch_clients(display)?;

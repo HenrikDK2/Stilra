@@ -2,13 +2,14 @@
 
 use super::{Config, State, io};
 use crate::config::ConfigState as _;
-use crate::handlers::session::system_bell::configure_bell_flash;
 use std::path::Path;
 use wm_capture_ops::indicator::colors::ShareIndicator as _;
 use wm_input_ops::input_devices::apply::DeviceApplyState as _;
 use wm_input_ops::layouts::LayoutState as _;
 use wm_input_ops::layouts::PreparedLayouts;
 use wm_window::companions::ConfigCompanionsState as _;
+
+use wm_proto_base::handlers::session::system_bell::configure_bell_flash;
 
 pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,

@@ -382,7 +382,7 @@ Each crate is `packages/stilra-wm/<name without wm->`. Steps in one group touch 
 - The **file table is pre-closure**: it assigns whole files. Moving the 2,534 definition lines and their impls down will change most rows. Re-measure after 6.1; any crate over 5,000 lines splits again.
 - `wm-state`'s 936 lines are only today's `state/` files plus the renderer slice, not the size of the finished crate.
 - The effect of a deep crate chain on build time is unmeasured. `wm-state` changes rebuild everything above it.
-- `wm-harness` may need root items (config application); if so it sits above `stilra-wm` as a dev-only dependency.
+- The test harness is the `testing` module of `wm-journey`, above `stilra-wm` and never in the product; `stilra-wm` opens what it needs as `wm::internals`.
 
 #### Crates, files and sizes
 
@@ -429,8 +429,7 @@ Lines are `wc -l` of product files under `packages/stilra-wm/main/src`. `{a,b}` 
 | `wm-backend-loop` | 2,918 | `backend/{headless,mod}`, `backend/headless/{events,rotated,stress}`, `backend/kms/{devices,dispatch,fake_clock,routed,start}`, `backend/kms/dispatch/drm`, `backend/kms/seat/{read,release}`, `backend/kms/seat/read/vt`, `backend/kms/fake_clock/{compose,controls,pause,power,refresh,seat}` |
 | `wm-profile-glue` | 2,117 | `profile`, `profile/{bisect,capture,dump,evidence,evidence_scored,issue,memory,session,timed}`, `profile/memory/{gauges,stats,surfaces}` |
 | `stilra-wm` | 3,719 | `{args,config,ctl,dumps,lib,main,privilege,render,run}`, `bin/stilra/{main,report,shortcuts}`, `config/{notice,startup}`, `ctl/{live,live_facts,live_hdr,live_output}`, `handlers/test_control`, `handlers/test_control/windows`, `run/{boot,live,wake}`, `run/live/frame` |
-| `wm-harness` | 2,672 | `testing/pass`, `testing/pass/` |
-| `wm-harness-client` | 2,802 | the rest of `testing/` |
+| `wm-journey` | 2,268 | its `testing` module, the former `testing/` |
 
 `wm-scanout-model` and `wm-dispatch-base` are not sized yet. The KMS types of the `State` closure leave the files of `wm-backend-core`, `wm-backend-kms` and `wm-scanout` for `wm-scanout-model`.
 

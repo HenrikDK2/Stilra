@@ -16,7 +16,6 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/input/src",
-        "packages/stilra-wm/main/src/render",
         "packages/stilra-wm/anim/src",
         "packages/stilra-wm/capture-ops/src",
         "packages/stilra-wm/color-ops/src",

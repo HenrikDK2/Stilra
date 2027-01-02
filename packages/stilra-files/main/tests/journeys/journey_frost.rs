@@ -11,7 +11,6 @@ const FILES_FROST: Meta = Meta {
         "libs/facade/app/surfaces/src/widget_surface.rs",
         "libs/facade/app/surfaces/src/frost.rs",
         "libs/toolkit/color/src/theme.rs",
-        "packages/stilra-wm/main/src/render/effects",
         "packages/stilra-wm/gpu-scene/src/scene.rs",
         "packages/stilra-wm/scene/src",
         "packages/stilra-wm/state/src",

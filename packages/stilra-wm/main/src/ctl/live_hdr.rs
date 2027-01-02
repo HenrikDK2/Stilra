@@ -1,9 +1,9 @@
 //! `hdr on|auto|off` on the running compositor and the mode column of its status.
 
 use super::live::Live;
-use crate::render::{
-    color_control::keeping_colors, hdr_surface::content_on, views::ViewsState as _,
-};
+use wm_color_ops::color_control::keeping_colors;
+use wm_hdr::visibility::content_on;
+use wm_render::views::ViewsState as _;
 
 use wm_core::config::HdrMode;
 
@@ -115,15 +115,11 @@ impl Live<'_, '_> {
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::switch_preserving_white;
-    use crate::{
-        State,
-        render::{
-            color_control::{keeping_colors, set_reference_white},
-            output_color::{Settings, start_with_target},
-            views::ViewsState as _,
-        },
-    };
+    use crate::State;
+    use wm_color_ops::color_control::{keeping_colors, set_reference_white};
+    use wm_color_ops::output_color::{Settings, start_with_target};
     use wm_core::pixels::Pixels;
+    use wm_render::views::ViewsState as _;
     use wm_testbed::Scene;
     use wm_window::outputs::add_outputs;
 
