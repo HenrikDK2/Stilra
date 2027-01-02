@@ -56,7 +56,7 @@ packages/<component>/<crate>/
     input-base/      wm-input-base: pointer delivery and grabs, layer placement, X button forwarding, tile drop preview
     proto-base/      wm-proto-base: small protocol globals (cursor shape, tablet, gestures, input lock, idle, bell, drm lease, output power, toplevel icon, panel helpers)
     selection/       wm-selection: clipboard and primary selection, data control, data sources and offers
-    boot/            wm-boot: command-line options and the render device capability
+    boot/            wm-boot: command-line options, the render device capability and the startup wait for a display
     gpu-scene/       wm-gpu-scene: what a frame draws (scene, effects, HDR scene, occlusion, overview) and what the renderer keeps
     gpu-frame/       wm-gpu-frame: composing a frame, dma-buf imports, direct scanout and recovery after a lost device
     commit-apply/    wm-commit-apply: running one commit and first-buffer window placement

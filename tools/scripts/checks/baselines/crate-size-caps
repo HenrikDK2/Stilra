@@ -1,4 +1,4 @@
 # <crate dir> <cap> <slack> <reason>
 # Hard runtime crate ceiling: 5,000 Rust src/ lines by default (tools/* and test harnesses stay advisory at 25,000).
 # Transition caps are shrink-only: fail on growth above <cap> or stale cap above lines + <slack>. Remove entry once <= 5,000.
-packages/stilra-wm/main 65045 500 compositor root still being split into wm-* crates; cap follows each extraction
+packages/stilra-wm/main 64971 500 compositor root still being split into wm-* crates; cap follows each extraction
