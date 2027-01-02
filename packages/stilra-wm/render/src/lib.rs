@@ -1,6 +1,7 @@
 //! What the compositor draws, short of the GPU renderer: frame entry and presentation, each
 //! monitor's view and visibility, frame callbacks, window animations and the overview.
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 pub mod animation;
 pub mod color_announce;
 pub mod damage;

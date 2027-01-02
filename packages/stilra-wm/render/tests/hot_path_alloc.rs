@@ -119,6 +119,8 @@ fn a_frame_of_callbacks_and_feedback_reports_its_allocations() {
         surface.rect = Some(Rect::new(id as i32 * 200, 0, 200, 200));
     }
 
+    warm_callback_checks_do_not_allocate();
+
     // Warm the reused vectors and the client's object map.
     frames(&mut scene, true);
     let callbacks = frames(&mut scene, false);
@@ -155,4 +157,38 @@ fn a_frame_of_callbacks_and_feedback_reports_its_allocations() {
         presented * (SURFACES * FRAMES) as u64,
         "feedback adds only the library's event allocations"
     );
+}
+
+/// The per-frame callback check over damaged and idle frames.
+fn warm_callback_checks_do_not_allocate() {
+    let (_display, mut state, _client) = wm_testbed::cursor_state();
+    state.pointer.cursor.source = None;
+
+    for (index, surface) in state.surfaces.iter_mut().enumerate() {
+        surface.rect = Some(Rect::new(index as i32 * 32, 0, 16, 16));
+        surface.image.w = 16;
+        surface.image.h = 16;
+        surface.image.alpha = false;
+        surface.order.layer = index as i8;
+        surface.order.root = None;
+    }
+
+    let mut frame = || {
+        // A damaged frame, then the callback-only check of an idle one.
+        state.dirty.add(Rect::new(0, 0, 8, 8));
+        state.dirty.clear();
+        let check = state.pending_callback_check().expect("waiting callbacks");
+        assert!(check.callbacks_only);
+        check.recycle(&state);
+        state.callbacks.occlusion.recycle(state.occluded_ids());
+    };
+
+    // The first turn grows the reused buffers.
+    frame();
+
+    let before = allocation_totals();
+    count_allocations(true);
+    (0..100).for_each(|_| frame());
+    count_allocations(false);
+    assert_eq!(allocation_totals(), before);
 }

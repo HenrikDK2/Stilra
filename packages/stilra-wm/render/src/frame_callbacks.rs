@@ -231,7 +231,7 @@ impl FrameCallbacksState for State {
             *cache = Some((key, all));
         }
 
-        let all = &cache.as_ref().unwrap().1;
+        let all = cache.as_ref().map_or(&[][..], |(_, all)| all.as_slice());
         hidden.extend(
             self.surfaces
                 .iter()

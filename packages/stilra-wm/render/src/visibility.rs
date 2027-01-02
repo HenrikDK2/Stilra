@@ -130,11 +130,10 @@ fn visible(
                 continue;
             }
 
-            let opaque = if image == s.content() && opaque_border(s, false) {
-                s.rect.unwrap()
-            } else {
-                image
-            };
+            let opaque = s
+                .rect
+                .filter(|_| image == s.content() && opaque_border(s, false))
+                .unwrap_or(image);
             let cover = rect.clip(opaque);
 
             if cover.w == 0 || cover.h == 0 {
