@@ -28,6 +28,16 @@ pub struct Mirroring {
     pub damage: Vec<Rect>,
 }
 
+impl Mirroring {
+    /// Takes back the list a dumb repaint took from `damage`, so the next frame
+    /// fills it without allocating.
+    #[inline]
+    pub fn recycle(&mut self, mut damage: Vec<Rect>) {
+        damage.clear();
+        self.damage = damage;
+    }
+}
+
 /// Reads this frame's damage (`dirty`, clipped to `bounds`) back into the
 /// mirror when a dumb buffer shows it.
 pub fn mirror_damage(
