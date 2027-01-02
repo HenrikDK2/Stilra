@@ -6,4 +6,4 @@ mod streams;
 pub(crate) use streams::ShareStreams;
 pub(crate) mod shortcuts;
 
-pub(crate) use wm_capture_ops::share::{Bind, ShareConfig, send_config};
+pub(crate) use wm_capture_ops::share::{Bind, ShareConfig};

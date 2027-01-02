@@ -4,17 +4,14 @@ use super::{
     protocol::wm_share_session_v1::{Reason, WmShareSessionV1},
     session::SessionData,
 };
-use crate::capture::WindowIntake as _;
 use crate::handlers::capture::share::session::ShareSessions as _;
+use wm_capture_ops::window::intake::WindowIntake as _;
 
-use crate::{
-    capture::{
-        MAX_SESSIONS, Purpose, Stream,
-        policy::Origin,
-        source::{Resolved, ShareSource},
-    },
-    handlers::*,
-};
+use crate::handlers::*;
+use wm_capture_model::MAX_SESSIONS;
+use wm_capture_model::source::{Resolved, ShareSource};
+use wm_capture_model::stream::{Purpose, Stream};
+use wm_capture_ops::policy::Origin;
 
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr;
 

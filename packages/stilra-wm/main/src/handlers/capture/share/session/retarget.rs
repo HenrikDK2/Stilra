@@ -1,9 +1,8 @@
 //! Switch sources while preserving stream ownership and output initialization.
 use super::{ShareSource, State, WmShareSessionV1, WmShareSourceV1, session};
-use crate::{
-    capture::WindowIntake as _, handlers::capture::share::ShareSessions as _, user_data::Data,
-};
+use crate::{handlers::capture::share::ShareSessions as _, user_data::Data};
 use wayland_server::Resource;
+use wm_capture_ops::window::intake::WindowIntake as _;
 
 pub(super) trait SessionRetarget {
     fn retarget(&mut self, object: &WmShareSessionV1, id: u32, source: &WmShareSourceV1);

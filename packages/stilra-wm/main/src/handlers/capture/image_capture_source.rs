@@ -1,7 +1,6 @@
 //! `ext_image_capture_source_v1`: output capture sources
 //! (`docs/usage/capture.md` `# Screen sharing`).
 
-use crate::capture::Source;
 use crate::handlers::*;
 use crate::user_data::Data;
 use wayland_protocols::ext::image_capture_source::v1::server::{
@@ -10,6 +9,7 @@ use wayland_protocols::ext::image_capture_source::v1::server::{
         self as output_manager, ExtOutputImageCaptureSourceManagerV1,
     },
 };
+use wm_capture_model::Source;
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ExtOutputImageCaptureSourceManagerV1, _>(1, Data(()));

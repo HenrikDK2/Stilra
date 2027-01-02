@@ -6,16 +6,6 @@
 //! the portal is `capture/share.rs`.
 
 use crate::{
-    capture::{
-        ShareStreams as _,
-        share::{
-            Bind, ShareActions as _,
-            picker::PickerFeed as _,
-            send_config, shortcuts,
-            shortcuts::{PortalShortcuts as _, ShortcutOwners as _},
-        },
-        source::ShareSource,
-    },
     handlers::{
         capture::share::sources::ShareSources as _,
         desktop::panel::capture::PanelCaptureState as _, *,
@@ -23,6 +13,11 @@ use crate::{
     user_data::Data,
 };
 use std::sync::{Arc, atomic::Ordering};
+use wm_capture_model::source::ShareSource;
+use wm_capture_ops::share::{
+    Bind, ShareActions as _, ShareStreams as _, picker::PickerFeed as _, send_config,
+};
+use wm_links::shortcuts::{self, PortalShortcuts as _, ShortcutOwners as _};
 
 mod pool;
 pub(crate) mod preview;
@@ -56,7 +51,7 @@ const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32
 pub(crate) fn memory() -> u32 {
     let memfd = manager::Memory::Memfd as u32;
 
-    if crate::capture::ring::udmabuf_usable() {
+    if wm_capture::ring::udmabuf_usable() {
         memfd | manager::Memory::Dmabuf as u32
     } else {
         memfd
@@ -85,7 +80,7 @@ impl GlobalDispatch<WmShareV1, Data<()>> for State {
     }
 
     fn can_view(client: Client, _: &Data<()>) -> bool {
-        client.get_data::<crate::spawn::PortalPeer>().is_some()
+        client.get_data::<wm_window::spawn::PortalPeer>().is_some()
     }
 }
 

@@ -6,8 +6,8 @@ use super::protocol::{
 };
 use crate::handlers::capture::share::session::ShareSessionEnds as _;
 
-use crate::capture::source::{Part, Pin, ShareSource};
 use crate::handlers::*;
+use wm_capture_model::source::{Part, Pin, ShareSource};
 use wm_core::layout::Rect;
 
 /// Largest region coordinate or side accepted; the output clamps it further.
@@ -47,7 +47,7 @@ impl ShareSources for State {
                     .surfaces
                     .iter()
                     .find(|surface| {
-                        surface.id == handle && crate::capture::share::picker::listed(surface)
+                        surface.id == handle && wm_capture_ops::share::picker::listed(surface)
                     })
                     .map(|surface| surface.map_generation);
                 init.init(id, Data(ShareSource::Toplevel { handle, generation }));

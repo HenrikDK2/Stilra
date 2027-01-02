@@ -1,12 +1,11 @@
 //! `ext_image_copy_capture_frame_v1` request handling and buffer-local damage mapping.
 
-use crate::{
-    capture::{FrameData, Session, fail_frame},
-    handlers::{desktop::panel::capture::PanelCaptureState as _, *},
-};
+use crate::handlers::{desktop::panel::capture::PanelCaptureState as _, *};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::{
     self as frame, ExtImageCopyCaptureFrameV1,
 };
+use wm_capture::frame::{FrameData, fail_frame};
+use wm_capture_model::session::Session;
 use wm_core::layout::Rect;
 
 /// Clip a client's buffer-local `damage_buffer` rectangle against the buffer's

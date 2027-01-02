@@ -13,15 +13,11 @@ use super::{
     session::PoolData,
 };
 
-use crate::{
-    capture::{
-        hdr_stream::XR30,
-        jobs::Owner,
-        ring::{ArmError, Ring, SLOT_RANGE},
-        stream::XRGB8888,
-    },
-    handlers::*,
-};
+use crate::handlers::*;
+use wm_capture::ring::{ArmError, Ring, SLOT_RANGE};
+use wm_capture_model::stream::XRGB8888;
+use wm_capture_ops::jobs::Owner;
+use wm_render::hdr_stream::XR30;
 
 use wayland_server::backend::ClientId;
 

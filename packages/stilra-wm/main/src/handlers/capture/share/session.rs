@@ -8,23 +8,24 @@ use super::protocol::wm_share_source_v1::WmShareSourceV1;
 use super::protocol::wm_share_v1::{
     CursorMode, SizeMode, WmShareV1, {self as manager},
 };
-use crate::capture::share::picker::PickerFeed as _;
-use crate::capture::{
-    HdrCapture as _, ResolveSource as _, ShareStreams as _, StreamPacing as _, WindowIntake as _,
-};
 use crate::handlers::capture::share::pool::SharePools as _;
 use crate::handlers::capture::share::session::retarget::SessionRetarget as _;
 use crate::handlers::desktop::panel::capture::PanelCaptureState as _;
-
-use crate::capture::source::{Desktop, Resolved, ShareSource};
-use crate::capture::stream::{LINEAR, stream_size};
-use crate::capture::stream_cursor::{Mode, StreamCursor};
-use crate::capture::{CaptureEvent, StopReason, Stream};
+use wm_capture::stream_cursor::{Mode, StreamCursor};
+use wm_capture_model::source::{Resolved, ShareSource};
+use wm_capture_model::stream::{LINEAR, Stream, stream_size};
+use wm_capture_model::trace::{CaptureEvent, StopReason};
+use wm_capture_ops::pace::StreamPacing as _;
+use wm_capture_ops::share::ShareStreams as _;
+use wm_capture_ops::share::picker::PickerFeed as _;
+use wm_capture_ops::window::intake::WindowIntake as _;
+use wm_capture_window::source::{Desktop, ResolveSource as _};
+use wm_render::capture_hdr::HdrCapture as _;
 
 use crate::handlers::*;
 
-use crate::trace::Event;
 use wayland_server::backend::ClientId;
+use wm_trace_model::Event;
 
 mod retarget;
 

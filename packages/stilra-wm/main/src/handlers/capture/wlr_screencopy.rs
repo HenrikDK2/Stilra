@@ -6,16 +6,15 @@
 //! overlap on one manager use separate sessions. `overlay_cursor` is accepted
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
-use crate::{
-    capture::{
-        CaptureLifecycle as _, Formats, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME,
-        Refused, Source, StopReason, XRGB8888,
-        consent::{ConsentRequests as _, Held, Permission, Subject},
-        policy::{CapturePolicy as _, Verdict},
-    },
-    handlers::desktop::panel::capture::PanelCaptureState as _,
-    user_data::Data,
-};
+use crate::{handlers::desktop::panel::capture::PanelCaptureState as _, user_data::Data};
+use wm_capture::frame::{Frame, FrameData, FrameObject};
+use wm_capture::target::{Refused, XRGB8888};
+use wm_capture_model::session::Formats;
+use wm_capture_model::trace::{OUTPUT_NAME, StopReason};
+use wm_capture_model::{MAX_SESSIONS, Source};
+use wm_capture_ops::consent::{ConsentRequests as _, Held, Permission, Subject};
+use wm_capture_ops::lifecycle::CaptureLifecycle as _;
+use wm_capture_ops::policy::{CapturePolicy as _, Verdict};
 
 use crate::handlers::*;
 
@@ -91,7 +90,7 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
         let output = state.outputs.iter().find(|output| output.id == output_id);
         let crop = output.map_or_else(Rect::default, |output| {
             region.map_or(output.canvas, |rect| {
-                crate::capture::source::output_crop(output, rect)
+                wm_capture_window::source::output_crop(output, rect)
             })
         });
         let selected = output.map(|output| (output.id, output.canvas));
@@ -212,7 +211,7 @@ impl Screencopy for State {
         self.start_capture(
             id,
             None,
-            crate::capture::Content::Output { cursor: false },
+            wm_capture::content::Content::Output { cursor: false },
             Some(output),
         );
         ids.push(id);

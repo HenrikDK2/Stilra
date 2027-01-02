@@ -3,17 +3,17 @@
 //! Behavior: `docs/usage/capture.md` `# Screen sharing`. Cursor sessions report the
 //! pointer position; their capture sessions deliver the cursor sprite.
 
-use crate::{
-    capture::{
-        CaptureLifecycle as _, Content, CursorSession, CursorSessions as _,
-        DirectWindowCapture as _, Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, Source,
-        StopReason,
-        consent::{ConsentRequests as _, Held, Permission, Subject},
-        fail_frame,
-        policy::{CapturePolicy as _, Verdict},
-    },
-    user_data::Data,
-};
+use crate::user_data::Data;
+use wm_capture::content::Content;
+use wm_capture::frame::{Frame, FrameData, FrameObject, fail_frame};
+use wm_capture_model::cursor_session::CursorSession;
+use wm_capture_model::trace::{OUTPUT_NAME, StopReason};
+use wm_capture_model::{MAX_SESSIONS, Source};
+use wm_capture_ops::consent::{ConsentRequests as _, Held, Permission, Subject};
+use wm_capture_ops::cursor::CursorSessions as _;
+use wm_capture_ops::lifecycle::CaptureLifecycle as _;
+use wm_capture_ops::policy::{CapturePolicy as _, Verdict};
+use wm_capture_ops::window::DirectWindowCapture as _;
 
 use crate::handlers::*;
 
@@ -232,7 +232,7 @@ const MAX_CURSORS_PER_CLIENT: usize = 4;
 /// per-client count so unapproved clients cannot exhaust `MAX_SESSIONS`;
 /// `report_cursors` and `GetCaptureSession` still enforce consent.
 fn admit_cursor_session(state: &State, client: &Client, source: Option<Source>) -> bool {
-    let verdict = state.admit_for(client, crate::capture::policy::Grant::Cursor);
+    let verdict = state.admit_for(client, wm_capture_ops::policy::Grant::Cursor);
     let client_cursors = state
         .capture
         .cursors
@@ -266,12 +266,12 @@ mod tests {
         let mut handle = display.handle();
 
         let (server, _client_peer) = UnixStream::pair().unwrap();
-        let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
+        let origin = wm_capture_ops::policy::Origin::new(&server, &state.consent.policy);
         let client = handle.insert_client(server, Arc::new(origin)).unwrap();
 
         let (p_server, _portal_peer) = UnixStream::pair().unwrap();
         let portal = handle
-            .insert_client(p_server, Arc::new(crate::spawn::PortalPeer))
+            .insert_client(p_server, Arc::new(wm_window::spawn::PortalPeer))
             .unwrap();
         let bind_data = Arc::new(Bind::default());
         bind_data.ready.store(true, Ordering::Relaxed);
