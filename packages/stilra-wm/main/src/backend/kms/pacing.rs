@@ -1,4 +1,4 @@
-use super::{Head, Phase, frame_trace, timing};
+use super::{frame_trace, head::Head, timing};
 use crate::render::direct::DirectState;
 use crate::{
     commit::hints::{ContentKind, HintsStateOps as _},
@@ -8,6 +8,7 @@ use crate::{
 use std::io;
 use stilra_sys::event::Timer;
 use wm_kms::plan::vrr::Want;
+use wm_kms_api::phase::Phase;
 
 /// When the display composes its next frame.
 pub(super) struct Pace {
@@ -125,8 +126,14 @@ impl Head<'_> {
     }
 }
 
-pub(super) fn may_tear(state: &State, vrr_enabled: bool, flip_mode: super::FlipMode) -> bool {
-    !vrr_enabled && flip_mode != super::FlipMode::AsyncRejected && state.may_async_flip()
+pub(super) fn may_tear(
+    state: &State,
+    vrr_enabled: bool,
+    flip_mode: wm_scanout_model::flip_mode::FlipMode,
+) -> bool {
+    !vrr_enabled
+        && flip_mode != wm_scanout_model::flip_mode::FlipMode::AsyncRejected
+        && state.may_async_flip()
 }
 
 /// What the VRR policy asks of the fullscreen window of the monitor at hand

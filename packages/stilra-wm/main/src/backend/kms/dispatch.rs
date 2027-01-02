@@ -1,5 +1,6 @@
-use super::{Session, plan::Result};
+use super::session::Session;
 use crate::{render::views::ViewsState as _, state::State};
+use wm_kms::plan::Result;
 
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;
@@ -53,7 +54,7 @@ impl Session<'_> {
         }
 
         let Some(slot) = token
-            .checked_sub(super::INPUT_TOKEN_BASE)
+            .checked_sub(super::hotplug::INPUT_TOKEN_BASE)
             .map(|slot| slot as usize)
         else {
             return Ok(());

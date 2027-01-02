@@ -1,6 +1,6 @@
 //! Runtime MaxFALL: a brightness change re-commits `HDR_OUTPUT_METADATA` without a modeset.
 
-use super::Head;
+use super::head::Head;
 use stilra_sys_display::drm;
 
 impl Head<'_> {

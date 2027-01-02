@@ -1,6 +1,5 @@
 //! Pausing for VT handoff and disarming before a same-owner HDR replacement.
-use super::plan::Result;
-use super::{Head, Phase, Seat, Session};
+use super::{head::Head, seat::Seat, session::Session};
 use crate::backend::kms::scanout::retirement::clear_scanout;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::input::keys::KeyEntryState;
@@ -9,6 +8,8 @@ use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::io;
 use std::os::fd::AsFd;
+use wm_kms::plan::Result;
+use wm_kms_api::phase::Phase;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

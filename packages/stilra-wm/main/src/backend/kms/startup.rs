@@ -10,7 +10,8 @@ use std::{
 use stilra_sys::event::{Poll, Signals, Timer};
 use stilra_sys_display::device::DrmMonitor;
 
-use super::{Options, Plan, devices::Devices, plan::Result};
+use super::devices::Devices;
+use wm_kms::{plan::Options, plan::Plan, plan::Result};
 
 #[derive(Default)]
 pub(crate) struct Startup {

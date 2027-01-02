@@ -1,5 +1,5 @@
 //! The lid of a laptop, read once a monitor is lit beside the built-in screen.
-use crate::backend::kms::{Session, devices::Devices};
+use crate::backend::kms::{devices::Devices, session::Session};
 use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::event::Poll;
 use stilra_sys_display::{device::lid_switches, evdev::Device};

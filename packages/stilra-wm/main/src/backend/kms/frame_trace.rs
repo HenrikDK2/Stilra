@@ -1,9 +1,9 @@
-use super::FlipMode;
-use super::plan::vrr;
 use crate::State;
 use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::os::unix::fs::FileExt;
+use wm_kms::plan::vrr;
+use wm_scanout_model::flip_mode::FlipMode;
 
 use stilra_sys::scheduling;
 use stilra_sys::time::monotonic_ns;

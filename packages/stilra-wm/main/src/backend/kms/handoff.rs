@@ -10,14 +10,16 @@ mod tests;
 
 pub(super) use wm_scanout_model::buffer::Image;
 
-use super::buffer::OwnedFramebuffer;
-use super::plan::{FORMAT, Result};
-use super::{Buffer, Head, Phase, Session, prepared};
+use super::{head::Head, prepared, session::Session};
 use crate::state::State;
 use neutral::Device;
 use std::io;
 use stilra_login::greeter::Ending;
 use stilra_sys_display::drm::XR30;
+use wm_compose::mirror_paint::Buffer;
+use wm_compose::mirror_paint::OwnedFramebuffer;
+use wm_kms::plan::{FORMAT, Result};
+use wm_kms_api::phase::Phase;
 
 /// The timeout exit's last frame is unknown: it may still show the login form.
 fn copies(ending: Ending) -> bool {

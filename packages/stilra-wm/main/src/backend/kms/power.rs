@@ -9,8 +9,7 @@
 
 use super::frame_trace::EBUSY;
 use super::head::Company;
-use super::plan::Result;
-use super::{Head, Phase, Plan};
+use super::head::Head;
 use crate::render::views::frame::ViewsFrameState as _;
 use crate::session::idle::blank::IdleBlankState as _;
 use crate::state::State;
@@ -18,6 +17,9 @@ use crate::trace::Event;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
+use wm_kms::plan::Plan;
+use wm_kms::plan::Result;
+use wm_kms_api::phase::Phase;
 use wm_kms_scanout::reuse::Device;
 
 #[cfg(feature = "unit-tests")]

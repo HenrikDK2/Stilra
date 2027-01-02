@@ -1,11 +1,12 @@
 //! Display power on the fake clock: the steps of `backend/kms/power.rs` without a card.
 //! While off no flip or callback vblank is armed; a wake composes a full frame.
 
-use super::{Clock, Phase};
+use super::Clock;
 use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
     render::views::frame::ViewsFrameState as _, session::idle::blank::IdleBlankState as _,
 };
+use wm_kms_api::phase::Phase;
 
 #[cfg(feature = "unit-tests")]
 mod tests;

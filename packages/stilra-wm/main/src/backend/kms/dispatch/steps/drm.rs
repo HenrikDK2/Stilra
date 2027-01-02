@@ -1,8 +1,7 @@
 use crate::backend::kms::head::Company;
-use crate::backend::kms::plan::Result;
 use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::backend::kms::vblank::Vblank;
-use crate::backend::kms::{FlipMode, Head, Session, frame_trace, timing};
+use crate::backend::kms::{frame_trace, head::Head, session::Session, timing};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::render::gpu::lost::GpuLostPeerState as _;
 use crate::render::gpu::staging::GpuStagingRenderer;
@@ -10,13 +9,12 @@ use crate::render::views::ViewsState as _;
 use crate::state::State;
 use crate::trace::Event;
 use stilra_sys_display::drm::FlipEvent;
+use wm_kms::plan::Result;
 use wm_render::gpu_capture::CaptureStateOps as _;
+use wm_scanout_model::flip_mode::FlipMode;
 
 impl Session<'_> {
-    pub(in crate::backend::kms::dispatch) fn drm_events(
-        &mut self,
-        state: &mut State,
-    ) -> Result<()> {
+    pub(crate) fn drm_events(&mut self, state: &mut State) -> Result<()> {
         let card = self.head.plan.card.clone();
 
         for event in card.read_events(&mut [0; 4096])? {
@@ -112,10 +110,7 @@ impl Head<'_> {
     /// deadline was cancelled or reset meanwhile (`cancel_repaint`, a session reset) counts as
     /// a wakeup with no span and no work, so wakeups >= spans by exactly those stale fires. A pause
     /// or output change earlier in the same batch does that, and must not end the session.
-    pub(in crate::backend::kms::dispatch) fn repaint_wake(
-        &mut self,
-        state: &mut State,
-    ) -> Result<()> {
+    pub(crate) fn repaint_wake(&mut self, state: &mut State) -> Result<()> {
         if !self.pace.timer.expired()? {
             return Ok(());
         }

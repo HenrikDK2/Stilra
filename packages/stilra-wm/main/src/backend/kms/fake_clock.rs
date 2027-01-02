@@ -12,11 +12,13 @@ mod refresh;
 mod seat;
 mod sim_gpu;
 
-use super::plan::vrr;
-use super::{Options, Phase, timing};
+use super::timing;
 use crate::backend::kms::cursor::cursor_motion_needs_frame;
 use crate::scanout::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
 use pause::note_pause;
+use wm_kms::plan::Options;
+use wm_kms::plan::vrr;
+use wm_kms_api::phase::Phase;
 
 use crate::state::State;
 use crate::trace::Event;

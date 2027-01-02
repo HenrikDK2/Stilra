@@ -25,7 +25,8 @@ fn active(poll: &Poll) -> (Option<Active>, UnixStream, UnixStream) {
     let (card, card_peer) = UnixStream::pair().unwrap();
     let (input, input_peer) = UnixStream::pair().unwrap();
     poll.watch(card.as_fd(), 6).unwrap();
-    poll.watch(input.as_fd(), kms::INPUT_TOKEN_BASE).unwrap();
+    poll.watch(input.as_fd(), kms::hotplug::INPUT_TOKEN_BASE)
+        .unwrap();
     let timer = Timer::registered(poll, 7).unwrap();
     let deadline = stilra_sys::time::monotonic_ns();
     timer.set_at(deadline).unwrap();
@@ -113,7 +114,10 @@ fn a_preparation_refusal_preserves_the_active_owner_planes_color_and_readiness()
     assert_eq!(poll.try_wait().unwrap(), Some(6));
     poll.unwatch(active.card.as_fd()).unwrap();
     input_peer.write_all(&[1]).unwrap();
-    assert_eq!(poll.try_wait().unwrap(), Some(kms::INPUT_TOKEN_BASE));
+    assert_eq!(
+        poll.try_wait().unwrap(),
+        Some(kms::hotplug::INPUT_TOKEN_BASE)
+    );
 }
 
 #[stilra_unit::test]
@@ -168,5 +172,8 @@ fn failed_final_disarm_keeps_the_session_and_success_installs_without_reopening_
     assert_eq!(poll.try_wait().unwrap(), Some(6));
     poll.unwatch(active.card.as_fd()).unwrap();
     input_peer.write_all(&[1]).unwrap();
-    assert_eq!(poll.try_wait().unwrap(), Some(kms::INPUT_TOKEN_BASE));
+    assert_eq!(
+        poll.try_wait().unwrap(),
+        Some(kms::hotplug::INPUT_TOKEN_BASE)
+    );
 }

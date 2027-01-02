@@ -13,16 +13,15 @@ mod drm;
 use drm::{complete_kms_staging, complete_vblank_callback};
 
 use super::profile_input;
-use crate::{
-    backend::kms::{Seat, key_state::Record, plan::Result},
-    state::State,
-    trace::Event,
-};
+use crate::backend::kms::seat::Seat;
+use crate::{state::State, trace::Event};
 use std::io;
 use stilra_sys_display::evdev;
 use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 use wm_core::trace::InputId;
+use wm_input::key_state::Record;
 use wm_input::{chord, noop::is_noop};
+use wm_kms::plan::Result;
 
 impl Seat<'_> {
     pub(super) fn read_input(&mut self, slot: usize, state: &mut State) -> Result<()> {

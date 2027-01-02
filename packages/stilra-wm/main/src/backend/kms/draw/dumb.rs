@@ -1,12 +1,12 @@
 //! The dumb buffer of a frame no plane scans out from Vulkan.
-use super::super::plan::{Plan, Result};
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::{
-    backend::kms::buffer::BufferPaint,
     render::{entry::EntryState as _, views::frame::ViewsFrameState as _},
     state::State,
     trace::Event,
 };
+use wm_compose::mirror_paint::BufferPaint;
+use wm_kms::plan::{Plan, Result};
 
 /// The driver has no memory for a buffer now. Nothing was composed.
 #[derive(Debug)]
@@ -24,11 +24,11 @@ impl std::error::Error for NoBuffer {}
 /// runs on the CPU), or a presented client buffer is copied. Returns whether Vulkan
 /// composed the frame. Fails without a renderer.
 pub(super) fn paint_dumb(
-    buffers: &mut [crate::backend::kms::Buffer; 2],
+    buffers: &mut [wm_compose::mirror_paint::Buffer; 2],
     next: usize,
     cursor: wm_core::layout::Rect,
     state: &mut State,
-    (plan, software_cursor, clips): (&Plan, bool, &mut super::super::damage_clips::Clips),
+    (plan, software_cursor, clips): (&Plan, bool, &mut wm_scanout_model::damage_clips::Clips),
 ) -> Result<bool> {
     // A released buffer comes back, damaged whole, before its first paint.
     buffers[next].ensure(plan).map_err(NoBuffer)?;
@@ -40,7 +40,7 @@ pub(super) fn paint_dumb(
 
         let damage: Vec<_> = damage.iter().map(|rect| state.on_monitor(*rect)).collect();
         clips.record(
-            super::super::damage_clips::ClipSource::Dumb,
+            wm_scanout_model::damage_clips::ClipSource::Dumb,
             damage.iter().copied(),
         );
 
@@ -59,7 +59,7 @@ pub(super) fn paint_dumb(
     }
 
     clips.record(
-        super::super::damage_clips::ClipSource::Dumb,
+        wm_scanout_model::damage_clips::ClipSource::Dumb,
         state.dirty.iter().map(|rect| state.on_monitor(rect)),
     );
 

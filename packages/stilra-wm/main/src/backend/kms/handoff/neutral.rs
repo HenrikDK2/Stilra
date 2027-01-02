@@ -1,10 +1,8 @@
 //! The neutral frame's pixels: a bounded, row-by-row copy of the shown dumb
 //! buffer into a fresh allocation, or black on any doubt.
-use super::{
-    super::plan::{FORMAT, Result},
-    Image,
-};
+use super::Image;
 use stilra_sys_display::drm::XR30;
+use wm_kms::plan::{FORMAT, Result};
 
 /// Above this the copy stops and the handoff falls back to black.
 pub(super) const BUDGET_NS: u64 = 20_000_000;

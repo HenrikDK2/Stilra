@@ -3,7 +3,7 @@
 
 /// Facts deciding whether the plane may show the pointer on this output's colour state.
 #[derive(Clone, Copy)]
-pub(in crate::backend::kms) struct ColorFacts {
+pub(crate) struct ColorFacts {
     pub hdr: bool,
     /// An SDR output shares the session with the HDR one.
     pub mixed: bool,
@@ -12,7 +12,7 @@ pub(in crate::backend::kms) struct ColorFacts {
 }
 
 impl ColorFacts {
-    pub(in crate::backend::kms) fn of(state: &crate::state::State) -> Self {
+    pub(crate) fn of(state: &crate::state::State) -> Self {
         Self {
             hdr: state.render.output_color.is_some(),
             mixed: state.render.sdr_output.is_some(),
@@ -25,14 +25,14 @@ impl ColorFacts {
     }
 
     /// [`Self::plane_allowed`] with the runtime switch read.
-    pub(in crate::backend::kms) fn allowed(state: &crate::state::State) -> bool {
+    pub(crate) fn allowed(state: &crate::state::State) -> bool {
         Self::of(state).plane_allowed(hdr_plane_enabled())
     }
 
     /// An SDR output always takes the plane; an HDR one only with a pre-encoded sprite
     /// that matches what the frame would draw.
     /// `switch` is on unless `STILRA_HDR_CURSOR_PLANE=0`.
-    pub(in crate::backend::kms) fn plane_allowed(self, switch: bool) -> bool {
+    pub(crate) fn plane_allowed(self, switch: bool) -> bool {
         !self.hdr || (switch && !self.mixed && !self.icc)
     }
 }

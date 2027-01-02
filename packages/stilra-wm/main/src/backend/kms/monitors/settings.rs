@@ -1,13 +1,9 @@
 //! Follows what the user sets for a monitor while it runs: its mode, and on or off.
 use super::light::same_mode;
-use crate::{
-    backend::kms::{
-        Head, Options, Plan, Session, devices::Devices, plan, prepared::Prepared,
-        start::PreparedPlanes,
-    },
-    render::views::ViewsState as _,
-    state::State,
+use crate::backend::kms::{
+    devices::Devices, head::Head, prepared::Prepared, session::Session, start::PreparedPlanes,
 };
+use crate::{render::views::ViewsState as _, state::State};
 use std::cell::RefCell;
 use stilra_sys_display::drm::Mode;
 use wm_core::config;
@@ -15,6 +11,7 @@ use wm_kms::{
     heads::routes::Route,
     plan::{Wanted, configured},
 };
+use wm_kms::{plan, plan::Options, plan::Plan};
 use wm_ops_base::session::notice::SessionNoticeState as _;
 
 impl Session<'_> {
@@ -150,7 +147,7 @@ impl Session<'_> {
     }
 
     /// A new plan for the running monitor of `output`, without the hardware of the others.
-    pub(in crate::backend::kms) fn replan(
+    pub(crate) fn replan(
         &self,
         (output, mode): (u32, Mode),
         devices: &RefCell<Devices>,
@@ -174,11 +171,7 @@ impl Session<'_> {
     }
 
     /// The overlay planes the monitors beside that of `output` use.
-    pub(in crate::backend::kms) fn overlays_beside(
-        &self,
-        output: u32,
-        state: &mut State,
-    ) -> Vec<u32> {
+    pub(crate) fn overlays_beside(&self, output: u32, state: &mut State) -> Vec<u32> {
         let routes = self.routes_beside(output, state);
         routes
             .into_iter()

@@ -2,17 +2,17 @@
 //! content appears and, after the hold time, disappears.
 
 use super::{
-    Session,
     devices::Devices,
     hdr_switch::{
         Parts, {self},
     },
-    plan::{Options, hdr::Auto},
+    session::Session,
 };
 use crate::output::output_scale::reapply_hdr;
 #[cfg(feature = "unit-tests")]
 use crate::output::outputs::add_outputs;
 use crate::state::contracts::OutputGlobalsState as _;
+use wm_kms::plan::{Options, hdr::Auto};
 
 use crate::{render::hdr_surface::content_on, state::State};
 use std::{

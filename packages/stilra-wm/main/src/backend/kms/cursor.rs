@@ -9,7 +9,7 @@
 mod color;
 mod plane;
 
-use super::Head;
+use super::head::Head;
 use crate::scanout::fake_cursor::kms_cursor_rect;
 pub(super) use color::ColorFacts;
 pub(super) use plane::{Pointer, target_of};

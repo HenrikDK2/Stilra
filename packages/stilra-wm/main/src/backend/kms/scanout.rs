@@ -2,4 +2,4 @@
 pub(super) mod dumb_idle;
 pub(crate) mod retirement;
 pub(super) mod session;
-pub(in crate::backend::kms) use session::apply;
+pub(crate) use session::apply;

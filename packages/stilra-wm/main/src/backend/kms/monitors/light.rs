@@ -2,10 +2,9 @@
 use super::REPAINT;
 use crate::backend::kms::devices::Devices;
 use crate::backend::kms::head::Company;
-use crate::backend::kms::plan::Result;
 use crate::backend::kms::prepared::{Prepared, initial_request};
 use crate::backend::kms::start::PreparedPlanes;
-use crate::backend::kms::{Head, Options, Phase, Plan, Session, Start as _};
+use crate::backend::kms::{head::Head, session::Session, start::Start as _};
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::session::session_lock::presented::display_unlit;
 use crate::render::views::ViewsState as _;
@@ -16,8 +15,11 @@ use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
 use wm_kms::heads::{ladder, off};
+use wm_kms::plan::Result;
 use wm_kms::plan::Wanted;
 use wm_kms::plan::hdr::Request;
+use wm_kms::{plan::Options, plan::Plan};
+use wm_kms_api::phase::Phase;
 use wm_ops_base::session::notice::SessionNoticeState as _;
 
 /// This long after its CRTC went off the driver has let go of the last picture of a monitor.

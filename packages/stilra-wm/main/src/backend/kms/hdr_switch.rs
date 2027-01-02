@@ -1,19 +1,15 @@
 //! Runtime HDR on/off: prepare display resources, then replace them in place.
 
-use super::{
-    Head, Session,
-    devices::Devices,
-    plan::{Options, Plan, hdr::Request},
-    start::PreparedPlanes,
-};
+use super::{devices::Devices, head::Head, session::Session, start::PreparedPlanes};
 use crate::{
     render::color_announce::ColorState as _,
     render::views::{ViewsState as _, frame::ViewsFrameState as _},
 };
+use wm_kms::plan::{Options, Plan, hdr::Request};
 
 use wm_core::config::HdrMode;
 
-use super::Start as _;
+use super::start::Start as _;
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
