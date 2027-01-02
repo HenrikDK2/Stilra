@@ -118,7 +118,7 @@ impl MappingState for State {
             mapping
                 .timer
                 .as_ref()
-                .unwrap()
+                .expect("invariant")
                 .set_at(deadline.unwrap_or(0))?;
             mapping.armed = deadline;
         }
@@ -128,7 +128,7 @@ impl MappingState for State {
 
     fn map_timeout(&mut self) -> std::io::Result<()> {
         let mapping = &mut self.diagnostics.mapping;
-        if !mapping.timer.as_ref().unwrap().expired()? {
+        if !mapping.timer.as_ref().expect("invariant").expired()? {
             return Ok(());
         }
         mapping.armed = None;

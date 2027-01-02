@@ -78,9 +78,7 @@ impl GpuLostPeerState for State {
             .push(Event::Number("gpu-device-lost", self.clock.seq));
 
         if let Some(fence) = gpu.core.pending.take() {
-            if let Err(error) = poll.unwatch(fence.as_fd()) {
-                stilra_log::debug!("renderer", "gpu: unwatch fence: {error}");
-            }
+            poll.unwatch(fence.as_fd()).ok();
 
             if !self.clock.fake_kms {
                 self.finish_dma_release();
@@ -114,9 +112,7 @@ impl GpuLostPeerState for State {
         }
 
         self.gpu_fallback(lost_gpu);
-        if let Err(error) = notify_fixture(b"gpu-device-lost") {
-            stilra_log::debug!("renderer", "gpu: notify fixture: {error}");
-        }
+        notify_fixture(b"gpu-device-lost").ok();
     }
 }
 
@@ -152,9 +148,7 @@ impl GpuLostOwnState for State {
                     .push(Event::Number("gpu-restored", self.clock.seq));
                 recovery.fallback = false;
                 self.gpu_replace(Renderer::new(renderer), poll);
-                if let Err(error) = notify_fixture(b"gpu-restored") {
-                    stilra_log::debug!("renderer", "gpu: notify fixture: {error}");
-                }
+                notify_fixture(b"gpu-restored").ok();
             }
             Err(e) => {
                 stilra_log::warn!("app", "gpu: Vulkan retry failed: {e}");

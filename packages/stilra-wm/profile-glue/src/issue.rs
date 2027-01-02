@@ -15,31 +15,34 @@ pub fn facts(state: &State) -> String {
     } else {
         "software"
     };
-    let _ = writeln!(out, "renderer: {renderer}");
+
+    writeln!(out, "renderer: {renderer}").ok();
     let shm = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
         |gpu: &wm_state::GpuRenderer| gpu.core.shm_import_report(),
     );
-    let _ = writeln!(out, "shm import: {shm}");
+    writeln!(out, "shm import: {shm}").ok();
 
     for output in &state.outputs {
         let (width, height) = output.native_size();
-        let _ = writeln!(
+        writeln!(
             out,
             "monitor: {} {width}x{height} @ {:.3} Hz, scale {}",
             output.name,
             f64::from(output.refresh_mhz) / 1000.0,
             output.scale.factor()
-        );
+        )
+        .ok();
     }
 
     if let Some(color) = &state.render.output_color {
-        let _ = writeln!(
+        writeln!(
             out,
             "hdr: reference white {} nits ({})",
             color.description.luminance.reference_white,
             color.white_source.as_str()
-        );
+        )
+        .ok();
     }
 
     out

@@ -88,9 +88,7 @@ impl GpuFallbackState for State {
             let completed = old.core.canvas.completed().is_ok();
 
             if let Some(fence) = old.core.pending.take() {
-                if let Err(error) = poll.unwatch(fence.as_fd()) {
-                    stilra_log::debug!("renderer", "gpu: unwatch fence: {error}");
-                }
+                poll.unwatch(fence.as_fd()).ok();
 
                 if !self.clock.fake_kms {
                     self.finish_dma_release();

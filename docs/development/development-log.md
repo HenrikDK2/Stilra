@@ -22,7 +22,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON.
+[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON; [lints, hot-path tests](testing.md).
 
 Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-{seat-model,surface-proto,boot+startup,commit-apply,window-ops,dnd,shell-proto,input-ops,lifecycle,xwayland-ops,selection}`/`wm-capture-{model,window,proto}`/`panel_capture`/KMS/evdev splits, `journey-wm`/animation-bench/cycle-cuts/handlers.
 
@@ -36,7 +36,7 @@ Apps share clipboard readiness, keysyms, menu sizing, configs, link-watches. Com
 
 Profile stages share retention; dump worker reads smaps; captures [spill](profile-capture.md#lost-events). [HDR](testing.md#hdr) compares PQ; FP16 PQ-encodes; [empty submissions](wm-crates.md#rendering-owners) accept signaled exports.
 
-Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md): fuzzing, cargo-deny, sanitizers. Nix inventories `stilra-vmtest`; `stilra-bench`: `stilra-fixtures`.
+Upload profiles keep mixed routes; Settings defer MCP schemas. [Hardening](hardening.md). Nix inventories `stilra-vmtest`; `stilra-bench`: `stilra-fixtures`.
 
 Retired 24 `opt!` switches; shared `StackBuf`, `stat_at::walk`, instant `stilra-files` sizing; [WM-model/capture-state/crate/KMS-damage-clip splits](architecture.md), [`wm-spawn`](../../packages/stilra-wm/spawn/src/lib.rs). [Typed WM data](../../packages/stilra-wm/main/tests/unit/user_data.rs).
 

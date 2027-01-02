@@ -63,8 +63,8 @@ impl GpuStagingFrameState for State {
             .core
             .staging
             .completed(poll, follows, &gpu.core.canvas, extra)
-            && let Some(gpu) = self.render.gpu.take()
         {
+            let gpu = self.render.gpu.take().expect("invariant");
             self.gpu_lost(gpu, cause, poll);
         }
     }

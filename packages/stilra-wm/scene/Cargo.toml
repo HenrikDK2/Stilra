@@ -26,5 +26,8 @@ wm-state.workspace = true
 wm-surface-model.workspace = true
 wm-view-model.workspace = true
 
+[dev-dependencies]
+stilra-sys.workspace = true
+
 [lib]
 doctest = false

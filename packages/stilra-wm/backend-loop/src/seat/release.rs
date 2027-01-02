@@ -10,11 +10,7 @@ impl<H: SeatHost> Seat<'_, H> {
 
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
 
-        let input = self.inputs[slot]
-            .as_mut()
-            .expect("only open devices release");
-
-        let keys = &mut input.keys;
+        let keys = &mut self.inputs[slot].as_mut().expect("invariant").keys;
         for code in keys.release(&mut self.held) {
             match code {
                 272..=279 => H::pointer_button(state, time, code as u32, ButtonState::Released),

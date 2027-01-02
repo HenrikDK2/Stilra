@@ -183,10 +183,8 @@ impl<'a> Head<'a> {
 
 impl Drop for Head<'_> {
     fn drop(&mut self) {
-        if self.phase != Phase::Paused
-            && let Err(error) = self.restore_output()
-        {
-            stilra_log::warn!("output", "restore output: {error}");
+        if self.phase != Phase::Paused {
+            self.restore_output().ok();
         }
     }
 }

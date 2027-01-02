@@ -27,7 +27,7 @@ impl PhysicalPixels for Surface {
                     ten_bit: false,
                 };
 
-                let placement = self.scaling.placement.as_ref().unwrap();
+                let placement = self.scaling.placement.as_ref().expect("invariant");
                 let _scale = scaling(self, *placement, 4, (native.width, native.height));
                 let (width, height) = placement.physical;
                 let mut pixels = PixelStorage::new(width as usize * height as usize * 4);

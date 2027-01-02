@@ -49,7 +49,7 @@ pub fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Option<&P
         ));
     }
 
-    let (_, _, rows) = image.fallback.as_ref().unwrap();
+    let (_, _, rows) = image.fallback.as_ref().expect("invariant");
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;
 

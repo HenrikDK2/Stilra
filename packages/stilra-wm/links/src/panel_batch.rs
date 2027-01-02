@@ -218,7 +218,7 @@ impl PanelCaptureState for State {
             persist_mode: mode,
         });
 
-        let grant = grants.last().unwrap();
+        let grant = grants.last().expect("invariant");
 
         for obj in &self.panel.clients {
             if obj.version() >= CAPTURE_VERSION {

@@ -130,7 +130,7 @@ pub fn prepare_shadows_with(
         {
             // The SDR pass paints only the backdrop of a linear-light overlay.
             w.image.solid_rows.fill(Some([0; 4]));
-            w.image.hdr.as_mut().unwrap().stale = true;
+            w.image.hdr.as_mut().expect("invariant").stale = true;
         }
 
         if let Some(h) = &w.image.hdr

@@ -271,9 +271,7 @@ impl Events {
 /// The session keeps running and later dumps retry.
 fn save(path: &std::path::Path, state: &mut wm_state::State) {
     if let Err(error) = dump(path, state) {
-        if let Err(error) = std::fs::remove_file(path.with_added_extension("tmp")) {
-            stilra_log::debug!("output", "remove partial frame dump: {error}");
-        }
+        std::fs::remove_file(path.with_added_extension("tmp")).ok();
         stilra_log::warn!("output", "frame dump {} failed: {error}", path.display());
     }
 }

@@ -1,4 +1,5 @@
 //! Traits of `State` that the crates above call, and the seat, popup and foreign-link upkeep behind them.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 pub mod contracts;
 pub mod cursor_shape;

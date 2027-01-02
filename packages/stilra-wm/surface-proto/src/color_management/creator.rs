@@ -141,7 +141,7 @@ requests!(
     params::WpImageDescriptionCreatorParamsV1,
     Data<Mutex<Params>>,
     |s, obj, req, data, init| {
-        let mut p = data.lock().unwrap();
+        let mut p = data.lock().expect("lock poisoned");
 
         let result = if let params::Request::Create { image_description } = req {
             p.description().map(|color| {

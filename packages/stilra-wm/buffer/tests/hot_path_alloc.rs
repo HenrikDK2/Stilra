@@ -1,5 +1,6 @@
 //! Isolated process proving the diff of an unchanged shm commit allocates nothing once warm.
 
+use std::os::unix::fs::FileExt;
 use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
 use stilra_sys::memory::{Mapping, anonymous_file};
 use wm_buffer::shm::rows::{DiffParams, diff_with_abort};
@@ -39,4 +40,12 @@ fn warm_unchanged_diff_does_not_allocate() {
     (0..100).for_each(|_| frame());
     count_allocations(false);
     assert_eq!(allocation_totals(), before);
+
+    // One changed row builds a new row table.
+    file.write_all_at(&[42], 0).unwrap();
+    count_allocations(true);
+    let changed = diff_with_abort(params(&hashes, Some(&hashes))).unwrap();
+    count_allocations(false);
+    assert!(changed.bands.is_some_and(|bands| !bands.is_empty()));
+    assert!(allocation_totals().0 > before.0);
 }

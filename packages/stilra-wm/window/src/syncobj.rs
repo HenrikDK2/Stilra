@@ -50,7 +50,7 @@ impl SyncobjSurfaceOps for Surface {
             return true;
         }
 
-        let object = sync.object.as_ref().unwrap();
+        let object = sync.object.as_ref().expect("invariant");
         let buffer = self.staged.buffer.as_set();
         let points = &sync.pending;
 
@@ -97,9 +97,9 @@ impl SyncobjSurfaceOps for Surface {
             // A cached commit replaced before it applied never used its buffer.
             let replaced = std::mem::replace(&mut sync.cached, points);
             releases.signal_now(replaced.release);
-            releases.add(buffer, sync.cached.release.clone().unwrap());
+            releases.add(buffer, sync.cached.release.clone().expect("invariant"));
         } else {
-            releases.add(buffer, points.release.clone().unwrap());
+            releases.add(buffer, points.release.clone().expect("invariant"));
             sync.pending = points;
         }
 
@@ -129,7 +129,7 @@ impl SyncobjSurfaceOps for Surface {
             // `DmabufFrame::publish`: KMS and Vulkan get the fence directly.
             if let (ShownAcquire::Fence(fence), Some(image)) = (&acquire, buffer.data::<Image>()) {
                 for (fd, _, _) in image.memory_planes() {
-                    let _ = import_sync_file(fd, Access::Write, fence.as_fd());
+                    import_sync_file(fd, Access::Write, fence.as_fd()).ok();
                 }
             }
 

@@ -17,7 +17,7 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
         .iter()
         .map(|output| output.native_size().1)
         .max()
-        .ok_or_else(super::no_frame)?;
+        .expect("invariant");
     let max = if pq { 1023 } else { 255 };
     writeln!(out, "P6\n{width} {height}\n{max}")?;
 
@@ -37,7 +37,7 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
                 let pixel = &pixels[index * 4..][..4];
 
                 if pq {
-                    let word = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+                    let word = u32::from_le_bytes(pixel.try_into().expect("invariant"));
                     write_codes(out, std::iter::once(word))?;
                 } else {
                     write_rgb(out, [pixel[2], pixel[1], pixel[0]], pq)?;

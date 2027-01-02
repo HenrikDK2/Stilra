@@ -79,7 +79,7 @@ impl<H: SeatHost> Seat<'_, H> {
             // The batch is delivered; pointer motion applies in a later coalesced frame.
             stilra_sys::event::note_work();
 
-            let device = self.inputs[slot].as_ref().expect("the slot was just read");
+            let device = self.inputs[slot].as_ref().expect("invariant");
             let routed = device.routed.is_some();
 
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
@@ -106,16 +106,18 @@ impl<H: SeatHost> Seat<'_, H> {
 
             for idx in 0..count {
                 let event = &batch[idx];
-                let input = self.inputs[slot].as_ref().expect("the slot was just read");
-
-                let dropped = input.keys.dropped();
+                let dropped = self.inputs[slot]
+                    .as_ref()
+                    .expect("invariant")
+                    .keys
+                    .dropped();
 
                 // PERF: batch contiguous non-keyboard pointer records on combo
                 // keyboard+mouse devices into a single `route_records` call.
                 if routed && !dropped && is_routed_pointer_event(event) {
                     if profiling {
                         let id = state.trace.next_input_id();
-                        profile_input(&input.device, event, slot, id);
+                        profile_input(self.device(slot), event, slot, id);
                     }
                     routed_start.get_or_insert(idx);
                     continue;
@@ -142,6 +144,10 @@ impl<H: SeatHost> Seat<'_, H> {
         }
     }
 
+    fn device(&self, slot: usize) -> &evdev::Device {
+        &self.inputs[slot].as_ref().expect("invariant").device
+    }
+
     /// One evdev event; `true` when dispatch must stop (the exit chord).
     fn input_event(
         &mut self,
@@ -153,10 +159,11 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let id = state.trace.next_input_id();
         let profiling = stilra_trace::profile::enabled();
-        let device = self.inputs[slot].as_mut().expect("an event has a device");
         if profiling {
-            profile_input(&device.device, event, slot, id);
+            profile_input(self.device(slot), event, slot, id);
         }
+
+        let device = self.inputs[slot].as_mut().expect("invariant");
 
         match device.keys.record(event) {
             Record::Ignore => return Ok(false),
@@ -238,7 +245,7 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let code = event.code;
         let down = event.value == 1;
-        let device = self.inputs[slot].as_mut().expect("a key has a device");
+        let device = self.inputs[slot].as_mut().expect("invariant");
         let i = usize::from(code);
         let source = stilra_trace::profile::enabled()
             .then(|| device.device.event_timestamp_ns(event))

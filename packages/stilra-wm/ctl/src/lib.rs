@@ -1,5 +1,6 @@
 //! Runtime control socket for `stilra`: `$XDG_RUNTIME_DIR/<wayland socket>.stilra-ctl`.
 //! Requests are single text lines; see [`command`].
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 
 mod command;
 pub mod hdr;
@@ -40,7 +41,7 @@ impl Endpoint {
     /// Binds next to the Wayland socket; a stale file from a dead compositor is replaced.
     pub fn bind(runtime: &OsStr, name: &str) -> io::Result<Self> {
         let path = PathBuf::from(runtime).join(format!("{name}.stilra-ctl"));
-        let _ = std::fs::remove_file(&path);
+        std::fs::remove_file(&path).ok();
         let listener = private_socket::bind_stream(&path)?;
 
         Ok(Self { listener, path })
@@ -96,7 +97,7 @@ impl Endpoint {
             );
 
             // A client that left early is not the compositor's problem.
-            let _ = stream.write_all(reply.as_bytes());
+            stream.write_all(reply.as_bytes()).ok();
         }
 
         Ok(())
@@ -105,7 +106,7 @@ impl Endpoint {
 
 impl Drop for Endpoint {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        std::fs::remove_file(&self.path).ok();
     }
 }
 

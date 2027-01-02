@@ -54,7 +54,7 @@ impl Selection {
             }
 
             refused.extend(transfer.request());
-            let _ = poll.unwatch(transfer.as_fd());
+            poll.unwatch(transfer.as_fd()).ok();
             false
         });
 
@@ -86,7 +86,7 @@ impl Selection {
             let keep = !locked && transfer.request().is_none();
             if !keep {
                 refused.extend(transfer.request());
-                let _ = poll.unwatch(transfer.as_fd());
+                poll.unwatch(transfer.as_fd()).ok();
             }
             keep
         });
@@ -100,7 +100,7 @@ impl Selection {
     pub fn clear(&mut self, poll: &Poll) {
         self.parts.clear();
         for (_, (_, transfer)) in self.transfers.drain() {
-            let _ = poll.unwatch(transfer.as_fd());
+            poll.unwatch(transfer.as_fd()).ok();
         }
     }
 
@@ -137,7 +137,7 @@ impl Selection {
                 }
 
                 if poll.interest(file.as_fd(), t, false, true).is_err() {
-                    let _ = poll.unwatch(file.as_fd());
+                    poll.unwatch(file.as_fd()).ok();
                     continue;
                 }
 
@@ -239,7 +239,7 @@ impl Selection {
         poll.watch(socket.as_fd(), token)?;
 
         if !send(out.into()) {
-            let _ = poll.unwatch(socket.as_fd());
+            poll.unwatch(socket.as_fd()).ok();
             return Ok(false);
         }
 
@@ -273,7 +273,7 @@ impl Selection {
         let request = transfer.request();
 
         if locked || (request.is_some() && !allowed_receive) {
-            let _ = poll.unwatch(transfer.as_fd());
+            poll.unwatch(transfer.as_fd()).ok();
             return request.map_or(Ok(()), |request| request.refuse(conn));
         }
 
@@ -284,7 +284,7 @@ impl Selection {
             return Ok(());
         }
 
-        let _ = poll.unwatch(transfer.as_fd());
+        poll.unwatch(transfer.as_fd()).ok();
 
         if let Step::Parts { request, text } = step? {
             if parts::reserved(conn, request.requestor) {

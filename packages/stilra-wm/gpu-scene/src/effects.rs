@@ -278,9 +278,11 @@ impl Frame<'_, '_, '_> {
         }
 
         stale.clear();
-        if let Some(entry) = self.caches.entries.get_mut(&surface.id) {
-            entry.stale = stale;
-        }
+        self.caches
+            .entries
+            .get_mut(&surface.id)
+            .expect("invariant")
+            .stale = stale;
 
         let blurred = self
             .uploads
