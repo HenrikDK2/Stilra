@@ -4,7 +4,7 @@ use super::super::cursor::CursorPlane;
 use super::super::head::Company;
 use super::super::power::BUSY_NS;
 use super::super::{frame_trace, head::Head, pacing, timing};
-use super::paint_dumb;
+use super::{Repaint, paint_dumb};
 use crate::backend::kms::scanout::retirement::scanout_modeset;
 use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
 use crate::handlers::pass::PassState as _;
@@ -268,11 +268,15 @@ impl Head<'_> {
         let software = software || self.cursor_in_software(state) || state.scanout_cursor_refused();
         let vulkan = gpu
             || paint_dumb(
-                &mut self.buffers,
-                self.next,
-                self.pointer.rect,
+                Repaint {
+                    buffers: &mut self.buffers,
+                    next: self.next,
+                    cursor: self.pointer.rect,
+                    plan: &self.plan,
+                },
                 state,
-                (&self.plan, software, &mut self.clips),
+                software,
+                &mut self.clips,
             )?;
 
         drop(compose);

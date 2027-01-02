@@ -2,16 +2,15 @@ mod probe;
 use crate::render::color_announce::ColorState as _;
 use crate::render::direct::DirectState;
 use crate::render::views::frame::ViewsFrameState as _;
-use probe::{HdrProbe, Repaint, hdr_test_only, software_cursor};
+use probe::{HdrProbe, hdr_test_only, software_cursor};
 mod cursor;
 mod dumb;
 mod link;
 mod steps;
 
-use dumb::paint_dumb;
+use dumb::{Repaint, paint_dumb};
 use link::reuse_link;
 use steps::{commit_atomic, detach_cursor_plane};
-use wm_core::layout::Rect;
 use wm_kms_scanout::reuse::Link;
 use wm_scanout_model::damage_clips::Clips;
 
@@ -22,7 +21,6 @@ use super::{frame_trace, head::Head};
 use crate::render::direct::PresentPath;
 use crate::state::State;
 use stilra_sys_display::drm;
-use wm_compose::mirror_paint::Buffer;
 use wm_kms::plan::{Plan, Result};
 
 /// What came of a frame.

@@ -139,3 +139,6 @@ pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }
 }
+
+#[cfg(feature = "unit-tests")]
+mod tests;

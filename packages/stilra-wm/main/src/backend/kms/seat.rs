@@ -1,4 +1,5 @@
 //! The input devices of the session, opened through the login service.
+pub(crate) mod read;
 mod release;
 use super::{devices, hotplug, routed::Routed};
 use std::{cell::RefCell, io};

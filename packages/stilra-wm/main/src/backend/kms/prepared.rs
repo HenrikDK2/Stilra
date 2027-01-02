@@ -155,6 +155,7 @@ impl Head<'_> {
         if self.pending.take().is_some() {
             state.finish_dma_release();
         }
+
         self.flip_mode = wm_scanout_model::flip_mode::FlipMode::Vsync;
         self.retry_flip.cancel();
         self.pace.timing = self.plan.timing();

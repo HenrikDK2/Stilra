@@ -23,7 +23,7 @@ pub(crate) mod resume;
 pub(crate) use wm_kms::plan;
 mod routed;
 pub(crate) mod scanout;
-mod seat;
+pub(crate) mod seat;
 mod session;
 mod start;
 pub(crate) mod startup;

@@ -20,16 +20,30 @@ impl std::fmt::Display for NoBuffer {
 
 impl std::error::Error for NoBuffer {}
 
+/// The buffers a dumb frame is painted into, and what places the cursor on it.
+pub(super) struct Repaint<'a> {
+    pub(super) buffers: &'a mut [wm_compose::mirror_paint::Buffer; 2],
+    pub(super) next: usize,
+    pub(super) cursor: wm_core::layout::Rect,
+    pub(super) plan: &'a Plan,
+}
+
 /// Fills `buffers[next]`: Vulkan composes and its mirror is copied in (only the copy
 /// runs on the CPU), or a presented client buffer is copied. Returns whether Vulkan
 /// composed the frame. Fails without a renderer.
 pub(super) fn paint_dumb(
-    buffers: &mut [wm_compose::mirror_paint::Buffer; 2],
-    next: usize,
-    cursor: wm_core::layout::Rect,
+    repaint: Repaint<'_>,
     state: &mut State,
-    (plan, software_cursor, clips): (&Plan, bool, &mut wm_scanout_model::damage_clips::Clips),
+    software_cursor: bool,
+    clips: &mut wm_scanout_model::damage_clips::Clips,
 ) -> Result<bool> {
+    let Repaint {
+        buffers,
+        next,
+        cursor,
+        plan,
+    } = repaint;
+
     // A released buffer comes back, damaged whole, before its first paint.
     buffers[next].ensure(plan).map_err(NoBuffer)?;
 
