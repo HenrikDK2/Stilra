@@ -17,7 +17,7 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
         .iter()
         .map(|output| output.native_size().1)
         .max()
-        .ok_or_else(super::no_frame)?;
+        .expect("a dump has at least one output");
     let max = if pq { 1023 } else { 255 };
     writeln!(out, "P6\n{width} {height}\n{max}")?;
 

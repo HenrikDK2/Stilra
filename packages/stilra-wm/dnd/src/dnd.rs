@@ -212,9 +212,11 @@ impl DndState for State {
     }
 
     fn finish_drag(&mut self, dropped: bool) {
-        let Some(drag) = self.selection.drag_drop.take() else {
-            return;
-        };
+        let drag = self
+            .selection
+            .drag_drop
+            .take()
+            .expect("a finishing drag exists");
         let pointer = !matches!(drag.grab, Grab::Touch { .. });
 
         if matches!(drag.grab, Grab::Pointer(_)) {

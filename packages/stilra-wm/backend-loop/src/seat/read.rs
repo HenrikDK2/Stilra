@@ -79,9 +79,9 @@ impl<H: SeatHost> Seat<'_, H> {
             // The batch is delivered; pointer motion applies in a later coalesced frame.
             stilra_sys::event::note_work();
 
-            let Some(device) = self.inputs[slot].as_ref() else {
-                return Ok(());
-            };
+            let device = self.inputs[slot]
+                .as_ref()
+                .expect("the read slot holds its device");
             let routed = device.routed.is_some();
 
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
@@ -108,9 +108,9 @@ impl<H: SeatHost> Seat<'_, H> {
 
             for idx in 0..count {
                 let event = &batch[idx];
-                let Some(input) = self.inputs[slot].as_ref() else {
-                    return Ok(());
-                };
+                let input = self.inputs[slot]
+                    .as_ref()
+                    .expect("the read slot holds its device");
 
                 let dropped = input.keys.dropped();
 
@@ -157,12 +157,13 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let id = state.trace.next_input_id();
         let profiling = stilra_trace::profile::enabled();
-        if profiling && let Some(input) = &self.inputs[slot] {
-            profile_input(&input.device, event, slot, id);
+        let device = self.inputs[slot]
+            .as_mut()
+            .expect("the read slot holds its device");
+
+        if profiling {
+            profile_input(&device.device, event, slot, id);
         }
-        let Some(device) = self.inputs[slot].as_mut() else {
-            return Ok(false);
-        };
 
         match device.keys.record(event) {
             Record::Ignore => return Ok(false),
@@ -244,9 +245,9 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let code = event.code;
         let down = event.value == 1;
-        let Some(device) = self.inputs[slot].as_mut() else {
-            return Ok(false);
-        };
+        let device = self.inputs[slot]
+            .as_mut()
+            .expect("the read slot holds its device");
         let i = usize::from(code);
         let source = stilra_trace::profile::enabled()
             .then(|| device.device.event_timestamp_ns(event))

@@ -63,10 +63,10 @@ impl Clock {
         Ok(Some(check.hidden))
     }
 
-    fn callback_timer(&self) -> io::Result<&stilra_sys::event::Timer> {
+    fn callback_timer(&self) -> &stilra_sys::event::Timer {
         self.callback_timer
             .as_ref()
-            .ok_or_else(|| io::Error::other("no callback timer"))
+            .expect("callback vblanks are armed with a timer")
     }
 
     pub(super) fn arm_callback_vblank(
@@ -75,7 +75,7 @@ impl Clock {
         hidden: Option<Vec<u32>>,
     ) -> io::Result<()> {
         let at = self.timing.next_vblank(monotonic_ns());
-        self.callback_timer()?.set_at(at)?;
+        self.callback_timer().set_at(at)?;
         self.callback_at = Some(at);
         timing::submit_callback_vblank(state, hidden);
 
@@ -87,7 +87,7 @@ impl Clock {
             return Ok(());
         };
 
-        match self.callback_timer()?.consume_shared() {
+        match self.callback_timer().consume_shared() {
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
             Err(error) => return Err(error),
@@ -103,7 +103,7 @@ impl Clock {
 
     pub(super) fn cancel_callback_vblank(&mut self, state: &mut State) -> io::Result<()> {
         if self.callback_at.take().is_some() {
-            self.callback_timer()?.set_at(0)?;
+            self.callback_timer().set_at(0)?;
             timing::cancel_callback_vblank(state);
         }
 

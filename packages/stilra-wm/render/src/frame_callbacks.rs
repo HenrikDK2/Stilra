@@ -231,7 +231,10 @@ impl FrameCallbacksState for State {
             *cache = Some((key, all));
         }
 
-        let all = cache.as_ref().map_or(&[][..], |(_, all)| all.as_slice());
+        let all = &cache
+            .as_ref()
+            .expect("the occlusion cache was filled above")
+            .1;
         hidden.extend(
             self.surfaces
                 .iter()

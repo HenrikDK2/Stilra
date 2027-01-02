@@ -101,9 +101,11 @@ impl GpuModState for State {
             .and_then(|gpu| gpu.core.pending.take())
         {
             poll.unwatch(fd.as_fd())?;
-            let Some(gpu) = self.render.gpu.as_mut() else {
-                return Ok(());
-            };
+            let gpu = self
+                .render
+                .gpu
+                .as_mut()
+                .expect("the fence's renderer is attached");
             drop(gpu.core.profile_fence.take());
             gpu.core.job_fence_wake(fd.as_fd());
 
@@ -114,9 +116,11 @@ impl GpuModState for State {
                 .reap_completed()
                 .and_then(|_| lost::check(lost::Point::Fence))
             {
-                let Some(mut gpu) = self.render.gpu.take() else {
-                    return Ok(());
-                };
+                let mut gpu = self
+                    .render
+                    .gpu
+                    .take()
+                    .expect("the fence's renderer is attached");
                 gpu.core.pending = Some(fd);
                 self.gpu_lost(gpu, cause, poll);
 
@@ -138,14 +142,20 @@ impl GpuModState for State {
                 wm_commit_dmabuf::release::DmabufReleaseStateOps::finish_dma_release(self);
                 let output_id = self.arranger.output_id;
                 let ready = callbacks::complete(self, Some(refresh), output_id);
-                if let Some(gpu) = self.render.gpu.as_mut() {
-                    gpu.core.completed_callbacks = ready;
-                }
+                let gpu = self
+                    .render
+                    .gpu
+                    .as_mut()
+                    .expect("the renderer stays attached");
+                gpu.core.completed_callbacks = ready;
             }
 
-            if let Some(gpu) = self.render.gpu.as_mut() {
-                gpu.core.publish_gpu_profile();
-            }
+            let gpu = self
+                .render
+                .gpu
+                .as_mut()
+                .expect("the renderer stays attached");
+            gpu.core.publish_gpu_profile();
 
             self.clock.seq += 1;
             self.trace_frame(None, self.clock.seq, self.clock.fake_kms);
@@ -188,9 +198,7 @@ impl GpuModState for State {
             self.prepare_present();
         }
 
-        let Some(mut gpu) = self.render.gpu.take() else {
-            return Err(std::io::Error::other("no renderer to compose with"));
-        };
+        let mut gpu = self.render.gpu.take().expect("the renderer stays attached");
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {

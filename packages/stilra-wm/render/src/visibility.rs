@@ -130,10 +130,11 @@ fn visible(
                 continue;
             }
 
-            let opaque = s
-                .rect
-                .filter(|_| image == s.content() && opaque_border(s, false))
-                .unwrap_or(image);
+            let opaque = if image == s.content() && opaque_border(s, false) {
+                s.rect.expect("unplaced surfaces were skipped above")
+            } else {
+                image
+            };
             let cover = rect.clip(opaque);
 
             if cover.w == 0 || cover.h == 0 {
