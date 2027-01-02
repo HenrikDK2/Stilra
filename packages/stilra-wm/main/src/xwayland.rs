@@ -1,5 +1,5 @@
-//! Xwayland lives in `wm-xwayland`; this module keeps the old paths and implements the
-//! compositor side is in `wm-xwayland-ops`.
+//! Xwayland lives in `wm-xwayland` and its compositor side in `wm-xwayland-ops`; this
+//! module keeps the old paths.
 
 pub use wm_xwayland::*;
 

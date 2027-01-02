@@ -13,6 +13,8 @@ pub const PATHS: &[&str] = &[
     "packages/stilra-wm/xwayland/src",
     "packages/stilra-wm/main/src/xwayland.rs",
     "packages/stilra-wm/selection/src",
+    "packages/stilra-wm/dnd/src/data_device.rs",
+    "packages/stilra-wm/xwayland-ops/src",
     "libs/support/fakes/src/x11_clipboard.rs",
 ];
 
