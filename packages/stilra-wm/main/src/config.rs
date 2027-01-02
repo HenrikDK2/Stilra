@@ -196,7 +196,7 @@ impl ConfigState for State {
             .map_or("", |output| output.name.as_str());
         let fixture = self.hdr.per_output.is_some().then(|| first.to_owned());
         let color = |config: &_, base: Option<&_>| {
-            crate::render::output_color::Settings::reloaded(config, fixture.as_deref(), base)
+            wm_color_ops::output_color::Settings::reloaded(config, fixture.as_deref(), base)
         };
 
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
@@ -205,7 +205,7 @@ impl ConfigState for State {
             .replace_layouts(std::mem::take(&mut config.layouts));
         let first = color(&config, self.render.color_control.base());
         set_named_hdr(self, &config.named_outputs, config.hdr, &first);
-        crate::render::output_color::reload(self, |base| color(&config, base));
+        wm_color_ops::output_color::reload(self, |base| color(&config, base));
         let inactive_changed = self.style.theme.outline_inactive != config.theme.outline_inactive;
 
         if inactive_changed

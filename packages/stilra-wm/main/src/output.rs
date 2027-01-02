@@ -1,5 +1,5 @@
 pub(crate) mod displays;
-mod effects;
+pub(crate) mod effects;
 pub(crate) mod hdr;
 pub(crate) mod hotplug;
 pub(crate) mod output_scale;

@@ -4,9 +4,9 @@ use crate::output::output_size::display_replaced;
 use crate::output::outputs::add_outputs;
 use crate::render::gpu::dumb::GpuDumbState;
 use crate::render::gpu::kms::GpuKmsState;
-use crate::render::output_color;
 use crate::scanout::KmsScanoutState;
 use stilra_sys_vulkan::vk::Format as VkFormat;
+use wm_color_ops::output_color;
 use wm_compose::gpu_targets::GpuTargetState;
 
 #[stilra_unit::test]

@@ -72,6 +72,7 @@ const ROUTES: &[(&str, &[&str])] = &[
     ("packages/stilra-wm/buffer", RENDERING),
     ("packages/stilra-wm/gpu", RENDERING),
     ("packages/stilra-wm/kms", RENDERING),
+    ("packages/stilra-wm/backend-display", RENDERING),
     ("packages/stilra-wm/backend-kms", RENDERING),
     ("packages/stilra-wm/kms-heads", RENDERING),
     ("packages/stilra-wm/kms-plan", RENDERING),

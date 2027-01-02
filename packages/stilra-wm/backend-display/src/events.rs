@@ -1,24 +1,26 @@
-use crate::backend::kms::head::Company;
-use crate::backend::kms::scanout::retirement::scanout_modeset;
-use crate::backend::kms::vblank::Vblank;
-use crate::backend::kms::{head::Head, session::Session, timing};
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::render::gpu::lost::GpuLostPeerState as _;
-use crate::render::gpu::staging::GpuStagingRenderer;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
+use crate::Display;
 use stilra_sys_display::drm::FlipEvent;
-use wm_kms::plan::Result;
+use wm_backend_kms::head::Company;
+use wm_backend_kms::head::Head;
+use wm_backend_kms::scanout::retirement::scanout_modeset;
+use wm_backend_kms::timing;
+use wm_backend_kms::vblank::Vblank;
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
+use wm_gpu_frame::lost::GpuLostPeerState as _;
+use wm_gpu_frame::staging::GpuStagingRenderer;
+use wm_kms_plan::plan::Result;
 use wm_render::gpu_capture::CaptureStateOps as _;
+use wm_render::views::ViewsState as _;
 use wm_scanout_model::flip_mode::FlipMode;
+use wm_state::State;
 
-pub(crate) fn drm_events(session: &mut Session<'_>, state: &mut State) -> Result<()> {
-    let card = session.head.plan.card.clone();
+pub fn drm_events(display: &mut Display<'_>, state: &mut State) -> Result<()> {
+    let card = display.head.plan.card.clone();
 
     for event in card.read_events(&mut [0; 4096])? {
         let event = event?;
 
-        let Some(head) = session
+        let Some(head) = display
             .heads_mut()
             .find(|head| head.plan.crtc == event.crtc)
         else {
@@ -27,10 +29,10 @@ pub(crate) fn drm_events(session: &mut Session<'_>, state: &mut State) -> Result
 
         state.in_view(head.output, |state| drm_event(head, &event, state));
 
-        let landed = event.crtc == session.head.plan.crtc && session.head.pending.is_none();
+        let landed = event.crtc == display.head.plan.crtc && display.head.pending.is_none();
 
         if event.page_flip && landed {
-            session.wait.presented();
+            display.wait.presented();
         }
     }
 
@@ -104,7 +106,7 @@ fn flip_completed(head: &mut Head<'_>, event: &FlipEvent, state: &mut State) {
     );
 }
 
-pub(super) fn complete_vblank_callback(
+pub fn complete_vblank_callback(
     vblank: &mut Vblank,
     timing: &mut timing::Timing,
     event: &FlipEvent,
@@ -122,7 +124,7 @@ pub(super) fn complete_vblank_callback(
     true
 }
 
-pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
+pub fn complete_kms_staging(state: &mut State, frame_follows: bool) {
     let extra =
         (!frame_follows)
             .then(|| {
@@ -139,6 +141,3 @@ pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

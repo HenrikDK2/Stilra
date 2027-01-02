@@ -1,43 +1,46 @@
 //! Turning monitors on beside running ones, and off again.
 use super::REPAINT;
-use crate::backend::kms::devices::Devices;
-use crate::backend::kms::head::Company;
-use crate::backend::kms::prepared::{Prepared, initial_request};
-use crate::backend::kms::start::PreparedPlanes;
-use crate::backend::kms::{head::Head, session::Session, start::Start as _};
-use crate::commit::dmabuf::release::DmabufReleaseStateOps as _;
-use crate::handlers::session::session_lock::presented::display_unlit;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
+use crate::Display;
+use crate::start::PreparedPlanes;
+use crate::start::Start as _;
+use crate::unlit::display_unlit;
 use std::cell::RefCell;
 use std::io;
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_display::drm;
+use wm_backend_kms::devices::Devices;
+use wm_backend_kms::head::Company;
+use wm_backend_kms::head::Head;
 use wm_backend_kms::monitors::gone::{Gone, LETTING_GO_NS};
-use wm_kms::heads::{ladder, off};
-use wm_kms::plan::Result;
-use wm_kms::plan::Wanted;
-use wm_kms::plan::hdr::Request;
-use wm_kms::{plan::Options, plan::Plan};
+use wm_backend_kms::prepared::{Prepared, initial_request};
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
+use wm_dispatch_base::output_cycle::OutputEffects;
 use wm_kms_api::phase::Phase;
+use wm_kms_heads::heads::{ladder, off};
+use wm_kms_plan::plan::Result;
+use wm_kms_plan::plan::Wanted;
+use wm_kms_plan::plan::hdr::Request;
+use wm_kms_plan::plan::{Options, Plan};
 use wm_ops_base::session::notice::SessionNoticeState as _;
+use wm_render::views::ViewsState as _;
+use wm_state::State;
 
 /// A monitor whose configuration the driver accepted.
-pub(super) struct Ready {
+pub struct Ready {
     prepared: Prepared,
     planes: PreparedPlanes,
 }
 
 impl Ready {
-    pub(super) fn plan(&self) -> &Plan {
+    pub fn plan(&self) -> &Plan {
         &self.prepared.plan
     }
 }
 
-impl<'a> Session<'a> {
+impl<'a> Display<'a> {
     /// Prepares `plan`, at the best mode the driver accepts beside the running monitors. A
     /// refusal picks SDR, then the software cursor, before a lower mode.
-    pub(super) fn ready(
+    pub fn ready(
         &self,
         plan: Plan,
         devices: &RefCell<Devices>,
@@ -112,7 +115,7 @@ impl<'a> Session<'a> {
     }
 
     /// Lights a monitor as output `output`; its first frame turns it on.
-    pub(super) fn add(
+    pub fn add(
         &mut self,
         (monitor, output): (Ready, u32),
         options: &Options,
@@ -146,7 +149,12 @@ impl<'a> Session<'a> {
 
     /// The monitor of `output` cannot go on; the others do. When all fail together, the last
     /// one goes dark and is tried again like a display that came back.
-    pub(super) fn give_up(&mut self, output: u32, reason: &str, state: &mut State) -> Result<()> {
+    pub fn give_up<E: OutputEffects>(
+        &mut self,
+        output: u32,
+        reason: &str,
+        state: &mut State,
+    ) -> Result<()> {
         let name = self.heads().find(|head| head.output == output);
         let name = name.map(|head| head.plan.name.clone()).unwrap_or_default();
         stilra_log::warn!("kms", output = name, "monitor turned off: {reason}");
@@ -162,7 +170,7 @@ impl<'a> Session<'a> {
         }
 
         self.take_down(output, state);
-        self.tell_desktop(Vec::new(), false, state);
+        self.tell_desktop::<E>(Vec::new(), false, state);
 
         if tell {
             state.show_notice(&format!("{name}: {reason}"));
@@ -178,7 +186,7 @@ impl<'a> Session<'a> {
     }
 
     /// Turns off the monitor of `output`, which is not the only one.
-    pub(super) fn take_down(&mut self, output: u32, state: &mut State) {
+    pub fn take_down(&mut self, output: u32, state: &mut State) {
         let head = if self.head.output == output {
             let next = self.others.remove(0);
             std::mem::replace(&mut self.head, next)
@@ -241,7 +249,7 @@ impl<'a> Session<'a> {
 
     /// Turns off the CRTCs of monitors that are gone. A monitor that stays dark for lack of
     /// one gets another look then.
-    pub(super) fn stop_crtcs(&mut self, state: &mut State) {
+    pub fn stop_crtcs(&mut self, state: &mut State) {
         if let Err(error) = self.find_strays() {
             stilra_log::warn!("kms", "what runs on the display: {error}");
         }
@@ -267,7 +275,7 @@ impl<'a> Session<'a> {
     }
 
     /// The last monitor is gone. Programs go on; the next one that is plugged in shows them.
-    pub(super) fn lose_last(&mut self, state: &mut State) -> Result<()> {
+    pub fn lose_last(&mut self, state: &mut State) -> Result<()> {
         let head = &mut self.head;
         stilra_log::info!("kms", output = head.plan.name, "no monitor is left");
         let (crtc, name) = (vec![head.plan.crtc], &head.plan.name);
@@ -295,7 +303,7 @@ fn test(plan: Plan) -> io::Result<Prepared> {
 }
 
 /// Whether a monitor shows the same with both.
-pub(super) fn same_mode(one: &drm::Mode, other: &drm::Mode) -> bool {
+pub fn same_mode(one: &drm::Mode, other: &drm::Mode) -> bool {
     let timing = |mode: &drm::Mode| {
         let visible = (mode.hdisplay, mode.vdisplay);
         (visible, mode.clock, mode.htotal, mode.vtotal, mode.flags)

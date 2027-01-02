@@ -8,22 +8,13 @@ use crate::render::views::ViewsState as _;
 use crate::state::State;
 use std::io;
 use std::os::fd::AsFd;
+#[cfg(feature = "unit-tests")]
+pub(super) use wm_backend_display::disarm;
 use wm_kms::plan::Result;
 use wm_kms_api::phase::Phase;
 
 #[cfg(feature = "unit-tests")]
 mod tests;
-
-/// Disarm first: metadata and owners remain unchanged if the timer rejects it.
-pub(super) fn disarm(
-    deadline: Option<u64>,
-    timer: impl FnOnce() -> io::Result<()>,
-) -> io::Result<()> {
-    if deadline.is_some() {
-        timer()?;
-    }
-    Ok(())
-}
 
 /// Best-effort output restore during VT pause: a failure must never abort the
 /// pause before logind receives `PauseDeviceComplete`.
@@ -52,12 +43,6 @@ fn leave_planes(head: &mut Head<'_>, state: &mut State, cooperative: bool) {
     head.clips.reset(&card);
     clear_scanout(state, &card);
     state.direct.planes = None;
-}
-
-/// HDR replaces only display resources; the card/input watches stay registered.
-pub(super) fn disarm_for_replacement(head: &Head<'_>) -> Result<()> {
-    disarm(head.pace.deadline, || head.pace.timer.set_at(0))?;
-    Ok(())
 }
 
 impl Seat<'_> {

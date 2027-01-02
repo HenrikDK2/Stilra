@@ -1,40 +1,40 @@
 //! Finds the monitors that are connected but not lit, and the next one that can come on.
 use super::light::Ready;
-use crate::backend::kms::devices::Devices;
-use crate::backend::kms::scanout::retirement::overlay_planes;
-use crate::backend::kms::session::Session;
-use crate::render::views::ViewsState as _;
-use crate::state::State;
+use crate::Display;
 use std::cell::RefCell;
 use stilra_sys::time::monotonic_ns;
-use wm_core::config::monitor_settings;
-use wm_core::focus::WORKSPACES;
-use wm_kms::heads::lid;
-use wm_kms::heads::routes::Route;
-use wm_kms::plan::Result;
-use wm_kms::plan::Wanted;
-use wm_kms::{plan::Options, plan::Plan};
+use wm_backend_kms::devices::Devices;
+use wm_backend_kms::scanout::retirement::overlay_planes;
+use wm_desktop_model::focus::WORKSPACES;
+use wm_kms_heads::heads::lid;
+use wm_kms_heads::heads::routes::Route;
+use wm_kms_plan::plan::Result;
+use wm_kms_plan::plan::Wanted;
+use wm_kms_plan::plan::{Options, Plan};
 use wm_output::outputs::built_in;
+use wm_render::views::ViewsState as _;
+use wm_settings::config::monitor_settings;
+use wm_state::State;
 
 /// Monitors that are not lit.
 #[derive(Default)]
-pub(super) struct New {
+pub struct New {
     /// The next one to come on.
-    pub(super) ready: Option<Ready>,
+    pub ready: Option<Ready>,
     /// They follow once it runs.
-    pub(super) coming: Vec<Plan>,
+    pub coming: Vec<Plan>,
     /// Turned off by the user.
-    pub(super) off: Vec<Plan>,
+    pub off: Vec<Plan>,
     /// The names of others, and why they stay dark.
-    pub(super) dark: Vec<(String, String)>,
+    pub dark: Vec<(String, String)>,
     /// One of them deserves another try once the driver is done.
-    pub(super) again: bool,
+    pub again: bool,
 }
 
-impl Session<'_> {
+impl Display<'_> {
     /// The monitors that are connected but not lit. One comes on at a time: only beside those
     /// that run already the driver can tell whether it has the hardware for it.
-    pub(super) fn find_new(
+    pub fn find_new(
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
@@ -118,13 +118,13 @@ impl Session<'_> {
     }
 
     /// Whether the driver is done with the last change of every monitor.
-    pub(super) fn settled(&self) -> bool {
+    pub fn settled(&self) -> bool {
         self.heads()
             .all(|head| !head.modeset && head.pending.is_none())
     }
 
     /// Hardware of the lit monitors.
-    pub(super) fn routes(&self, state: &mut State) -> Vec<Route> {
+    pub fn routes(&self, state: &mut State) -> Vec<Route> {
         self.heads()
             .map(|head| {
                 let overlays = state.in_view(head.output, |state| overlay_planes(state));
@@ -137,7 +137,7 @@ impl Session<'_> {
         &mut self,
         devices: &RefCell<Devices>,
         options: &mut Options,
-    ) -> Result<Option<wm_kms::plan::Found>> {
+    ) -> Result<Option<wm_kms_plan::plan::Found>> {
         self.monitors.check_fault("find")?;
         let held: Vec<Route> = self
             .heads()

@@ -121,3 +121,6 @@ pub fn texture(
         uploads.texture(id, width, height, alpha)
     }
 }
+
+#[cfg(test)]
+mod tests;

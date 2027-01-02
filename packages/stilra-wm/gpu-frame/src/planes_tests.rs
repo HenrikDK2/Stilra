@@ -1,17 +1,14 @@
-//! Lives in `wm_compose`; its tests need the whole compositor.
+//! Which surfaces of a scene may leave the composed frame for a plane of their own.
 
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_compose::plane_scene::PlanesSceneState;
+use crate::direct::DirectState as _;
+use wm_compose::plane_scene::PlanesSceneState as _;
+use wm_core_api::layout::Rect;
+use wm_kms_scanout::planes::{CursorPath, PlaneModel, Planner};
+use wm_state::State;
 
-#[cfg(feature = "unit-tests")]
-use crate::{render::direct::DirectState as _, state::State};
-#[cfg(feature = "unit-tests")]
-use wm_core::layout::Rect;
-
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[test]
 fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
-    let mut scene = crate::testing::scene::Scene::new(1);
+    let mut scene = wm_testbed::Scene::new(1);
     let idx = scene.surface(0, 4);
     let bounds = scene.state.bounds();
     scene.state.surfaces[idx].mapped = true;
@@ -52,12 +49,9 @@ fn bordered_and_animated_surfaces_are_not_plain_for_planes() {
     );
 }
 
-#[cfg(feature = "unit-tests")]
-#[stilra_unit::test]
+#[test]
 fn overlay_retirement_repairs_outside_popup_damage_and_uses_actual_cursor_position() {
-    use crate::render::planes::{CursorPath, PlaneModel, Planner};
-
-    let mut scene = crate::testing::scene::Scene::new(1);
+    let mut scene = wm_testbed::Scene::new(1);
     let video = scene.surface(0, 4);
     let popup = scene.surface(0, 5);
     let state = &mut scene.state;

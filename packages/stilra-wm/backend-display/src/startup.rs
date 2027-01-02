@@ -1,13 +1,15 @@
+//! The devices and the first monitor, before the compositor is built.
+
 use std::{cell::RefCell, sync::mpsc::Sender};
 use stilra_sys::event::Signals;
 
-use super::devices::Devices;
+use wm_backend_kms::devices::Devices;
 pub use wm_boot::startup::deadline;
 use wm_boot::startup::wait_for_output;
-use wm_kms::{plan::Options, plan::Plan, plan::Result};
+use wm_kms_plan::plan::{Options, Plan, Result};
 
 #[derive(Default)]
-pub(crate) struct Startup {
+pub struct Startup {
     pub devices: Option<RefCell<Devices>>,
     pub plan: Option<Plan>,
     pub deadline: Option<Sender<()>>,

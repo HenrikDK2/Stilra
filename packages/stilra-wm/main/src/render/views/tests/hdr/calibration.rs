@@ -44,7 +44,7 @@ fn profile(strength: u8) -> File {
     file
 }
 
-fn calibrated(file: &File) -> crate::render::output_color::Settings {
+fn calibrated(file: &File) -> wm_color_ops::output_color::Settings {
     let mut settings = plain_settings();
     settings.tuning.icc = Some(format!("/proc/self/fd/{}", file.as_raw_fd()));
     settings
