@@ -157,7 +157,7 @@ impl FrameCallbacksOverdueState for State {
     #[cfg(feature = "unit-tests")]
     fn let_overdue_pass(&mut self) {
         self.callbacks.overdue.armed = false;
-        self.watch_overdue_frames().unwrap();
+        self.watch_overdue_frames().expect("watch overdue frames");
         if self.callbacks.overdue.armed {
             self.answer_overdue();
         }

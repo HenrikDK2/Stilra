@@ -154,8 +154,11 @@ impl CaptureStateOps for State {
         });
 
         // The device can be a moment behind the fence it signalled.
-        if !taken && let Some(gpu) = &self.render.gpu {
-            let _ = gpu.core.canvas.completed();
+        if !taken
+            && let Some(gpu) = &self.render.gpu
+            && let Err(error) = gpu.core.canvas.completed()
+        {
+            stilra_log::debug!("renderer", "gpu: wait for the capture fence: {error}");
         }
 
         taken
