@@ -24,7 +24,7 @@ impl Keeper for DisplayKeeper {
     }
 }
 
-pub trait SessionLink {
+pub(crate) trait SessionLink {
     fn inherit_link(&mut self) -> bool;
 
     /// The desktop takes over every monitor; `Display::hand_off` with the display keeper.

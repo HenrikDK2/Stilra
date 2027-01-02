@@ -4,3 +4,5 @@
 pub(crate) use wm_window_ops::drag::DragState;
 
 pub(crate) mod float;
+#[cfg(feature = "unit-tests")]
+mod tests;

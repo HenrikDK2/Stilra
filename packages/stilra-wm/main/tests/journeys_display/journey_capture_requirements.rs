@@ -19,8 +19,8 @@ const CAPTURE_REQUIREMENTS: Meta = Meta {
     doc: "docs/usage/capture.md#screen-sharing",
     paths: &[
         "packages/stilra-wm/main/src/capture",
-        "packages/stilra-wm/main/tests/unit/handlers/capture/share",
-        "packages/stilra-wm/commit-pixels/src/lazy.rs",
+        "packages/stilra-wm/main/src/handlers/capture/share",
+        "packages/stilra-wm/main/src/commit/lazy.rs",
         "packages/stilra-wm/render/src/gpu_capture.rs",
         "packages/stilra-wm/gpu/src/capture.rs",
         "packages/stilra-wm/capture-model/src",

@@ -1,0 +1,346 @@
+//! Device-free repaint and flip events on an absolute monotonic clock.
+
+use wm_commit_dmabuf::release::DmabufReleaseStateOps as _;
+use wm_lifecycle::pass::PassState as _;
+use wm_ops_base::idle::blank::IdleBlankState as _;
+mod compose;
+pub mod controls;
+mod pause;
+mod power;
+mod profile_test;
+mod refresh;
+mod seat;
+mod sim_gpu;
+
+pub use pause::note_pause;
+use wm_backend_kms::cursor::cursor_motion_needs_frame;
+use wm_backend_kms::timing;
+use wm_gpu_paint::fake_cursor::{kms_cursor_rect, move_fake_cursor_plane};
+use wm_kms_api::phase::Phase;
+use wm_kms_plan::plan::Options;
+use wm_kms_plan::plan::vrr;
+
+use std::io;
+use std::time::Duration;
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys::time::monotonic_ns;
+use wm_state::State;
+use wm_trace_model::Event;
+
+pub use controls::{NODES, POINTER};
+pub const CALLBACK_VBLANK: u64 = (1 << 55) + 4;
+
+enum Wake {
+    Repaint(u64),
+    Fence,
+    TestGpu(u64),
+    Complete { at: u64, flip: bool, held: bool },
+}
+
+pub struct Clock {
+    pub timing: timing::Timing,
+    phase: Phase,
+    seat: Option<seat::Fixture>,
+    controls: Option<controls::Controls>,
+    vrr: vrr::Plan,
+    enabled: bool,
+    refresh_mhz: i32,
+    wake: Option<Wake>,
+    callback_timer: Option<Timer>,
+    pub callback_at: Option<u64>,
+    last_vblank: Option<u64>,
+    sequence: u32,
+    cursor: Option<wm_core_api::layout::Rect>,
+    cursor_generation: u64,
+    drag_stall: Option<Duration>,
+    profile_test: Option<profile_test::Delay>,
+    /// The simulated display's GPU time per full frame (`sim_gpu`), so lead, demand, misses
+    /// and cursor-only frames are exercisable without a device.
+    sim: Option<sim_gpu::Sim>,
+    /// CRTC power as a real session would commit it; `kms-power` traces each change.
+    power: wm_backend_kms::power::Power,
+    /// `WM_TEST_KMS_GAMMA_LUT`: simulated CRTC color tables of this size.
+    gamma_lut: Option<u32>,
+}
+
+/// The fake-clock session of `--kms-fake clock`, or `None` without it.
+pub fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+    if !options.fake.as_ref().is_some_and(|device| device.clock) {
+        return None;
+    }
+
+    let refresh_mhz = refresh as i32 * 1000;
+
+    Some(Clock {
+        timing: timing::Timing::new(refresh_mhz),
+        phase: Phase::Active,
+        seat: None,
+        controls: None,
+        vrr: vrr::Plan::fake(options),
+        enabled: false,
+        refresh_mhz,
+        wake: None,
+        callback_timer: None,
+        callback_at: None,
+        last_vblank: None,
+        sequence: 0,
+        cursor: None,
+        cursor_generation: 0,
+        drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|millis| *millis != 0)
+            .map(Duration::from_millis),
+        profile_test: profile_test::Delay::from_env(),
+        sim: sim_gpu::Sim::from_env(refresh_mhz),
+        power: wm_backend_kms::power::Power::default(),
+        gamma_lut: wm_gpu_paint::sdr_hardware::simulated_size(),
+    })
+}
+
+impl Clock {
+    pub fn frame_pending(&self) -> bool {
+        matches!(
+            self.wake,
+            Some(
+                Wake::Fence
+                    | Wake::TestGpu(_)
+                    | Wake::Repaint(_)
+                    | Wake::Complete { flip: true, .. }
+            )
+        )
+    }
+
+    pub fn watch(&mut self, poll: &Poll) -> io::Result<()> {
+        self.seat = seat::Fixture::start(poll)?;
+        self.callback_timer = Some(Timer::registered(poll, CALLBACK_VBLANK)?);
+
+        if let Some(directory) = stilra_sys::test_var!("WM_TEST_KMS_NODES") {
+            self.controls = Some(controls::Controls::new(directory.into(), poll)?);
+        }
+
+        Ok(())
+    }
+
+    pub fn seat_events_pending(&self) -> bool {
+        self.seat.as_ref().is_some_and(seat::Fixture::has_events)
+    }
+
+    pub fn seat_event(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+        let mut seat = self
+            .seat
+            .take()
+            .ok_or_else(|| io::Error::other("missing fake seat"))?;
+        seat.dispatch(self, state, timer)?;
+        self.seat = Some(seat);
+        Ok(())
+    }
+
+    pub fn pointer(&mut self, state: &mut State) -> io::Result<()> {
+        if let Some(controls) = &mut self.controls {
+            controls.ready(state)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn draw(
+        &mut self,
+        state: &mut State,
+        timer: &Timer,
+        input: Option<&mut wayland_server::Display<State>>,
+    ) -> io::Result<()> {
+        state.discard_blanked_damage();
+
+        if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
+            stilra_trace::profile::instant!("frame-gpu-fence", [state.clock.seq, 0, 0, 0]);
+
+            // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
+            if state.render.gpu.is_some() {
+                let now = monotonic_ns();
+                if self.sim_wait(state.clock.seq, timer, now, true)? {
+                    return Ok(());
+                }
+                stilra_trace::profile::instant!(
+                    "frame-fence-signalled",
+                    [state.clock.seq, now, 0, 0]
+                );
+                self.timing.gpu_done(now);
+            }
+
+            return self.commit_flip(state.clock.seq, timer, true);
+        }
+
+        if self.held(state) || self.phase != Phase::Active || self.wake.is_some() {
+            return Ok(());
+        }
+
+        let enabled = self.vrr.enabled(wm_backend_kms::pacing::vrr_wants(state));
+        let flip = enabled != self.enabled
+            || !state.dirty.is_empty()
+            || self.cursor_generation != state.pointer.cursor.generation()
+            || self.cursor.is_none()
+            || (self.cursor != Some(kms_cursor_rect(state, (0, 0)))
+                && cursor_motion_needs_frame(state));
+
+        if self.waiting_callback_vblank(state, enabled) {
+            return Ok(());
+        }
+
+        let hidden = if flip {
+            None
+        } else if let Some(hidden) = self.non_flip_vblank(state, enabled)? {
+            hidden
+        } else {
+            return Ok(());
+        };
+
+        #[cfg(feature = "input-trace")]
+        if flip {
+            state
+                .trace
+                .push(Event::Number("kms-ready", self.sequence.into()));
+        }
+
+        if flip
+            && !enabled
+            && enabled == self.enabled
+            && let Some(at) = self.repaint_deadline(monotonic_ns())
+        {
+            timer.set_at(self.repaint_timer_at(at))?;
+            wm_backend_kms::frame_trace::scheduled(
+                state.clock.seq.wrapping_add(1),
+                at,
+                self.timing.lead(),
+            );
+            self.wake = Some(Wake::Repaint(at));
+            return Ok(());
+        }
+
+        state.flush_before_compose(input)?;
+        self.submit(state, timer, flip, enabled, hidden)
+    }
+
+    fn submit(
+        &mut self,
+        state: &mut State,
+        timer: &Timer,
+        flip: bool,
+        enabled: bool,
+        hidden: Option<Vec<u32>>,
+    ) -> io::Result<()> {
+        let start = monotonic_ns();
+        let mut full_frame = false;
+
+        if flip {
+            if enabled != self.enabled || self.sequence == 0 {
+                state
+                    .trace
+                    .push(Event::Number("kms-vrr", u64::from(enabled)));
+            }
+
+            let cursor = kms_cursor_rect(state, (0, 0));
+            let generation = state.pointer.cursor.generation();
+            let cursor_only = enabled == self.enabled
+                && state.dirty.is_empty()
+                && self.cursor != Some(cursor)
+                && self.cursor_generation == generation
+                && !state.capture.blocks_direct()
+                && move_fake_cursor_plane(state, cursor);
+            self.cursor = Some(cursor);
+            self.cursor_generation = generation;
+
+            #[cfg(feature = "input-trace")]
+            state
+                .trace
+                .push(Event::Number("kms-latch", self.sequence.into()));
+            self.compose_frame(state, enabled, cursor_only)?;
+            full_frame = !cursor_only;
+
+            if cursor_only {
+                // As on real KMS: a cursor-plane commit has no demand to measure.
+                self.timing.cursor_only();
+            }
+        }
+
+        self.enabled = enabled;
+        if full_frame {
+            timing::submit_composed(state);
+        } else {
+            timing::submit(state, hidden);
+        }
+
+        let now = monotonic_ns();
+        if full_frame {
+            self.sim_frame(start, now);
+        }
+
+        if state.gpu_busy() {
+            // The GPU frame's demand completes when its fence is seen in `draw`.
+            self.timing.compose_done(now);
+            self.wake = Some(Wake::Fence);
+            return Ok(());
+        }
+
+        if full_frame && state.render.gpu.is_some() {
+            // The renderer finished inside compose (lavapipe): the fence was already signalled
+            // when first observed, which is now.
+            self.timing.compose_done(now);
+            if self.sim_wait(state.clock.seq, timer, now, true)? {
+                return Ok(());
+            }
+            stilra_trace::profile::instant!("frame-fence-signalled", [state.clock.seq, now, 0, 0]);
+            self.timing.gpu_done(now);
+        }
+
+        // A software frame has no fence: like a GPU frame, its demand is recorded when the
+        // simulated one signals.
+        if full_frame
+            && state.render.gpu.is_none()
+            && self.sim_wait(state.clock.seq, timer, now, false)?
+        {
+            self.timing.compose_done(now);
+            return Ok(());
+        }
+
+        self.commit_flip(state.clock.seq, timer, flip)
+    }
+
+    pub fn tick(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+        match self.wake.take() {
+            Some(Wake::Repaint(at)) => {
+                self.timing.wake(at);
+                self.timing.woke(monotonic_ns());
+                wm_backend_kms::frame_trace::wake(state.clock.seq.wrapping_add(1), at, || {
+                    self.timing.next_vblank(at)
+                });
+                state.trace.push(Event::Number("kms-repaint-deadline", at));
+                self.submit(
+                    state,
+                    timer,
+                    true,
+                    self.vrr.enabled(wm_backend_kms::pacing::vrr_wants(state)),
+                    None,
+                )?;
+            }
+            Some(Wake::TestGpu(sequence)) => self.test_gpu_ready(sequence, timer)?,
+            Some(Wake::Complete { at, flip, .. }) => {
+                if flip && let Some(seat) = &mut self.seat {
+                    seat.presented();
+                }
+
+                let event = self.event(state.clock.seq, at, flip);
+
+                self.timing.observe_event(&event, self.enabled);
+                let refresh = if self.enabled { 0 } else { self.refresh_mhz };
+                state.finish_dma_release();
+                timing::complete(state, &event, refresh, false);
+
+                self.finish_drain(state)?;
+            }
+            Some(Wake::Fence) => self.wake = Some(Wake::Fence),
+            None => {}
+        }
+
+        Ok(())
+    }
+}

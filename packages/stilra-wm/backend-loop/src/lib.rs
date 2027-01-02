@@ -4,12 +4,17 @@
 
 #![forbid(unsafe_code)]
 
+pub mod console;
+pub mod dispatch;
+pub mod fake_clock;
+pub mod headless;
 pub mod host;
 pub mod hotplug;
 pub mod pause;
 pub mod resume;
 pub mod seat;
 pub mod session;
+pub mod time_scale;
 
 pub use host::SeatHost;
 pub use seat::Seat;

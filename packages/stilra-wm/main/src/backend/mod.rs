@@ -2,7 +2,7 @@ use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
     render::animation::session::AnimationSessionState as _,
 };
-pub mod headless;
+pub use wm_backend_loop::headless;
 pub mod kms;
 
 use crate::State;
@@ -38,7 +38,7 @@ pub(crate) fn initial_frame(
 }
 
 /// Draws the next frame on the backend that runs.
-pub fn draw(
+pub(crate) fn draw(
     (kms, headless): (&mut Option<kms::Session<'_>>, &mut headless::Events),
     (state, poll): (&mut State, &Poll),
     kms_device: bool,
@@ -80,5 +80,32 @@ pub(crate) fn wait_batch(
     match watchdog {
         Some(watchdog) => watchdog.wait_batch(poll, out),
         None => poll.wait_batch(out),
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+mod tests {
+    use super::*;
+
+    /// A console switch drops the KMS session, so nobody else releases buffers meanwhile.
+    #[stilra_unit::test]
+    fn buffers_replaced_while_another_session_has_the_display_are_released() {
+        let mut scene = crate::testing::scene::Scene::new(1);
+        let poll = Poll::new().unwrap();
+        let mut headless = headless::Events::new(&poll, 60, None, None, false).unwrap();
+
+        for _ in 0..3 {
+            let buffer = scene.test_buffer(0);
+            let id = wayland_server::Resource::id(&buffer).protocol_id();
+            scene.state.sync.release.retire(Some(buffer));
+            draw(
+                (&mut None, &mut headless),
+                (&mut scene.state, &poll),
+                true,
+                None,
+            )
+            .unwrap();
+            assert_eq!(scene.released(), [(0, id)]);
+        }
     }
 }

@@ -10,3 +10,12 @@ pub(crate) use wm_surface_proto::{
     viewporter,
 };
 pub(super) use wm_surface_proto::{background_effect, shm};
+
+#[cfg(feature = "unit-tests")]
+mod color_creator_tests;
+#[cfg(feature = "unit-tests")]
+mod color_management_tests;
+#[cfg(feature = "unit-tests")]
+mod dmabuf_parameters_tests;
+#[cfg(feature = "unit-tests")]
+mod presentation_tests;

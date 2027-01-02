@@ -7,10 +7,13 @@ use wayland_protocols_wlr::layer_shell::v1::server::*;
 use wayland_server::protocol::*;
 use wayland_server::{DisplayHandle, Resource, WEnum};
 
+#[cfg(feature = "unit-tests")]
+mod capture;
 pub(crate) mod cleanup;
 pub(crate) mod desktop;
 pub(crate) mod output;
 pub(crate) mod pass;
+pub(crate) mod pending;
 pub(crate) mod role;
 pub(crate) mod seat;
 pub(crate) mod selection;
@@ -87,3 +90,6 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
 
     Ok(())
 }
+
+#[cfg(feature = "unit-tests")]
+mod permission_tests;

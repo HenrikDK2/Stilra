@@ -7,7 +7,7 @@ use crate::input::pointer::motion::PointerMotionState as _;
 use crate::state::State;
 use wm_dispatch_base::output_cycle::OutputEffects;
 
-pub struct Effects;
+pub(crate) struct Effects;
 
 impl OutputEffects for Effects {
     fn repoint(state: &mut State, x: f64, y: f64) {

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-pub(crate) mod scan;
+mod scan;
 use scan::{normalize, scan, split_top};
 
 /// User data that binds an object to a surface; `bound_surface` resolves each.

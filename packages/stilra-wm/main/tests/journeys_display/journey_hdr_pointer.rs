@@ -18,7 +18,7 @@ const HDR_POINTER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
-        "packages/stilra-wm/core/api/src/sprite.rs",
+        "packages/stilra-wm/main/src/render/sprite.rs",
         "packages/stilra-wm/core/api/src/sprite.rs",
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
