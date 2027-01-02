@@ -9,6 +9,10 @@ const RECORDER: Meta = Meta {
     paths: &[
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/settings/src/config",
+        "packages/stilra-wm/compose/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/input/src",
+        "packages/stilra-wm/seat-model/src",
     ],
     replaces: "",
     ..Meta::DEFAULT

@@ -19,6 +19,7 @@ const HDR_AUTO: Meta = Meta {
         "packages/stilra-wm/gpu/src",
         "packages/stilra-wm/gpu-model/src",
         "packages/stilra-wm/effects/src",
+        "packages/stilra-wm/commit-pixels/src/hdr_import.rs",
     ],
     replaces: "python journey hdr_auto.py auto and runtime (case hdr-auto); content leaves \
                by a workspace switch instead of a client exit, `stilra` CLI replaced by the \

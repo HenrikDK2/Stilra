@@ -17,6 +17,7 @@ const XWAYLAND_SIZING: Meta = Meta {
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/main/src/window_management/window.rs",
+        "packages/stilra-wm/links/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
@@ -133,6 +134,15 @@ const XWAYLAND_LATE_HINTS: Meta = Meta {
         "packages/stilra-wm/main/src/state",
         "packages/stilra-wm/main/src/xwayland",
         "packages/stilra-wm/xwayland/src",
+        "packages/stilra-wm/capture-ops/src",
+        "packages/stilra-wm/commit-intake/src",
+        "packages/stilra-wm/commit-model/src",
+        "packages/stilra-wm/focus/src",
+        "packages/stilra-wm/links/src",
+        "packages/stilra-wm/state/src",
+        "packages/stilra-wm/surface-model/src",
+        "packages/stilra-wm/view-model/src",
+        "packages/stilra-wm/window/src",
     ],
     replaces: "",
     ..Meta::DEFAULT
