@@ -224,8 +224,9 @@ impl<H: SeatHost> Seat<'_, H> {
                 "skipping {}: device state unavailable",
                 path.display()
             );
-            // Fails for a node that was never grabbed; closing it releases the grab.
-            device.grab(false).ok();
+            if let Err(error) = device.grab(false) {
+                stilra_log::debug!("input", "release grab: {error}");
+            }
             return;
         };
 
@@ -238,7 +239,9 @@ impl<H: SeatHost> Seat<'_, H> {
         if let Err(error) = self.poll.watch(device.as_fd(), token) {
             stilra_log::warn!("input", "skipping {}: {error}", path.display());
             // The seat keeps the open file, and a grab on it would refuse the next attempt.
-            device.grab(false).ok();
+            if let Err(error) = device.grab(false) {
+                stilra_log::debug!("input", "release grab: {error}");
+            }
             self.short = true;
             return;
         }
@@ -314,11 +317,11 @@ impl<H: SeatHost> Seat<'_, H> {
 
         if let Some(input) = self.inputs[slot].take() {
             if let Err(error) = self.poll.unwatch(input.device.as_fd()) {
-                stilra_log::warn!("input", "unwatch {}: {error}", input.path.display());
+                stilra_log::debug!("input", "unwatch device: {error}");
             }
-
-            // Fails for an unplugged or never grabbed node; closing it releases the grab.
-            input.device.grab(false).ok();
+            if let Err(error) = input.device.grab(false) {
+                stilra_log::debug!("input", "release grab: {error}");
+            }
         }
 
         state

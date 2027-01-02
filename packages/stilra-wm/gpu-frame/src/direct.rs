@@ -206,7 +206,10 @@ impl DirectState for State {
 
         let candidate = self.direct_surface();
         let path = candidate
-            .map(|index| self.lease_path(self.surfaces[index].held.as_ref().unwrap().buffer()))
+            .and_then(|index| {
+                let held = self.surfaces[index].held.as_ref()?;
+                Some(self.lease_path(held.buffer()))
+            })
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
 
@@ -298,12 +301,8 @@ impl DirectOwnState for State {
 
         (visibility::opaque_image(surface, self.drawn_area())
             && self.matches_output(surface, ten_bit))
-        .then(|| {
-            self.surfaces
-                .iter()
-                .position(|w| w.id == surface.id)
-                .unwrap()
-        })
+        .then(|| self.surfaces.iter().position(|w| w.id == surface.id))
+        .flatten()
     }
 
     fn wants_async_flip(&self, index: usize) -> bool {

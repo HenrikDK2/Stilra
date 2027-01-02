@@ -1,6 +1,7 @@
 //! Running one commit: staged state and the buffer attach, and the window
 //! placement a first buffer needs, the queue of deferred commits and subsurface trees.
 //! The crate above supplies [`CommitHooks`].
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #![forbid(unsafe_code)]
 
 pub mod apply;

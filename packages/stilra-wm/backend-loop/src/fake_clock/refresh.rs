@@ -63,10 +63,10 @@ impl Clock {
         Ok(Some(check.hidden))
     }
 
-    fn callback_timer(&self) -> io::Result<&Timer> {
+    fn callback_timer(&self) -> io::Result<&stilra_sys::event::Timer> {
         self.callback_timer
             .as_ref()
-            .ok_or_else(|| io::Error::other("no callback vblank timer is registered"))
+            .ok_or_else(|| io::Error::other("no callback timer"))
     }
 
     pub(super) fn arm_callback_vblank(

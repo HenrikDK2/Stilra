@@ -186,7 +186,7 @@ impl Drop for Head<'_> {
         if self.phase != Phase::Paused
             && let Err(error) = self.restore_output()
         {
-            stilra_log::warn!("kms", "restore the output on exit: {error}");
+            stilra_log::warn!("output", "restore output: {error}");
         }
     }
 }

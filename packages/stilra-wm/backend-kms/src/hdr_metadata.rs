@@ -36,7 +36,7 @@ impl Head<'_> {
 
         if let Err(error) = tried {
             if let Err(error) = card.destroy_blob(blob) {
-                stilra_log::warn!("kms", "free a refused HDR metadata blob: {error}");
+                stilra_log::debug!("output", "destroy HDR blob: {error}");
             }
 
             return Err(format!("driver refused ({error})"));
@@ -47,7 +47,7 @@ impl Head<'_> {
             .initial
             .set(self.plan.connector, &property, blob.into())
         {
-            stilra_log::warn!("kms", "keep the HDR metadata for later modesets: {error}");
+            stilra_log::warn!("output", "keep HDR metadata for modesets: {error}");
         }
 
         self.blobs.replace_hdr(blob);

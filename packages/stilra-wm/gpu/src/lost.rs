@@ -76,7 +76,9 @@ pub fn check(point: Point) -> Result<()> {
         return Ok(());
     }
 
-    let _ = std::fs::remove_file(&simulation.trigger);
+    if let Err(error) = std::fs::remove_file(&simulation.trigger) {
+        stilra_log::warn!("renderer", "gpu: disarm simulated loss: {error}");
+    }
 
     Err(Error::new(
         ErrorKind::BrokenPipe,

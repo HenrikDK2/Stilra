@@ -37,7 +37,7 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
                 let pixel = &pixels[index * 4..][..4];
 
                 if pq {
-                    let word = u32::from_le_bytes(pixel.try_into().map_err(io::Error::other)?);
+                    let word = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
                     write_codes(out, std::iter::once(word))?;
                 } else {
                     write_rgb(out, [pixel[2], pixel[1], pixel[0]], pq)?;

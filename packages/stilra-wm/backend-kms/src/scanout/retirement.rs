@@ -58,7 +58,7 @@ pub fn scanout_modeset(state: &mut State, crtc: u32, result: &io::Result<()>) {
         result,
         |card, fb| {
             if let Err(error) = card.remove_fb(fb) {
-                stilra_log::warn!("kms", "remove a retired framebuffer: {error}");
+                stilra_log::debug!("output", "remove framebuffer: {error}");
             }
         },
     );

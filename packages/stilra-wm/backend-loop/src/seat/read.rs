@@ -157,12 +157,12 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let id = state.trace.next_input_id();
         let profiling = stilra_trace::profile::enabled();
+        if profiling && let Some(input) = &self.inputs[slot] {
+            profile_input(&input.device, event, slot, id);
+        }
         let Some(device) = self.inputs[slot].as_mut() else {
             return Ok(false);
         };
-        if profiling {
-            profile_input(&device.device, event, slot, id);
-        }
 
         match device.keys.record(event) {
             Record::Ignore => return Ok(false),

@@ -16,14 +16,20 @@ use wm_kms_scanout::reuse::Link;
 use wm_scanout_model::damage_clips::Clips;
 
 use super::cursor::{CursorPlane, target_of};
-use super::frame_trace;
 use super::head::Company;
-use super::head::{Head, Vrr};
 use super::power::Power;
+use super::{frame_trace, head::Head};
 use stilra_sys_display::drm;
 use wm_gpu_frame::direct::PresentPath;
 use wm_kms_plan::plan::{Plan, Result};
 use wm_state::State;
+
+/// Puts the previous VRR state back into a request that did not go out.
+fn restore_vrr(req: &mut drm::AtomicRequest, crtc: u32, prop: &drm::ScalarProperty, on: bool) {
+    if let Err(error) = req.set(crtc, prop, on.into()) {
+        stilra_log::warn!("output", "set VRR: {error}");
+    }
+}
 
 /// What came of a frame.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -190,8 +196,12 @@ impl Head<'_> {
         if let Some(color) = &mut self.crtc_color {
             color.committed(state, committed);
         }
-        if !committed && !self.modeset && changed {
-            keep_vrr(&self.vrr, self.plan.crtc, req);
+        if !committed
+            && !self.modeset
+            && changed
+            && let Some(prop) = &self.vrr.property
+        {
+            restore_vrr(req, self.plan.crtc, prop, self.vrr.enabled);
         }
 
         if self.retry_flip.defers(self.modeset, result.is_err()) {
@@ -247,7 +257,7 @@ impl Head<'_> {
         }
 
         let Some(initial) = initial else {
-            return Err(error.into());
+            return Err(super::flip::rejected(state, error));
         };
 
         self.recover_modeset_cursor(state, (seq, link), initial, error)?;
@@ -314,14 +324,5 @@ impl Head<'_> {
         }
         self.commit_crtc_color(state, false);
         self.fall_back_to_sdr(state, reason)
-    }
-}
-
-/// The request of a retried flip still has to carry the VRR state.
-fn keep_vrr(vrr: &Vrr, crtc: u32, req: &mut drm::AtomicRequest) {
-    if let Some(prop) = &vrr.property
-        && let Err(error) = req.set(crtc, prop, vrr.enabled.into())
-    {
-        stilra_log::warn!("kms", "keep the VRR state on a retried flip: {error}");
     }
 }

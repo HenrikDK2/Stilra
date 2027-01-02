@@ -9,8 +9,8 @@
 //! module keeps sessions, streams, pacing and the State glue, and hands these
 //! borrowed frames, layouts and buffer views.
 
-#![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
+#![forbid(unsafe_code)]
 
 pub mod client;
 pub mod content;
