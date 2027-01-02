@@ -17,7 +17,7 @@ use wm_links::contracts::confirm_lock;
 use wm_seat_model::session_lock::Presentation;
 
 /// Sends `locked` now if the locked scene is shown, else after it is.
-pub(super) fn announce_lock(state: &mut State, object: lock::ExtSessionLockV1) {
+pub fn announce_lock(state: &mut State, object: lock::ExtSessionLockV1) {
     let dark = all_outputs_dark(state);
     let presentation = &mut state.session.lock.presentation;
     // Nothing is displayed without monitors, and every later frame is locked.
@@ -39,7 +39,7 @@ fn all_outputs_dark(state: &State) -> bool {
         .all(|output| state.output_may_sleep(output.id))
 }
 
-pub(super) fn reset_lock_presentation(state: &mut State) {
+pub fn reset_lock_presentation(state: &mut State) {
     state.session.lock.presentation = Presentation::default();
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn lock_outputs_changed(state: &mut State) {
 
 /// The last monitor is gone and its CRTC off. The output stays for programs, but shows
 /// nothing until [`Self::display_returned`].
-pub(crate) fn display_unlit(state: &mut State) {
+pub fn display_unlit(state: &mut State) {
     state.displays.unlit = true;
 
     if state.session.lock.locked() && !state.session.lock.presentation.shown {

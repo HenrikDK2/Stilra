@@ -142,7 +142,7 @@ impl Dispatch<WlrHandle, Data<(u32, u64)>> for State {
     invalidate_on_destroy!(WlrHandle, Data<(u32, u64)>);
 }
 
-pub(crate) trait ForeignRequestState {
+pub trait ForeignRequestState {
     /// Only panel selections count as input, not ordinary activation requests.
     fn panel_activate(&mut self, id: u32);
 

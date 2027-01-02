@@ -4,14 +4,7 @@ use crate::handlers::shell::xdg_shell::popup::PopupState as _;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wm_focus::place::PlaceState as _;
 use wm_focus::popup_place::PopupPlaceState as _;
-#[cfg(feature = "unit-tests")]
-mod nesting_tests;
 pub(crate) mod popup;
-#[cfg(feature = "unit-tests")]
-mod role_tests;
-#[cfg(feature = "unit-tests")]
-mod tests;
-
 use crate::handlers::*;
 use crate::state::NestingError;
 use std::sync::Mutex;

@@ -2,7 +2,7 @@
 
 use crate::input::key_delivery::KeyDeliveryState as _;
 
-pub(crate) trait XKeyFocusState {
+pub trait XKeyFocusState {
     fn finish_xfocus(&mut self, window: u32);
 }
 

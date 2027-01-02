@@ -4,8 +4,6 @@
 use crate::config::startup::StartupState as _;
 use crate::handlers::pass::PassState as _;
 #[cfg(feature = "unit-tests")]
-use crate::input::focus::FocusStateApi as _;
-#[cfg(feature = "unit-tests")]
 use crate::input::keys::KeyEntryState as _;
 #[cfg(feature = "unit-tests")]
 use crate::input::ownership::OwnershipStateApi as _;
@@ -29,20 +27,9 @@ use wm_core::layout::Rect;
 use wm_focus::hit::PointerHitState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 
-#[cfg(feature = "unit-tests")]
-mod activation;
-#[cfg(feature = "unit-tests")]
-mod input;
-#[cfg(feature = "unit-tests")]
-mod pointer;
-#[cfg(feature = "unit-tests")]
-pub(crate) mod session_lock;
-#[cfg(feature = "unit-tests")]
-pub(crate) mod subsurface;
-
 pub struct PassHarness {
-    display: Display<State>,
-    state: State,
+    pub display: Display<State>,
+    pub state: State,
 }
 
 impl PassHarness {
@@ -92,7 +79,7 @@ impl PassHarness {
     }
 
     #[cfg(feature = "unit-tests")]
-    pub(crate) fn state(&mut self) -> &mut State {
+    pub fn state(&mut self) -> &mut State {
         &mut self.state
     }
 
@@ -277,5 +264,22 @@ fn sync_stays_batched_without_damage_or_a_new_serial() {
         state.flush_client_events(&mut display).unwrap();
         client.dispatch().unwrap();
         assert!(client.synced(sync));
+    }
+}
+
+#[cfg(feature = "unit-tests")]
+impl PassHarness {
+    pub fn focus_pair() -> (Self, crate::testing::Client) {
+        let (mut harness, socket) = PassHarness::new(false);
+        let mut client = crate::testing::Client::connect(socket).unwrap();
+        client.dispatch().unwrap();
+        harness.dispatch_and_flush();
+        client.dispatch().unwrap();
+        client.create_window("left", 0x123456);
+        client.create_window("right", 0x654321);
+        client.dispatch().unwrap();
+        harness.dispatch_and_flush();
+        harness.map_toplevels(2);
+        (harness, client)
     }
 }

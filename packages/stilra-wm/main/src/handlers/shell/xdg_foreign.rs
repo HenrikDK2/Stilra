@@ -212,8 +212,3 @@ impl ForeignLinkStateLocal for State {
         }
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod test_client;
-#[cfg(feature = "unit-tests")]
-mod tests;

@@ -307,6 +307,3 @@ impl PassState for State {
         wm_backend_kms::flush_client_events(self, display)
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

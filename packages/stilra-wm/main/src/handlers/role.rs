@@ -6,7 +6,7 @@ use wayland_server::{Resource, protocol::wl_surface::WlSurface};
 use wm_focus::hit::PointerHitState as _;
 use wm_focus::place::PlaceState as _;
 
-pub(crate) trait RoleState {
+pub trait RoleState {
     /// The client may immediately reuse this wl_surface in the same dispatch.
     /// The backend still considers the role live during its destroy request.
     fn destroy_subsurface(&mut self, surface: &WlSurface);

@@ -5,7 +5,3 @@ pub(crate) mod gpu;
 pub(crate) mod rescale;
 pub(crate) mod snapshot;
 pub(crate) mod texture;
-#[cfg(feature = "unit-tests")]
-use super::Rect;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_commit_pixels::scaled::ScaledStateOps;

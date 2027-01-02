@@ -6,7 +6,7 @@ use crate::window_management::arrange::ArrangeState as _;
 use wm_core::config::FocusIndicator;
 
 /// Focus indicator changes that move client geometry.
-pub(crate) trait IndicatorArrangeState {
+pub trait IndicatorArrangeState {
     /// The hold timer fired.
     fn expire_indicator(&mut self);
     /// Tracks the WM modifier from the depressed modifier mask.

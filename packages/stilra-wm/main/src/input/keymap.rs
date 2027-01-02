@@ -8,8 +8,6 @@ use wm_input::keyboard::KeyDispatch;
 use wm_input::keyboard::KeyLane;
 
 use std::fs::File;
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_input::keymap::sealed_us_keymap;
 
 pub trait KeymapStateApi {
     fn modifiers(&mut self, mods: [u32; 4]);
@@ -41,7 +39,7 @@ impl KeymapStateApi for State {
     }
 }
 
-pub(crate) trait KeymapState {
+pub trait KeymapState {
     fn source_modifiers(&mut self, mods: [u32; 4]);
 }
 
@@ -52,7 +50,7 @@ impl KeymapState for State {
     }
 }
 
-pub(super) trait KeymapStateParent {
+pub trait KeymapStateParent {
     /// Local state and interaction effects precede shortcut evaluation. Key
     /// delivery publishes the result afterward; standalone updates publish now.
     fn commit_modifiers(&mut self, mods: [u32; 4]) -> bool;

@@ -4,10 +4,7 @@
 use crate::render::animation::login::report::LoginReportState as _;
 use crate::render::views::ViewsState as _;
 use crate::session::idle::veil::IdleVeilState as _;
-mod neutral;
-#[cfg(feature = "unit-tests")]
-mod tests;
-
+pub(crate) mod neutral;
 pub(super) use wm_scanout_model::buffer::Image;
 
 use super::{head::Head, prepared, session::Session};
@@ -22,28 +19,33 @@ use wm_kms::plan::{FORMAT, Result};
 use wm_kms_api::phase::Phase;
 
 /// The timeout exit's last frame is unknown: it may still show the login form.
-fn copies(ending: Ending) -> bool {
+pub fn copies(ending: Ending) -> bool {
     ending == Ending::Shown
 }
 
-fn eligible(phase: Phase, presented: bool, modeset: bool) -> bool {
+pub fn eligible(phase: Phase, presented: bool, modeset: bool) -> bool {
     phase == Phase::Active && presented && !modeset
 }
 
-fn gpu_eligible(shown_gpu: bool, scanned_out: bool, veil_active: bool, indicator: bool) -> bool {
+pub fn gpu_eligible(
+    shown_gpu: bool,
+    scanned_out: bool,
+    veil_active: bool,
+    indicator: bool,
+) -> bool {
     shown_gpu && !scanned_out && !veil_active && !indicator
 }
 
 /// Tightly packed pixels read back from the last presented Vulkan scanout target.
-struct GpuFrame {
-    format: u32,
+pub struct GpuFrame {
+    pub format: u32,
     width: usize,
     height: usize,
-    bytes: Vec<u8>,
+    pub bytes: Vec<u8>,
 }
 
 impl GpuFrame {
-    fn image(&self) -> Image<'_> {
+    pub fn image(&self) -> Image<'_> {
         Image {
             format: self.format,
             width: self.width,
@@ -53,7 +55,7 @@ impl GpuFrame {
         }
     }
 
-    fn from_dump(
+    pub fn from_dump(
         (width, height): (usize, usize),
         hdr_format: Option<u32>,
         sdr_format: u32,
@@ -118,7 +120,7 @@ fn read_gpu_frame(plan: &wm_kms::Plan, gpu: &mut crate::gpu::Renderer) -> Option
 
 /// A failed commit leaves ordinary framebuffer cleanup armed. CLOSEFB is
 /// attempted only on the fresh neutral frame after the blocking switch.
-fn transfer<Owner, Frame>(
+pub fn transfer<Owner, Frame>(
     prepare: impl FnOnce() -> io::Result<Owner>,
     replace: impl FnOnce() -> Result<(Frame, bool)>,
     close: impl FnOnce(Frame) -> io::Result<u32>,
@@ -171,7 +173,7 @@ impl Session<'_> {
 
 /// Leaves a neutral frame that outlives this session; `false` when the display is
 /// restored instead. One monitor's is announced to the `keeper`.
-fn handoff(head: &mut Head<'_>, ending: Ending, keeper: bool, state: &mut State) -> bool {
+pub fn handoff(head: &mut Head<'_>, ending: Ending, keeper: bool, state: &mut State) -> bool {
     if !eligible(head.phase, head.first_presented, head.modeset) {
         return false;
     }
@@ -247,7 +249,7 @@ fn monotonic() -> u64 {
     stilra_sys::time::monotonic_ns()
 }
 
-fn commit(
+pub fn commit(
     plan: &wm_kms::Plan,
     fb: &stilra_sys_display::drm::ScalarProperty,
     vrr: Option<&stilra_sys_display::drm::ScalarProperty>,

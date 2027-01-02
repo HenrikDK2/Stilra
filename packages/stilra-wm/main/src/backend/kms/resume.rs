@@ -32,9 +32,6 @@ use wm_kms::plan::{ModeUnavailable, Result};
 use wm_backend_kms::left::Left;
 pub(super) use wm_backend_kms::left::TOKEN;
 
-#[cfg(feature = "unit-tests")]
-mod tests;
-
 /// Another session takes the display; its output is kept for [`resume`].
 pub(super) fn leave(
     (devices, poll): (&RefCell<Devices>, &Poll),
@@ -63,7 +60,7 @@ pub(super) fn leave(
 
 /// Runs `discover`, and without `--mode` again when the monitor that is connected now lacks
 /// that mode: at startup the refusal reaches the user, here it would leave the screen dark.
-fn on_any_mode<T>(
+pub fn on_any_mode<T>(
     options: &mut Options,
     mut discover: impl FnMut(&Options) -> Result<T>,
 ) -> Result<T> {

@@ -6,6 +6,4 @@ mod streams;
 pub(crate) use streams::ShareStreams;
 pub(crate) mod shortcuts;
 
-#[cfg(feature = "unit-tests")]
-pub(crate) use wm_capture_ops::share::Bind;
 pub(crate) use wm_capture_ops::share::ShareConfig;

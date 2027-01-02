@@ -16,15 +16,15 @@ use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_powe
     Mode, ZwlrOutputPowerV1,
 };
 use wayland_server::Display;
-use wm::testing::internals::LifecycleCleanupState as _;
-use wm::testing::internals::PassState as _;
+use wm::testing::internals::handlers::cleanup::LifecycleCleanupState as _;
+use wm::testing::internals::handlers::pass::PassState as _;
 use wm::testing::{PassHarness, peer};
 use wm_core::config::Idle as IdleConfig;
 use wm_core::layout::Rect;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_state::State;
 
-mod protocol;
+pub(crate) mod protocol;
 pub(super) use protocol::Event;
 use protocol::Peer;
 

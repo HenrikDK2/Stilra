@@ -104,7 +104,7 @@ fn flip_completed(head: &mut Head<'_>, event: &FlipEvent, state: &mut State) {
     );
 }
 
-pub(super) fn complete_vblank_callback(
+pub fn complete_vblank_callback(
     vblank: &mut Vblank,
     timing: &mut timing::Timing,
     event: &FlipEvent,
@@ -122,7 +122,7 @@ pub(super) fn complete_vblank_callback(
     true
 }
 
-pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
+pub fn complete_kms_staging(state: &mut State, frame_follows: bool) {
     let extra =
         (!frame_follows)
             .then(|| {
@@ -139,6 +139,3 @@ pub(super) fn complete_kms_staging(state: &mut State, frame_follows: bool) {
         stilra_log::warn!("kms", "gpu staging idle timer: {error}");
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

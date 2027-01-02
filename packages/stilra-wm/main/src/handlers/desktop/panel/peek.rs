@@ -27,17 +27,10 @@ pub(super) fn panel_peek(
 
 /// The surface and map generation behind a panel's foreign toplevel handle. The handle's user data
 /// is this crate's `Data`, so the lookup has to happen here.
-pub(super) fn toplevel_key(
-    client: &Client,
-    display: &DisplayHandle,
-    toplevel: u32,
-) -> Option<(u32, u64)> {
+pub fn toplevel_key(client: &Client, display: &DisplayHandle, toplevel: u32) -> Option<(u32, u64)> {
     let handle = client
         .object_from_protocol_id::<wlr::ZwlrForeignToplevelHandleV1>(display, toplevel)
         .ok()?;
 
     handle.data::<Data<(u32, u64)>>().map(|d| d.0)
 }
-
-#[cfg(feature = "unit-tests")]
-mod tests;

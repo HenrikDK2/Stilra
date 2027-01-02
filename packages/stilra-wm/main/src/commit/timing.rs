@@ -8,7 +8,7 @@ use stilra_sys::time::monotonic_ns;
 pub(crate) use wm_commit_model::timing::TOKEN;
 
 /// `State` operations of this module.
-pub(crate) trait TimingStateOps {
+pub trait TimingStateOps {
     fn timing_wake(&mut self) -> std::io::Result<()>;
 
     fn schedule_commits(&mut self) -> std::io::Result<()>;

@@ -7,7 +7,7 @@
 
 use crate::state::contracts::InputMethodPopupState as _;
 use crate::user_data::Data;
-mod grab;
+pub(crate) mod grab;
 pub(crate) use grab::ImeGrab;
 use grab::ImeGrabBind as _;
 pub(crate) mod method;

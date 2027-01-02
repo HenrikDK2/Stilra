@@ -14,7 +14,7 @@ use std::sync::atomic::AtomicBool;
 use wm_shell_model::positioner::Positioner;
 use wm_surface_model::roles::Opening;
 
-pub(in crate::handlers) struct Toplevel {
+pub struct Toplevel {
     pub(super) surface: wl_surface::WlSurface,
     // Set while a decoration object exists for this toplevel.
     pub(super) decorated: AtomicBool,
@@ -30,7 +30,7 @@ impl crate::handlers::pending::BoundSurface<Data<()>> for Toplevel {
 }
 
 impl Toplevel {
-    pub(in crate::handlers) fn new(surface: wl_surface::WlSurface) -> Self {
+    pub fn new(surface: wl_surface::WlSurface) -> Self {
         Self {
             surface,
             decorated: AtomicBool::new(false),
@@ -40,7 +40,7 @@ impl Toplevel {
 }
 
 /// The data of objects made for a toplevel, such as its decoration and its dialog.
-pub(in crate::handlers) struct OfToplevel(pub(in crate::handlers) xdg_toplevel::XdgToplevel);
+pub struct OfToplevel(pub xdg_toplevel::XdgToplevel);
 
 impl std::ops::Deref for OfToplevel {
     type Target = xdg_toplevel::XdgToplevel;

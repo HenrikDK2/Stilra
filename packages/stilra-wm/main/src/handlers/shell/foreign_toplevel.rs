@@ -8,7 +8,7 @@ use wayland_protocols::ext::foreign_toplevel_list::v1::server::ext_foreign_tople
 
 use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_manager_v1 as wlr_list;
 
-mod events;
+pub(crate) mod events;
 use events::{listed, update_entry};
 use wm_shell_model::foreign_toplevel::{
     Entry, ExtHandle, Handle, Key, Manager, Subscription, WlrHandle,
@@ -99,7 +99,7 @@ const MAX_SUBSCRIPTIONS_PER_CLIENT: usize = 16;
 /// Hard cap across all clients on live or retained subscriptions.
 const MAX_TOTAL_SUBSCRIPTIONS: usize = 256;
 
-pub(crate) trait ForeignToplevelState {
+pub trait ForeignToplevelState {
     fn flush_foreign(&mut self, display: &DisplayHandle);
 }
 
@@ -244,27 +244,3 @@ impl GlobalDispatch<wlr_list::ZwlrForeignToplevelManagerV1, Data<()>> for State 
 }
 
 pub(crate) mod requests;
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-
-    use crate::handlers::shell::foreign_toplevel::ForeignToplevelState as _;
-    #[stilra_unit::test]
-    fn flush_foreign_preserves_dirty_while_locked_and_flushes_on_unlock() {
-        let (harness, _peer) = crate::testing::PassHarness::new(false);
-        let (display, mut state) = harness.into_parts();
-        let dh = display.handle();
-
-        state.session.lock.set_locked(true);
-        state.shell.foreign.changed();
-        state.flush_foreign(&dh);
-        assert!(
-            state.shell.foreign.dirty,
-            "locked flush_foreign must not drain or stream updates"
-        );
-
-        state.session.lock.set_locked(false);
-        state.flush_foreign(&dh);
-        assert!(!state.shell.foreign.dirty);
-    }
-}

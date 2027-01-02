@@ -18,7 +18,7 @@ use stilra_sys::event::{Poll, StallWatchdog};
 #[cfg(feature = "unit-tests")]
 mod tests;
 
-pub(crate) struct Parts<'a, 'k> {
+pub struct Parts<'a, 'k> {
     pub devices: &'k RefCell<Devices>,
     pub session: &'a mut Option<Session<'k>>,
 }

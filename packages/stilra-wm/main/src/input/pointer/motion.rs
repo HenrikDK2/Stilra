@@ -9,7 +9,7 @@ use crate::{
 };
 use wm_idle::evaluate::IdleEvaluateState as _;
 
-pub(crate) trait PointerMotionState {
+pub trait PointerMotionState {
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     fn motion(&mut self, time: u32, x: f64, y: f64);
 

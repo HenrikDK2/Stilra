@@ -27,7 +27,7 @@ use wayland_server::{
 };
 use wm_idle::evaluate::IdleEvaluateState as _;
 
-pub(crate) trait DeviceApplyState {
+pub trait DeviceApplyState {
     fn add_input_device(&mut self, name: &str, spec: Spec) -> usize;
 
     /// Decodes `records` of device `id` and delivers the events they produce.

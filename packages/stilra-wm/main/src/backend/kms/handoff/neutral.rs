@@ -5,13 +5,13 @@ use stilra_sys_display::drm::XR30;
 use wm_kms::plan::{FORMAT, Result};
 
 /// Above this the copy stops and the handoff falls back to black.
-pub(super) const BUDGET_NS: u64 = 20_000_000;
+pub const BUDGET_NS: u64 = 20_000_000;
 const CHECK_ROWS: usize = 64;
 
 /// Writes a fresh mapping of the given pitch; `false` leaves it unusable.
-pub(super) type Fill<'a> = &'a mut dyn FnMut(&mut [u8], usize) -> bool;
+pub type Fill<'a> = &'a mut dyn FnMut(&mut [u8], usize) -> bool;
 
-pub(super) trait Device {
+pub trait Device {
     type Frame;
     /// The mode's visible size, in pixels.
     fn size(&self) -> (usize, usize);
@@ -20,7 +20,7 @@ pub(super) trait Device {
 }
 
 /// The neutral frame and whether it holds the greeter's picture.
-pub(super) fn frame<D: Device>(
+pub fn frame<D: Device>(
     device: &mut D,
     source: Option<Image<'_>>,
     now: impl Fn() -> u64,

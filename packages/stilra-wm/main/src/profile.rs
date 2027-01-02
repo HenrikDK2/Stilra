@@ -3,9 +3,6 @@
 //! process's sampling allocator.
 mod bisect;
 pub(crate) mod issue;
-#[cfg(feature = "unit-tests")]
-mod memory_tests;
-
 use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.

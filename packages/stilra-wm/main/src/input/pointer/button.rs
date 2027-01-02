@@ -192,7 +192,7 @@ impl PointerButtonState for State {
     }
 }
 
-pub(crate) trait DragButtonState {
+pub trait DragButtonState {
     fn drag_button(&mut self, button: u32, down: bool) -> bool;
 }
 

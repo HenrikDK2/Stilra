@@ -8,13 +8,13 @@ use wayland_server::protocol::wl_output::WlOutput;
 use wm_shell_model::foreign_toplevel::{Entry, Handle, Key, WlrHandle};
 
 /// Whether a surface is a window the lists show.
-pub(super) fn listed(surface: &Surface) -> bool {
+pub fn listed(surface: &Surface) -> bool {
     surface.mapped
         && (surface.window.toplevel.is_some()
             || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
-pub(super) fn update_entry(
+pub fn update_entry(
     entry: &mut Entry,
     surface: &Surface,
     state: &State,

@@ -9,7 +9,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::zwp_virtual_keyboar
 use wayland_protocols_wlr::virtual_pointer::v1::server::zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1 as Pointer;
 use wayland_server::protocol::wl_pointer::ButtonState;
 
-pub(crate) trait VirtualInputState {
+pub trait VirtualInputState {
     fn virtual_key(&mut self, device: &Keyboard, time: u32, key: u32, down: bool);
 
     fn virtual_button(&mut self, device: &Pointer, time: u32, button: u32, state: ButtonState);
@@ -82,11 +82,11 @@ impl VirtualInputState for State {
 }
 
 /// Upper bound on a client-supplied virtual XKB keymap (1 MiB).
-const MAX_VIRTUAL_KEYMAP_BYTES: u32 = 1024 * 1024;
+pub const MAX_VIRTUAL_KEYMAP_BYTES: u32 = 1024 * 1024;
 
 /// Copy `size` bytes from an untrusted client keymap fd into a compositor-owned
 /// sealed anonymous file so clients mapping it cannot be `SIGBUS`'d by peer truncation.
-fn copy_sealed_keymap(file: &File, size: u32) -> std::io::Result<File> {
+pub fn copy_sealed_keymap(file: &File, size: u32) -> std::io::Result<File> {
     use std::io::{Error, ErrorKind, Write};
     use std::os::unix::fs::FileExt;
 
@@ -102,37 +102,4 @@ fn copy_sealed_keymap(file: &File, size: u32) -> std::io::Result<File> {
     stilra_sys::memory::seal(&sealed)?;
 
     Ok(sealed)
-}
-
-#[cfg(feature = "unit-tests")]
-mod tests {
-    use super::*;
-    use std::io::Write;
-    use std::os::unix::fs::FileExt;
-
-    #[stilra_unit::test]
-    fn copy_sealed_keymap_rejects_zero_oversized_and_truncated_inputs() {
-        let mut src = stilra_sys::memory::anonymous_file().unwrap();
-        src.write_all(b"xkb_keymap {}").unwrap();
-
-        assert!(copy_sealed_keymap(&src, 0).is_err());
-        assert!(copy_sealed_keymap(&src, MAX_VIRTUAL_KEYMAP_BYTES + 1).is_err());
-        assert!(copy_sealed_keymap(&src, 64).is_err());
-    }
-
-    #[stilra_unit::test]
-    fn copy_sealed_keymap_isolates_from_source_truncation() {
-        let payload = b"xkb_keymap { xkb_keycodes {}; }\0";
-        let mut src = stilra_sys::memory::anonymous_file().unwrap();
-        src.write_all(payload).unwrap();
-
-        let mut sealed = copy_sealed_keymap(&src, payload.len() as u32).unwrap();
-        src.set_len(0).unwrap();
-
-        let mut read_back = vec![0u8; payload.len()];
-        sealed.read_exact_at(&mut read_back, 0).unwrap();
-        assert_eq!(read_back, payload);
-        assert!(sealed.set_len(0).is_err());
-        assert!(sealed.write_all(b"x").is_err());
-    }
 }

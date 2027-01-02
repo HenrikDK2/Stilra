@@ -70,7 +70,7 @@ fn node_number(card: &Card) -> Option<u64> {
 }
 
 /// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
-pub(crate) trait Start {
+pub trait Start {
     /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
     /// scanout) or, with `--scanout auto`, from the planes of the KMS output `plan`.
     fn start_planes(

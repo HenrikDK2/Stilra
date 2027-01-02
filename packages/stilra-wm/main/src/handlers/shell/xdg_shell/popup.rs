@@ -4,7 +4,7 @@ use crate::state::{NestingError, SurfaceIndex, check_nesting};
 use crate::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;
 
-pub(crate) trait PopupState {
+pub trait PopupState {
     /// `popup_rect` of a popup whose parent is not on screen: as if it filled the output's corner.
     fn hidden_popup_rect(&self, surface: &wl_surface::WlSurface) -> Option<(Rect, Rect)>;
 

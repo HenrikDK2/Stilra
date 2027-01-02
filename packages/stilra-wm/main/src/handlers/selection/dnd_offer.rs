@@ -326,8 +326,3 @@ impl Dispatch<wl_data_offer::WlDataOffer, Data<Mutex<DragOffer>>> for State {
         data.lock().unwrap().complete(false);
     }
 }
-
-#[cfg(feature = "unit-tests")]
-mod test_client;
-#[cfg(feature = "unit-tests")]
-mod tests;

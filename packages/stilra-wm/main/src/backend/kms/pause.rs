@@ -11,14 +11,8 @@ use std::os::fd::AsFd;
 use wm_kms::plan::Result;
 use wm_kms_api::phase::Phase;
 
-#[cfg(feature = "unit-tests")]
-mod tests;
-
 /// Disarm first: metadata and owners remain unchanged if the timer rejects it.
-pub(super) fn disarm(
-    deadline: Option<u64>,
-    timer: impl FnOnce() -> io::Result<()>,
-) -> io::Result<()> {
+pub fn disarm(deadline: Option<u64>, timer: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     if deadline.is_some() {
         timer()?;
     }
@@ -27,7 +21,7 @@ pub(super) fn disarm(
 
 /// Best-effort output restore during VT pause: a failure must never abort the
 /// pause before logind receives `PauseDeviceComplete`.
-pub(super) fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io::Result<()>) {
+pub fn restore_for_pause(cooperative: bool, restore: impl FnOnce() -> io::Result<()>) {
     if cooperative && let Err(error) = restore() {
         stilra_log::warn!("kms", "pause: restore output failed: {error}");
     }
