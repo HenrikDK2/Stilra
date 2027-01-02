@@ -75,7 +75,7 @@ impl<'a> Scene<'a> {
                     self.place(
                         surface,
                         base,
-                        (source, target),
+                        Mapping { source, target },
                         surface.decoration.border,
                         &mut draw,
                     )?;
@@ -126,7 +126,7 @@ impl<'a> Scene<'a> {
                     self.place(
                         surface,
                         tile,
-                        (source, target),
+                        Mapping { source, target },
                         !fullscreen && surface.decoration.border,
                         draw,
                     )?;
@@ -217,10 +217,12 @@ impl<'a> Scene<'a> {
         &self,
         surface: &Surface,
         base: Rect,
-        (source, target): (Rect, Rect),
+        mapping: Mapping,
         border: bool,
         draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
     ) -> Result<(), E> {
+        let Mapping { source, target } = mapping;
+
         if self.exclude.is_some_and(|exclude| {
             surface
                 .exclude_mode(&exclude.rules, self.desktop.surfaces)
@@ -265,6 +267,13 @@ impl<'a> Scene<'a> {
             },
         )
     }
+}
+
+/// The area a picture is placed from and the area it is shown in.
+#[derive(Clone, Copy)]
+struct Mapping {
+    source: Rect,
+    target: Rect,
 }
 
 fn fit(source: Rect, target: Rect) -> Rect {

@@ -208,7 +208,7 @@ impl GpuCompose for Renderer {
         self.cursor.upload(&state.pointer.cursor, &mut uploads)?;
 
         if state.render.output_color.is_none() {
-            uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
+            uploads.display_sprites(cursor::sdr_sprites(state).into_iter().map(Into::into));
         }
 
         wm_gpu_paint::banner::upload(&mut self.banner, state, &mut uploads)?;

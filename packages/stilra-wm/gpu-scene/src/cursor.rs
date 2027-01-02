@@ -85,9 +85,22 @@ pub fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Shown>) {
     }
 }
 
+/// One display-only blit of the sprite.
+pub struct SpriteBlit {
+    pub texture: u32,
+    pub viewport: Area,
+    pub clip: Area,
+}
+
+impl From<SpriteBlit> for (u32, Area, Area) {
+    fn from(blit: SpriteBlit) -> Self {
+        (blit.texture, blit.viewport, blit.clip)
+    }
+}
+
 /// The sprite's display-only blits on an SDR output, inside each damage rect: over the
 /// shaded frame and unveiled, hidden on a blanked output, as dumb buffers drew it.
-pub fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+pub fn sdr_sprites(state: &State) -> Vec<SpriteBlit> {
     let Some(pointer) = state.pointer.cursor.pass else {
         return Vec::new();
     };
@@ -104,6 +117,10 @@ pub fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
 
     clips
         .filter(|clip| visible(*clip))
-        .map(|clip| (TEXTURE, area(sprite), area(clip)))
+        .map(|clip| SpriteBlit {
+            texture: TEXTURE,
+            viewport: area(sprite),
+            clip: area(clip),
+        })
         .collect()
 }

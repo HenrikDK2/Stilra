@@ -245,7 +245,10 @@ pub fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     .then(|| output.sdr_capture_color());
 
     let shade = wm_gpu_paint::display::sdr_shade(state);
-    let sprites = super::cursor::sdr_sprites(state);
+    let sprites: Vec<_> = super::cursor::sdr_sprites(state)
+        .into_iter()
+        .map(Into::into)
+        .collect();
     let overlay: Vec<(Area, [f32; 4])> = super::scene::indicator(state, true).collect();
 
     paint.submit_hdr_scene(

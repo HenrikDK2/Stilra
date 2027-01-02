@@ -196,6 +196,7 @@ impl DmabufFenceAcquireStateOps for State {
             if pool.0 != poll_id {
                 return false;
             }
+
             let mut any = false;
             for entry in &mut pool.1 {
                 // PERF: lazy disarm (like `StagingIdle`): only drain and clear

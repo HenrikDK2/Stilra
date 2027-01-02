@@ -76,6 +76,7 @@ impl SyncobjSurfaceOps for Surface {
                 let cleared = std::mem::take(&mut sync.cached);
                 releases.signal_now(cleared.release);
             }
+
             return true;
         };
 
