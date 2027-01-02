@@ -3,8 +3,8 @@
 
 use crate::drag::DragState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::render::overview::OverviewState as _;
 use crate::render::overview::Session;
 use crate::render::overview::input::OverviewInputState as _;

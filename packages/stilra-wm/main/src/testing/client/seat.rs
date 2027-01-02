@@ -2,8 +2,8 @@
 use super::Client;
 use crate::handlers::pass::PassState as _;
 use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 
 #[stilra_unit::test]
 fn motion_and_wheel_reach_the_pointer_before_composition() {

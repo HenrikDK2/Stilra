@@ -6,7 +6,7 @@ use crate::handlers::dnd_grab::Grab;
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::input::input_devices::touch::TouchState as _;
 use crate::input::ownership::OwnershipStateApi as _;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};

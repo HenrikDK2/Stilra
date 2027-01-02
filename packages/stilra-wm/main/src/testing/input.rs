@@ -4,7 +4,7 @@
 
 use super::Input;
 use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::{State, input_devices::Spec, output::outputs::output_at};
 use stilra_input::{
     Raw,

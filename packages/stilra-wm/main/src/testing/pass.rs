@@ -7,8 +7,8 @@ use crate::handlers::pass::PassState as _;
 use crate::input::FocusStateApi as _;
 #[cfg(feature = "unit-tests")]
 use crate::input::ownership::OwnershipStateApi as _;
-use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::output::hotplug::start_outputs;
 use crate::render::frame_callbacks::FrameCallbacksState as _;
 use crate::spawn::PortalPeer;

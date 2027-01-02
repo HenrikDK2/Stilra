@@ -3,7 +3,7 @@ use crate::State;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::input::ownership::OwnershipStateApi as _;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::testing::{PassHarness, peer};
 use wayland_client::Proxy;
 use wayland_client::protocol::wl_compositor::WlCompositor;

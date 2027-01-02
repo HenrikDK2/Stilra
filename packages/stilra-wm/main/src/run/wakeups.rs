@@ -41,7 +41,10 @@ const LOOP_TOKENS: &[(u64, &str)] = &[
     (crate::capture::TOKEN, "capture fence"),
     (crate::session::idle::TOKEN, "idle timer"),
     (crate::session::idle::SUPPLY_TOKEN, "power supply"),
-    (crate::input::pointer::MOTION, "pointer motion coalescing"),
+    (
+        crate::input::pointer::coalesce::TOKEN,
+        "pointer motion coalescing",
+    ),
     (crate::config::RELOAD_TOKEN, "config reload"),
     (crate::render::night_light::TOKEN, "night light timer"),
     (crate::session::autostart::TOKEN, "autostart"),

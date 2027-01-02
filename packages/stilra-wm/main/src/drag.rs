@@ -1,7 +1,7 @@
 use crate::drag::float::DragFloatState as _;
 use crate::drag::tile::DragTileState as _;
-use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::output::outputs::output_at;
 use crate::profile::surfaces::ProfileSurfacesState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;

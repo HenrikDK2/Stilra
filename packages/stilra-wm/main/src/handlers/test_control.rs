@@ -11,7 +11,7 @@
 use crate::handlers::shell::foreign_toplevel::requests::ForeignRequestState as _;
 use crate::input::FocusStateApi as _;
 use crate::input::ownership::OwnershipStateApi as _;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
 use crate::render::gpu::dump::GpuDumpState;
 use crate::state::State;
