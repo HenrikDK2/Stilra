@@ -1,8 +1,0 @@
-//! What happens to windows and surfaces over their life: arranging, layering, mapping, cleanup
-//! and the pass that applies it. It changes `State` and drives the layers between the two.
-
-pub(crate) mod arrange;
-pub(crate) mod indicator;
-pub(crate) mod lifecycle;
-pub(crate) mod overview;
-pub(crate) mod window;

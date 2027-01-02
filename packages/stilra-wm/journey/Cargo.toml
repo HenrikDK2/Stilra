@@ -56,6 +56,7 @@ wm-input-base.workspace = true
 wm-input-ops.workspace = true
 wm-kms = { workspace = true }
 wm-lifecycle.workspace = true
+wm-ops-base.workspace = true
 wm-render.workspace = true
 wm-scene.workspace = true
 wm-session = { workspace = true }
@@ -63,5 +64,6 @@ wm-state.workspace = true
 wm-testkit = { workspace = true }
 wm-trace-model = { workspace = true }
 wm-window.workspace = true
+wm-window-ops.workspace = true
 wm-xwayland = { workspace = true }
 wm-xwayland-ops.workspace = true

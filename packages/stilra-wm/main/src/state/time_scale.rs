@@ -1,7 +1,5 @@
 use super::State;
 
-pub(crate) use wm_backend_loop::time_scale::for_backend;
-
 /// Time scale behaviour of the compositor.
 pub trait TimeScaleState {
     /// Speeds up every product timeout by `scale` (`WM_TEST_TIME_SCALE`).

@@ -9,8 +9,7 @@ use stilra_sys_profiling::heap_profile::SamplingAllocator;
 #[global_allocator]
 static ALLOCATOR: SamplingAllocator = SamplingAllocator;
 
-pub(crate) use wm_profile_glue::control::BISECT_TIMER;
-pub(crate) use wm_profile_glue::control::TOKEN;
+use wm_profile_glue::control::BISECT_TIMER;
 
 pub(crate) type Control =
     wm_profile_glue::control::Control<wm_profile_report::compositor::Reports<bisect::Bisect>>;

@@ -1,10 +1,8 @@
 //! `hdr on|auto|off` on the running compositor and the mode column of its status.
 
 use super::live::Live;
-use crate::{
-    backend::kms::{hdr_auto, hdr_switch},
-    output::output_scale::reapply_hdr,
-    render::{color_control::keeping_colors, hdr_surface::content_on, views::ViewsState as _},
+use crate::render::{
+    color_control::keeping_colors, hdr_surface::content_on, views::ViewsState as _,
 };
 
 use wm_core::config::HdrMode;
@@ -49,7 +47,7 @@ impl Live<'_, '_> {
                         wm_profile_report::frames::gauges::request(
                             wm_profile_report::frames::gauges::MODE_CHANGE,
                         );
-                        hdr_switch::set_mode(
+                        wm_backend_display::hdr_switch::set_mode(
                             &mut parts,
                             output,
                             (self.options, state),
@@ -67,15 +65,15 @@ impl Live<'_, '_> {
             self.state.hdr.overrides.push((name.to_owned(), mode));
 
             if mode == HdrMode::Auto {
-                hdr_auto::step(
-                    None::<hdr_switch::Parts<'_, '_>>,
+                wm_backend_display::hdr_auto::step(
+                    None::<crate::backend::kms::session::Parts<'_, '_>>,
                     self.options,
                     self.state,
-                    hdr_auto::now(),
+                    wm_backend_display::hdr_auto::now(),
                 );
             }
 
-            reapply_hdr(self.state, &settings);
+            wm_color_ops::hdr_switch::reapply_hdr(self.state, &settings);
             return Ok(());
         }
 
@@ -102,7 +100,9 @@ impl Live<'_, '_> {
 
             match (held, hdr) {
                 (_, false) if incapable => "display not HDR-capable".to_owned(),
-                (Some((_, auto)), _) => auto.reason(hdr, hdr_auto::now()).to_owned(),
+                (Some((_, auto)), _) => auto
+                    .reason(hdr, wm_backend_display::hdr_auto::now())
+                    .to_owned(),
                 (None, true) => "hdr content visible".to_owned(),
                 (None, false) => "no hdr content".to_owned(),
             }
@@ -117,7 +117,6 @@ mod tests {
     use super::switch_preserving_white;
     use crate::{
         State,
-        output::outputs::add_outputs,
         render::{
             color_control::{keeping_colors, set_reference_white},
             output_color::{Settings, start_with_target},
@@ -126,6 +125,7 @@ mod tests {
     };
     use wm_core::pixels::Pixels;
     use wm_testbed::Scene;
+    use wm_window::outputs::add_outputs;
 
     fn start_hdr(state: &mut State, configured: u16, brightness: u8) {
         let settings = Settings {

@@ -4147,6 +4147,7 @@ dependencies = [
  "wm-input-ops",
  "wm-kms",
  "wm-lifecycle",
+ "wm-ops-base",
  "wm-render",
  "wm-scene",
  "wm-session",
@@ -4154,6 +4155,7 @@ dependencies = [
  "wm-testkit",
  "wm-trace-model",
  "wm-window",
+ "wm-window-ops",
  "wm-xwayland",
  "wm-xwayland-ops",
 ]

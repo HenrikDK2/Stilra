@@ -2,15 +2,13 @@
 
 use super::{Config, State, io};
 use crate::config::ConfigState as _;
-use crate::config::companions::ConfigCompanionsState as _;
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::layouts::LayoutState as _;
-use crate::{
-    capture::indicator::colors::ShareIndicator as _,
-    handlers::session::system_bell::configure_bell_flash, input::layouts::PreparedLayouts,
-};
+use crate::handlers::session::system_bell::configure_bell_flash;
 use std::path::Path;
-pub(crate) use wm_boot::config_load::{Startup, load};
+use wm_capture_ops::indicator::colors::ShareIndicator as _;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
+use wm_input_ops::layouts::LayoutState as _;
+use wm_input_ops::layouts::PreparedLayouts;
+use wm_window::companions::ConfigCompanionsState as _;
 
 pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,
@@ -38,7 +36,7 @@ impl Companions {
 
         state.overlays.notice.configure(terminal, launcher, path);
         companions.configure(state, path);
-        crate::diagnostics::phase("companions-spawned");
+        wm_core::phase::phase("companions-spawned");
     }
 
     pub(crate) fn configure(self, state: &mut State, path: Option<&Path>) {

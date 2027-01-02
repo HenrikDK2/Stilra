@@ -1,17 +1,17 @@
 //! Post-dispatch frame settlement, draw, and client flush for one live pass.
 
 use super::{Live, Pass, Result, Source};
-use crate::capture::FlushCaptures as _;
 use crate::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
 use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::commit::timing::TimingStateOps as _;
-use crate::diagnostics::mapping::MappingState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
-use crate::window_management::overview::OverviewControlState as _;
-use crate::xwayland::host::XwmState;
-use crate::{backend, profile, session};
+use crate::{backend, profile};
+use wm_capture_ops::flush::FlushCaptures as _;
+use wm_ops_base::diagnostics::mapping::MappingState as _;
 use wm_render::gpu_capture::CaptureStateOps as _;
+use wm_window_ops::overview::OverviewControlState as _;
+use wm_xwayland_ops::host::XwmState;
 
 impl Live<'_, '_> {
     /// Follows up on the events before the frame is decided.
@@ -28,7 +28,7 @@ impl Live<'_, '_> {
             x.update(&mut XwmState(self.state), self.poll, 0)?;
         }
 
-        backend::kms::resume::step(
+        wm_backend_loop::resume::step(
             (self.devices.as_ref(), self.poll, self.watchdog.as_ref()),
             self.kms,
             self.kms_options,
@@ -65,7 +65,7 @@ impl Live<'_, '_> {
         }
 
         profile::Control::stall_next_frame(self.profile.as_mut(), self.state);
-        session::latency::phase(session::latency::DRAW, pass.last_token);
+        wm_session_api::latency::phase(wm_session_api::latency::DRAW, pass.last_token);
         let input = self.state.pending_input(serial, self.display);
         backend::draw(
             (self.kms, self.headless),

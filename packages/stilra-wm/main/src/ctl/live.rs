@@ -5,9 +5,9 @@ use wm_ctl::hdr::{OutputStatus, Target};
 use wm_kms_api::report;
 
 use crate::{
-    backend::kms::{Options, hdr_switch},
+    backend::kms::session::Parts,
     render::output_color::{Settings, gamut_text},
-    state::{Output, State},
+    state::State,
 };
 
 use wm_core::config::HdrMode;
@@ -16,17 +16,17 @@ use std::path::{Path, PathBuf};
 
 pub struct Live<'a, 'k> {
     pub state: &'a mut State,
-    pub options: &'a mut Options,
+    pub options: &'a mut wm_kms::plan::Options,
     /// Present on the KMS backend.
-    pub kms: Option<hdr_switch::Parts<'a, 'k>>,
+    pub kms: Option<Parts<'a, 'k>>,
     pub config: Option<&'a Path>,
 }
 
 impl<'a, 'k> Live<'a, 'k> {
     pub fn new(
         state: &'a mut State,
-        options: &'a mut Options,
-        kms: Option<hdr_switch::Parts<'a, 'k>>,
+        options: &'a mut wm_kms::plan::Options,
+        kms: Option<Parts<'a, 'k>>,
         config: Option<&'a Path>,
     ) -> Self {
         Self {
@@ -42,7 +42,8 @@ impl Live<'_, '_> {
     /// Why the monitor of `output` cannot show HDR, if it cannot.
     fn incapable(&mut self, output: u32) -> Option<String> {
         if let Some(parts) = &self.kms {
-            let probed = hdr_switch::probe(parts, output, self.options, self.state);
+            let probed =
+                wm_backend_display::hdr_switch::probe(parts, output, self.options, self.state);
             return probed.err().map(|error| error.to_string());
         }
 
@@ -54,9 +55,9 @@ impl Live<'_, '_> {
             .then(|| "this backend has no runtime HDR switch".to_owned())
     }
 
-    fn runs_hdr(&self, output: &Output) -> bool {
+    fn runs_hdr(&self, output: &wm_output::outputs::Output) -> bool {
         if let Some(parts) = &self.kms {
-            hdr_switch::active(parts.session.as_ref(), output.id)
+            wm_backend_display::hdr_switch::active(parts.session.as_ref(), output.id)
         } else if self.state.hdr.per_output.is_none() {
             self.state.render.output_color.is_some()
         } else {
@@ -198,7 +199,7 @@ impl Target for Live<'_, '_> {
     fn issue_facts(&mut self) -> String {
         format!(
             "{}\n{}",
-            crate::profile::issue::facts(self.state),
+            wm_profile_glue::issue::facts(self.state),
             self.report()
         )
     }

@@ -84,7 +84,6 @@ const LOCK_KEYBIND: Meta = Meta {
            session's Wayland display",
     doc: "docs/usage/session.md#session-lock",
     paths: &[
-        "packages/stilra-wm/main/src/session/spawn.rs",
         "packages/stilra-wm/spawn/src/lib.rs",
         "packages/stilra-wm/main/src/input",
         "packages/stilra-wm/settings/src/config",

@@ -2,17 +2,14 @@
 
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::selection::dnd::DndState as _;
-use crate::input::input_devices::source::DeviceSourceState as _;
 use crate::render::animation::advance::AnimationAdvanceState as _;
+use wm_input_ops::input_devices::source::DeviceSourceState as _;
 mod frame;
 
 use super::wake;
 use crate::handlers::session::security_context::security_ready;
-use crate::xwayland::host::XwmState;
-use crate::{
-    Parts, State, autostart, backend, config, ctl, handlers, input_devices, profile, session,
-    socket, spawn, xwayland,
-};
+use crate::{Parts, State, backend, config, ctl, handlers, profile, session};
+use wm_xwayland_ops::host::XwmState;
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -34,22 +31,22 @@ pub(super) struct Live<'r, 'k> {
     /// The commands from the command line: terminal and launcher.
     pub(super) commands: (&'r Option<String>, &'r Option<String>),
     pub(super) config_path: Option<&'r Path>,
-    pub(super) reload: &'r mut Option<config::Reload>,
-    pub(super) kms_options: &'r mut backend::kms::Options,
+    pub(super) reload: &'r mut Option<wm_boot::config_source::Reload>,
+    pub(super) kms_options: &'r mut wm_kms::plan::Options,
     pub(super) startup: &'r mut Option<Sender<()>>,
-    pub(super) devices: &'k Option<RefCell<backend::kms::devices::Devices>>,
+    pub(super) devices: &'k Option<RefCell<wm_backend_kms::devices::Devices>>,
     pub(super) poll: &'k Poll,
     pub(super) watchdog: &'k Option<StallWatchdog>,
     pub(super) kms: &'r mut Option<backend::kms::Session<'k>>,
-    pub(super) hdr: &'r mut backend::kms::hdr_auto::Wake,
-    pub(super) headless: &'r mut backend::headless::Events,
-    pub(super) xserver: &'r mut Option<xwayland::Server>,
+    pub(super) hdr: &'r mut wm_backend_display::hdr_auto::Wake,
+    pub(super) headless: &'r mut wm_backend_loop::headless::Events,
+    pub(super) xserver: &'r mut Option<wm_xwayland::Server>,
     pub(super) profile: &'r mut Option<profile::Control>,
-    pub(super) control: &'r Option<ctl::Endpoint>,
-    pub(super) screensaver: &'r mut Option<session::idle::screensaver::ScreenSaver>,
-    pub(super) starts: &'r mut autostart::Autostart,
-    pub(super) greeter: &'r mut Option<session::greeter::Greeter>,
-    pub(super) latency: &'r mut session::latency::Latency,
+    pub(super) control: &'r Option<wm_ctl::Endpoint>,
+    pub(super) screensaver: &'r mut Option<wm_session::idle::screensaver::ScreenSaver>,
+    pub(super) starts: &'r mut wm_capture_ops::autostart::Autostart,
+    pub(super) greeter: &'r mut Option<wm_session_api::greeter::Greeter>,
+    pub(super) latency: &'r mut wm_session_api::latency::Latency,
 }
 
 /// Single-source wakeup kind for fast-path passes; any mixed or general token yields `Other`.
@@ -135,7 +132,7 @@ impl Live<'_, '_> {
         for &token in tokens {
             pass.last_token = token;
             pass.x_sync = true;
-            session::latency::phase(session::latency::HANDLER, token);
+            wm_session_api::latency::phase(wm_session_api::latency::HANDLER, token);
             let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
             let wake_began = stilra_sys::event::handler_start();
 
@@ -165,14 +162,16 @@ impl Live<'_, '_> {
         let prior = std::mem::replace(&mut pass.source, Source::Other);
 
         match token {
-            profile::TOKEN => self
+            wm_profile_glue::control::TOKEN => self
                 .profile
                 .as_mut()
                 .unwrap()
                 .dispatch(self.state, self.config_path)?,
-            ctl::TOKEN if self.control.is_some() => self.serve_control()?,
-            backend::kms::hdr_auto::TOKEN => self.hdr.fired()?,
-            profile::BISECT_TIMER => self.profile.as_mut().unwrap().expire_bisect(self.state)?,
+            wm_ctl::TOKEN if self.control.is_some() => self.serve_control()?,
+            wm_backend_display::hdr_auto::TOKEN => self.hdr.fired()?,
+            wm_profile_glue::control::BISECT_TIMER => {
+                self.profile.as_mut().unwrap().expire_bisect(self.state)?
+            }
             token if wake::owned(token) => {
                 if wake::serve(self.state, token, self.poll, self.refresh)?
                     && matches!(prior, Source::Any | Source::Maintenance)
@@ -180,33 +179,35 @@ impl Live<'_, '_> {
                     pass.source = Source::Maintenance;
                 }
             }
-            autostart::TOKEN => self.starts.fired(self.state, self.name)?,
-            session::idle::screensaver::TOKEN => {
+            wm_capture_ops::autostart::TOKEN => self.starts.fired(self.state, self.name)?,
+            wm_session::idle::screensaver::TOKEN => {
                 session::idle::screensaver::dispatch(self.screensaver, self.state, self.poll);
             }
-            spawn::PORTAL_TOKEN => self.state.session.programs.portal_fired(self.handle),
+            wm_session::spawn::PORTAL_TOKEN => {
+                self.state.session.programs.portal_fired(self.handle)
+            }
             9 => return Ok(Next::Stop),
             8 => {
                 let binding = self.state.seat.binding();
                 self.reload.as_mut().unwrap().saved(binding)?;
             }
-            config::RELOAD_TOKEN => self.apply_config()?,
-            handlers::session::security_context::BASE..xwayland::LISTENER => {
+            wm_boot::config_source::RELOAD_TOKEN => self.apply_config()?,
+            handlers::session::security_context::BASE..wm_xwayland::LISTENER => {
                 security_ready(self.state, token, self.handle)?;
             }
-            xwayland::WIRE | xwayland::TRANSFER.. => {
+            wm_xwayland::WIRE | wm_xwayland::TRANSFER.. => {
                 if let Some(x) = self.xserver {
                     x.update(&mut XwmState(self.state), self.poll, token)?;
                     pass.x_sync = false;
                 }
             }
-            xwayland::LISTENER => session::xwayland_listener(
+            wm_xwayland::LISTENER => session::xwayland_listener(
                 self.xserver.as_mut().unwrap(),
                 self.poll,
                 self.state,
                 self.handle,
             ),
-            xwayland::READY => self
+            wm_xwayland::READY => self
                 .xserver
                 .as_mut()
                 .unwrap()
@@ -221,7 +222,11 @@ impl Live<'_, '_> {
     fn dispatch_events(&mut self, token: u64, prior: Source, pass: &mut Pass) -> Result<Next> {
         match token {
             5 => self.headless.tick(self.state, self.refresh)?,
-            1 => socket::accept_clients(self.socket.unwrap(), self.state, self.handle)?,
+            1 => wm_ops_base::session::socket::accept_clients(
+                self.socket.unwrap(),
+                self.state,
+                self.handle,
+            )?,
             2 => {
                 self.state.dispatch_clients(self.display)?;
                 if !self.state.update_dnd(0)
@@ -245,8 +250,8 @@ impl Live<'_, '_> {
                     return Ok(Next::Stop);
                 }
             }
-            backend::kms::devices::TOKEN if self.devices.is_some() => {
-                backend::kms::console::dispatch(
+            wm_backend_kms::devices::TOKEN if self.devices.is_some() => {
+                wm_backend_loop::console::dispatch(
                     self.devices.as_ref().unwrap(),
                     self.kms,
                     self.kms_options,
@@ -255,7 +260,9 @@ impl Live<'_, '_> {
                     self.state,
                 )?;
             }
-            token if input_devices::source::owns(token) => self.state.read_fake_input(token)?,
+            token if wm_input_ops::input_devices::source::owns(token) => {
+                self.state.read_fake_input(token)?
+            }
             token if self.kms.is_some() => {
                 if matches!(prior, Source::Any | Source::Evdev)
                     && backend::kms::is_evdev_token(token)
@@ -263,7 +270,7 @@ impl Live<'_, '_> {
                     pass.source = Source::Evdev;
                 }
 
-                backend::kms::dispatch::on_token(self.kms.as_mut().unwrap(), token, self.state)?;
+                wm_backend_loop::dispatch::on_token(self.kms.as_mut().unwrap(), token, self.state)?;
             }
             _ if self.devices.is_some() => {}
             token => self.headless.fake_event(token, self.poll, self.state)?,
@@ -281,7 +288,7 @@ impl Live<'_, '_> {
                 self.watchdog.as_ref(),
             );
             let mut target = ctl::Live::new(self.state, self.kms_options, kms, self.config_path);
-            ctl::run(&mut target, line).map_err(|refusal| refusal.0)
+            wm_ctl::run(&mut target, line).map_err(|refusal| refusal.0)
         })?;
 
         Ok(())
@@ -310,7 +317,7 @@ impl Live<'_, '_> {
             self.xserver.as_mut(),
             &mut |state, config| {
                 if let Some(parts) = &mut parts {
-                    crate::backend::kms::hdr_switch::reload(parts, options, state, config);
+                    wm_backend_display::hdr_switch::reload(parts, options, state, config);
                 }
             },
         )?;

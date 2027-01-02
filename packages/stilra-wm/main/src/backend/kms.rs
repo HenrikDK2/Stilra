@@ -1,24 +1,11 @@
-pub(crate) use wm_backend_kms::devices;
-pub(crate) use wm_backend_loop::console;
-pub(crate) use wm_backend_loop::dispatch;
 pub(crate) mod dry_run;
-pub(crate) mod fake_clock;
-pub(crate) mod hdr_auto;
-pub(crate) mod hdr_switch;
-mod hotplug;
-pub(crate) mod resume;
-pub(crate) use wm_backend_kms::frame_trace;
-pub(crate) use wm_kms::plan;
 pub(crate) mod session;
 pub(crate) use dry_run::dry_run;
-pub use plan::{Options, Plan};
 pub use session::Session;
 pub(crate) use session::SessionLink;
-pub(crate) use wm_backend_display::start::Start;
-pub(crate) use wm_backend_display::startup;
 
 /// Whether `token` belongs to a KMS evdev input device slot (excluding `1 << 55`
 /// KMS control, hotplug, connector, resume, and secondary-head repaint tokens).
 pub fn is_evdev_token(token: u64) -> bool {
-    (hotplug::INPUT_TOKEN_BASE..hotplug::TOKEN).contains(&token)
+    (wm_backend_loop::hotplug::INPUT_TOKEN_BASE..wm_backend_loop::hotplug::TOKEN).contains(&token)
 }

@@ -2,22 +2,13 @@
 //! test fixture, so both serve these tokens the same way.
 
 use crate::State;
-use crate::capture;
-use crate::capture::FlushCaptures as _;
-use crate::capture::IdlePagesReady as _;
 use crate::commit;
 use crate::commit::drain::DrainStateOps as _;
 use crate::commit::shm_warm::ShmWarmStateOps as _;
 use crate::commit::timing::TimingStateOps as _;
-use crate::diagnostics;
-use crate::diagnostics::mapping::MappingState as _;
 use crate::gpu;
 use crate::handlers;
 use crate::handlers::session::system_bell::expire_overlay;
-use crate::input;
-use crate::input::pointer::coalesce::CoalesceState as _;
-use crate::input::pointer::follow::PointerFollowState as _;
-use crate::profile;
 use crate::render;
 use crate::render::frame_callbacks::overdue;
 use crate::render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
@@ -26,12 +17,16 @@ use crate::render::gpu::retention::snapshot::RetentionSnapshotStateOps as _;
 use crate::render::gpu::shm_holds::GpuShmHoldsState;
 use crate::render::gpu::staging::GpuStagingState;
 use crate::render::night_light::night_fired;
-use crate::session;
-use crate::session::idle::logind::IdleLogindState as _;
-use crate::window_management::indicator::IndicatorArrangeState as _;
 use stilra_sys::event::Poll;
+use wm_capture_ops::flush::FlushCaptures as _;
+use wm_capture_ops::handoff::idle_pages::IdlePagesReady as _;
+use wm_compose::pointer_follow::PointerFollowState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_idle::supply::IdleSupplyState as _;
+use wm_input_base::input::pointer::coalesce::CoalesceState as _;
+use wm_ops_base::diagnostics::mapping::MappingState as _;
+use wm_ops_base::idle::logind::IdleLogindState as _;
+use wm_window_ops::indicator::IndicatorArrangeState as _;
 
 /// Whether [`serve`] handles `token`.
 pub fn owned(token: u64) -> bool {
@@ -39,10 +34,10 @@ pub fn owned(token: u64) -> bool {
         token,
         commit::dmabuf::fence::TOKEN
             | commit::timing::TOKEN
-            | diagnostics::MAP_TIMEOUT
-            | profile::issue::TOKEN
-            | capture::TOKEN
-            | capture::IDLE_PAGES..=commit::shm_warm::TOKEN
+            | wm_ops_base::diagnostics::mapping::MAP_TIMEOUT
+            | wm_profile_glue::issue::TOKEN
+            | wm_capture::jobs::TOKEN
+            | wm_capture_model::IDLE_PAGES..=commit::shm_warm::TOKEN
             | gpu::COMPLETE..=gpu::STAGING_IDLE
             | render::animation::indicator::TOKEN
             | wm_gpu_model::holds::TOKEN
@@ -51,11 +46,11 @@ pub fn owned(token: u64) -> bool {
             | 10
             | handlers::session::system_bell::TOKEN
             | render::night_light::TOKEN
-            | session::idle::TOKEN
-            | session::idle::SUPPLY_TOKEN
-            | session::idle::SUSPEND_TOKEN
-            | input::pointer::coalesce::TOKEN
-            | input::pointer::follow::FOCUS_DWELL_TOKEN
+            | wm_seat_model::idle::TOKEN
+            | wm_seat_model::idle::SUPPLY_TOKEN
+            | wm_ops_base::idle::logind::SUSPEND_TOKEN
+            | wm_input_base::input::pointer::coalesce::TOKEN
+            | wm_compose::pointer_follow::FOCUS_DWELL_TOKEN
     )
 }
 
@@ -72,10 +67,10 @@ pub fn serve(
     match token {
         commit::dmabuf::fence::TOKEN => state.ready_dma(),
         commit::timing::TOKEN => state.timing_wake()?,
-        diagnostics::MAP_TIMEOUT => state.map_timeout()?,
-        profile::issue::TOKEN => profile::issue::finish(state),
-        capture::TOKEN => state.capture_fence_ready(),
-        capture::IDLE_PAGES => {
+        wm_ops_base::diagnostics::mapping::MAP_TIMEOUT => state.map_timeout()?,
+        wm_profile_glue::issue::TOKEN => wm_profile_glue::issue::finish(state),
+        wm_capture::jobs::TOKEN => state.capture_fence_ready(),
+        wm_capture_model::IDLE_PAGES => {
             state.capture_idle_pages_ready()?;
             maintenance_quiet = false;
         }
@@ -97,11 +92,11 @@ pub fn serve(
         }
         token @ (10 | handlers::session::system_bell::TOKEN) => expire_overlay(state, token)?,
         render::night_light::TOKEN => night_fired(state)?,
-        session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
-        session::idle::TOKEN => state.idle_timer_fired()?,
-        session::idle::SUSPEND_TOKEN => state.suspend_ready(),
-        input::pointer::coalesce::TOKEN => state.motion_timer_fired(),
-        input::pointer::follow::FOCUS_DWELL_TOKEN => state.hover_focus_timer_fired(),
+        wm_seat_model::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
+        wm_seat_model::idle::TOKEN => state.idle_timer_fired()?,
+        wm_ops_base::idle::logind::SUSPEND_TOKEN => state.suspend_ready(),
+        wm_input_base::input::pointer::coalesce::TOKEN => state.motion_timer_fired(),
+        wm_compose::pointer_follow::FOCUS_DWELL_TOKEN => state.hover_focus_timer_fired(),
         token => unreachable!("token {token} is not a State wakeup"),
     }
 

@@ -1,7 +1,7 @@
 //! Ordinary seat events reach an in-process client.
 use super::Client;
-use wm::internals::input::input_devices::apply::DeviceApplyState as _;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
 use wm_lifecycle::pass::PassState as _;
 
@@ -53,8 +53,8 @@ fn motion_and_wheel_reach_the_pointer_before_composition() {
         assert!(state.pending_input(state.serial, &mut display).is_none());
     }
 
-    let a = state.add_input_device("fine", wm::internals::input_devices::Spec::Mouse);
-    let b = state.add_input_device("other", wm::internals::input_devices::Spec::Mouse);
+    let a = state.add_input_device("fine", wm_input_ops::input_devices::Spec::Mouse);
+    let b = state.add_input_device("other", wm_input_ops::input_devices::Spec::Mouse);
     wheel_frame(&mut state, a, 60, 30);
     wheel_frame(&mut state, b, -60, -60);
     wheel_frame(&mut state, a, 60, 30);

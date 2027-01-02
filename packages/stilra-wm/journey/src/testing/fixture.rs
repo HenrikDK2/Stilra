@@ -12,16 +12,16 @@ use stilra_sys::event::Poll;
 use wayland_server::Display;
 use wm::internals::commit::dmabuf::fence::acquire::DmabufFenceAcquireStateOps as _;
 use wm::internals::commit::timing::TimingStateOps as _;
-use wm::internals::diagnostics::mapping::MappingState as _;
-use wm::internals::input::input_devices::source::DeviceSourceState as _;
-use wm::internals::window_management::overview::OverviewControlState as _;
 use wm_capture_ops::flush::FlushCaptures as _;
 use wm_commit_shm::shm_warm::ShmWarmStateOps as _;
 use wm_dnd::dnd::DndState as _;
+use wm_input_ops::input_devices::source::DeviceSourceState as _;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_lifecycle::pass::PassState as _;
+use wm_ops_base::diagnostics::mapping::MappingState as _;
 use wm_render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
 use wm_state::State;
+use wm_window_ops::overview::OverviewControlState as _;
 
 /// Wakeups served in one settle before the fixture calls the loop stuck.
 const SETTLE_LIMIT: usize = 10_000;
@@ -162,7 +162,7 @@ impl Fixture {
                     s.dispatch_clients(&mut self.display)?;
                     s.update_dnd(0);
                 }
-                token if wm::internals::input_devices::source::owns(token) => {
+                token if wm_input_ops::input_devices::source::owns(token) => {
                     s.read_fake_input(token)?
                 }
                 token => panic!("fixture: no handler for wakeup token {token}"),

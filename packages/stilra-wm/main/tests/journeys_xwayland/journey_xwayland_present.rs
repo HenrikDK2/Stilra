@@ -16,7 +16,6 @@ const XWAYLAND_CURSOR: Meta = Meta {
            instead of the themed arrow",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
-        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/main/src/handlers/seat",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
@@ -39,7 +38,6 @@ const XWAYLAND_DRI3: Meta = Meta {
            node (or hides it with one)",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
-        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/input-base/src",
@@ -55,7 +53,6 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
            restarting once with -shm",
     doc: "docs/usage/desktop.md#xwayland",
     paths: &[
-        "packages/stilra-wm/main/src/xwayland.rs",
         "packages/stilra-wm/xwayland/src",
         "packages/stilra-wm/links/src",
         "packages/stilra-wm/input-base/src",

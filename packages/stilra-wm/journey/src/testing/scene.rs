@@ -8,8 +8,8 @@ use wayland_server::Resource;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, Display};
-use wm::internals::window_management::lifecycle::LifecycleState as _;
 use wm_buffer::SolidPixel;
+use wm_window_ops::lifecycle::LifecycleState as _;
 
 pub struct Scene {
     pub display: Display<wm_state::State>,

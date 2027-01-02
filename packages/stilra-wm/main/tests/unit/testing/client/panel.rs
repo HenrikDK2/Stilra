@@ -4,8 +4,8 @@ use super::Client;
 use stilra_journey::testing::PassHarness;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::Layer;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Anchor;
-use wm::internals::window_management::arrange::ArrangeState as _;
 use wm_core::layout::Rect;
+use wm_window_ops::arrange::ArrangeState as _;
 
 const ZONE: i32 = 60;
 

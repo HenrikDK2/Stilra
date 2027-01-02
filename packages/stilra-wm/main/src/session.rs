@@ -1,36 +1,34 @@
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
-use crate::input::input_devices::source::DeviceSourceState as _;
-use crate::session::spawn::SessionSpawnState as _;
 use wm_idle::evaluate::IdleEvaluateState as _;
-pub(crate) mod autostart;
+use wm_input_ops::input_devices::source::DeviceSourceState as _;
+use wm_window::spawn::SessionSpawnState as _;
 pub(crate) mod idle;
-pub(crate) use wm_ops_base::session::socket;
-pub(crate) mod spawn;
-pub(crate) use wm_session_api::{greeter, latency};
+use wm_ops_base::session::socket;
+use wm_session_api::{greeter, latency};
 
-use crate::xwayland::host::XwmState;
 use std::io::{
     Write, {self},
 };
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use wm_xwayland_ops::host::XwmState;
 
 use stilra_config::WatchedConfig;
 use stilra_sys::event::Poll;
 use wayland_server::{Display, DisplayHandle, ListeningSocket};
 
 use crate::State;
-use idle::screensaver::ScreenSaver;
+use wm_session::idle::screensaver::ScreenSaver;
 
 /// Says that clients can connect; returns the launcher when it started this process. It
 /// answers there once the programs of the session can be started.
 pub(crate) fn ready(
     socket_name: &str,
-    xserver: Option<&crate::xwayland::Server>,
+    xserver: Option<&wm_xwayland::Server>,
 ) -> io::Result<(latency::Latency, Option<UnixStream>)> {
-    let latency = latency::Latency::start(crate::backend::kms::frame_trace::latency_grant);
+    let latency = latency::Latency::start(wm_backend_kms::frame_trace::latency_grant);
 
     if std::env::var_os("STILRA_SESSION_READY").is_some() {
         // The launcher gives wm one end of a private socket as stdin.
@@ -58,22 +56,22 @@ pub(crate) fn ready(
 /// Start Xwayland for a client on its listening socket; a failure rejects the client.
 /// Reserves the X display unless Xwayland is off.
 pub(crate) fn reserve_x11(
-    mode: crate::xwayland::Mode,
+    mode: wm_xwayland::Mode,
     runtime: &std::ffi::OsStr,
     headless: bool,
-) -> io::Result<Option<crate::xwayland::Server>> {
-    if mode == crate::xwayland::Mode::Off {
+) -> io::Result<Option<wm_xwayland::Server>> {
+    if mode == wm_xwayland::Mode::Off {
         return Ok(None);
     }
 
     let (tmp, runtime) = (Path::new("/tmp"), Path::new(runtime));
-    crate::xwayland::Server::reserve(tmp, runtime, headless).map(Some)
+    wm_xwayland::Server::reserve(tmp, runtime, headless).map(Some)
 }
 
 /// Listens on the reserved X display and, when `mode` is on, starts Xwayland.
 pub(crate) fn start_x11(
-    xserver: &mut Option<crate::xwayland::Server>,
-    mode: crate::xwayland::Mode,
+    xserver: &mut Option<wm_xwayland::Server>,
+    mode: wm_xwayland::Mode,
     poll: &Poll,
     state: &State,
     handle: &mut DisplayHandle,
@@ -81,12 +79,12 @@ pub(crate) fn start_x11(
     if let Some(server) = xserver {
         server.listen(poll)?;
 
-        if mode == crate::xwayland::Mode::On {
+        if mode == wm_xwayland::Mode::On {
             server.start(
                 poll,
                 &state.session.programs.signals,
                 handle,
-                &crate::xwayland::host::launch(),
+                &wm_xwayland_ops::host::launch(),
             )?;
         }
     }
@@ -103,7 +101,7 @@ pub(crate) fn suspend_enabled(restricted: bool, backend: &str) -> bool {
 }
 
 pub(crate) fn xwayland_listener(
-    xserver: &mut crate::xwayland::Server,
+    xserver: &mut wm_xwayland::Server,
     poll: &Poll,
     state: &State,
     handle: &mut DisplayHandle,
@@ -112,7 +110,7 @@ pub(crate) fn xwayland_listener(
         poll,
         &state.session.programs.signals,
         handle,
-        &crate::xwayland::host::launch(),
+        &wm_xwayland_ops::host::launch(),
     ) {
         stilra_log::warn!("app", "Xwayland startup failed: {error}");
         xserver.reject_pending();
@@ -121,7 +119,7 @@ pub(crate) fn xwayland_listener(
 
 pub(crate) fn finish(
     state: &mut State,
-    devices: Option<std::cell::RefCell<crate::backend::kms::devices::Devices>>,
+    devices: Option<std::cell::RefCell<wm_backend_kms::devices::Devices>>,
     restricted: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     state.session.programs.stop_portal();
@@ -139,8 +137,8 @@ pub(crate) fn signal(
     state: &mut State,
     poll: &Poll,
     greeter: &mut Option<greeter::Greeter>,
-    xserver: &mut Option<crate::xwayland::Server>,
-    headless: &mut crate::backend::headless::Events,
+    xserver: &mut Option<wm_xwayland::Server>,
+    headless: &mut wm_backend_loop::headless::Events,
     unmanaged: bool,
 ) -> Result<bool, Box<dyn std::error::Error>> {
     match state.session.programs.signals.read()? {
@@ -211,7 +209,7 @@ pub(crate) fn serve_early(
 
     state.dispatch_clients(display)?;
     state.flush_client_events(display)?;
-    crate::diagnostics::phase("served-early");
+    wm_core::phase::phase("served-early");
 
     Ok(())
 }

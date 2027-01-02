@@ -1,5 +1,5 @@
 //! What wm keeps for the screen sharing portal: its connections and settings, the picker
-//! feed and global shortcuts. The behaviour is `stilra-wm`'s `capture/share.rs`.
+//! feed and global shortcuts. The behaviour is `wm-capture-ops`'s `share.rs`.
 
 pub mod picker;
 pub mod session_end;

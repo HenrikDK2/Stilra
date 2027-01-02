@@ -1,5 +1,5 @@
 //! Display-only screen-share decoration. Capture sources always read the clean scene.
-//! Collecting what to mark from the surfaces is `stilra-wm`'s `capture/indicator.rs`.
+//! Collecting what to mark from the surfaces is `wm-capture-ops`'s `indicator.rs`.
 
 use stilra_color::{ColorDescription, Primaries, Rgba, Transfer, Transform};
 use stilra_config::Theme;

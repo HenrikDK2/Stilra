@@ -7,7 +7,7 @@ use wm_core::config::Config;
 use wm_core::config::NamedOutput;
 use wm_dispatch_base::output_cycle::hotplug;
 #[cfg(feature = "unit-tests")]
-pub(crate) use wm_dispatch_base::output_cycle::hotplug::Connected;
+use wm_dispatch_base::output_cycle::hotplug::Connected;
 
 #[cfg(feature = "unit-tests")]
 pub fn monitors_connected(wm: &mut State, monitors: &[Connected]) {

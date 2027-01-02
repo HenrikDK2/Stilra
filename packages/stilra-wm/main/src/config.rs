@@ -1,31 +1,28 @@
-use crate::config::companions::ConfigCompanionsState as _;
-use crate::window_management::indicator::IndicatorArrangeState as _;
-use wm_lifecycle::input_method::method::InputMethodMethodState as _;
-pub(crate) mod companions;
-use crate::capture::indicator::colors::ShareIndicator as _;
-use crate::capture::share::ShareConfig as _;
 use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
 use crate::handlers::session::system_bell::configure_bell_flash;
-use crate::input::KeyRoute;
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::layouts::LayoutState as _;
-use crate::input::virtual_input::VirtualInputState as _;
-use crate::output::output_scale::set_named_hdr;
 use crate::output::settings::reload_outputs;
 use crate::render::views::ViewsState as _;
 use crate::state::State;
-use crate::window_management::arrange::ArrangeState as _;
-use crate::window_management::window::WindowSurface as _;
-use companions::default_launcher;
 use std::io;
 use stilra_desktop::ExecutableSearch;
+use wm_boot::config_source::{Loaded, Reload};
+use wm_capture_ops::indicator::colors::ShareIndicator as _;
+use wm_capture_ops::share::ShareConfig as _;
+use wm_color_ops::hdr_switch::set_named_hdr;
+use wm_commit_apply::window::WindowSurface as _;
 use wm_core::config::Config;
 use wm_idle::evaluate::IdleEvaluateState as _;
-pub(crate) use wm_view_model::overlay;
+use wm_input::KeyRoute;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
+use wm_input_ops::layouts::LayoutState as _;
+use wm_input_ops::virtual_input::VirtualInputState as _;
+use wm_lifecycle::input_method::method::InputMethodMethodState as _;
+use wm_window::companions::ConfigCompanionsState as _;
+use wm_window::companions::default_launcher;
+use wm_window_ops::arrange::ArrangeState as _;
+use wm_window_ops::indicator::IndicatorArrangeState as _;
 
 pub(crate) mod startup;
-
-pub(crate) use wm_boot::config_source::{Loaded, RELOAD_TOKEN, Reload, check, read_config};
 
 /// Re-plans the KMS output properties for a reloaded config.
 pub type KmsReload<'a> = &'a mut dyn FnMut(&mut State, &Config);
@@ -34,8 +31,8 @@ pub fn apply_saved(
     reload: &mut Reload,
     state: &mut State,
     commands: &impl Fn(&Config, &mut ExecutableSearch) -> (String, String),
-    starts: &mut crate::autostart::Autostart,
-    xserver: Option<&mut crate::xwayland::Server>,
+    starts: &mut wm_capture_ops::autostart::Autostart,
+    xserver: Option<&mut wm_xwayland::Server>,
     kms: KmsReload<'_>,
 ) -> io::Result<()> {
     let _tag = stilra_sys_profiling::heap_profile::Tag::new(
@@ -93,7 +90,7 @@ pub fn apply_saved(
         }
     };
 
-    state.trace.push(crate::trace::Event::Config(status));
+    state.trace.push(wm_trace_model::Event::Config(status));
     stilra_log::info!(
         "config",
         result = status,
@@ -174,7 +171,7 @@ impl ConfigState for State {
         self.model.configure_tile_slots(&apps);
         self.consent.policy.configure(&screenshare, &apps);
         self.recheck_input_method();
-        self.refresh_virtual_input(crate::input::ownership::Refresh::Policy);
+        self.refresh_virtual_input(wm_input_ops::ownership::Refresh::Policy);
         self.clipboard_cleanup(true);
         self.configure_share(screenshare.settings);
         self.style.apps = apps;
@@ -197,7 +194,7 @@ impl ConfigState for State {
             wm_color_ops::output_color::Settings::reloaded(config, fixture.as_deref(), base)
         };
 
-        crate::xwayland::set_acceleration(config.xwayland_acceleration);
+        wm_xwayland::set_acceleration(config.xwayland_acceleration);
         reload_outputs(self, &config);
         self.model
             .replace_layouts(std::mem::take(&mut config.layouts));
@@ -287,7 +284,8 @@ impl ConfigState for State {
         }
 
         if !errors.is_empty() {
-            let banner = crate::overlay::Banner::new(self.w, self.h, errors, &self.style.theme);
+            let banner =
+                wm_view_model::overlay::Banner::new(self.w, self.h, errors, &self.style.theme);
             self.dirty.add(banner.rect);
             self.overlays.banner = Some(banner);
         }

@@ -1,8 +1,8 @@
 //! A client drawing at twice the logical size on an output of scale 1.15.
 
-use wm::internals::drag::float::DragFloatState as _;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;
 use wm_lifecycle::pass::PassState as _;
+use wm_window_ops::drag::float::DragFloatState as _;
 mod size_limits;
 mod tall_window;
 

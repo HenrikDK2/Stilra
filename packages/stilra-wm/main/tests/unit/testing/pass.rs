@@ -5,8 +5,8 @@ pub(crate) mod session_lock;
 pub(crate) mod subsurface;
 
 use stilra_journey::testing::PassHarness;
-use wm::internals::input::keys::KeyEntryState as _;
-use wm::internals::input::ownership::OwnershipStateApi as _;
+use wm_input_ops::keys::KeyEntryState as _;
+use wm_input_ops::ownership::OwnershipStateApi as _;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
 use wm_lifecycle::pass::PassState as _;
 

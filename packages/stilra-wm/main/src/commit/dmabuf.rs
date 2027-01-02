@@ -10,7 +10,7 @@ pub(crate) use wm_commit_intake::sampled;
 /// Queues a commit on `surface` that attaches `buffer`, so the surface holds it.
 #[cfg(feature = "testing")]
 pub fn queue_held(
-    surface: &mut crate::state::Surface,
+    surface: &mut wm_state::Surface,
     buffer: &wayland_server::protocol::wl_buffer::WlBuffer,
 ) {
     let mut commit = commit::snapshot_commit(surface, None, None, false, false);

@@ -6,14 +6,14 @@ use super::{Fixture, Options, clock, fixture::Result, hdr, input};
 use std::os::fd::AsFd;
 use wayland_server::Display;
 use wm::internals::config::startup::StartupState as _;
-use wm::internals::input::input_devices::source::DeviceSourceState as _;
 use wm::internals::output::hotplug::start_outputs;
-use wm::internals::state::init::InitState as _;
 use wm::internals::state::time_scale::TimeScaleState as _;
 use wm_backend_display::start::Start as _;
 use wm_core::config::Config;
 use wm_idle::evaluate::IdleEvaluateState as _;
+use wm_input_ops::input_devices::source::DeviceSourceState as _;
 use wm_state::State;
+use wm_window::init::InitState as _;
 
 const BACKEND: &str = "headless";
 

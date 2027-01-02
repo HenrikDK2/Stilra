@@ -11,8 +11,8 @@ use stilra_input::{
     },
     touchscreen::Range,
 };
-use wm::internals::input::input_devices::apply::DeviceApplyState as _;
-use wm::internals::input_devices::Spec;
+use wm_input_ops::input_devices::Spec;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
 use wm_input_ops::pointer::motion::PointerMotionState as _;
 use wm_state::State;
 use wm_window::outputs::output_at;

@@ -7,9 +7,7 @@ use std::time::Duration;
 use wayland_server::Display;
 use wm::internals::config::startup::StartupState as _;
 use wm::internals::output::hotplug::start_outputs;
-use wm::internals::state::init::InitState as _;
 use wm::internals::state::time_scale::TimeScaleState as _;
-use wm::internals::window_management::arrange::ArrangeState as _;
 use wm_core::config::Config;
 use wm_core::keymap::Mods;
 use wm_core::layout::Rect;
@@ -21,7 +19,9 @@ use wm_lifecycle::pass::PassState as _;
 use wm_render::frame_callbacks::FrameCallbacksState as _;
 use wm_state::State;
 use wm_trace_model::Trace;
+use wm_window::init::InitState as _;
 use wm_window::spawn::PortalPeer;
+use wm_window_ops::arrange::ArrangeState as _;
 
 pub struct PassHarness {
     pub display: Display<State>,

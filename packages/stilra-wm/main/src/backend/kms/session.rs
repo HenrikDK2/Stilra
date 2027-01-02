@@ -45,3 +45,6 @@ impl SessionLink for Session<'_> {
         self.display.hand_off::<DisplayKeeper>(ending, state);
     }
 }
+
+/// The parts of `State` an HDR switch borrows, with this session as its KMS side.
+pub(crate) type Parts<'a, 'k> = wm_backend_display::hdr_switch::Parts<'a, 'k, Session<'k>>;

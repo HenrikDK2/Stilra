@@ -3,8 +3,7 @@
 use crate::State;
 use std::{io, path::PathBuf, time::SystemTime};
 use wm_diagnostics_model::issue::Snapshot;
-pub(crate) use wm_profile_glue::issue::{TOKEN, facts, finish};
-use wm_profile_glue::issue::{resolve_paths, stamp};
+use wm_profile_glue::issue::{facts, resolve_paths, stamp};
 use wm_session::report::{self, Kind, Request};
 
 pub fn run_snapshot(snapshot: Snapshot) -> io::Result<PathBuf> {

@@ -4,9 +4,11 @@ use crate::backend::kms::SessionLink as _;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
 use crate::handlers::pass::PassState as _;
 use crate::render::animation::login::AnimationLoginState as _;
-use crate::{State, args, autostart, backend, config, ctl, diagnostics, session};
+use crate::{State, args, backend, session};
 use std::process::ExitCode;
 use wayland_server::Display;
+use wm_backend_loop::{console, headless};
+use wm_session_api::greeter;
 
 mod boot;
 mod live;
@@ -37,7 +39,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
         watch,
         mut kms_options,
         kms_startup:
-            backend::kms::startup::Startup {
+            wm_backend_display::startup::Startup {
                 devices,
                 plan,
                 deadline: mut startup,
@@ -52,9 +54,9 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
     let poll = s.sync.poll.clone();
     let mut profile = wakeups::profile_control(runtime.as_ref(), name, &s, restricted, &backend)?;
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
-    let mut reload = config::Reload::for_watch(watch, &poll)?;
-    let control = ctl::Endpoint::open(&runtime, name, restricted, &poll);
-    let mut hdr = backend::kms::hdr_auto::Wake::new(&poll)?;
+    let mut reload = wm_boot::config_source::Reload::for_watch(watch, &poll)?;
+    let control = wm_ctl::Endpoint::open(&runtime, name, restricted, &poll);
+    let mut hdr = wm_backend_display::hdr_auto::Wake::new(&poll)?;
 
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
@@ -64,18 +66,17 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
 
     let independent_clocks =
         backend == "headless" && (outputs > 1 || s.outputs[0].refresh_mhz != refresh_mhz);
-    let mut headless =
-        backend::headless::Events::new(&poll, refresh, dump, fake_clock, independent_clocks)?;
+    let mut headless = headless::Events::new(&poll, refresh, dump, fake_clock, independent_clocks)?;
     let watchdog = args::stall_watchdog(&backend, scale)?;
-    let mut kms = backend::kms::console::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
+    let mut kms = console::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
     first_frame((&mut s, &mut d), kms.as_mut(), &mut headless, restricted)?;
-    let mut starts = autostart::Autostart::new(&poll, scale)?;
-    let mut greeter = session::greeter::Greeter::launch(
+    let mut starts = wm_capture_ops::autostart::Autostart::new(&poll, scale)?;
+    let mut greeter = greeter::Greeter::launch(
         greeter_binary.as_deref(),
         &mut handle,
         &s.session.programs.signals,
-        diagnostics::disconnected,
+        wm_seat_model::client::disconnected,
     )?;
     let (mut latency, launcher_link) = session::ready(name, xserver.as_ref())?;
     stilra_trace::profile::instant!("wm-startup", [5, 0, 0, 0]);
@@ -112,9 +113,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
     }
     .serve()?;
 
-    if let Some(ending) = greeter
-        .as_ref()
-        .and_then(session::greeter::Greeter::started_stilra)
+    if let Some(ending) = greeter.as_ref().and_then(greeter::Greeter::started_stilra)
         && let Some(session) = kms.as_mut()
     {
         session.handoff(ending, &mut s);
@@ -129,7 +128,7 @@ pub(crate) fn run(options: args::Options) -> Result<(), Box<dyn std::error::Erro
 fn first_frame(
     (state, display): (&mut State, &mut Display<State>),
     mut kms: Option<&mut backend::kms::Session<'_>>,
-    headless: &mut backend::headless::Events,
+    headless: &mut headless::Events,
     restricted: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = &mut kms {
@@ -150,8 +149,8 @@ fn first_frame(
     stilra_trace::profile::instant!("wm-startup", [4, 0, 0, 0]);
     // Captures that waited for the initial frame were answered with it.
     state.flush_client_events(display)?;
-    diagnostics::phase("initial-frame");
-    crate::output::outputs::log_outputs(state);
+    wm_core::phase::phase("initial-frame");
+    wm_window::outputs::log_outputs(state);
 
     Ok(())
 }

@@ -1,10 +1,5 @@
 //! Input delivery for the KMS session of `wm_backend_loop`, which is above this crate's
 //! handlers.
-use crate::input::caps::SeatCapsState as _;
-use crate::input::input_devices::apply::DeviceApplyState as _;
-use crate::input::input_devices::lifecycle::DeviceLifecycleState as _;
-use crate::input::keys::KeyEntryState as _;
-use crate::input::ownership::{OwnershipState as _, OwnershipStateApi as _};
 use crate::output::effects::Effects;
 use crate::state::State;
 use stilra_input::Raw;
@@ -13,6 +8,11 @@ use wayland_server::protocol::wl_pointer::ButtonState;
 use wm_backend_loop::SeatHost;
 use wm_core::trace::InputId;
 use wm_input::devices::Spec;
+use wm_input_ops::caps::SeatCapsState as _;
+use wm_input_ops::input_devices::apply::DeviceApplyState as _;
+use wm_input_ops::input_devices::lifecycle::DeviceLifecycleState as _;
+use wm_input_ops::keys::KeyEntryState as _;
+use wm_input_ops::ownership::{OwnershipState as _, OwnershipStateApi as _};
 use wm_kms::connectors::Connectors;
 use wm_profile_report::frames::gauges;
 

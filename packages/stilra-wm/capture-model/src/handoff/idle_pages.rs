@@ -1,5 +1,5 @@
 //! Deferred release of resident client SHM pages once a capture session idles. Running the
-//! expired timers is `stilra-wm`'s `capture/handoff/idle_pages.rs`.
+//! expired timers is `wm-capture-ops`'s `handoff/idle_pages.rs`.
 
 use super::Lender;
 use crate::{

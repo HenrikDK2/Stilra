@@ -6,8 +6,6 @@ mod capture;
 mod commit;
 mod config;
 mod ctl;
-pub(crate) mod diagnostics;
-pub(crate) mod drag;
 use wm_boot::{args, privilege};
 use wm_ops_base::dumps;
 pub(crate) mod handlers;
@@ -21,15 +19,9 @@ pub(crate) mod render;
 mod run;
 pub(crate) mod session;
 pub(crate) mod state;
-pub(crate) mod trace;
 mod user_data;
-mod window_management;
-mod xwayland;
-use backend::kms::hdr_switch::Parts;
-use config::overlay;
-use input::input_devices;
+use backend::kms::session::Parts;
 use render::gpu;
-use session::{autostart, socket, spawn};
 use state::State;
 
 /// Links this library into the `unit` test binary, whose tests register themselves.
@@ -44,7 +36,7 @@ pub fn default_config() -> &'static str {
 /// Validates the settings file at `path`, else the default location; the errors on failure.
 /// A valid file can still have warnings.
 pub fn check_config(path: Option<std::path::PathBuf>) -> Result<Vec<String>, Vec<String>> {
-    config::check(path)
+    wm_boot::config_source::check(path)
 }
 
 /// The compositor process entry: parse arguments, run, map errors to an exit code.

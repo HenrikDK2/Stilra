@@ -2,7 +2,7 @@ use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
     render::animation::session::AnimationSessionState as _,
 };
-pub use wm_backend_loop::headless;
+use wm_backend_loop::headless;
 pub mod kms;
 
 use crate::State;
@@ -61,7 +61,7 @@ pub fn draw(
 
 pub(crate) fn wait_batch(
     headless: &headless::Events,
-    devices: Option<&RefCell<kms::devices::Devices>>,
+    devices: Option<&RefCell<wm_backend_kms::devices::Devices>>,
     watchdog: Option<&StallWatchdog>,
     poll: &Poll,
     out: &mut [u64],
@@ -71,7 +71,7 @@ pub(crate) fn wait_batch(
         || devices.is_some_and(|devices| devices.borrow().seat.has_events())
     {
         if let Some(slot) = out.first_mut() {
-            *slot = kms::devices::TOKEN;
+            *slot = wm_backend_kms::devices::TOKEN;
             return Ok(1);
         }
         return Ok(0);

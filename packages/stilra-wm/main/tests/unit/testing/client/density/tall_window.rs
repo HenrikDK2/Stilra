@@ -2,11 +2,11 @@
 
 use super::super::Client;
 use stilra_journey::testing::PassHarness;
-use wm::internals::drag::float::DragFloatState as _;
 use wm_core::layout::Rect;
 use wm_input_base::input::pointer::coalesce::CoalesceState as _;
 use wm_lifecycle::pass::PassState as _;
 use wm_state::State;
+use wm_window_ops::drag::float::DragFloatState as _;
 
 const RULE: &str = "app tall {\n floating = yes\n}\n";
 
