@@ -2,7 +2,7 @@
 //!.
 //!
 //! Every `PixelStorage` (`stilra_sys::memory::PixelMemory`) is an anonymous mapping named
-//! `stilra:pixels`; the gauges below are the ones `packages/stilra-wm/main/src/profile/memory.rs` emits for
+//! `stilra:pixels`; the gauges below are the ones `packages/stilra-wm/profile-glue/src/memory.rs` emits for
 //! such storage (mapped length). A gap beyond `LIMIT` means a holder has no gauge yet, or mapped
 //! pages were never touched.
 

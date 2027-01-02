@@ -3,7 +3,7 @@ use super::{
     Window,
     gauges::{Gauge, SurfaceIdentity},
 };
-use crate::{State, profile::surfaces};
+use crate::{memory::write_allocator, offload, private};
 use std::{
     io::{self, Write},
     path::{Path, PathBuf},
@@ -11,8 +11,8 @@ use std::{
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_profiling::heap_profile::{self, AllocatorStats};
 use stilra_trace::profile;
-use wm_profile_report::{memory::write_allocator, offload};
-use wm_profile_report_api::private;
+use wm_ops_base::profile::surfaces;
+use wm_state::State;
 
 const MAX_GAUGES: usize = 4096;
 const ROW_CHUNK: usize = 256;
@@ -153,11 +153,7 @@ fn destination(command: &str) -> io::Result<(u64, PathBuf)> {
     Ok((id, directory.join(format!("memory-stats-{id}.json"))))
 }
 
-pub(in crate::profile) fn start(
-    command: &str,
-    state: &State,
-    replier: profile::Replier,
-) -> io::Result<()> {
+pub(crate) fn start(command: &str, state: &State, replier: profile::Replier) -> io::Result<()> {
     if !profile::enabled() {
         return Err(io::Error::other("profiling is off"));
     }
@@ -179,5 +175,26 @@ pub(in crate::profile) fn start(
     Ok(())
 }
 
+/// The parts of one observation the compositor fixture test checks.
 #[cfg(feature = "unit-tests")]
+pub struct Observed {
+    pub pid: u32,
+    pub process_start_ticks: u64,
+    pub truncated: bool,
+    pub window_ns: (u64, u64),
+}
+
+#[cfg(feature = "unit-tests")]
+pub fn observe(state: &State) -> io::Result<Observed> {
+    let observation = Observation::read(1, state)?;
+    Ok(Observed {
+        pid: observation.pid,
+        process_start_ticks: observation.process_start_ticks,
+        truncated: observation.rows.truncated,
+        window_ns: (observation.window.start_ns, observation.window.end_ns),
+    })
+}
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "tests assert via unwrap")]
 mod tests;

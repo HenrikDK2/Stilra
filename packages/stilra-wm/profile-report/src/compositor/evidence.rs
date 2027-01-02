@@ -26,8 +26,8 @@ fn settings() -> profile::Settings {
 /// Start the trace recording and the wm-owned resource sampler together.
 pub(super) fn start_recording() {
     stilra_sys::test_only!(stilra_sys::opt::set_profiling(true));
-    wm_profile_report::gauges::scanout::reset();
-    wm_profile_report::gauges::shm_routes::reset();
+    crate::gauges::scanout::reset();
+    crate::gauges::shm_routes::reset();
     profile::start_with(settings());
     resources::start();
     // The loop thread's policy and nice decide how late its wakes run; nice is offset by 20
@@ -61,7 +61,7 @@ pub(super) fn overhead(
     out: &mut impl Write,
     rings: (usize, usize, usize),
     loop_block_ns: u64,
-    owner: &wm_profile_report::frames::gauges::Gauges,
+    owner: &crate::frames::gauges::Gauges,
 ) -> io::Result<()> {
     let cost = resources::overhead();
     let (reserved, resident, occupied) = rings;
@@ -107,7 +107,7 @@ pub(super) fn overhead(
     writeln!(out, "}}")
 }
 
-use wm_profile_report::gauges::{cpu_sampler, scanout, shm_routes, vram};
+use crate::gauges::{cpu_sampler, scanout, shm_routes, vram};
 
 pub(super) struct CaptureGauges {
     overwritten: usize,
@@ -130,7 +130,7 @@ fn gauges(
 ) -> io::Result<()> {
     out.write_all(b",")?;
     let mut sim = Vec::new();
-    stilra_sys_vulkan::vk::write_memory_gauges(&mut sim)?;
+    stilra_sys_vulkan_canvas::write_memory_gauges(&mut sim)?;
     vram::write_with_sim(out, samples, &[], &sim)?;
     out.write_all(b",")?;
     scanout::write(out, snapshot.scanout)?;
