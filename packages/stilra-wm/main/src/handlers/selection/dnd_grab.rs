@@ -1,4 +1,4 @@
-use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::grab::PointerGrabState as _;
 use crate::{
     drag::DragState as _,
     handlers::{State, selection::dnd::DndState as _, wl_surface::WlSurface},
@@ -262,12 +262,12 @@ impl DndGrabState for State {
 
         self.end_dnd(drag, dropped);
 
+        // A repoint without the drag and drop that just ended.
         if pointer && !self.session.lock.locked() {
-            self.repoint(
-                0,
-                self.pointer.hover.position.0,
-                self.pointer.hover.position.1,
-            );
+            let (x, y) = self.pointer.hover.position;
+            if !self.drag_motion(x as i32, y as i32) {
+                self.route_pointer(0, true, None);
+            }
         }
     }
 }

@@ -7,7 +7,8 @@ use crate::{
     xwayland::FocusDelivery,
 };
 
-use super::{KeyDispatch, KeyEvent};
+use super::key_event::KeyDispatch;
+use wm_input::route::KeyEvent;
 use wm_input::{InputContext, InputSink, keyboard::KeyLane};
 
 /// Keys reach clients through the Xwayland focus handover first. A local wrapper:

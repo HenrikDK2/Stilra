@@ -9,10 +9,11 @@ use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::grab::{PointerGrabState as _, PointerGrabStateParent as _};
 use crate::input::pointer::recorder::PointerRecorderStateParent as _;
 use crate::state::State;
-use crate::window_management::layers::LayersState as _;
+use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::overview::OverviewControlState as _;
 use crate::xwayland::buttons::XButtonState as _;
 use stilra_trace::profile::Span;
+use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 use wayland_server::protocol::wl_pointer as server_pointer;
 use wm_idle::evaluate::IdleEvaluateState as _;
 use wm_links::xwayland_keys::XKeyState as _;
@@ -24,6 +25,39 @@ pub(in crate::input) trait PointerButtonState {
         value: server_pointer::ButtonState,
         source: Option<u64>,
     );
+}
+
+trait ClickedLayerState {
+    fn focus_clicked_layer(&mut self);
+}
+
+impl ClickedLayerState for State {
+    fn focus_clicked_layer(&mut self) {
+        let target = self
+            .pointer
+            .hover
+            .over
+            .as_ref()
+            .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj));
+        let next = target
+            .and_then(|surface| match &surface.popups.xdg {
+                Some(popup) => self
+                    .surfaces
+                    .iter()
+                    .find(|parent| parent.obj == popup.parent),
+                None => Some(surface),
+            })
+            .filter(|s| {
+                s.layer_shell.role.is_some()
+                    && s.layer_shell.layout.keyboard == KeyboardInteractivity::OnDemand
+            })
+            .map(|s| s.id);
+
+        if next != self.demand_focus {
+            self.demand_focus = next;
+            self.arrange();
+        }
+    }
 }
 
 impl PointerButtonState for State {

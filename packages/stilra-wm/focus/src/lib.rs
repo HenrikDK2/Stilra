@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::let_underscore_must_use)]
 
+pub mod arrange_query;
 pub mod drag_icon;
 pub mod hit;
 pub mod layout;

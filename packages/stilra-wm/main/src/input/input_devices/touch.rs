@@ -4,7 +4,6 @@
 use crate::handlers::selection::dnd_grab::DndGrabState as _;
 use crate::handlers::selection::dnd_grab::Grab;
 use crate::handlers::shell::xdg_shell::popup::PopupState as _;
-use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
 use crate::state::State;
@@ -39,11 +38,24 @@ impl TouchState for State {
 }
 
 pub(super) trait TouchStateParent {
-    fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event);
+    /// An absolute pointer position is returned, not applied: the caller moves the pointer.
+    fn touch_event(
+        &mut self,
+        device: usize,
+        time: u32,
+        output: usize,
+        event: Event,
+    ) -> Option<(f64, f64)>;
 }
 
 impl TouchStateParent for State {
-    fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
+    fn touch_event(
+        &mut self,
+        device: usize,
+        time: u32,
+        output: usize,
+        event: Event,
+    ) -> Option<(f64, f64)> {
         let output = &self.outputs[output];
         let (width, height) = output.native_size();
         let point = |x: f64, y: f64| {
@@ -51,10 +63,7 @@ impl TouchStateParent for State {
         };
 
         match event {
-            Event::AbsoluteMotion { x, y } => {
-                let (x, y) = point(x, y);
-                self.motion(time, x, y);
-            }
+            Event::AbsoluteMotion { x, y } => return Some(point(x, y)),
             Event::TouchDown { slot, x, y } => self.touch_down(device, slot, time, point(x, y)),
             Event::TouchMotion { slot, x, y } => self.touch_motion(device, slot, time, point(x, y)),
             Event::TouchUp { slot } => self.touch_up(device, slot, time),
@@ -62,6 +71,7 @@ impl TouchStateParent for State {
             Event::TouchFrame => touch::frame(&mut self.seat.touches),
             _ => {}
         }
+        None
     }
 }
 

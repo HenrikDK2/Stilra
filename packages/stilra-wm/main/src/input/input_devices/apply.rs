@@ -10,6 +10,7 @@ use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
 use crate::input::pointer_gestures::GestureDeliveryState as _;
 use crate::state::contracts::SeatPointerGesturesState as _;
@@ -112,8 +113,8 @@ impl DeviceApplyState for State {
 
                     if let Event::Tablet(frame) = event {
                         self.tablet_frame(id, time, index, frame);
-                    } else {
-                        self.touch_event(id, time, index, event);
+                    } else if let Some((x, y)) = self.touch_event(id, time, index, event) {
+                        self.motion(time, x, y);
                     }
                 }
                 Event::TouchUp { .. } | Event::TouchFrame | Event::TouchCancel => {

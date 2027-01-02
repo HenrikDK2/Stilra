@@ -2,8 +2,7 @@
 //! and the pointer. The cards and their fades are in `render::overview::input`.
 
 use crate::drag::DragState as _;
-use crate::drag::tile::DragTileState as _;
-use crate::input::pointer::PointerEventState as _;
+use crate::drag::preview::DragPreviewState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
 use crate::render::overview::OverviewState as _;
 use crate::render::overview::Session;
@@ -189,7 +188,7 @@ impl OverviewControlState for State {
         self.close_overview(now, session.enabled);
 
         if session.enabled {
-            self.layer_pointer_mapped(false);
+            self.reroute_idle_pointer();
         }
     }
 
@@ -237,7 +236,7 @@ impl OverviewControlState for State {
         }
 
         if !down && self.render.anim.overview.session.is_none() {
-            self.layer_pointer_mapped(false);
+            self.reroute_idle_pointer();
         }
 
         true
@@ -245,7 +244,7 @@ impl OverviewControlState for State {
 
     fn settle_overview_pointer(&mut self) {
         if std::mem::take(&mut self.render.anim.overview.repoint) {
-            self.layer_pointer_mapped(false);
+            self.reroute_idle_pointer();
         }
     }
 }

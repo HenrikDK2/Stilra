@@ -3,6 +3,7 @@ use crate::handlers::*;
 use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
 use crate::input::pointer::follow::PointerFollowState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::input::pointer::space::PointerSpaceState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::user_data::Data;

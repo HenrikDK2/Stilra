@@ -54,8 +54,8 @@ pub(crate) fn owned(token: u64) -> bool {
             | session::idle::TOKEN
             | session::idle::SUPPLY_TOKEN
             | session::idle::SUSPEND_TOKEN
-            | input::pointer::MOTION
-            | input::pointer::FOCUS_DWELL
+            | input::pointer::coalesce::TOKEN
+            | input::pointer::follow::FOCUS_DWELL_TOKEN
     )
 }
 
@@ -100,8 +100,8 @@ pub(crate) fn serve(
         session::idle::SUPPLY_TOKEN => state.idle_supply_changed(),
         session::idle::TOKEN => state.idle_timer_fired()?,
         session::idle::SUSPEND_TOKEN => state.suspend_ready(),
-        input::pointer::MOTION => state.motion_timer_fired(),
-        input::pointer::FOCUS_DWELL => state.hover_focus_timer_fired(),
+        input::pointer::coalesce::TOKEN => state.motion_timer_fired(),
+        input::pointer::follow::FOCUS_DWELL_TOKEN => state.hover_focus_timer_fired(),
         token => unreachable!("token {token} is not a State wakeup"),
     }
 

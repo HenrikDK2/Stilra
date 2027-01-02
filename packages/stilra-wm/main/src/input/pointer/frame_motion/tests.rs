@@ -1,6 +1,6 @@
 //! What a client sees when a frame callback and a held motion are due together.
 use crate::backend::kms::present;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::testing::{PassHarness, peer};
 use stilra_sys::opt::with_opt;
 use stilra_sys::time::monotonic_ns;

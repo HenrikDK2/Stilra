@@ -1,7 +1,7 @@
 //! Regression tests for C2 (Wayland clipboard & primary selection lock isolation).
 
 use super::{PrimaryManager, PrimarySource, Rig};
-use crate::handlers::selection::data_device::DataDeviceState as _;
+use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
 use crate::window_management::arrange::ArrangeState as _;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;

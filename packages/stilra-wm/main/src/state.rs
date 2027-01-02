@@ -5,7 +5,6 @@ pub use pixel_storage::PixelStorage;
 pub use crate::output::outputs::Output;
 pub use wm_links::contracts;
 pub(crate) use wm_links::input_lock;
-pub(crate) use wm_state::ArrangeScratch;
 pub(crate) use wm_state::IdLookups;
 pub(crate) use wm_state::NestingError;
 pub(crate) use wm_state::SurfaceIndex;

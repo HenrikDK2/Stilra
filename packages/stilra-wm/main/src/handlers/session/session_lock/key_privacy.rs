@@ -1,4 +1,4 @@
-use crate::input::FocusStateApi as _;
+use crate::input::keys::KeyEntryState as _;
 #[stilra_unit::test]
 fn key_recordings_are_opaque_even_while_locked() {
     use stilra_trace::profile;

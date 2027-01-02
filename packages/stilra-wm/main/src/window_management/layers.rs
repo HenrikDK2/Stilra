@@ -1,5 +1,4 @@
 use super::*;
-use crate::window_management::arrange::ArrangeState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
@@ -24,7 +23,6 @@ pub(crate) trait LayersState {
     /// A mapped exclusive-keyboard screenshot overlay. Other clients cannot take focus
     /// from it: activation requests only mark urgency, and X11 focus requests do the same.
     fn screenshot_overlay_active(&self) -> bool;
-    fn focus_clicked_layer(&mut self);
     /// Places layer surfaces on their outputs, reserves their exclusive
     /// zones from each monitor's usable area and returns the layer surface
     /// that takes keyboard focus, if any: of equals the one on the focused monitor.
@@ -42,33 +40,6 @@ impl LayersState for State {
                 && s.layer_shell.namespace == "screenshot"
                 && s.exclusive_keyboard()
         })
-    }
-
-    fn focus_clicked_layer(&mut self) {
-        let target = self
-            .pointer
-            .hover
-            .over
-            .as_ref()
-            .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj));
-        let next = target
-            .and_then(|surface| match &surface.popups.xdg {
-                Some(popup) => self
-                    .surfaces
-                    .iter()
-                    .find(|parent| parent.obj == popup.parent),
-                None => Some(surface),
-            })
-            .filter(|s| {
-                s.layer_shell.role.is_some()
-                    && s.layer_shell.layout.keyboard == KeyboardInteractivity::OnDemand
-            })
-            .map(|s| s.id);
-
-        if next != self.demand_focus {
-            self.demand_focus = next;
-            self.arrange();
-        }
     }
 
     fn arrange_layers(&mut self) -> Option<u32> {

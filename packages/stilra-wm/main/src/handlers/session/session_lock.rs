@@ -17,8 +17,8 @@ use crate::handlers::session::session_lock::presented::{announce_lock, reset_loc
 use crate::handlers::session::session_lock::surface::attach_lock_surface;
 use crate::handlers::session::system_bell::clear_bell_flash;
 use crate::input::input_devices::touch::TouchState as _;
-use crate::input::pointer::PointerEventState as _;
 use crate::input::pointer::grab::PointerGrabState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::input::virtual_input::VirtualInputState as _;
 use crate::render::animation::hooks::AnimationHooksState as _;
 use crate::render::animation::session::AnimationSessionState as _;

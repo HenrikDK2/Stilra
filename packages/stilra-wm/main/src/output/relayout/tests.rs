@@ -1,6 +1,6 @@
 use crate::drag::DragState as _;
-use crate::input::pointer::PointerEventStateApi as _;
 use crate::input::pointer::coalesce::CoalesceState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::output::hotplug::apply_output_states;
 use crate::output::output_scale::set_output_scales;
 use crate::output::output_size::outputs_changed;

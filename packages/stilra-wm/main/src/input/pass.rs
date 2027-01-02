@@ -3,6 +3,8 @@
 //! rules and the drag-and-drop grab here; delivery in `wm_input::route`.
 
 use super::{PassState, key_delivery::seat_context, *};
+use crate::handlers::selection::dnd_grab::DndGrabState as _;
+use wm_core::config::Combo;
 use wm_links::xwayland_keys::XKeyRouteState as _;
 
 impl PassState for State {

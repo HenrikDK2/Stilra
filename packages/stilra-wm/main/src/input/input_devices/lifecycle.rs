@@ -46,7 +46,7 @@ impl DeviceLifecycleState for State {
                     self.seat.handlers.tablets.pad_button(id, 0, button, down)
                 }
                 Event::TouchCancel | Event::TouchUp { .. } | Event::TouchFrame => {
-                    self.touch_event(id, 0, 0, event)
+                    self.touch_event(id, 0, 0, event);
                 }
                 _ => self.apply_input(id, 0, 0, event, false),
             }

@@ -1,4 +1,4 @@
-use crate::input::FocusStateApi as _;
+use crate::input::keys::KeyEntryState as _;
 use crate::input::ownership::OwnershipStateApi as _;
 use crate::{backend::kms::Seat, state::State};
 use wayland_server::protocol::wl_pointer::ButtonState;

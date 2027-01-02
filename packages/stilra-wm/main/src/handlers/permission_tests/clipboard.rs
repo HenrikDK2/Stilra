@@ -1,9 +1,7 @@
 use super::*;
-use crate::handlers::selection::{
-    data_control::{announce_controls, control_select},
-    data_device::DataDeviceState as _,
-};
-use crate::input::FocusStateApi as _;
+use crate::handlers::selection::data_control::{announce_controls, control_select};
+use crate::handlers::selection::data_device::upkeep::DataDeviceState as _;
+use crate::input::focus::FocusStateApi as _;
 use std::os::{fd::AsFd, unix::net::UnixStream};
 use stilra_wlclient::noop_core;
 use wayland_client::protocol::{

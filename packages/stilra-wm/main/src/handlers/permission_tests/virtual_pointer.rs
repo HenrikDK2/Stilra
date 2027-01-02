@@ -1,6 +1,6 @@
 //! Virtual wheel requests reach receivers as complete versioned pointer frames.
 use super::*;
-use crate::input::pointer::PointerEventStateApi as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::user_data::Data;
 use wayland_client::{
     WEnum,

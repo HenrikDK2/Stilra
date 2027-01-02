@@ -1,8 +1,6 @@
 use super::*;
-use crate::drag::float::DragFloatState as _;
-use crate::drag::tile::DragTileState as _;
-use crate::input::FocusStateApi as _;
-use crate::input::pointer::PointerEventState as _;
+use crate::drag::preview::DragPreviewState as _;
+use crate::input::focus::FocusStateApi as _;
 use crate::input::pointer::follow::PointerFollowState as _;
 use crate::render::animation::hooks::AnimationHooks;
 use crate::render::animation::indicator::AnimationIndicatorState as _;
@@ -20,6 +18,8 @@ use crate::window_management::arrange::configure::ArrangeConfigureSurface as _;
 use crate::window_management::layers::LayersState as _;
 use crate::window_management::panel_capture::PanelCaptureLive as _;
 use crate::window_management::surface_scale::SurfaceScaleState as _;
+use wm_commit_intake::surface_scale::SurfaceScaleSurface;
+use wm_focus::arrange_query::ArrangeQueryState as _;
 use wm_focus::hit::PointerHitState as _;
 use wm_focus::place::PlaceState as _;
 use wm_focus::popup_place::PopupPlaceState as _;
@@ -31,12 +31,12 @@ pub trait ArrangeState {
     fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32>;
     /// `mapped_layer` is `Some(exclusive_keyboard)` when a layer surface just
     /// mapped. An exclusive one ends popup grabs so the first press reaches it.
+    /// The caller then hands the pointer over with `layer_pointer_mapped`.
     fn arrange_after_commit(&mut self, mapped_layer: Option<bool>);
     fn arrange(&mut self);
     /// Size and role changes are not activation requests. A focused X11
     /// transient lives outside the desktop model, but still owns the keyboard.
     fn arrange_after_hint(&mut self);
-    fn prepare_arrange_scratch(&self, scratch: &mut ArrangeScratch);
     /// Lightweight focus-only update when hover-focus switches between two
     /// mapped non-floating, non-fullscreen windows whose geometry did not
     /// change. Avoids full `arrange_windows()`, layer re-layout, XWayland sync
@@ -44,13 +44,10 @@ pub trait ArrangeState {
     /// Returns `false` if a full `arrange()` is required.
     fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool;
     fn arrange_windows(&mut self, transient: Option<u32>);
+    /// The floating root each surface stacks under.
+    fn update_stack_roots(&mut self);
     /// Resolve child placement and focus after every root has its final tile.
     fn finish_arrangement(&mut self, raised: Option<u32>, focus: Option<u32>, locked: bool);
-    /// A newly focused float can rise without moving. Repaint its drawn
-    /// surface group, including children and popups outside the window rect.
-    fn damage_raised_window(&mut self, raised: Option<u32>);
-    /// The topmost visible popup holding a grab.
-    fn grabbed_popup(&self) -> Option<u32>;
 }
 
 impl ArrangeState for State {
@@ -70,10 +67,6 @@ impl ArrangeState for State {
         }
 
         self.arrange();
-
-        if let Some(exclusive) = mapped_layer {
-            self.layer_pointer_mapped(exclusive);
-        }
     }
 
     #[inline]
@@ -95,20 +88,6 @@ impl ArrangeState for State {
             })
             .map(|s| s.id);
         self.arrange_windows(transient);
-    }
-
-    fn prepare_arrange_scratch(&self, scratch: &mut ArrangeScratch) {
-        self.model
-            .collect_arranged(&mut scratch.shown, &mut scratch.minimized);
-        scratch.full_by_monitor.clear();
-        for (monitor, output) in self.outputs.iter().enumerate() {
-            let full = self
-                .model
-                .current_on(monitor)
-                .filter(|&id| self.model.fullscreen(id))
-                .map(|id| (id, output.canvas));
-            scratch.full_by_monitor.push(full);
-        }
     }
 
     fn arrange_focus_only(&mut self, old: Option<u32>, new: u32) -> bool {
@@ -315,6 +294,30 @@ impl ArrangeState for State {
         self.finish_arrangement(raised, focus, locked);
     }
 
+    fn update_stack_roots(&mut self) {
+        let mut floating = std::mem::take(&mut self.scratch.arrange.floating);
+        floating.clear();
+        floating.extend(self.model.stack());
+        if floating.is_empty() {
+            for s in &mut self.surfaces {
+                s.order.root = None;
+            }
+        } else if self.surfaces.iter().any(crate::state::Surface::is_child) {
+            let mut index = std::mem::take(&mut self.scratch.arrange.parents);
+            index.rebuild(&self.surfaces);
+            for i in 0..self.surfaces.len() {
+                let root = self.surfaces[index.root(&self.surfaces, i)].id;
+                self.surfaces[i].order.root = floating.contains(&root).then_some(root);
+            }
+            self.scratch.arrange.parents = index;
+        } else {
+            for s in &mut self.surfaces {
+                s.order.root = floating.contains(&s.id).then_some(s.id);
+            }
+        }
+        self.scratch.arrange.floating = floating;
+    }
+
     fn finish_arrangement(&mut self, raised: Option<u32>, focus: Option<u32>, locked: bool) {
         self.update_stack_roots();
         self.position_children();
@@ -329,32 +332,6 @@ impl ArrangeState for State {
         self.change_focus(popup.or(focus));
         self.input_lock_geometry();
         self.refresh_tile_preview();
-    }
-
-    fn damage_raised_window(&mut self, raised: Option<u32>) {
-        let Some(id) = raised else { return };
-
-        for surface in &self.surfaces {
-            if surface.order.root == Some(id)
-                && let Some(rect) = surface.rect
-            {
-                self.dirty.add(rect);
-            }
-        }
-    }
-
-    fn grabbed_popup(&self) -> Option<u32> {
-        self.surfaces
-            .iter()
-            .rev()
-            .find(|s| {
-                s.rect.is_some()
-                    && s.popups
-                        .xdg
-                        .as_ref()
-                        .is_some_and(|p| p.grabbed && !p.dismissed)
-            })
-            .map(|s| s.id)
     }
 }
 

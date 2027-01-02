@@ -6,7 +6,7 @@ use crate::commit::cursor_surface::follow_cursor_scale;
 use crate::drag::DragState as _;
 use crate::handlers::output::globals::announce_scale;
 use crate::handlers::session::session_lock::presented::lock_outputs_changed;
-use crate::input::pointer::PointerEventState as _;
+use crate::input::pointer::motion::PointerMotionState as _;
 use crate::output::output_size::{damage_output_layout, repack_outputs, sync_output_monitors};
 use crate::output::outputs::{output_at, trace_outputs};
 use crate::state::State;
