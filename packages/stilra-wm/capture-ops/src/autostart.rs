@@ -177,3 +177,23 @@ impl Autostart {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_silent_launcher_holds_programs_back_for_ten_seconds() {
+        let poll = Poll::new().expect("poll");
+        let mut autostart = Autostart::new(&poll, 1).expect("autostart");
+        let (link, _launcher) = UnixStream::pair().expect("socket pair");
+        let before = Instant::now();
+        autostart
+            .wait_for(Some(link), &poll)
+            .expect("watch the link");
+
+        let limit = autostart.next().expect("launcher deadline");
+        assert!(limit >= before + Duration::from_secs(10));
+        assert!(limit <= Instant::now() + Duration::from_secs(10));
+    }
+}
