@@ -2883,6 +2883,7 @@ dependencies = [
  "wm-window",
  "wm-window-ops",
  "wm-xwayland",
+ "wm-xwayland-ops",
 ]
 
 [[package]]
@@ -4768,6 +4769,20 @@ dependencies = [
  "wm-core-api",
  "wm-output",
  "wm-settings",
+]
+
+[[package]]
+name = "wm-xwayland-ops"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-x11",
+ "wm-input-base",
+ "wm-seat-model",
+ "wm-shell-proto",
+ "wm-state",
+ "wm-window-ops",
+ "wm-xwayland",
 ]
 
 [[package]]
