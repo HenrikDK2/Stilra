@@ -35,7 +35,6 @@ const HDR_CURSOR: Meta = Meta {
         "packages/stilra-wm/links/src/cursor_shape.rs",
         "packages/stilra-wm/proto-base/src/handlers/seat/cursor_shape.rs",
         "packages/stilra-wm/testbed/src",
-        "packages/stilra-wm/commit-pixels/src",
         "packages/stilra-wm/state/src",
     ],
     replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
@@ -66,7 +65,6 @@ const HDR_DITHER: Meta = Meta {
         "packages/stilra-wm/render/src",
         "packages/stilra-wm/scene/src/pixels.rs",
         "packages/stilra-wm/testbed/src",
-        "packages/stilra-wm/commit-pixels/src",
         "packages/stilra-wm/state/src",
     ],
     replaces: "python journey hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \

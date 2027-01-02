@@ -21,6 +21,7 @@ const DOCK_PEEK: Meta = Meta {
         "packages/stilra-wm/proto-base/src",
         "packages/stilra-wm/lifecycle/src",
         "packages/stilra-wm/shell-proto/src",
+        "packages/stilra-wm/window-ops/src/panel.rs",
     ],
     replaces: "python journey dock_peek.py (real foot windows replaced by test clients; \
                 window geometry overlap replaced by per-window opacity and stacking state)",

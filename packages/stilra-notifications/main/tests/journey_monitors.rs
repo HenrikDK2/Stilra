@@ -22,6 +22,7 @@ const NOTIFICATION_MONITORS: Meta = Meta {
         "packages/stilra-wm/proto-base/src",
         "packages/stilra-wm/lifecycle/src",
         "packages/stilra-wm/shell-proto/src",
+        "packages/stilra-wm/window-ops/src/panel.rs",
     ],
     replaces: "",
     ..Meta::DEFAULT

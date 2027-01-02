@@ -37,6 +37,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/window-ops/src/discard_image.rs",
     ],
     replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \
                surface step replaced by stilra_journey::compositor::Painter, \
@@ -72,6 +73,7 @@ const DEVICE_LOSS_DRAWN_ONCE: Meta = Meta {
         "packages/stilra-wm/window/src",
         "packages/stilra-wm/testbed/src",
         "packages/stilra-wm/backend-loop/src",
+        "packages/stilra-wm/window-ops/src/discard_image.rs",
     ],
     ..Meta::DEFAULT
 };
