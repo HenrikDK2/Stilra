@@ -43,13 +43,13 @@ fn every_surface_bearing_type_is_recognised() {
         .insert_client(server, Arc::new(wm_window::spawn::PortalPeer))
         .unwrap();
     let surface = client
-        .create_resource::<WlSurface, _, State>(&handle, 6, Data(()))
+        .create_resource::<WlSurface, _, State>(&handle, 6, wm_lifecycle::Data(()))
         .unwrap();
     let toplevel = client
         .create_resource::<XdgToplevel, _, State>(&handle, 6, Toplevel::new(surface.clone()))
         .unwrap();
     let other = client
-        .create_resource::<WlCallback, _, State>(&handle, 1, Data(()))
+        .create_resource::<WlCallback, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     let bound = Some(surface.clone());
 

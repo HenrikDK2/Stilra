@@ -1,7 +1,6 @@
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm::testing::internals::user_data::Data;
 use wm_core::layout::Rect;
 use wm_window_ops::lifecycle::LifecycleState as _;
 
@@ -15,7 +14,7 @@ fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
         .insert_client(server, Arc::new(wm_window::spawn::PortalPeer))
         .unwrap();
     let surface = client
-        .create_resource::<WlSurface, _, wm_state::State>(&handle, 6, Data(()))
+        .create_resource::<WlSurface, _, wm_state::State>(&handle, 6, wm_lifecycle::Data(()))
         .unwrap();
     state.new_surface(surface);
     let surface = &mut state.surfaces[0];

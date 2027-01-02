@@ -1,20 +1,23 @@
-use crate::commit::subsurfaces::SubsurfacesStateOps as _;
-use crate::handlers::seat::input_method::SeatInputMethodState as _;
-use crate::state::InputRegionUpdate;
-use crate::user_data::Data;
-use crate::window_management::lifecycle::LifecycleState as _;
+use crate::Data;
+use crate::hooks::WindowManager;
 use wm_buffer::staged::Update;
+use wm_commit_apply::subsurfaces::SubsurfacesStateOps as _;
+use wm_proto_base::handlers::seat::input_method::SeatInputMethodState as _;
+use wm_state::InputRegionUpdate;
+use wm_window_ops::lifecycle::LifecycleState as _;
 
-use crate::handlers::*;
-use wm_core::layout::Rect;
+use wayland_server::protocol::{wl_callback, wl_compositor, wl_surface};
+use wayland_server::{Resource, WEnum};
+use wm_core_api::layout::Rect;
+use wm_state::State;
 use wm_surface_proto::region;
 global!(wl_compositor::WlCompositor);
 
 /// Most live surfaces one client may hold; more is a protocol error.
-pub(crate) const MAX_CLIENT_SURFACES: usize = 4096;
+pub const MAX_CLIENT_SURFACES: usize = 4096;
 
 /// Frame callbacks one client may have waiting; they are answered at most once per frame.
-pub(crate) const MAX_PENDING_CALLBACKS: usize = 4096;
+pub const MAX_PENDING_CALLBACKS: usize = 4096;
 
 /// Callbacks on one surface below which the client's total is not worth counting.
 const CALLBACKS_UNCOUNTED: usize = 64;
@@ -38,7 +41,7 @@ fn too_many_callbacks(state: &State, obj: &wl_surface::WlSurface, own: usize) ->
 }
 
 /// Live surfaces owned by the client of `obj`, `obj` included once tracked.
-pub(crate) fn client_surface_count(state: &State, obj: &wl_surface::WlSurface) -> usize {
+pub fn client_surface_count(state: &State, obj: &wl_surface::WlSurface) -> usize {
     let client = obj.client().map(|client| client.id());
 
     state
@@ -158,7 +161,8 @@ tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
         }
         SetBufferTransform { transform } => match transform {
             WEnum::Value(transform) => {
-                surf.scaling.pending.transform = crate::scale::surface::Transform(transform as u32);
+                surf.scaling.pending.transform =
+                    wm_output::scale::surface::Transform(transform as u32);
             }
             WEnum::Unknown(_) => {
                 obj.post_error(
@@ -168,7 +172,7 @@ tracked_requests!(wl_surface::WlSurface, Data<()>, |s, obj, req, _ud, init| {
             }
         },
         Frame { .. } => {}
-        Commit => s.commit(obj),
+        Commit => s.commit::<WindowManager>(obj),
         Destroy => s.ime_surface_destroying(obj),
         _ => {}
     }

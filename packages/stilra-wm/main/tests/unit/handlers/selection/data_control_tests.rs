@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_surface;
-use wm::testing::internals::user_data::Data;
 use wm_selection::data_control::Owner;
 use wm_shell_model::data_control::accept_control_device;
 use wm_shell_model::{data_control::MAX_CONTROL_DEVICES_PER_CLIENT, selection::ControlDevice};
@@ -37,7 +36,7 @@ fn control_device_cap_rejects_excess_and_prunes_dead_entries() {
     let origin = wm_capture_ops::policy::Origin::new(&server, &state.consent.policy);
     let client = handle.insert_client(server, Arc::new(origin)).unwrap();
     let surf = client
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     let dummy = surf.id();
 

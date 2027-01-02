@@ -3,7 +3,6 @@ use std::sync::Arc;
 use stilra_x11::Event;
 use stilra_x11::wm::Atoms;
 use wayland_server::protocol::wl_surface;
-use wm::testing::internals::user_data::Data;
 use wm_state::State;
 use wm_window_ops::lifecycle::LifecycleState as _;
 use wm_xwayland_ops::visibility::*;
@@ -33,7 +32,7 @@ fn add_surface(
 ) -> (u32, wl_surface::WlSurface) {
     let handle = display.handle();
     let obj = client
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, wm_lifecycle::Data(()))
         .unwrap();
     state.new_surface(obj.clone());
     let surf = state.surfaces.last_mut().unwrap();

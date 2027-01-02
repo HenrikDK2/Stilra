@@ -1,7 +1,6 @@
 use crate::render::gpu::effects::propagation_test_support as cache;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm::testing::internals::user_data::Data;
 use wm_commit_dmabuf::renderer_damage::PropagationCommit;
 use wm_compose::propagation::PropagationTrack;
 use wm_core::layout::Rect;
@@ -30,7 +29,7 @@ fn with_scene(filters: usize, run: impl FnOnce(&mut State)) {
     let owner = state.surfaces[0].obj.client().unwrap();
     for _ in state.surfaces.len()..filters + 1 {
         let surface = owner
-            .create_resource::<WlSurface, _, State>(&display.handle(), 6, Data(()))
+            .create_resource::<WlSurface, _, State>(&display.handle(), 6, wm_lifecycle::Data(()))
             .unwrap();
         state.new_surface(surface);
     }

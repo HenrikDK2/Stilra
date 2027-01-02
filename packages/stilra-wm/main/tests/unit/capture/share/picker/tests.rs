@@ -1,6 +1,5 @@
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface;
-use wm::testing::internals::user_data::Data;
 use wm_capture_ops::share::picker::*;
 use wm_lifecycle::cleanup::LifecycleCleanupState as _;
 use wm_state::State;
@@ -27,7 +26,7 @@ fn restoration_keeps_focus_order_without_an_open_picker() {
     let replacement = first
         .client()
         .unwrap()
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     let old_id = state.surfaces[0].id;
     handle

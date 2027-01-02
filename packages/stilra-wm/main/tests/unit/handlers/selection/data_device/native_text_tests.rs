@@ -2,7 +2,6 @@
 use std::sync::{Arc, Mutex};
 use wayland_server::protocol::*;
 use wayland_server::{Display, Resource};
-use wm::testing::internals::user_data::Data;
 use wm_selection::clipboard::source;
 use wm_selection::data_control::focus::ClipboardData as _;
 use wm_selection::data_control::{announce_controls, control_select};
@@ -84,7 +83,7 @@ impl ClipboardCase {
             sent: Mutex::default(),
         });
         let surface = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, wm_lifecycle::Data(()))
             .unwrap();
         state.new_surface(surface.clone());
         state.surfaces[0].x.window = Some(42);

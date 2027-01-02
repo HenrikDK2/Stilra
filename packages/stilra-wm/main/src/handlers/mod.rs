@@ -1,11 +1,10 @@
 use crate::state::State;
-use crate::user_data::Data;
 use wayland_protocols::xdg::decoration::zv1::server::*;
 use wayland_protocols::xdg::shell::server::*;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::server::*;
 use wayland_protocols_wlr::layer_shell::v1::server::*;
+use wayland_server::DisplayHandle;
 use wayland_server::protocol::*;
-use wayland_server::{DisplayHandle, Resource, WEnum};
 
 pub(crate) mod cleanup;
 pub(crate) mod desktop;
@@ -71,7 +70,7 @@ pub fn register(display: &DisplayHandle, headless: bool, fake_kms: bool) -> std:
     #[cfg(feature = "testing")]
     test_control::register(display);
     macro_rules! add{($data:path; $($t:ty=>$v:expr),*)=>{$(display.create_global::<State,$t,_>($v,$data(()));)*}}
-    add!(Data; wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6);
+    add!(wm_lifecycle::Data; wl_subcompositor::WlSubcompositor=>1,wl_compositor::WlCompositor=>6);
     surface::shm::register(display);
     add!(wm_lifecycle::Data; wl_seat::WlSeat=>5);
     display.create_global::<State, wl_data_device_manager::WlDataDeviceManager, _>(

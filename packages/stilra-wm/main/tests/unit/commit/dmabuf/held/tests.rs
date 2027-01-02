@@ -3,7 +3,6 @@ use wayland_server::backend::ObjectId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_subsurface::WlSubsurface;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wm::testing::internals::user_data::Data;
 use wm::testing::scene::Scene;
 use wm_buffer::staged::Update;
 use wm_commit_dmabuf::commit::snapshot_commit;
@@ -47,10 +46,10 @@ fn answers_match_dma_holds_or_sub_caches() {
     );
     let role = scene.clients[0]
         .0
-        .create_resource::<WlSubsurface, Data<WlSurface>, wm_state::State>(
+        .create_resource::<WlSubsurface, wm_lifecycle::Data<WlSurface>, wm_state::State>(
             &scene.display.handle(),
             6,
-            Data(scene.state.surfaces[second].obj.clone()),
+            wm_lifecycle::Data(scene.state.surfaces[second].obj.clone()),
         )
         .unwrap();
     let parent = scene.state.surfaces[first].obj.clone();

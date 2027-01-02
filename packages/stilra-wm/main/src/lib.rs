@@ -1,9 +1,6 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
 //! `testing` feature adds an in-process fixture (absent from product builds).
 
-#[macro_use]
-extern crate wm_dispatch_base;
-
 pub(crate) mod backend;
 mod capture;
 mod commit;
@@ -31,6 +28,7 @@ mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::overlay;
 use input::input_devices;
+#[cfg(feature = "unit-tests")]
 use output::scale;
 use render::gpu;
 use session::{autostart, socket, spawn};
