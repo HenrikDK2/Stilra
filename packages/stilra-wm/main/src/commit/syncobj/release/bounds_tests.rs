@@ -8,7 +8,6 @@ use super::{
 use crate::{
     commit::syncobj::{SyncobjSurfaceOps as _, acquire::SyncobjAcquireStateOps as _},
     testing::scene::Scene,
-    user_data::Data,
 };
 use stilra_sys_display::drm::syncobj::fake::Fake;
 use wayland_server::Dispatch;
@@ -45,7 +44,7 @@ impl BoundsRig {
                 .create_resource::<wayland_server::protocol::wl_subsurface::WlSubsurface, _, State>(
                     &scene.display.handle(),
                     1,
-                    Data(surface_obj.clone()),
+                    wm_lifecycle::Data(surface_obj.clone()),
                 )
                 .unwrap();
             scene.state.surfaces[surface_idx].sub =

@@ -1,6 +1,5 @@
 use super::*;
 use crate::handlers::cleanup::LifecycleCleanupState as _;
-use crate::user_data::Data;
 use crate::window_management::lifecycle::LifecycleState as _;
 use wayland_server::protocol::wl_surface;
 
@@ -25,7 +24,7 @@ fn restoration_keeps_focus_order_without_an_open_picker() {
     let replacement = first
         .client()
         .unwrap()
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     let old_id = state.surfaces[0].id;
     handle

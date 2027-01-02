@@ -1,6 +1,5 @@
 //! A compositor `State` with test clients on socket pairs, for tests that need real
 //! `wl_buffer` and `wl_surface` resources, and the `wl_buffer.release` events clients receive.
-use crate::user_data::Data;
 use crate::window_management::lifecycle::LifecycleState as _;
 #[cfg(feature = "unit-tests")]
 use std::io::Read;
@@ -58,10 +57,10 @@ impl Scene {
     pub(crate) fn surface(&mut self, client: usize, id: u32) -> usize {
         let surface = self.clients[client]
             .0
-            .create_resource::<WlSurface, Data<()>, crate::state::State>(
+            .create_resource::<WlSurface, wm_lifecycle::Data<()>, crate::state::State>(
                 &self.display.handle(),
                 id,
-                Data(()),
+                wm_lifecycle::Data(()),
             )
             .unwrap();
         self.state.new_surface(surface);

@@ -1,9 +1,6 @@
 //! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
 //! `testing` feature adds an in-process fixture (absent from product builds).
 
-#[macro_use]
-extern crate wm_dispatch_base;
-
 pub(crate) mod backend;
 mod capture;
 mod commit;
@@ -33,6 +30,7 @@ use config::overlay;
 #[cfg(feature = "unit-tests")]
 use input::cursor_theme;
 use input::input_devices;
+#[cfg(feature = "unit-tests")]
 use output::scale;
 #[cfg(feature = "unit-tests")]
 use render::animation;

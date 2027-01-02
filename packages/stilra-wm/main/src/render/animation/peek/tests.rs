@@ -1,5 +1,4 @@
 use super::*;
-use crate::user_data::Data;
 
 #[stilra_unit::test]
 fn active_peek_retargets_covers_and_releases_the_old_lift() {
@@ -50,10 +49,10 @@ fn peek_lift_and_fade_follow_the_whole_subsurface_tree() {
         let surfaces = &scene.state.surfaces;
         let role = scene.clients[0]
             .0
-            .create_resource::<WlSubsurface, Data<WlSurface>, State>(
+            .create_resource::<WlSubsurface, wm_lifecycle::Data<WlSurface>, State>(
                 &scene.display.handle(),
                 6,
-                Data(surfaces[child].obj.clone()),
+                wm_lifecycle::Data(surfaces[child].obj.clone()),
             )
             .unwrap();
         let cached = scene.test_buffer(0);

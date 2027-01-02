@@ -1,7 +1,6 @@
 //! The `wl_surface` and subsurface requests, which drive commits. The other surface protocols
 //! live in `wm-surface-proto`.
 
-pub(super) mod compositor;
 pub(crate) mod subcompositor;
 
 pub(crate) use wm_surface_proto::{

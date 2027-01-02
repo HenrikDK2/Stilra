@@ -3,8 +3,6 @@
 #[cfg(feature = "unit-tests")]
 use crate::handlers::*;
 #[cfg(feature = "unit-tests")]
-use crate::user_data::Data;
-#[cfg(feature = "unit-tests")]
 use std::sync::Mutex;
 pub(crate) use wm_dnd::data_device::*;
 #[cfg(feature = "unit-tests")]

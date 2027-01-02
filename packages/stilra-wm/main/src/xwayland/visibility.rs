@@ -10,7 +10,6 @@ pub(crate) use wm_xwayland_ops::visibility::*;
 #[cfg(feature = "unit-tests")]
 mod tests {
     use super::*;
-    use crate::user_data::Data;
     use crate::window_management::lifecycle::LifecycleState as _;
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
@@ -41,7 +40,7 @@ mod tests {
     ) -> (u32, wl_surface::WlSurface) {
         let handle = display.handle();
         let obj = client
-            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, Data(()))
+            .create_resource::<wl_surface::WlSurface, _, State>(&handle, 6, wm_lifecycle::Data(()))
             .unwrap();
         state.new_surface(obj.clone());
         let surf = state.surfaces.last_mut().unwrap();

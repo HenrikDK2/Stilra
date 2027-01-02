@@ -63,7 +63,7 @@ packages/<component>/<crate>/
     window-ops/      wm-window-ops: arranging, overview controls, role reset and unmap, window dragging
     dnd/             wm-dnd: drag and drop, data devices and toplevel drag
     shell-proto/     wm-shell-proto: toplevel, dialog, export, popup placement and toplevel-list protocols
-    lifecycle/       wm-lifecycle: cleanup, roles, per-pass work, session lock, shell roles, virtual input, workspace and panel requests
+    lifecycle/       wm-lifecycle: cleanup, roles, per-pass work, session lock, shell roles, virtual input, workspace and panel requests, surface and subsurface requests
     input-ops/       wm-input-ops: input devices, keymaps, layouts, key and pointer delivery, focus, gestures and key bindings
     xwayland-ops/    wm-xwayland-ops: the window-manager host, client reconciliation and X11 requests on compositor windows
     backend-kms/     wm-backend-kms: the KMS layer below the display session

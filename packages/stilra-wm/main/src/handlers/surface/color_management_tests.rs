@@ -1,5 +1,4 @@
 use crate::state::State;
-use crate::user_data::Data;
 use std::{os::unix::net::UnixStream, sync::Arc};
 use wayland_protocols::wp::color_management::v1::server::{
     wp_color_management_output_v1 as output, wp_color_management_surface_feedback_v1 as feedback,
@@ -65,7 +64,7 @@ fn output_and_feedback_caps_reject_excess_and_prune_dead_handles() {
     assert_eq!(color.outputs.len(), MAX_OUTPUTS_PER_CLIENT);
 
     let surf = client
-        .create_resource::<WlSurface, _, State>(&handle, 1, Data(()))
+        .create_resource::<WlSurface, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     for _ in 0..MAX_FEEDBACK_PER_CLIENT {
         let fb = client

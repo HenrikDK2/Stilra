@@ -1,4 +1,3 @@
-use crate::user_data::Data;
 use crate::window_management::lifecycle::LifecycleState as _;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
@@ -15,7 +14,7 @@ fn buffer_placement_clamps_only_after_geometry_offsets_are_combined() {
         .insert_client(server, Arc::new(crate::spawn::PortalPeer))
         .unwrap();
     let surface = client
-        .create_resource::<WlSurface, _, crate::State>(&handle, 6, Data(()))
+        .create_resource::<WlSurface, _, crate::State>(&handle, 6, wm_lifecycle::Data(()))
         .unwrap();
     state.new_surface(surface);
     let surface = &mut state.surfaces[0];

@@ -2,7 +2,6 @@
 
 use crate::handlers::selection::data_control::Owner;
 use crate::state::State;
-use crate::user_data::Data;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_server::Resource;
@@ -37,7 +36,7 @@ fn control_device_cap_rejects_excess_and_prunes_dead_entries() {
     let origin = crate::capture::policy::Origin::new(&server, &state.consent.policy);
     let client = handle.insert_client(server, Arc::new(origin)).unwrap();
     let surf = client
-        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, Data(()))
+        .create_resource::<wl_surface::WlSurface, _, State>(&handle, 1, wm_lifecycle::Data(()))
         .unwrap();
     let dummy = surf.id();
 
