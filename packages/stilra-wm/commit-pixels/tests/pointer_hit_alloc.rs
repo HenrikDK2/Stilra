@@ -1,6 +1,6 @@
 //! Allocation counts of the pointer hit test a motion event runs.
 
-use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
+use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_thread_allocations};
 use wm_core_api::layout::Rect;
 use wm_focus::hit::PointerHitStateParent as _;
 use wm_testbed::Scene;
@@ -10,9 +10,9 @@ static ALLOC: CountingAlloc = CountingAlloc;
 
 fn count_allocs(mut work: impl FnMut()) -> u64 {
     let (before, _) = allocation_totals();
-    count_allocations(true);
+    count_thread_allocations(true);
     work();
-    count_allocations(false);
+    count_thread_allocations(false);
     let (after, _) = allocation_totals();
 
     after - before
