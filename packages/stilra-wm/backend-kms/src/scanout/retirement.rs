@@ -57,7 +57,9 @@ pub fn scanout_modeset(state: &mut State, crtc: u32, result: &io::Result<()>) {
         crtc,
         result,
         |card, fb| {
-            let _ = card.remove_fb(fb);
+            if let Err(error) = card.remove_fb(fb) {
+                stilra_log::debug!("output", "remove framebuffer: {error}");
+            }
         },
     );
     owned_modeset(&mut state.direct.retirement.buffers, crtc, result);

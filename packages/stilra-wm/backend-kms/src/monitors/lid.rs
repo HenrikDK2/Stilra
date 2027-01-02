@@ -25,7 +25,9 @@ pub struct Switch<'a> {
 impl Drop for Switch<'_> {
     fn drop(&mut self) {
         // The seat keeps a descriptor of the device, and with it the watch.
-        let _ = self.poll.unwatch(self.device.as_fd());
+        if let Err(error) = self.poll.unwatch(self.device.as_fd()) {
+            stilra_log::debug!("input", "unwatch lid switch: {error}");
+        }
     }
 }
 

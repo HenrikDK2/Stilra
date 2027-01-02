@@ -3,12 +3,19 @@
 use crate::data_control::OwnerData as _;
 use crate::data_control::focus::Offer;
 use crate::user_data::Data;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use wayland_server::protocol::wl_data_source::WlDataSource;
 use wayland_server::protocol::{wl_data_offer, wl_data_source};
 use wayland_server::{Resource, WEnum};
 use wm_seat_model::mimes;
 use wm_shell_model::selection::Source;
+
+/// [`source`], locked. A panic under the lock leaves plain data behind, so poison is ignored.
+pub fn lock_source(object: &WlDataSource) -> MutexGuard<'_, Source> {
+    source(object)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
 
 unbound!(Offer);
 unbound!(Mutex<Source>);

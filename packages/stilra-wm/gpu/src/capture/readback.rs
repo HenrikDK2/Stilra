@@ -209,8 +209,9 @@ impl Readback {
     pub fn unwatch(&self, poll: &Poll) {
         if self.watched
             && let Some(fence) = &self.fence
+            && let Err(error) = poll.unwatch(fence.as_fd())
         {
-            let _ = poll.unwatch(fence.as_fd());
+            stilra_log::debug!("renderer", "gpu: unwatch fence: {error}");
         }
     }
 

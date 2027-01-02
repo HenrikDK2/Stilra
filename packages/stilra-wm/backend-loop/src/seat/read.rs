@@ -79,7 +79,9 @@ impl<H: SeatHost> Seat<'_, H> {
             // The batch is delivered; pointer motion applies in a later coalesced frame.
             stilra_sys::event::note_work();
 
-            let device = self.inputs[slot].as_ref().unwrap();
+            let Some(device) = self.inputs[slot].as_ref() else {
+                return Ok(());
+            };
             let routed = device.routed.is_some();
 
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
@@ -106,14 +108,18 @@ impl<H: SeatHost> Seat<'_, H> {
 
             for idx in 0..count {
                 let event = &batch[idx];
-                let dropped = self.inputs[slot].as_ref().unwrap().keys.dropped();
+                let Some(input) = self.inputs[slot].as_ref() else {
+                    return Ok(());
+                };
+
+                let dropped = input.keys.dropped();
 
                 // PERF: batch contiguous non-keyboard pointer records on combo
                 // keyboard+mouse devices into a single `route_records` call.
                 if routed && !dropped && is_routed_pointer_event(event) {
                     if profiling {
                         let id = state.trace.next_input_id();
-                        profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
+                        profile_input(&input.device, event, slot, id);
                     }
                     routed_start.get_or_insert(idx);
                     continue;
@@ -151,10 +157,12 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let id = state.trace.next_input_id();
         let profiling = stilra_trace::profile::enabled();
-        if profiling {
-            profile_input(&self.inputs[slot].as_ref().unwrap().device, event, slot, id);
+        if profiling && let Some(input) = &self.inputs[slot] {
+            profile_input(&input.device, event, slot, id);
         }
-        let device = self.inputs[slot].as_mut().unwrap();
+        let Some(device) = self.inputs[slot].as_mut() else {
+            return Ok(false);
+        };
 
         match device.keys.record(event) {
             Record::Ignore => return Ok(false),
@@ -236,7 +244,9 @@ impl<H: SeatHost> Seat<'_, H> {
     ) -> Result<bool> {
         let code = event.code;
         let down = event.value == 1;
-        let device = self.inputs[slot].as_mut().unwrap();
+        let Some(device) = self.inputs[slot].as_mut() else {
+            return Ok(false);
+        };
         let i = usize::from(code);
         let source = stilra_trace::profile::enabled()
             .then(|| device.device.event_timestamp_ns(event))

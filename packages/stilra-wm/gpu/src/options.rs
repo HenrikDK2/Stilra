@@ -39,7 +39,8 @@ const NOTICE_SHOWN: u8 = 2;
 
 /// The lavapipe notice is due: a display composes on lavapipe. Once per session.
 pub fn notice_lavapipe() {
-    let _ = NOTICE.compare_exchange(0, NOTICE_PENDING, Ordering::Relaxed, Ordering::Relaxed);
+    // none (0) becomes pending; pending and shown stay.
+    NOTICE.fetch_max(NOTICE_PENDING, Ordering::Relaxed);
 }
 
 /// Whether the lavapipe notice was shown this session.

@@ -5,6 +5,7 @@
 //! plain data and narrow context structs ([`capture::CaptureTargets`]), and
 //! keeps scene assembly from its surfaces (`wm::render::gpu`).
 
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::let_underscore_must_use))]
 #![forbid(unsafe_code)]
 
 pub mod capture;

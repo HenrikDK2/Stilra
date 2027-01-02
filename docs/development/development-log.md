@@ -22,7 +22,7 @@ Login/unlock fades (300/260ms), 100ms reversal; [focus](../usage/desktop.md#focu
 
 ## Maintenance
 
-[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON; [lints, allocation tests](testing.md).
+[Tools](tool-index.md), [ABI pins](upstream-pins.md): test discovery, block gaps, named toolkit args; profile stdin, Samba JSON; [lints, hot-path tests](testing.md).
 
 Launchers cache stilra-score; CI shards evals; stress caches fixtures/baselines, `--switch`, scoped opt-verify; `damage_surface/scroll.rs`, UI core/sys, `wm-{seat-model,surface-proto,boot+startup,commit-apply,window-ops,dnd,shell-proto,input-ops,lifecycle,xwayland-ops,selection}`/`wm-capture-{model,window,proto}`/`panel_capture`/KMS/evdev splits, `journey-wm`/animation-bench/cycle-cuts/handlers.
 
@@ -49,6 +49,6 @@ Nix 2.31.2 ABBA: 17.0→6.4s CPU, 159→250MiB RSS, 87 guarded; 5,938 batched: 6
 
 Gauges: VRAM, scanout, input-trace, GPU-sim, [sim display](performance.md#simulated-display); `ux`: latency/pacing; HW-only: `overlay-translucent-blend`, `vrr-cursor-only`.
 
-KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`; WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
+KMS `--dry-run` needs VT; CI installs `bsdtar`, lints `wm-flow-client`/a–k(`unwrap`+zero-alloc); WM [`--test unit`](../../libs/support/unit/src/lib.rs): 35.0→23.9s.
 
 Perf R1–4: 1s `STAGING_IDLE`, 250ms `SHM_HOLD`, quiet/evdev/callback fast-paths, cached occlusion, blur-cache, HDR dead-SDR drop, idle DMA-BUF/SHM eviction; wallpaper stash; notifications 20Hz, per-bar damage, exact `PixelCanvas`, settle trim, fractional sprites, banded copy.

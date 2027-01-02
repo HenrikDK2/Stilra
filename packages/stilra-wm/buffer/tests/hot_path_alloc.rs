@@ -1,60 +1,51 @@
-//! Allocation counts of the per-frame shm row diff.
+//! Isolated process proving the diff of an unchanged shm commit allocates nothing once warm.
 
-use std::sync::Arc;
+use std::os::unix::fs::FileExt;
 use stilra_sys::bench_host::{CountingAlloc, allocation_totals, count_allocations};
-use stilra_sys::memory::{Mapping, OutputMemory};
-use wm_buffer::shm::rows::{DiffParams, RowDiff, diff_with_abort};
+use stilra_sys::memory::{Mapping, anonymous_file};
+use wm_buffer::shm::rows::{DiffParams, diff_with_abort};
 use wm_core_api::layout::Rect;
 
 #[global_allocator]
 static ALLOC: CountingAlloc = CountingAlloc;
 
-const SIDE: usize = 256;
-const STRIDE: usize = SIDE * 4;
-
-fn count_allocs(mut work: impl FnMut()) -> u64 {
-    let (before, _) = allocation_totals();
-    count_allocations(true);
-    work();
-    count_allocations(false);
-    let (after, _) = allocation_totals();
-
-    after - before
-}
-
-/// One test: the counter is process wide, so parallel tests would count each other.
 #[test]
-fn an_unchanged_frame_allocates_nothing_and_a_changed_one_does() {
-    let (mut backing, file) = OutputMemory::new(STRIDE * SIDE).expect("memory");
-    let map = Mapping::new(&file, STRIDE * SIDE).expect("mapping");
-    let rect = Rect::new(0, 0, SIDE as i32, SIDE as i32);
-    let diff = |previous: Option<&Arc<Vec<u64>>>| -> RowDiff {
-        diff_with_abort(DiffParams {
-            map: &map,
-            source: 0,
-            stride: STRIDE,
-            rect,
-            previous: previous.map_or(&[], |rows| rows.as_slice()),
-            previous_arc: previous,
-            epoch: 0,
-            allow_abort: true,
-        })
-        .expect("readable")
+fn warm_unchanged_diff_does_not_allocate() {
+    let (stride, rows) = (1024, 256);
+    let file = anonymous_file().unwrap();
+    file.set_len((stride * rows) as u64).unwrap();
+    let map = Mapping::new(&file, stride * rows).unwrap();
+    let rect = Rect::new(0, 0, stride as i32 / 4, rows as i32);
+    let params = |previous, previous_arc| DiffParams {
+        map: &map,
+        source: 0,
+        stride,
+        rect,
+        previous,
+        previous_arc,
+        epoch: 0,
+        allow_abort: true,
     };
-    let baseline = diff(None).hashes;
-    // Arms the thread-local hash scratch.
-    diff(Some(&baseline));
+    let hashes = diff_with_abort(params(&[], None)).unwrap().hashes;
+    let frame = || {
+        let diff = diff_with_abort(params(&hashes, Some(&hashes))).unwrap();
+        assert!(diff.bands.is_some_and(|bands| bands.is_empty()));
+    };
 
-    let unchanged = count_allocs(|| {
-        for _ in 0..100 {
-            let found = diff(Some(&baseline));
-            assert!(Arc::ptr_eq(&found.hashes, &baseline));
-        }
-    });
-    assert_eq!(unchanged, 0, "unchanged frame");
+    // The first turn grows the reused buffers.
+    frame();
 
-    backing.fill_pixels(0, SIDE, 0xff00_1122);
-    let changed = count_allocs(|| assert!(diff(Some(&baseline)).bands.is_some()));
-    println!("allocations of a frame with one changed row: {changed}");
-    assert!(changed > 0, "a changed frame builds a new row table");
+    let before = allocation_totals();
+    count_allocations(true);
+    (0..100).for_each(|_| frame());
+    count_allocations(false);
+    assert_eq!(allocation_totals(), before);
+
+    // One changed row builds a new row table.
+    file.write_all_at(&[42], 0).unwrap();
+    count_allocations(true);
+    let changed = diff_with_abort(params(&hashes, Some(&hashes))).unwrap();
+    count_allocations(false);
+    assert!(changed.bands.is_some_and(|bands| !bands.is_empty()));
+    assert!(allocation_totals().0 > before.0);
 }
