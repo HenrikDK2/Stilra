@@ -3,7 +3,9 @@
 //! as bound to a surface or not. That each surface-bearing type is resolved is tested
 //! next to the module (`src/handlers/pending/tests.rs`).
 
-use std::path::Path;
+mod source;
+
+use source::{normalize, sibling_sources, sources, split_top, wrapper_crate};
 
 /// User data that binds an object to a surface; `bound_surface` resolves each.
 const SURFACE_DATA: &[&str] = &[
@@ -71,16 +73,21 @@ struct Handler {
     file: String,
     interface: String,
     data: String,
+    /// The crate whose `Data` wrapper `data` names; empty for any other type.
+    krate: String,
     body: String,
     manual: bool,
 }
 
 /// `data::<D>()` of a type no handler declares compiles and returns `None`, so a lookup
-/// left behind by a change of user data would fail silently.
+/// left behind by a change of user data would fail silently. Every crate has its own `Data`,
+/// so the wrapper's crate counts too.
 #[stilra_unit::test]
 fn every_user_data_lookup_names_declared_data() {
-    let declared: std::collections::BTreeSet<String> =
-        handlers().into_iter().map(|handler| handler.data).collect();
+    let declared: std::collections::BTreeSet<(String, String)> = handlers()
+        .into_iter()
+        .map(|handler| (handler.data, handler.krate))
+        .collect();
     let mut errors = Vec::new();
     let mut lookups = 0;
 
@@ -100,10 +107,14 @@ fn every_user_data_lookup_names_declared_data() {
             }
 
             lookups += 1;
-            let data = normalize(&split_top(&text[at + "data::<".len()..]).0);
+            let raw = split_top(&text[at + "data::<".len()..]).0;
+            let data = normalize(&raw);
+            let krate = wrapper_crate(&file, &text, &raw);
 
-            if !declared.contains(&data) {
-                errors.push(format!("{file}: no handler declares user data `{data}`"));
+            if !declared.contains(&(data.clone(), krate.clone())) {
+                errors.push(format!(
+                    "{file}: no handler declares user data `{data}` of `{krate}`"
+                ));
             }
         }
 
@@ -222,45 +233,6 @@ fn handlers() -> Vec<Handler> {
     found
 }
 
-/// The `src` directory of every other crate of the compositor's component.
-fn sibling_sources() -> Vec<String> {
-    let component = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let found: Vec<String> = std::fs::read_dir(component)
-        .unwrap()
-        .map(|entry| entry.unwrap())
-        // The portal programs are Wayland clients with user data of their own.
-        .filter(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            name != "main" && !name.starts_with("portal") && entry.path().join("src").is_dir()
-        })
-        .map(|entry| format!("../{}/src", entry.file_name().to_string_lossy()))
-        .collect();
-    assert!(found.len() > 40, "found only {} crates", found.len());
-
-    found
-}
-
-/// Every `.rs` file under `dir` of the crate.
-fn sources(dir: &str) -> Vec<(String, String)> {
-    let mut found = Vec::new();
-    let mut dirs = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)];
-
-    while let Some(dir) = dirs.pop() {
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-
-            if path.is_dir() {
-                dirs.push(path);
-            } else if path.extension().is_some_and(|ext| ext == "rs") {
-                let text = std::fs::read_to_string(&path).unwrap();
-                found.push((path.display().to_string(), text));
-            }
-        }
-    }
-
-    found
-}
-
 #[stilra_unit::test]
 fn scan_counts_tracked_requests_once_at_the_call_site() {
     let source = "
@@ -303,7 +275,8 @@ fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
             continue;
         }
 
-        found.push(handler(file, interface, data, "", false));
+        let krate = wrapper_crate(file, text, &data);
+        found.push(handler(file, interface, data, krate, "", false));
     }
 
     for (at, _) in text.match_indices("impl Dispatch<") {
@@ -313,47 +286,25 @@ fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
         let end = text[at + 1..]
             .find("\nimpl ")
             .map_or(text.len(), |n| at + 1 + n);
-        found.push(handler(file, interface, data, &text[at..end], true));
+        let krate = wrapper_crate(file, text, &data);
+        found.push(handler(file, interface, data, krate, &text[at..end], true));
     }
 }
 
-fn handler(file: &str, interface: String, data: String, body: &str, manual: bool) -> Handler {
+fn handler(
+    file: &str,
+    interface: String,
+    data: String,
+    krate: String,
+    body: &str,
+    manual: bool,
+) -> Handler {
     Handler {
         file: file.to_owned(),
         interface,
         data: normalize(&data),
+        krate,
         body: body.to_owned(),
         manual,
     }
-}
-
-/// The argument up to the first top-level `,`, `>` or `)`, and the rest from there.
-fn split_top(text: &str) -> (String, &str) {
-    let mut depth = 0_i32;
-
-    for (i, c) in text.char_indices() {
-        match c {
-            '(' | '<' | '[' => depth += 1,
-            ')' | '>' | ']' if depth > 0 => depth -= 1,
-            ',' | '>' | ')' if depth == 0 => return (text[..i].trim().to_owned(), &text[i..]),
-            _ => {}
-        }
-    }
-
-    (text.trim().to_owned(), "")
-}
-
-/// Drops whitespace and lowercase module paths: `wl_surface::WlSurface` → `WlSurface`.
-fn normalize(data: &str) -> String {
-    let compact: String = data.chars().filter(|c| !c.is_whitespace()).collect();
-    let separator = |c: char| !(c.is_alphanumeric() || c == '_' || c == ':');
-    let mut out = String::new();
-
-    for segment in compact.split_inclusive(separator) {
-        let (word, tail) = segment.split_at(segment.find(separator).unwrap_or(segment.len()));
-        out.push_str(word.rsplit("::").next().unwrap_or(word));
-        out.push_str(tail);
-    }
-
-    out
 }

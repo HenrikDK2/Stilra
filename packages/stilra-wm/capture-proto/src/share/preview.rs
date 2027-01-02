@@ -13,13 +13,11 @@ use wm_capture_model::source::{Resolved, ShareSource};
 use wm_capture_model::stream::{Purpose, Stream};
 use wm_capture_ops::policy::Origin;
 
-use wayland_protocols_wlr::foreign_toplevel::v1::server::zwlr_foreign_toplevel_handle_v1 as wlr;
-
 pub trait SharePreviews {
     fn preview_window(
         &mut self,
-        connection: (&Client, &DisplayHandle),
-        toplevel: u32,
+        client: &Client,
+        toplevel: Option<(u32, u64)>,
         max: (u32, u32),
         session: New<WmShareSessionV1>,
         init: &mut DataInit<'_, State>,
@@ -29,8 +27,8 @@ pub trait SharePreviews {
 impl SharePreviews for State {
     fn preview_window(
         &mut self,
-        (client, display): (&Client, &DisplayHandle),
-        toplevel: u32,
+        client: &Client,
+        toplevel: Option<(u32, u64)>,
         (max_width, max_height): (u32, u32),
         session: New<WmShareSessionV1>,
         init: &mut DataInit<'_, State>,
@@ -54,12 +52,7 @@ impl SharePreviews for State {
             return;
         }
 
-        let window = client
-            .object_from_protocol_id::<wlr::ZwlrForeignToplevelHandleV1>(display, toplevel)
-            .ok();
-        let Some(&Data((handle, generation))) =
-            window.as_ref().and_then(Resource::data::<Data<(u32, u64)>>)
-        else {
+        let Some((handle, generation)) = toplevel else {
             init.init(session, SessionData(0))
                 .stopped(Reason::SourceGone);
             return;
