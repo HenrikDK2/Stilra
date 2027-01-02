@@ -2,9 +2,9 @@
 //! seeded `GpuModel` gives after compose, and its flip lands on the next vblank after that.
 
 use super::{Clock, Timer, Wake};
-use crate::backend::kms::frame_trace;
 use std::io;
-use wm_kms::gpu_model::{GpuModel, NAMES};
+use wm_backend_kms::frame_trace;
+use wm_kms_timing::gpu_model::{GpuModel, NAMES};
 
 pub(super) struct Sim {
     model: GpuModel,

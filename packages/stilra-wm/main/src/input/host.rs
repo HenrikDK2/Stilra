@@ -18,6 +18,7 @@ use wm_profile_report::frames::gauges;
 
 impl SeatHost for Effects {
     type Connectors = Connectors;
+    const CONNECTORS_TOKEN: u64 = wm_kms::connectors::TOKEN;
 
     fn watch_connectors(poll: &Poll) -> Connectors {
         Connectors::watch(poll)

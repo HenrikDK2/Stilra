@@ -18,7 +18,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         5,
         "headless tick",
-        "packages/stilra-wm/main/src/backend/headless/events.rs",
+        "packages/stilra-wm/backend-loop/src/headless/events.rs",
         None,
     ),
     (
@@ -114,7 +114,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         36028797018963969,
         "fake KMS nodes",
-        "packages/stilra-wm/main/src/backend/kms/fake_clock/controls.rs",
+        "packages/stilra-wm/backend-loop/src/fake_clock/controls.rs",
         Some("NODES"),
     ),
     (
@@ -126,7 +126,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         36028797018963972,
         "fake vblank",
-        "packages/stilra-wm/main/src/backend/kms/fake_clock.rs",
+        "packages/stilra-wm/backend-loop/src/fake_clock.rs",
         Some("CALLBACK_VBLANK"),
     ),
     (

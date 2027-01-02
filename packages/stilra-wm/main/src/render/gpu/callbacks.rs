@@ -4,6 +4,7 @@
 use crate::render::frame_callbacks::FrameCallbacksState as _;
 #[cfg(feature = "unit-tests")]
 use wm_gpu_paint::callbacks::send_completed;
+#[cfg(feature = "unit-tests")]
 pub(crate) use wm_gpu_paint::callbacks::{GpuCallbacksCrateState, GpuCallbacksState};
 #[cfg(feature = "unit-tests")]
 pub(super) use wm_gpu_paint::callbacks::{complete, retire, submit};

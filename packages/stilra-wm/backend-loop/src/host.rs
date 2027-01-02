@@ -11,6 +11,7 @@ use wm_state::State;
 pub trait SeatHost: OutputEffects {
     /// The kernel's connector notices; `wm-kms` owns the watch.
     type Connectors;
+    const CONNECTORS_TOKEN: u64;
 
     fn watch_connectors(poll: &Poll) -> Self::Connectors;
     fn connectors_changed(connectors: &mut Self::Connectors, poll: &Poll) -> bool;

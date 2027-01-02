@@ -17,11 +17,7 @@ fn fake_pointer_removal_retires_its_routed_hold() {
     assert_eq!(state.seat.pointer_focus.buttons_held, 1);
     let file = stilra_sys::memory::anonymous_file().unwrap();
     let node = file.metadata().unwrap().into();
-    let mut controls = Controls {
-        directory: PathBuf::new(),
-        watch: DirectoryWatch::new(&[]).unwrap(),
-        pointer: Some(Pointer { file, node, id }),
-    };
+    let mut controls = Controls::with_pointer(file, node, id);
     controls.remove(&mut state);
     assert_eq!(state.seat.pointer_focus.buttons_held, 1);
     state.remove_input_device(other);

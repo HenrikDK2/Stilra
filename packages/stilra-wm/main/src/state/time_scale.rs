@@ -1,13 +1,6 @@
 use super::State;
 
-/// Test time scale; only the headless backend honors it.
-pub(crate) fn for_backend(backend: &str) -> u32 {
-    if backend == "headless" {
-        stilra_os::time::scale()
-    } else {
-        1
-    }
-}
+pub(crate) use wm_backend_loop::time_scale::for_backend;
 
 /// Time scale behaviour of the compositor.
 pub trait TimeScaleState {

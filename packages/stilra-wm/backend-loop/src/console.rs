@@ -1,19 +1,19 @@
 //! The display session of the console: made at start, left and resumed with it.
 
-use super::devices::{Change, Devices, TOKEN, changes};
-use super::{resume, session::Session};
-use crate::state::State;
+use crate::{SeatHost, resume, session::Session};
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};
-use wm_kms::plan::Options;
-use wm_kms::plan::{Plan, Result};
+use wm_backend_kms::devices::{Change, Devices, TOKEN, changes};
+use wm_kms_plan::plan::Options;
+use wm_kms_plan::plan::{Plan, Result};
+use wm_state::State;
 
-pub(crate) fn start<'a>(
+pub fn start<'a, H: SeatHost>(
     plan: Option<Plan>,
     devices: Option<&'a RefCell<Devices>>,
     poll: &'a Poll,
     watchdog: Option<&'a StallWatchdog>,
-) -> Result<Option<Session<'a>>> {
+) -> Result<Option<Session<'a, H>>> {
     let Some(devices) = devices else {
         return Ok(None);
     };
@@ -24,9 +24,9 @@ pub(crate) fn start<'a>(
     Ok(Some(Session::new(plan, devices, poll, watchdog)?))
 }
 
-pub(crate) fn dispatch<'a>(
+pub fn dispatch<'a, H: SeatHost>(
     devices: &'a RefCell<Devices>,
-    kms: &mut Option<Session<'a>>,
+    kms: &mut Option<Session<'a, H>>,
     options: &mut Options,
     poll: &'a Poll,
     watchdog: &'a StallWatchdog,

@@ -1,6 +1,6 @@
 use super::{Clock, Timer, Wake, monotonic_ns};
-use crate::backend::kms::frame_trace;
 use std::io;
+use wm_backend_kms::frame_trace;
 
 const STALL_NS: u64 = 20_000_000;
 

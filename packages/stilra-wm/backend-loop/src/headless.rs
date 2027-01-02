@@ -1,5 +1,5 @@
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::render::gpu::dump::GpuDumpState;
+use wm_commit_pixels::dmabuf::lease::DmabufLeaseStateOps as _;
+use wm_gpu_frame::dump::GpuDumpState;
 mod events;
 mod rotated;
 
@@ -12,7 +12,7 @@ use std::{
     path::Path,
 };
 
-pub fn dump(path: &Path, state: &mut crate::state::State) -> io::Result<()> {
+pub fn dump(path: &Path, state: &mut wm_state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     if let Some(spec) =
@@ -57,8 +57,8 @@ pub fn dump(path: &Path, state: &mut crate::state::State) -> io::Result<()> {
 /// The client buffer shown without composition, as it would scan out.
 fn dump_presented(
     out: &mut impl Write,
-    state: &mut crate::state::State,
-    frame: &crate::render::direct::DirectPresent,
+    state: &mut wm_state::State,
+    frame: &wm_commit_model::direct::DirectPresent,
     rgb: &mut Vec<u8>,
 ) -> io::Result<()> {
     let (w, h) = (state.w, state.h);

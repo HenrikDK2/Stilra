@@ -1,24 +1,15 @@
 use super::{Clock, Wake, timing};
-use crate::input::keys::KeyEntryState;
-use crate::{
-    render::{
-        frame_callbacks::overdue::FrameCallbacksOverdueState as _,
-        views::frame::ViewsFrameState as _,
-    },
-    state::State,
-    trace::Event,
-};
 use std::io;
 use stilra_sys::event::{Poll, Timer};
+use wm_input_ops::keys::KeyEntryState;
 use wm_kms_api::phase::Phase;
+use wm_render::frame_callbacks::overdue::FrameCallbacksOverdueState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
+use wm_trace_model::Event;
 
 impl Clock {
-    pub(in crate::backend) fn nodes(
-        &mut self,
-        poll: &Poll,
-        state: &mut State,
-        timer: &Timer,
-    ) -> io::Result<()> {
+    pub fn nodes(&mut self, poll: &Poll, state: &mut State, timer: &Timer) -> io::Result<()> {
         let Some(controls) = &mut self.controls else {
             return Ok(());
         };
@@ -70,7 +61,7 @@ impl Clock {
         Ok(())
     }
 
-    pub(super) fn resume(&mut self, state: &mut State) {
+    pub fn resume(&mut self, state: &mut State) {
         self.phase = Phase::Active;
         state.display_returned();
         self.timing = timing::Timing::new(self.refresh_mhz);
@@ -82,7 +73,7 @@ impl Clock {
     }
 }
 
-pub(super) fn note_pause(state: &mut State) {
+pub fn note_pause(state: &mut State) {
     state.display_left();
     state
         .trace

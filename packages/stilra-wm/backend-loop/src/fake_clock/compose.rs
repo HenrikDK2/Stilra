@@ -1,25 +1,25 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::render::gpu::frame_loop::GpuModState as _;
-use crate::render::views::frame::ViewsFrameState as _;
-use crate::scanout::fake_cursor::fake_cursor_attached;
-use crate::state::State;
-use crate::trace::TraceState as _;
 use std::io;
 use stilra_trace::profile;
+use wm_gpu_frame::frame_loop::GpuModState as _;
+use wm_gpu_paint::fake_cursor::fake_cursor_attached;
+use wm_ops_base::trace::TraceState as _;
+use wm_render::views::frame::ViewsFrameState as _;
+use wm_state::State;
 
 impl Clock {
-    pub(super) fn compose_frame(
+    pub fn compose_frame(
         &self,
         state: &mut State,
         enabled: bool,
         cursor_only: bool,
     ) -> io::Result<()> {
-        crate::render::sdr_hardware::simulate(state, self.gamma_lut);
+        wm_gpu_paint::sdr_hardware::simulate(state, self.gamma_lut);
         let sequence = state.clock.seq.wrapping_add(1);
         state.capture.times.aims_for(self.timing.predicted());
-        let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
+        let compose = wm_backend_kms::frame_trace::begin(state, enabled, || self.profile_target());
 
         if cursor_only {
             state.clock.seq = sequence;
@@ -33,7 +33,7 @@ impl Clock {
 
         if profile::enabled() {
             let plane = fake_cursor_attached(state);
-            super::super::frame_trace::planes(sequence, !plane, plane);
+            wm_backend_kms::frame_trace::planes(sequence, !plane, plane);
         }
 
         Ok(())

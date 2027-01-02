@@ -1,11 +1,11 @@
 use super::{arm_callbacks, dump};
-use crate::backend::kms::fake_clock;
-use crate::commit::dmabuf::lease::DmabufLeaseStateOps as _;
-use crate::handlers::pass::PassState as _;
-use crate::render::gpu::callbacks::{GpuCallbacksCrateState, GpuCallbacksState};
-use crate::render::gpu::frame_loop::GpuModState as _;
-use crate::session::idle::blank::IdleBlankState as _;
+use crate::fake_clock;
 use std::io;
+use wm_commit_pixels::dmabuf::lease::DmabufLeaseStateOps as _;
+use wm_gpu_frame::frame_loop::GpuModState as _;
+use wm_gpu_paint::callbacks::{GpuCallbacksCrateState, GpuCallbacksState};
+use wm_lifecycle::pass::PassState as _;
+use wm_ops_base::idle::blank::IdleBlankState as _;
 
 pub struct Events {
     clock: Option<fake_clock::Clock>,
@@ -52,7 +52,7 @@ impl Events {
         })
     }
 
-    pub fn tick(&mut self, state: &mut crate::State, refresh: u32) -> io::Result<()> {
+    pub fn tick(&mut self, state: &mut wm_state::State, refresh: u32) -> io::Result<()> {
         if !self.timer.expired()? {
             return Ok(());
         }
@@ -63,7 +63,7 @@ impl Events {
 
         state
             .trace
-            .push(crate::trace::Event::Number("callback-tick", self.tick));
+            .push(wm_trace_model::Event::Number("callback-tick", self.tick));
         self.tick = 0;
 
         if self.independent_clocks {
@@ -75,34 +75,34 @@ impl Events {
 
                 if deadline != 0 && deadline <= now {
                     output.headless_deadline_ns = 0;
-                    state.headless_tick_output(index, crate::output::outputs::output_id);
+                    state.headless_tick_output(index, wm_dispatch_base::output_globals::output_id);
                 }
             }
         } else {
-            state.headless_tick(refresh, crate::output::outputs::output_id);
+            state.headless_tick(refresh, wm_dispatch_base::output_globals::output_id);
         }
 
         Ok(())
     }
 
-    pub(crate) fn seat_events_pending(&self) -> bool {
+    pub fn seat_events_pending(&self) -> bool {
         self.clock
             .as_ref()
             .is_some_and(fake_clock::Clock::seat_events_pending)
     }
 
-    pub(crate) fn fake_event(
+    pub fn fake_event(
         &mut self,
         token: u64,
         poll: &stilra_sys::event::Poll,
-        state: &mut crate::State,
+        state: &mut wm_state::State,
     ) -> io::Result<()> {
         let clock = self
             .clock
             .as_mut()
             .expect("poll token requires fake KMS clock");
         match token {
-            crate::backend::kms::devices::TOKEN => clock.seat_event(state, &self.timer),
+            wm_backend_kms::devices::TOKEN => clock.seat_event(state, &self.timer),
             fake_clock::NODES => clock.nodes(poll, state, &self.timer),
             fake_clock::POINTER => clock.pointer(state),
             fake_clock::CALLBACK_VBLANK => clock.callback_vblank(state),
@@ -110,11 +110,11 @@ impl Events {
         }
     }
 
-    pub(crate) fn draw(
+    pub fn draw(
         &mut self,
-        state: &mut crate::State,
+        state: &mut wm_state::State,
         poll: &stilra_sys::event::Poll,
-        input: Option<&mut wayland_server::Display<crate::State>>,
+        input: Option<&mut wayland_server::Display<wm_state::State>>,
     ) -> io::Result<()> {
         state.discard_blanked_damage();
 
@@ -152,7 +152,7 @@ impl Events {
         Ok(())
     }
 
-    fn arm(&mut self, state: &mut crate::State) -> io::Result<()> {
+    fn arm(&mut self, state: &mut wm_state::State) -> io::Result<()> {
         if self.independent_clocks {
             return self.arm_outputs(state);
         }
@@ -165,8 +165,8 @@ impl Events {
         )
     }
 
-    fn arm_outputs(&mut self, state: &mut crate::State) -> io::Result<()> {
-        use crate::state::output_bit;
+    fn arm_outputs(&mut self, state: &mut wm_state::State) -> io::Result<()> {
+        use wm_state::output_bit;
 
         let pending = state.pending_headless_outputs();
         let mut now = None;
@@ -207,7 +207,7 @@ impl Events {
     }
 
     /// What keeps a requested dump from being written yet (the name of its startup mark).
-    fn blocker(&self, state: &crate::State) -> Option<&'static str> {
+    fn blocker(&self, state: &wm_state::State) -> Option<&'static str> {
         let frame_pending = self
             .clock
             .as_ref()
@@ -231,7 +231,7 @@ impl Events {
     }
 
     /// Writes a requested dump once the frame is complete and animations rest.
-    pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
+    pub fn finish_dump(&mut self, state: &mut wm_state::State) -> io::Result<()> {
         if let Some(directory) = &self.record
             && state.clock.seq != self.recorded
         {
@@ -269,7 +269,7 @@ impl Events {
 
 /// A failed frame dump (for example, a full disk) loses that frame only.
 /// The session keeps running and later dumps retry.
-fn save(path: &std::path::Path, state: &mut crate::State) {
+fn save(path: &std::path::Path, state: &mut wm_state::State) {
     if let Err(error) = dump(path, state) {
         let _ = std::fs::remove_file(path.with_added_extension("tmp"));
         stilra_log::warn!("output", "frame dump {} failed: {error}", path.display());

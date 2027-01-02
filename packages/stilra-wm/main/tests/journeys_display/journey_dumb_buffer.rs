@@ -20,6 +20,7 @@ const DUMB_BUFFER: Meta = Meta {
         "packages/stilra-wm/main/src/render/gpu",
         "packages/stilra-wm/gpu-frame/src",
         "packages/stilra-wm/backend-display/src",
+        "packages/stilra-wm/backend-loop/src",
         "packages/stilra-wm/backend-kms/src",
         "packages/stilra-wm/main/src/backend/kms",
         "packages/stilra-wm/boot/src",

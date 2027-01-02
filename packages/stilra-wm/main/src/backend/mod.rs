@@ -2,7 +2,7 @@ use crate::{
     commit::dmabuf::release::DmabufReleaseStateOps as _,
     render::animation::session::AnimationSessionState as _,
 };
-pub mod headless;
+pub use wm_backend_loop::headless;
 pub mod kms;
 
 use crate::State;
